@@ -20,7 +20,7 @@ const _notes = {
 };
 
 /// The flat and hierarchical summaries of one folder.
-class FolderScreen extends StatelessWidget {
+class FolderScreen extends StatefulWidget {
   const FolderScreen({
     super.key,
     required this.session,
@@ -32,14 +32,29 @@ class FolderScreen extends StatelessWidget {
   final Directory folder;
   final VoidCallback onOpenSettings;
 
+  @override
+  State<FolderScreen> createState() => _FolderScreenState();
+}
+
+class _FolderScreenState extends State<FolderScreen> {
+  Session get session => widget.session;
+  Directory get folder => widget.folder;
+
+  /// The language chosen for untranscribed recordings, starting from the
+  /// default in Settings.
+  late var _lang = session.transcribeLang;
+
   void _start(BuildContext context, FolderSummaryMode mode) {
-    final problem = session.startFolderSummary(folder, mode);
+    final problem = session.startFolderSummary(folder, mode, _lang);
     if (problem == null) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(problem),
         persist: false,
-        action: SnackBarAction(label: 'Settings', onPressed: onOpenSettings),
+        action: SnackBarAction(
+          label: 'Settings',
+          onPressed: widget.onOpenSettings,
+        ),
       ),
     );
   }
@@ -111,8 +126,8 @@ class FolderScreen extends StatelessWidget {
         label: 'Language of untranscribed recordings',
         languages: session.languages,
         lookup: session.languageLookup,
-        value: session.transcribeLang,
-        onChanged: session.settings.setTranscribeLang,
+        value: _lang,
+        onChanged: (code) => setState(() => _lang = code),
       ),
       onStart: () => _start(context, mode),
     );

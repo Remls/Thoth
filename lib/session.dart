@@ -446,7 +446,13 @@ class Session extends ChangeNotifier {
     return null;
   }
 
-  String? startFolderSummary(Directory folder, FolderSummaryMode mode) {
+  /// Starts summarizing [folder], transcribing its untranscribed recordings
+  /// in [lang] first. Returns a message instead when a setting is missing.
+  String? startFolderSummary(
+    Directory folder,
+    FolderSummaryMode mode,
+    String lang,
+  ) {
     final (generator, problem) = TextGenerator.fromSettings(settings);
     if (generator == null) return problem;
     _start(
@@ -456,7 +462,7 @@ class Session extends ChangeNotifier {
         library: library,
         folder: folder,
         mode: mode,
-        language: languages.resolve(transcribeLang),
+        language: languages.resolve(lang),
         languages: languages,
         generator: generator,
         geminiKey: settings.geminiKey,

@@ -115,6 +115,10 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   /// The note about the open recording, as typed in the transcription panel.
   var _context = '';
   String? _contextPath;
+
+  /// The language chosen for the open recording in the transcription panel.
+  var _transcribeLang = '';
+  String? _transcribeLangPath;
   Timer? _searchDebounce;
   String _query = '';
   int _matchIndex = 0;
@@ -540,6 +544,16 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     return _context;
   }
 
+  /// The language chosen for transcribing [recording], starting from the
+  /// default in Settings.
+  String _transcribeLangFor(Recording recording) {
+    if (_transcribeLangPath != recording.relPath) {
+      _transcribeLangPath = recording.relPath;
+      _transcribeLang = _session.transcribeLang;
+    }
+    return _transcribeLang;
+  }
+
   /// Starts the job behind [tab], reporting a missing setting or a failed
   /// regeneration in a snackbar. [into] starts a translation or summary in a
   /// language other than the one shown, which is shown while it runs and
@@ -560,7 +574,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     final problem = switch (tab) {
       _Tab.transcript => _session.startTranscription(
         recording,
-        lang ?? _session.transcribeLang,
+        lang ?? _transcribeLangFor(recording),
         context: note ?? _contextFor(recording),
       ),
       _Tab.translation => _session.startTranslation(
@@ -909,8 +923,8 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                   label: 'Language',
                   languages: _session.languages,
                   lookup: _session.languageLookup,
-                  value: _session.transcribeLang,
-                  onChanged: _session.settings.setTranscribeLang,
+                  value: _transcribeLangFor(recording),
+                  onChanged: (code) => setState(() => _transcribeLang = code),
                 ),
                 const SizedBox(height: 16),
                 ContextField(

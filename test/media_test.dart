@@ -358,25 +358,6 @@ void main() {
       );
     });
 
-    test('a video keeps its extracted audio, cut the same way', () async {
-      final v = touch('clip.mp4', 'v' * 31);
-      touch('.clip/audio.mp3', 'A' * 31);
-      final j = job(v);
-      await j.run();
-
-      expect(j.state, JobState.done, reason: j.error);
-      expect(read('clip_1.mp4'), 'v' * 10);
-      expect(read('.clip_1/audio.mp3'), 'A' * 10);
-      expect(read('.clip_3/audio.mp3'), 'A' * 11);
-      expect(
-        root
-            .listSync()
-            .map((e) => p.basename(e.path))
-            .where((n) => n.contains('tmp')),
-        isEmpty,
-      );
-    });
-
     test('a family with only some transcripts is refused', () async {
       final a = touch('set/talk.mp3', 'a' * 12);
       touch('set/talk_2.mp3', 'b' * 12);
@@ -436,7 +417,7 @@ void main() {
     });
   });
 
-  test('transcribing a video extracts its audio into the sidecar', () async {
+  test('transcribing a video uploads its prepared sound', () async {
     final video = touch('clip.mp4', 'frames');
     final uploaded = <List<int>>[];
     final job = TranscriptionJob(
@@ -474,10 +455,9 @@ void main() {
     await job.run();
 
     expect(job.state, JobState.done, reason: job.error);
-    expect(media.calls, ['extract clip.mp4']);
-    expect(read('.clip/audio.mp3'), 'audio of frames');
-    expect(String.fromCharCodes(uploaded.single), 'audio of frames');
-    expect(read('.clip/.audio.tmp.mp3'), isNull);
+    expect(media.calls, ['prepare clip.mp4']);
+    expect(String.fromCharCodes(uploaded.single), 'prepared frames');
+    expect(read('.clip/.upload.tmp.opus'), isNull);
     expect(read('.clip/transcript.srt'), contains('hello'));
     expect(read('clip.mp4'), 'frames');
   });

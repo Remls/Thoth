@@ -512,23 +512,6 @@ void main() {
       expect(Directory(at('.ab')).existsSync(), isFalse);
     });
 
-    test('joins the audio extracted from videos', () async {
-      final a = part('a.mp4', 3, transcript: ['x']);
-      final b = part('b.mp4', 2, transcript: ['y']);
-      touch('.a/audio.mp3', 'AAA');
-      touch('.b/audio.mp3', 'BB');
-      final parts = [
-        CombinePart.load(library, a.file, 3),
-        CombinePart.load(library, b.file, 2),
-      ];
-      final j = job(parts, 'ab');
-      await j.run();
-
-      expect(j.state, JobState.done, reason: j.error);
-      expect(read('ab.mp4'), 'aaabb');
-      expect(read('.ab/audio.mp3'), 'AAABB');
-    });
-
     test('refuses a name another recording has', () async {
       touch('taken.mp3');
       final j = job([part('a.mp3', 3), part('b.mp3', 2)], 'taken');

@@ -40,7 +40,6 @@ enum Sidecar {
   overrides('speaker-overrides.json'),
   notes('notes.json'),
   context('context.txt'),
-  audio('audio.mp3'),
   playbackVideo('playback.mkv'),
   playbackSound('playback.m4a');
 
@@ -176,13 +175,6 @@ class Library {
       if (b == englishLang) return 1;
       return a.compareTo(b);
     });
-  }
-
-  /// The audio to upload for transcription: the extracted sidecar audio
-  /// once it exists, else the recording itself.
-  File transcriptionAudio(File recording) {
-    final extracted = sidecarFile(recording, Sidecar.audio);
-    return extracted.existsSync() ? extracted : recording;
   }
 
   String langOf(File recording) {

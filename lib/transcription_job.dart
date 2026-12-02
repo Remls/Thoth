@@ -12,8 +12,7 @@ import 'prompts.dart';
 import 'ruby.dart';
 import 'srt.dart';
 
-/// The audio formats Gemini takes as they are. Other files have their audio
-/// extracted to mp3 first.
+/// The audio formats Gemini takes as they are.
 const _mimeTypes = {
   '.mp3': 'audio/mpeg',
   '.m4a': 'audio/mp4',
@@ -24,6 +23,41 @@ const _mimeTypes = {
   '.flac': 'audio/flac',
   '.aac': 'audio/aac',
 };
+
+/// The highest bitrate, in bits per second, that is uploaded as it is.
+const uploadAsIsBitrate = 32000;
+
+/// The file to upload for [recording]: the recording itself when Gemini
+/// takes its format and its bitrate is at most [uploadAsIsBitrate], else
+/// its sound written to [prepared] by [media].
+Future<File> _uploadAudio(
+  Job job,
+  File recording,
+  File prepared,
+  MediaTools? media,
+) async {
+  final takenAsIs = _mimeTypes.containsKey(
+    p.extension(recording.path).toLowerCase(),
+  );
+  if (media == null) {
+    if (takenAsIs) return recording;
+    throw const JobFailure('this file needs audio extraction');
+  }
+  if (takenAsIs) {
+    final bitrate = await media.bitrate(recording);
+    if (bitrate != null && bitrate <= uploadAsIsBitrate) return recording;
+  }
+  job.resetOutput();
+  job.setStatus('Preparing the audio');
+  prepared.parent.createSync(recursive: true);
+  job.onCancel = media.cancel;
+  try {
+    await media.prepareForTranscription(recording, prepared);
+  } finally {
+    job.onCancel = null;
+  }
+  return prepared;
+}
 
 /// Transcribes [recording] within [job]: upload, streamed generation, then
 /// the transcript, plain text and language sidecars.
@@ -37,37 +71,14 @@ Future<void> transcribeRecording(
   MediaTools? media,
   Duration pollInterval = const Duration(seconds: 2),
 }) async {
-  final extracted = library.sidecarFile(recording, Sidecar.audio);
-  final uploadable = _mimeTypes.containsKey(
-    p.extension(recording.path).toLowerCase(),
+  final prepared = File(
+    p.join(library.sidecarDir(recording).path, '.upload.tmp.opus'),
   );
-  if (!uploadable && !extracted.existsSync()) {
-    if (media == null) {
-      throw const JobFailure('this file needs audio extraction');
-    }
-    job.resetOutput();
-    job.setStatus(
-      videoExts.contains(p.extension(recording.path).toLowerCase())
-          ? 'Extracting the audio from the video'
-          : 'Converting the audio',
-    );
-    extracted.parent.createSync(recursive: true);
-    final partial = File(p.join(extracted.parent.path, '.audio.tmp.mp3'));
-    job.onCancel = media.cancel;
-    try {
-      await media.extractAudio(recording, partial);
-      partial.renameSync(extracted.path);
-    } finally {
-      job.onCancel = null;
-      if (partial.existsSync()) partial.deleteSync();
-    }
-  }
-  final audio = library.transcriptionAudio(recording);
-  final mimeType = _mimeTypes[p.extension(audio.path).toLowerCase()];
-  if (mimeType == null) throw const JobFailure('unsupported audio format');
   final gemini = GeminiClient(apiKey: apiKey, client: job.openClient());
   GeminiFile? remote;
   try {
+    final audio = await _uploadAudio(job, recording, prepared, media);
+    final mimeType = _mimeTypes[p.extension(audio.path).toLowerCase()]!;
     final megabytes = (await audio.length() / 1e6).toStringAsFixed(1);
     job.resetOutput();
     job.setStatus('Uploading $megabytes MB');
@@ -119,6 +130,9 @@ Future<void> transcribeRecording(
         .sidecarFile(recording, Sidecar.lang)
         .writeAsStringSync('${language.code}\n');
   } finally {
+    if (prepared.existsSync()) prepared.deleteSync();
+    final dir = prepared.parent;
+    if (dir.existsSync() && dir.listSync().isEmpty) dir.deleteSync();
     if (remote != null) unawaited(_deleteRemote(job, apiKey, remote.name));
   }
 }

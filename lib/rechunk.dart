@@ -82,7 +82,6 @@ class SplitCarry {
     required this.names,
     required this.lang,
     required this.summaries,
-    required this.extractedAudio,
   });
 
   factory SplitCarry.of(List<CombinePart> parts) {
@@ -90,7 +89,6 @@ class SplitCarry {
     final ok = problems.isEmpty;
     final mapping = defaultSpeakerMapping(parts);
     final transcribed = ok && hasTranscripts(parts);
-    final audio = [for (final part in parts) part.extractedAudio];
     return SplitCarry._(
       problems: problems,
       transcript: transcribed ? mergeCues(parts, mapping) : null,
@@ -115,7 +113,6 @@ class SplitCarry {
       names: transcribed ? combinedSpeakerNames(parts, mapping) : const {},
       lang: parts.first.lang,
       summaries: parts.where((part) => part.hasSummary).length,
-      extractedAudio: audio.every((f) => f != null) ? audio.cast<File>() : null,
     );
   }
 
@@ -143,9 +140,6 @@ class SplitCarry {
 
   /// How many of the recordings have a summary.
   final int summaries;
-
-  /// The audio extracted from each video, when every recording has it.
-  final List<File>? extractedAudio;
 }
 
 /// The cues that start in the stretch from [start] to [end] seconds, with
@@ -292,13 +286,11 @@ class RechunkJob extends Job {
     final folder = recording.parent;
     final ext = p.extension(recording.path);
     final base = familyBase(p.basenameWithoutExtension(recording.path));
-    File temp(String label, [String? extension]) =>
-        File(p.join(folder.path, '.$base.$label.tmp${extension ?? ext}'));
+    File temp(String label) =>
+        File(p.join(folder.path, '.$base.$label.tmp$ext'));
 
     final merged = temp('merge');
-    final mergedAudio = temp('merge.audio', '.mp3');
     final pieces = <File>[];
-    final audioPieces = <File>[];
     final pictures = Directory(p.join(folder.path, '.$base.split.notes.tmp'));
     try {
       for (final part in parts) {
@@ -310,11 +302,6 @@ class RechunkJob extends Job {
         await media.concat(members, merged);
         joined = merged;
       }
-      File? joinedAudio = carry.extractedAudio?.first;
-      if (carry.extractedAudio != null && members.length > 1) {
-        await media.concat(carry.extractedAudio!, mergedAudio);
-        joinedAudio = mergedAudio;
-      }
       final combined = await media.duration(joined) ?? total;
       final count = planChunkCount(combined, targetSeconds, maxSeconds);
       double start(int i) => i * targetSeconds;
@@ -324,16 +311,6 @@ class RechunkJob extends Job {
         final piece = temp('split${i + 1}');
         pieces.add(piece);
         await media.split(joined, piece, start: start(i), length: length(i));
-        if (joinedAudio != null) {
-          final audio = temp('split${i + 1}.audio', '.mp3');
-          audioPieces.add(audio);
-          await media.split(
-            joinedAudio,
-            audio,
-            start: start(i),
-            length: length(i),
-          );
-        }
       }
 
       setStatus('Moving the originals to the trash');
@@ -349,16 +326,9 @@ class RechunkJob extends Job {
       for (final (i, chunk) in chunks.indexed) {
         final end = i < count - 1 ? start(i + 1) : null;
         _writeSidecars(chunk, carry, start(i), end, pictures);
-        if (audioPieces.isNotEmpty) {
-          library.sidecarDir(chunk).createSync(recursive: true);
-          audioPieces[i].renameSync(
-            library.sidecarFile(chunk, Sidecar.audio).path,
-          );
-        }
       }
-      audioPieces.clear();
     } finally {
-      for (final f in [merged, mergedAudio, ...pieces, ...audioPieces]) {
+      for (final f in [merged, ...pieces]) {
         if (f.existsSync()) f.deleteSync();
       }
       if (pictures.existsSync()) pictures.deleteSync(recursive: true);

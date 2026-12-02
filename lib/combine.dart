@@ -26,7 +26,6 @@ class CombinePart {
     required this.names,
     required this.overrides,
     required this.hasSummary,
-    required this.extractedAudio,
     this.notes = const [],
     this.context = '',
   });
@@ -37,7 +36,6 @@ class CombinePart {
       return srt.existsSync() ? parseSrt(srt.readAsStringSync()) : null;
     }
 
-    final audio = library.sidecarFile(file, Sidecar.audio);
     return CombinePart(
       file: file,
       duration: duration,
@@ -60,7 +58,6 @@ class CombinePart {
       names: library.readStringMap(file, Sidecar.speakers),
       overrides: library.readStringMap(file, Sidecar.overrides),
       hasSummary: library.summaryLangs(file).isNotEmpty,
-      extractedAudio: audio.existsSync() ? audio : null,
       notes: readNotes(library, file),
       context: library.contextOf(file),
     );
@@ -88,9 +85,6 @@ class CombinePart {
 
   /// The user's note about the recording for the model, or empty.
   final String context;
-
-  /// The audio extracted from a video, if it has been transcribed.
-  final File? extractedAudio;
 
   String get name => p.basenameWithoutExtension(file.path);
 
@@ -499,19 +493,10 @@ class CombineJob extends Job {
     }
 
     final joined = File(p.join(folder.path, '.$stem.combine.tmp$ext'));
-    final joinedAudio = File(
-      p.join(folder.path, '.$stem.combine.audio.tmp.mp3'),
-    );
-    final extracted = [for (final part in parts) part.extractedAudio];
     final pictures = Directory(p.join(folder.path, '.$stem.combine.notes.tmp'));
     try {
       setStatus('Joining ${parts.length} recordings');
       await media.concat([for (final part in parts) part.file], joined);
-      final keepAudio = extracted.every((f) => f != null);
-      if (keepAudio) {
-        setStatus('Joining the extracted audio');
-        await media.concat(extracted.cast<File>(), joinedAudio);
-      }
 
       final transcripts = hasTranscripts(parts);
       final transcript = transcripts
@@ -549,10 +534,6 @@ class CombineJob extends Job {
           ..writeAsStringSync(content);
       }
 
-      if (keepAudio) {
-        library.sidecarDir(target).createSync(recursive: true);
-        joinedAudio.renameSync(library.sidecarFile(target, Sidecar.audio).path);
-      }
       if (transcript != null) {
         write(Sidecar.transcriptSrt, transcript);
         write(Sidecar.transcriptTxt, srtToPlaintext(transcript));
@@ -577,9 +558,7 @@ class CombineJob extends Job {
       claimNoteImages(library, target, notes, pictures);
       result = target;
     } finally {
-      for (final f in [joined, joinedAudio]) {
-        if (f.existsSync()) f.deleteSync();
-      }
+      if (joined.existsSync()) joined.deleteSync();
       if (pictures.existsSync()) pictures.deleteSync(recursive: true);
     }
   }

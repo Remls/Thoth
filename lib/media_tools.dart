@@ -34,8 +34,14 @@ abstract class MediaTools {
   /// The length of [file] in seconds, or null when it cannot be read.
   Future<double?> duration(File file);
 
-  /// Writes the audio of [video] to [output] as mp3.
-  Future<void> extractAudio(File video, File output);
+  /// The bits per second of [file]'s first sound stream, else of the whole
+  /// file, or null when neither is known.
+  Future<int?> bitrate(File file);
+
+  /// Writes the first sound stream of [input] to [output] as Ogg Opus for
+  /// speech: rumble below 80 Hz cut, loudness evened out, mono at 16 kHz and
+  /// 32 kbps.
+  Future<void> prepareForTranscription(File input, File output);
 
   /// Joins [inputs] end to end into [output] without re-encoding.
   Future<void> concat(List<File> inputs, File output);
@@ -61,6 +67,40 @@ class FfmpegMediaTools implements MediaTools {
     final session = await FFprobeKit.getMediaInformation(file.path);
     final raw = session.getMediaInformation()?.getDuration();
     return raw == null ? null : double.tryParse(raw);
+  }
+
+  @override
+  Future<int?> bitrate(File file) async {
+    final info = (await FFprobeKit.getMediaInformation(file.path))
+        .getMediaInformation();
+    if (info == null) return null;
+    final sound = info
+        .getStreams()
+        .where((s) => s.getType() == 'audio')
+        .firstOrNull;
+    return int.tryParse(sound?.getBitrate() ?? '') ??
+        int.tryParse(info.getBitrate() ?? '');
+  }
+
+  @override
+  Future<void> prepareForTranscription(File input, File output) {
+    return _run([
+      '-i',
+      input.path,
+      '-map',
+      '0:a:0',
+      '-af',
+      'highpass=f=80,loudnorm',
+      '-ac',
+      '1',
+      '-ar',
+      '16000',
+      '-c:a',
+      'libopus',
+      '-b:a',
+      '32k',
+      output.path,
+    ], 'preparing the audio');
   }
 
   @override
@@ -121,20 +161,6 @@ class FfmpegMediaTools implements MediaTools {
     final logs = (await session.getAllLogsAsString() ?? '').trim();
     final tail = logs.length > 300 ? logs.substring(logs.length - 300) : logs;
     throw MediaException('$what failed: $tail');
-  }
-
-  @override
-  Future<void> extractAudio(File video, File output) {
-    return _run([
-      '-i',
-      video.path,
-      '-vn',
-      '-c:a',
-      'libmp3lame',
-      '-q:a',
-      '2',
-      output.path,
-    ], 'audio extraction');
   }
 
   @override

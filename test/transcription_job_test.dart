@@ -11,6 +11,7 @@ import 'package:transcripts/library.dart';
 import 'package:transcripts/prompts.dart';
 import 'package:transcripts/transcription_job.dart';
 
+import 'fake_media_tools.dart';
 import 'languages_fixture.dart';
 
 const _fileJson = {
@@ -47,6 +48,7 @@ void main() {
   late Library library;
   late Recording recording;
   late List<String> calls;
+  late List<String> uploads;
 
   setUp(() {
     root = Directory.systemTemp.createTempSync('job_test');
@@ -56,6 +58,7 @@ void main() {
       ..writeAsBytesSync([1, 2, 3]);
     recording = library.describe(file);
     calls = [];
+    uploads = [];
   });
 
   tearDown(() => root.deleteSync(recursive: true));
@@ -63,6 +66,7 @@ void main() {
   TranscriptionJob job(
     FutureOr<http.Response> Function(http.Request) generate, {
     String lang = 'ja',
+    FakeMediaTools? media,
   }) {
     return TranscriptionJob(
       library: library,
@@ -71,6 +75,7 @@ void main() {
       apiKey: 'key',
       model: 'model-x',
       pollInterval: Duration.zero,
+      media: media,
       clientFactory: () => MockClient((req) async {
         calls.add('${req.method} ${req.url.path}');
         if (req.url.path == '/upload/v1beta/files') {
@@ -80,7 +85,10 @@ void main() {
             headers: {'x-goog-upload-url': 'https://gemini.test/session'},
           );
         }
-        if (req.url.path == '/session') return _json({'file': _fileJson});
+        if (req.url.path == '/session') {
+          uploads.add(utf8.decode(req.bodyBytes, allowMalformed: true));
+          return _json({'file': _fileJson});
+        }
         if (req.method == 'DELETE') return _json({});
         return generate(req);
       }),
@@ -188,5 +196,79 @@ void main() {
 
     expect(j.state, JobState.cancelled);
     expect(library.sidecarDir(recording.file).existsSync(), isFalse);
+  });
+
+  group('audio preparation', () {
+    String srtReply(http.Request req) =>
+        '1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: one\n';
+
+    Recording add(String name, String content) {
+      final file = File(p.join(root.path, 'folder', name))
+        ..writeAsStringSync(content);
+      return library.describe(file);
+    }
+
+    test('prepares a high-bitrate file and deletes the copy after', () async {
+      recording = add('talk.mp3', 'sound');
+      final media = FakeMediaTools();
+      final j = job((req) => _sse(srtReply(req)), media: media);
+      await j.run();
+      await pumpEventQueue();
+
+      expect(j.state, JobState.done, reason: j.error);
+      expect(media.calls, ['bitrate talk.mp3', 'prepare talk.mp3']);
+      expect(uploads, ['prepared sound']);
+      expect(
+        library
+            .sidecarDir(recording.file)
+            .listSync()
+            .map((e) => p.basename(e.path)),
+        isNot(contains('.upload.tmp.opus')),
+      );
+    });
+
+    test('uploads a low-bitrate file as it is', () async {
+      recording = add('talk.opus', 'small');
+      final media = FakeMediaTools()..bitratesByName['talk.opus'] = 24000;
+      final j = job((req) => _sse(srtReply(req)), media: media);
+      await j.run();
+      await pumpEventQueue();
+
+      expect(j.state, JobState.done, reason: j.error);
+      expect(media.calls, ['bitrate talk.opus']);
+      expect(uploads, ['small']);
+    });
+
+    test('prepares a file with no known bitrate', () async {
+      recording = add('talk.m4a', 'sound');
+      final media = FakeMediaTools()..bitratesByName['talk.m4a'] = null;
+      final j = job((req) => _sse(srtReply(req)), media: media);
+      await j.run();
+
+      expect(media.calls, ['bitrate talk.m4a', 'prepare talk.m4a']);
+    });
+
+    test('prepares a video without reading its bitrate', () async {
+      recording = add('talk.mp4', 'film');
+      final media = FakeMediaTools();
+      final j = job((req) => _sse(srtReply(req)), media: media);
+      await j.run();
+      await pumpEventQueue();
+
+      expect(j.state, JobState.done, reason: j.error);
+      expect(media.calls, ['prepare talk.mp4']);
+      expect(uploads, ['prepared film']);
+    });
+
+    test('a failed preparation uploads nothing and leaves no files', () async {
+      recording = add('talk.mp4', 'film');
+      final media = FakeMediaTools()..failOn = 'prepare';
+      final j = job((req) => _sse(srtReply(req)), media: media);
+      await j.run();
+
+      expect(j.state, JobState.failed);
+      expect(uploads, isEmpty);
+      expect(library.sidecarDir(recording.file).existsSync(), isFalse);
+    });
   });
 }

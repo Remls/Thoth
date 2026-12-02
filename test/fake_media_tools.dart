@@ -47,10 +47,20 @@ class FakeMediaTools implements MediaTools {
     return file.existsSync() ? file.readAsStringSync().length.toDouble() : null;
   }
 
+  /// What [bitrate] reports, by file name. Other files read as 128 kbps.
+  final bitratesByName = <String, int?>{};
+
   @override
-  Future<void> extractAudio(File video, File output) async {
-    _record('extract ${p.basename(video.path)}');
-    output.writeAsStringSync('audio of ${video.readAsStringSync()}');
+  Future<int?> bitrate(File file) async {
+    final name = p.basename(file.path);
+    _record('bitrate $name');
+    return bitratesByName.containsKey(name) ? bitratesByName[name] : 128000;
+  }
+
+  @override
+  Future<void> prepareForTranscription(File input, File output) async {
+    _record('prepare ${p.basename(input.path)}');
+    output.writeAsStringSync('prepared ${input.readAsStringSync()}');
   }
 
   @override

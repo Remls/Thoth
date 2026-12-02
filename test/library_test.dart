@@ -42,7 +42,7 @@ void main() {
     touch('b-folder/notes.txt');
     touch('b-folder/.one/transcript.srt');
     touch('a-folder/clip.MP4');
-    touch('a-folder/.clip/audio.mp3');
+    touch('a-folder/.clip/transcript.srt');
     touch('loose.wav');
     touch('.loose/summary.md');
     touch('.trash/old.mp3');
@@ -82,15 +82,6 @@ void main() {
     expect(library.langOf(rec), 'xx');
     touch('.a/lang', 'X1\n');
     expect(library.langOf(rec), 'dv');
-  });
-
-  test('transcription uses the extracted audio once it exists', () {
-    final video = touch('talk.mp4');
-    final audio = touch('song.mp3');
-    expect(library.transcriptionAudio(video).path, video.path);
-    final extracted = touch('.talk/audio.mp3');
-    expect(library.transcriptionAudio(video).path, extracted.path);
-    expect(library.transcriptionAudio(audio).path, audio.path);
   });
 
   test('readStringMap returns an empty map for absent or invalid JSON', () {

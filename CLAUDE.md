@@ -71,7 +71,7 @@ audios/
       translation.srt  translation.<code>.srt  furigana.<code>.srt
       summary.md  summary.<code>.md
       speakers.json  speaker-overrides.json
-      audio.mp3  notes.json  notes/<id>.jpg  context.txt
+      notes.json  notes/<id>.jpg  context.txt
       playback.mkv or playback.m4a
     .summary-flat.md  .summary-hier.md
   .languages.json
@@ -83,6 +83,8 @@ Folders are one level deep. `lang` absent means `dv`. `furigana.srt` is the tran
 Translations and summaries are per language. English stays in `translation.srt` and `summary.md`, and other languages go in `translation.<code>.srt` and `summary.<code>.md`. A Japanese translation keeps its readings in `furigana.ja.srt`. `context.txt` is the user's note about the recording, sent with the transcription, translation and summary prompts along with the file name.
 
 A translation into a language other than English reads `translation.srt` when the recording is not English and has one, with the transcript after it as a reference (`withOriginal()`). Otherwise it reads the transcript. The empty Translation panel's "English first" button and the New translation dialog's "Translate to English first" checkbox write `translation.srt` in the same job before the target. Summaries that translate first follow the same rule and never add an English pass.
+
+Transcription uploads the recording as it is when Gemini takes its format and its bitrate is 32 kbps or less (`uploadAsIsBitrate`). Anything else goes through `prepareForTranscription()` into `.upload.tmp.opus` in the sidecar folder: an 80 Hz high-pass, `loudnorm`, then mono 16 kHz Opus at 32 kbps. Audio longer than `chunkMaxMinutes` (15) is cut about every `chunkTargetMinutes` (10), each cut moved to the middle of the longest silence within a minute of its mark (`planParts()`). Each part is stream-copied into `.upload.part.tmp<ext>` and transcribed in order. Its prompt names the part and carries the previous part's last 10 lines (`forPart()`). `joinSrtParts()` shifts and renumbers the cues. The job deletes both temp files when it ends.
 
 ## Guards to keep
 

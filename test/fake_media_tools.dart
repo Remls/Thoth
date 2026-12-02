@@ -57,6 +57,16 @@ class FakeMediaTools implements MediaTools {
     return bitratesByName.containsKey(name) ? bitratesByName[name] : 128000;
   }
 
+  /// What [silences] reports, by file name. Other files have none.
+  final silencesByName = <String, List<Silence>>{};
+
+  @override
+  Future<List<Silence>> silences(File file) async {
+    final name = p.basename(file.path);
+    _record('silences $name');
+    return silencesByName[name] ?? const [];
+  }
+
   @override
   Future<void> prepareForTranscription(File input, File output) async {
     _record('prepare ${p.basename(input.path)}');

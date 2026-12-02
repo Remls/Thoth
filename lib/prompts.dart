@@ -55,6 +55,31 @@ String withBackground(
   ].join('\n');
 }
 
+/// [prompt] for one piece of a recording cut into [parts], the one numbered
+/// [part] from 1, with [previous]: the last lines of the piece before it.
+String forPart(
+  String prompt, {
+  required int part,
+  required int parts,
+  String previous = '',
+}) {
+  final trimmed = previous.trim();
+  return [
+    'This audio is part $part of $parts of a longer recording. Start the '
+        'timestamps from 00:00:00,000 at the start of this part.',
+    if (trimmed.isNotEmpty) ...[
+      'The transcript of the part before it ends with these lines:',
+      '"""',
+      trimmed,
+      '"""',
+      'Use the same speaker labels for the same people where you can tell '
+          'who they are.',
+    ],
+    '',
+    prompt,
+  ].join('\n');
+}
+
 String buildTranscriptionPrompt(Language language) {
   if (language.code == 'en') {
     return '''Transcribe this English audio recording verbatim.

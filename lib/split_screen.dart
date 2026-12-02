@@ -13,8 +13,6 @@ import 'srt.dart';
 
 const _targetPref = 'rechunkTarget';
 const _maxPref = 'rechunkMax';
-const _defaultTargetMinutes = 10;
-const _defaultMaxMinutes = 15;
 
 /// Describes and runs the split of a recording's family into even chunks.
 /// Pops with the first chunk.
@@ -36,11 +34,10 @@ class _SplitScreenState extends State<SplitScreen> {
   late final List<File> _members = familyMembers(widget.recording.file);
   final _durations = <String, double>{};
   late final _target = TextEditingController(
-    text:
-        '${widget.session.prefs.getInt(_targetPref) ?? _defaultTargetMinutes}',
+    text: '${widget.session.prefs.getInt(_targetPref) ?? chunkTargetMinutes}',
   );
   late final _max = TextEditingController(
-    text: '${widget.session.prefs.getInt(_maxPref) ?? _defaultMaxMinutes}',
+    text: '${widget.session.prefs.getInt(_maxPref) ?? chunkMaxMinutes}',
   );
   bool _loading = true;
 

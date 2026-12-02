@@ -134,4 +134,21 @@ void main() {
       '1\n00:00:05,000 --> 00:00:10,000\nSpeaker 1: a\nSpeaker 2: b',
     );
   });
+
+  test('joinSrtParts shifts each part and numbers the cues from 1', () {
+    expect(
+      joinSrtParts(
+        [
+          '1\n00:00:01,000 --> 00:00:02,500\nSpeaker 1: a\n\n'
+              '2\n00:00:03,000 --> 00:00:04,000\nSpeaker 2: b',
+          '',
+          '7\n00:00:00,500 --> 00:00:01,000\nc\nd',
+        ],
+        [0, 600, 1200.25],
+      ),
+      '1\n00:00:01,000 --> 00:00:02,500\nSpeaker 1: a\n\n'
+      '2\n00:00:03,000 --> 00:00:04,000\nSpeaker 2: b\n\n'
+      '3\n00:20:00,750 --> 00:20:01,250\nc\nd',
+    );
+  });
 }

@@ -18,6 +18,29 @@ class MediaException implements Exception {
 /// streams, as `ffprobe` names them. Cover art does not count as a picture.
 typedef MediaStreams = ({String format, String? audio, String? video});
 
+/// A stretch of silence, in seconds from the start of a file.
+typedef Silence = ({double start, double end});
+
+final _silenceStart = RegExp(r'silence_start: (-?[\d.]+)');
+final _silenceEnd = RegExp(r'silence_end: ([\d.]+)');
+
+/// The silences `silencedetect` reports in [log]. A silence still running at
+/// the end of the file is left out.
+List<Silence> parseSilences(String log) {
+  final out = <Silence>[];
+  double? start;
+  for (final line in log.split('\n')) {
+    final opened = _silenceStart.firstMatch(line);
+    if (opened != null) start = double.parse(opened[1]!);
+    final closed = _silenceEnd.firstMatch(line);
+    if (closed != null && start != null) {
+      out.add((start: start < 0 ? 0 : start, end: double.parse(closed[1]!)));
+      start = null;
+    }
+  }
+  return out;
+}
+
 /// The audio and video processing the app needs.
 abstract class MediaTools {
   /// The container and codecs of [file], or null when it cannot be read.
@@ -37,6 +60,10 @@ abstract class MediaTools {
   /// The bits per second of [file]'s first sound stream, else of the whole
   /// file, or null when neither is known.
   Future<int?> bitrate(File file);
+
+  /// The silences in the first sound stream of [file]: stretches of half a
+  /// second or more below -35 dB.
+  Future<List<Silence>> silences(File file);
 
   /// Writes the first sound stream of [input] to [output] as Ogg Opus for
   /// speech: rumble below 80 Hz cut, loudness evened out, mono at 16 kHz and
@@ -143,12 +170,37 @@ class FfmpegMediaTools implements MediaTools {
     ], 'converting for playback');
   }
 
-  Future<void> _run(List<String> arguments, String what) async {
+  @override
+  Future<List<Silence>> silences(File file) async {
+    final log = await _run(
+      [
+        '-i',
+        file.path,
+        '-map',
+        '0:a:0',
+        '-af',
+        'silencedetect=noise=-35dB:d=0.5',
+        '-f',
+        'null',
+        '-',
+      ],
+      'finding silences',
+      logLevel: 'info',
+    );
+    return parseSilences(log);
+  }
+
+  /// Runs ffmpeg with [arguments] and returns its log.
+  Future<String> _run(
+    List<String> arguments,
+    String what, {
+    String logLevel = 'error',
+  }) async {
     final done = Completer<void>();
     final session = await FFmpegKit.executeWithArgumentsAsync([
       '-hide_banner',
       '-loglevel',
-      'error',
+      logLevel,
       '-y',
       ...arguments,
     ], (_) => done.complete());
@@ -156,9 +208,9 @@ class FfmpegMediaTools implements MediaTools {
     await done.future;
     _sessionId = null;
     final code = await session.getReturnCode();
-    if (ReturnCode.isSuccess(code)) return;
     if (ReturnCode.isCancel(code)) throw const MediaException('cancelled');
     final logs = (await session.getAllLogsAsString() ?? '').trim();
+    if (ReturnCode.isSuccess(code)) return logs;
     final tail = logs.length > 300 ? logs.substring(logs.length - 300) : logs;
     throw MediaException('$what failed: $tail');
   }

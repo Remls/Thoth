@@ -9,6 +9,7 @@ import 'languages.dart';
 import 'library.dart';
 import 'media_tools.dart';
 import 'prompts.dart';
+import 'rechunk.dart';
 import 'ruby.dart';
 import 'srt.dart';
 
@@ -59,8 +60,50 @@ Future<File> _uploadAudio(
   return prepared;
 }
 
+/// The start of each part, in seconds, that [total] seconds of audio is
+/// transcribed in. Audio up to [chunkMaxMinutes] long is one part. Longer
+/// audio is cut about every [chunkTargetMinutes], each cut moved to the
+/// middle of the longest of [silences] within a minute of it.
+List<double> planParts(double total, List<Silence> silences) {
+  const target = chunkTargetMinutes * 60.0;
+  const max = chunkMaxMinutes * 60.0;
+  if (total <= max) return const [0];
+  final count = planChunkCount(total, target, max);
+  return [0, for (var i = 1; i < count; i++) _cutNear(i * target, silences)];
+}
+
+double _cutNear(double mark, List<Silence> silences) {
+  Silence? best;
+  for (final s in silences) {
+    if (((s.start + s.end) / 2 - mark).abs() > 60) continue;
+    if (best == null || s.end - s.start > best.end - best.start) best = s;
+  }
+  return best == null ? mark : (best.start + best.end) / 2;
+}
+
+/// The part starts for [audio], from its length and silences.
+Future<List<double>> _partStarts(Job job, File audio, MediaTools? media) async {
+  if (media == null) return const [0];
+  final total = await media.duration(audio);
+  if (total == null || total <= chunkMaxMinutes * 60) return const [0];
+  job.setStatus('Finding pauses to cut at');
+  job.onCancel = media.cancel;
+  try {
+    return planParts(total, await media.silences(audio));
+  } finally {
+    job.onCancel = null;
+  }
+}
+
+/// The last [count] text lines of [srt].
+String _lastLines(String srt, int count) {
+  final lines = srtToPlaintext(srt).trim().split('\n');
+  return lines.skip(lines.length > count ? lines.length - count : 0).join('\n');
+}
+
 /// Transcribes [recording] within [job]: upload, streamed generation, then
-/// the transcript, plain text and language sidecars.
+/// the transcript, plain text and language sidecars. Long audio is cut into
+/// parts that are uploaded and transcribed one after another.
 Future<void> transcribeRecording(
   Job job, {
   required Library library,
@@ -71,49 +114,71 @@ Future<void> transcribeRecording(
   MediaTools? media,
   Duration pollInterval = const Duration(seconds: 2),
 }) async {
-  final prepared = File(
-    p.join(library.sidecarDir(recording).path, '.upload.tmp.opus'),
-  );
+  final dir = library.sidecarDir(recording);
+  final prepared = File(p.join(dir.path, '.upload.tmp.opus'));
+  File? piece;
   final gemini = GeminiClient(apiKey: apiKey, client: job.openClient());
-  GeminiFile? remote;
   try {
     final audio = await _uploadAudio(job, recording, prepared, media);
-    final mimeType = _mimeTypes[p.extension(audio.path).toLowerCase()]!;
-    final megabytes = (await audio.length() / 1e6).toStringAsFixed(1);
-    job.resetOutput();
-    job.setStatus('Uploading $megabytes MB');
-    var lastPercent = -1;
-    remote = await gemini.upload(
-      audio,
-      mimeType,
-      onProgress: (fraction) {
-        final percent = (fraction * 100).floor();
-        if (percent == lastPercent) return;
-        lastPercent = percent;
-        job.setStatus('Uploading $megabytes MB ($percent%)');
-      },
+    final ext = p.extension(audio.path).toLowerCase();
+    final mimeType = _mimeTypes[ext]!;
+    final starts = await _partStarts(job, audio, media);
+    String background(String prompt) => withBackground(
+      prompt,
+      title: p.basenameWithoutExtension(recording.path),
+      note: library.contextOf(recording),
     );
-    job.setStatus('Waiting for Gemini to process the file');
-    remote = await gemini.waitUntilActive(remote, interval: pollInterval);
-
-    job.setStatus('Transcribing ${language.name} with $model');
-    final chunks = gemini.generateStream(
-      model: model,
-      prompt: withBackground(
-        buildTranscriptionPrompt(language),
-        title: p.basenameWithoutExtension(recording.path),
-        note: library.contextOf(recording),
-      ),
-      file: remote,
-    );
-    await for (final chunk in chunks) {
-      job.appendOutput(chunk);
+    final prompt = buildTranscriptionPrompt(language);
+    final parts = <String>[];
+    for (var i = 0; i < starts.length; i++) {
+      var file = audio;
+      if (starts.length > 1) {
+        dir.createSync(recursive: true);
+        piece = File(p.join(dir.path, '.upload.part.tmp$ext'));
+        job.onCancel = media!.cancel;
+        try {
+          await media.split(
+            audio,
+            piece,
+            start: starts[i],
+            length: i + 1 < starts.length ? starts[i + 1] - starts[i] : null,
+          );
+        } finally {
+          job.onCancel = null;
+        }
+        file = piece;
+      }
+      parts.add(
+        await _transcribePart(
+          job,
+          gemini,
+          apiKey: apiKey,
+          file: file,
+          mimeType: mimeType,
+          model: model,
+          language: language,
+          prompt: background(
+            starts.length == 1
+                ? prompt
+                : forPart(
+                    prompt,
+                    part: i + 1,
+                    parts: starts.length,
+                    previous: i == 0
+                        ? ''
+                        : _lastLines(stripRuby(parts.last), 10),
+                  ),
+          ),
+          part: starts.length == 1 ? null : (i + 1, starts.length),
+          pollInterval: pollInterval,
+        ),
+      );
     }
 
-    final withReadings = cleanModelSrt(job.output.toString());
+    final withReadings = joinSrtParts(parts, starts);
     final srt = stripRuby(withReadings);
     if (srt.isEmpty) throw const JobFailure('empty response from Gemini');
-    library.sidecarDir(recording).createSync(recursive: true);
+    dir.createSync(recursive: true);
     final furigana = library.sidecarFile(recording, Sidecar.furigana);
     if (hasRuby(withReadings)) {
       furigana.writeAsStringSync('$withReadings\n');
@@ -130,9 +195,63 @@ Future<void> transcribeRecording(
         .sidecarFile(recording, Sidecar.lang)
         .writeAsStringSync('${language.code}\n');
   } finally {
-    if (prepared.existsSync()) prepared.deleteSync();
-    final dir = prepared.parent;
+    for (final f in [prepared, ?piece]) {
+      if (f.existsSync()) f.deleteSync();
+    }
     if (dir.existsSync() && dir.listSync().isEmpty) dir.deleteSync();
+  }
+}
+
+/// Uploads [file], transcribes it with [prompt] and returns the cleaned SRT,
+/// readings included. [part] is this part's number from 1 and the count,
+/// when the audio is cut into parts.
+Future<String> _transcribePart(
+  Job job,
+  GeminiClient gemini, {
+  required String apiKey,
+  required File file,
+  required String mimeType,
+  required String model,
+  required Language language,
+  required String prompt,
+  required (int, int)? part,
+  required Duration pollInterval,
+}) async {
+  void status(String text) => job.setStatus(
+    part == null
+        ? text
+        : 'Part ${part.$1} of ${part.$2}: '
+              '${text[0].toLowerCase()}${text.substring(1)}',
+  );
+  GeminiFile? remote;
+  try {
+    final megabytes = (await file.length() / 1e6).toStringAsFixed(1);
+    job.resetOutput();
+    status('Uploading $megabytes MB');
+    var lastPercent = -1;
+    remote = await gemini.upload(
+      file,
+      mimeType,
+      onProgress: (fraction) {
+        final percent = (fraction * 100).floor();
+        if (percent == lastPercent) return;
+        lastPercent = percent;
+        status('Uploading $megabytes MB ($percent%)');
+      },
+    );
+    status('Waiting for Gemini to process the file');
+    remote = await gemini.waitUntilActive(remote, interval: pollInterval);
+
+    status('Transcribing ${language.name} with $model');
+    await for (final chunk in gemini.generateStream(
+      model: model,
+      prompt: prompt,
+      file: remote,
+    )) {
+      job.appendOutput(chunk);
+    }
+    return cleanModelSrt(job.output.toString());
+  } finally {
     if (remote != null) unawaited(_deleteRemote(job, apiKey, remote.name));
   }
 }

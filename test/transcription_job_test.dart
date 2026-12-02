@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:transcripts/job.dart';
 import 'package:transcripts/library.dart';
+import 'package:transcripts/media_tools.dart';
 import 'package:transcripts/prompts.dart';
 import 'package:transcripts/transcription_job.dart';
 
@@ -216,7 +217,11 @@ void main() {
       await pumpEventQueue();
 
       expect(j.state, JobState.done, reason: j.error);
-      expect(media.calls, ['bitrate talk.mp3', 'prepare talk.mp3']);
+      expect(media.calls, [
+        'bitrate talk.mp3',
+        'prepare talk.mp3',
+        'duration .upload.tmp.opus',
+      ]);
       expect(uploads, ['prepared sound']);
       expect(
         library
@@ -235,7 +240,7 @@ void main() {
       await pumpEventQueue();
 
       expect(j.state, JobState.done, reason: j.error);
-      expect(media.calls, ['bitrate talk.opus']);
+      expect(media.calls, ['bitrate talk.opus', 'duration talk.opus']);
       expect(uploads, ['small']);
     });
 
@@ -245,7 +250,11 @@ void main() {
       final j = job((req) => _sse(srtReply(req)), media: media);
       await j.run();
 
-      expect(media.calls, ['bitrate talk.m4a', 'prepare talk.m4a']);
+      expect(media.calls, [
+        'bitrate talk.m4a',
+        'prepare talk.m4a',
+        'duration .upload.tmp.opus',
+      ]);
     });
 
     test('prepares a video without reading its bitrate', () async {
@@ -256,7 +265,7 @@ void main() {
       await pumpEventQueue();
 
       expect(j.state, JobState.done, reason: j.error);
-      expect(media.calls, ['prepare talk.mp4']);
+      expect(media.calls, ['prepare talk.mp4', 'duration .upload.tmp.opus']);
       expect(uploads, ['prepared film']);
     });
 
@@ -269,6 +278,124 @@ void main() {
       expect(j.state, JobState.failed);
       expect(uploads, isEmpty);
       expect(library.sidecarDir(recording.file).existsSync(), isFalse);
+    });
+  });
+
+  group('parts', () {
+    test('parseSilences pairs starts with ends and drops an open one', () {
+      expect(
+        parseSilences(
+          '[silencedetect @ 0x1] silence_start: -0.012\n'
+          '[silencedetect @ 0x1] silence_end: 1.5 | silence_duration: 1.51\n'
+          'size=N/A time=00:10:00.00\n'
+          '[silencedetect @ 0x1] silence_start: 598.25\n'
+          '[silencedetect @ 0x1] silence_end: 600.75 | silence_duration: 2.5\n'
+          '[silencedetect @ 0x1] silence_start: 1490\n',
+        ),
+        [(start: 0.0, end: 1.5), (start: 598.25, end: 600.75)],
+      );
+    });
+
+    test('audio up to 15 minutes is one part', () {
+      expect(planParts(900, const []), [0]);
+    });
+
+    test('longer audio is cut every 10 minutes, the rest joining the last', () {
+      expect(planParts(1500, const []), [0, 600, 1200]);
+      expect(planParts(1450, const []), [0, 600]);
+    });
+
+    test('a cut moves to the longest silence within a minute', () {
+      expect(
+        planParts(1500, const [
+          (start: 530, end: 538),
+          (start: 590, end: 591),
+          (start: 640, end: 644),
+          (start: 1100, end: 1130),
+        ]),
+        [0, 642, 1200],
+      );
+    });
+
+    test('a part prompt names the part and carries the lines before it', () {
+      expect(
+        forPart('PROMPT', part: 2, parts: 3, previous: 'Speaker 1: hi\n'),
+        'This audio is part 2 of 3 of a longer recording. Start the '
+        'timestamps from 00:00:00,000 at the start of this part.\n'
+        'The transcript of the part before it ends with these lines:\n'
+        '"""\n'
+        'Speaker 1: hi\n'
+        '"""\n'
+        'Use the same speaker labels for the same people where you can tell '
+        'who they are.\n'
+        '\n'
+        'PROMPT',
+      );
+      expect(
+        forPart('PROMPT', part: 1, parts: 3),
+        'This audio is part 1 of 3 of a longer recording. Start the '
+        'timestamps from 00:00:00,000 at the start of this part.\n'
+        '\n'
+        'PROMPT',
+      );
+    });
+
+    test('long audio is transcribed in parts and joined', () async {
+      final file = File(p.join(root.path, 'folder', 'talk.mp3'))
+        ..writeAsStringSync('x' * 1500);
+      recording = library.describe(file);
+      final media = FakeMediaTools()
+        ..bitratesByName['talk.mp3'] = 24000
+        ..silencesByName['talk.mp3'] = const [(start: 1190, end: 1194)];
+      final prompts = <String>[];
+      final j = job((req) {
+        prompts.add(
+          (jsonDecode(req.body) as Map)['contents'][0]['parts'][0]['text'],
+        );
+        return _sse(
+          '1\n00:00:01,000 --> 00:00:02,000\n'
+          'Speaker 1: part ${prompts.length}\n',
+        );
+      }, media: media);
+      await j.run();
+      await pumpEventQueue();
+
+      expect(j.state, JobState.done, reason: j.error);
+      expect(media.calls, [
+        'bitrate talk.mp3',
+        'duration talk.mp3',
+        'silences talk.mp3',
+        'split 0.0 600.0',
+        'split 600.0 592.0',
+        'split 1192.0 end',
+      ]);
+      expect(uploads.map((u) => u.length), [600, 592, 308]);
+      final base = buildTranscriptionPrompt(shipped('ja'));
+      expect(prompts, [
+        withBackground(forPart(base, part: 1, parts: 3), title: 'talk'),
+        withBackground(
+          forPart(base, part: 2, parts: 3, previous: 'Speaker 1: part 1'),
+          title: 'talk',
+        ),
+        withBackground(
+          forPart(base, part: 3, parts: 3, previous: 'Speaker 1: part 2'),
+          title: 'talk',
+        ),
+      ]);
+      expect(
+        sidecar(Sidecar.transcriptSrt),
+        '1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: part 1\n\n'
+        '2\n00:10:01,000 --> 00:10:02,000\nSpeaker 1: part 2\n\n'
+        '3\n00:19:53,000 --> 00:19:54,000\nSpeaker 1: part 3\n',
+      );
+      expect(
+        library
+            .sidecarDir(recording.file)
+            .listSync()
+            .map((e) => p.basename(e.path))
+            .where((n) => n.contains('tmp')),
+        isEmpty,
+      );
     });
   });
 }

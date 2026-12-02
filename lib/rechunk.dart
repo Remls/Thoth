@@ -39,6 +39,12 @@ List<File> familyMembers(File recording) {
   return [for (final (_, f) in found) f];
 }
 
+/// The usual length of a chunk, in minutes.
+const chunkTargetMinutes = 10;
+
+/// The longest a chunk may be, in minutes.
+const chunkMaxMinutes = 15;
+
 /// How many chunks of [target] seconds a recording of [total] seconds is cut
 /// into. A final piece shorter than [max] minus [target] is merged into the
 /// chunk before it, so the last chunk is at most [max] long.

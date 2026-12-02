@@ -192,6 +192,31 @@ String splitInlineSpeakers(String srt) {
   return out.join('\n');
 }
 
+/// [srts] as one SRT, each part's cues shifted by its start in [starts],
+/// in seconds, and all numbered from 1. Blocks without a timestamp line are
+/// dropped. Expects normalized timestamps.
+String joinSrtParts(List<String> srts, List<double> starts) {
+  final blocks = <String>[];
+  for (final (i, srt) in srts.indexed) {
+    final offset = (starts[i] * 1000).round();
+    for (final block in srt.replaceAll('\r', '').split(RegExp(r'\n\s*\n+'))) {
+      final lines = block.trim().split('\n');
+      final at = lines.indexWhere((l) => _cueTs.hasMatch(l.trim()));
+      if (at < 0) continue;
+      final m = _cueTs.firstMatch(lines[at].trim())!;
+      blocks.add(
+        [
+          '${blocks.length + 1}',
+          '${_msToTs(_tsToMs(m, 1) + offset)} --> '
+              '${_msToTs(_tsToMs(m, 5) + offset)}',
+          ...lines.skip(at + 1),
+        ].join('\n'),
+      );
+    }
+  }
+  return blocks.join('\n\n');
+}
+
 /// The cue text lines of an SRT, without numbers or timestamps.
 String srtToPlaintext(String srt) {
   final out = <String>[];

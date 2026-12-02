@@ -1,0 +1,7 @@
+Instructions from the person who asked for this translation. Follow them where they apply, without changing the SRT structure:
+"""
+Line one.
+Line two.
+"""
+
+<prompt>

@@ -108,6 +108,11 @@ void main() {
       fixture('background_prompt'),
     );
     expect(
+      withInstructions('<prompt>\n', ' Line one.\nLine two. '),
+      fixture('instructions_prompt'),
+    );
+    expect(withInstructions('<prompt>\n', ' \n '), '<prompt>\n');
+    expect(
       withBackground('<prompt>\n', title: 'Title', note: '  '),
       fixture('background_prompt_no_note'),
     );
@@ -322,6 +327,49 @@ void main() {
     ]);
     expect(read('.a/translation.srt'), english);
     expect(read('.a/translation.dv.srt'), 'translated\n');
+  });
+
+  test('instructions go with each pass of a translation', () async {
+    final rec = touch('a.mp3');
+    touch('.a/transcript.srt', _srt);
+    touch('.a/lang', 'ja\n');
+    final sent = <String>[];
+    final job = TranslationJob(
+      library: library,
+      recording: rec,
+      generator: _gemini,
+      languages: LanguageList(root),
+      to: 'dv',
+      viaEnglish: true,
+      instructions: 'Keep the term as is.',
+      clientFactory: () => MockClient((req) async {
+        sent.add(_parts(req).$1);
+        return _geminiText('1\n00:00:01,000 --> 00:00:02,000\nx\n');
+      }),
+    );
+    await job.run();
+
+    expect(job.state, JobState.done, reason: job.error);
+    expect(sent, [
+      withBackground(
+        withInstructions(
+          buildTranslationPrompt(shipped('ja'), shipped('en')),
+          'Keep the term as is.',
+        ),
+        title: 'a',
+      ),
+      withBackground(
+        withInstructions(
+          buildTranslationPrompt(
+            shipped('en'),
+            shipped('dv'),
+            original: shipped('ja'),
+          ),
+          'Keep the term as is.',
+        ),
+        title: 'a',
+      ),
+    ]);
   });
 
   test('an English recording translates from its transcript', () async {

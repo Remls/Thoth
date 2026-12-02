@@ -55,6 +55,22 @@ String withBackground(
   ].join('\n');
 }
 
+/// [prompt] after the user's [instructions] for this one translation, or
+/// [prompt] alone when there are none.
+String withInstructions(String prompt, String instructions) {
+  final trimmed = instructions.trim();
+  if (trimmed.isEmpty) return prompt;
+  return [
+    'Instructions from the person who asked for this translation. Follow '
+        'them where they apply, without changing the SRT structure:',
+    '"""',
+    trimmed,
+    '"""',
+    '',
+    prompt,
+  ].join('\n');
+}
+
 /// [prompt] for one piece of a recording cut into [parts], the one numbered
 /// [part] from 1, with [previous]: the last lines of the piece before it.
 String forPart(

@@ -155,6 +155,7 @@ Future<String> _generate(
 /// translation and, when the model adds readings, the translation with them.
 /// A recording in another language that has an English translation is
 /// translated from the English, with the transcript as a reference.
+/// [instructions] are the user's notes for this translation only.
 Future<void> translateRecording(
   Job job,
   Library library,
@@ -162,6 +163,7 @@ Future<void> translateRecording(
   TextGenerator generator,
   LanguageList languages, {
   String to = englishLang,
+  String instructions = '',
 }) async {
   final srt = library.sidecarFile(recording, Sidecar.transcriptSrt);
   if (!srt.existsSync()) throw const JobFailure('no source transcript');
@@ -173,16 +175,19 @@ Future<void> translateRecording(
     job,
     generator,
     prompt: _aboutRecording(
-      viaEnglish
-          ? buildTranslationPrompt(
-              languages.resolve(englishLang),
-              languages.resolve(to),
-              original: languages.resolve(lang),
-            )
-          : buildTranslationPrompt(
-              languages.resolve(lang),
-              languages.resolve(to),
-            ),
+      withInstructions(
+        viaEnglish
+            ? buildTranslationPrompt(
+                languages.resolve(englishLang),
+                languages.resolve(to),
+                original: languages.resolve(lang),
+              )
+            : buildTranslationPrompt(
+                languages.resolve(lang),
+                languages.resolve(to),
+              ),
+        instructions,
+      ),
       library,
       recording,
     ),
@@ -244,6 +249,7 @@ class TranslationJob extends Job {
     required this.languages,
     this.to = englishLang,
     this.viaEnglish = false,
+    this.instructions = '',
     super.clientFactory,
   });
 
@@ -258,11 +264,21 @@ class TranslationJob extends Job {
   /// Whether to translate into English first and then from the English.
   final bool viaEnglish;
 
+  /// The user's notes for this translation, sent with each pass.
+  final String instructions;
+
   @override
   Future<void> perform() async {
     if (viaEnglish) {
       setStatus('Translating into English with ${generator.model}');
-      await translateRecording(this, library, recording, generator, languages);
+      await translateRecording(
+        this,
+        library,
+        recording,
+        generator,
+        languages,
+        instructions: instructions,
+      );
     }
     setStatus(
       'Translating into ${languages.resolve(to).name} with ${generator.model}',
@@ -274,6 +290,7 @@ class TranslationJob extends Job {
       generator,
       languages,
       to: to,
+      instructions: instructions,
     );
   }
 }

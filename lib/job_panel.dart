@@ -99,16 +99,20 @@ class LanguageDropdown extends StatelessWidget {
   }
 }
 
-/// The optional note about a recording that goes to the model with it.
+/// An optional note that goes to the model with a recording.
 class ContextField extends StatefulWidget {
   const ContextField({
     super.key,
     required this.initialText,
     required this.onChanged,
+    this.label = 'Context (optional)',
+    this.hint = 'Names, topics or terms that come up',
   });
 
   final String initialText;
   final ValueChanged<String> onChanged;
+  final String label;
+  final String hint;
 
   @override
   State<ContextField> createState() => _ContextFieldState();
@@ -134,11 +138,11 @@ class _ContextFieldState extends State<ContextField> {
         minLines: 2,
         maxLines: 5,
         textCapitalization: .sentences,
-        decoration: const InputDecoration(
-          labelText: 'Context (optional)',
-          hintText: 'Names, topics or terms that come up',
+        decoration: InputDecoration(
+          labelText: widget.label,
+          hintText: widget.hint,
           alignLabelWithHint: true,
-          border: OutlineInputBorder(),
+          border: const OutlineInputBorder(),
         ),
       ),
     );

@@ -402,11 +402,13 @@ class Session extends ChangeNotifier {
   }
 
   /// Starts translating [r] into [lang], into English first when
-  /// [viaEnglish]. Returns a message instead when a setting is missing.
+  /// [viaEnglish], with the user's [instructions] for this translation.
+  /// Returns a message instead when a setting is missing.
   String? startTranslation(
     Recording r,
     String lang, {
     bool viaEnglish = false,
+    String instructions = '',
   }) {
     final (generator, problem) = TextGenerator.fromSettings(settings);
     if (generator == null) return problem;
@@ -420,6 +422,7 @@ class Session extends ChangeNotifier {
         languages: languages,
         to: lang,
         viaEnglish: viaEnglish,
+        instructions: instructions,
       ),
       lang: lang,
     );

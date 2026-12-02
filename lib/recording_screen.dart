@@ -116,6 +116,13 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   var _context = '';
   String? _contextPath;
 
+  /// The instructions typed in the translation panel for the open recording.
+  var _instructions = '';
+  String? _instructionsPath;
+
+  /// Raised whenever the translation panel's instructions are cleared.
+  var _instructionsRound = 0;
+
   /// The language chosen for the open recording in the transcription panel.
   var _transcribeLang = '';
   String? _transcribeLangPath;
@@ -544,6 +551,45 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     return _context;
   }
 
+  /// The instructions typed for translating [recording], empty for a
+  /// recording just opened.
+  String _instructionsFor(Recording recording) {
+    if (_instructionsPath != recording.relPath) {
+      _instructionsPath = recording.relPath;
+      _instructions = '';
+    }
+    return _instructions;
+  }
+
+  /// A field for [recording]'s translation instructions, which go with one
+  /// translation and are not saved.
+  Widget _instructionsField({
+    Key? key,
+    required String initialText,
+    required ValueChanged<String> onChanged,
+  }) => ContextField(
+    key: key,
+    initialText: initialText,
+    onChanged: onChanged,
+    label: 'Instructions (optional)',
+    hint: 'Terms and how to translate them',
+  );
+
+  /// Starts a translation from the panel with its instructions, then clears
+  /// them.
+  void _translateFromPanel(
+    Recording recording,
+    _Tab tab, {
+    bool viaEnglish = false,
+  }) {
+    final instructions = _instructionsFor(recording);
+    setState(() {
+      _instructions = '';
+      _instructionsRound++;
+    });
+    _start(recording, tab, viaEnglish: viaEnglish, instructions: instructions);
+  }
+
   /// The language chosen for transcribing [recording], starting from the
   /// default in Settings.
   String _transcribeLangFor(Recording recording) {
@@ -565,6 +611,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     String? note,
     String? into,
     bool viaEnglish = false,
+    String instructions = '',
   }) {
     final previous = _shownLang(tab);
     final target = into ?? previous;
@@ -581,6 +628,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
         recording,
         target,
         viaEnglish: viaEnglish,
+        instructions: instructions,
       ),
       _Tab.summary => _session.startSummary(recording, target),
     };
@@ -628,13 +676,19 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
         ? recording.lang
         : _session.transcribeLang;
     var note = _session.library.contextOf(recording.file);
+    var instructions = '';
     final confirmed = await confirmRegenerate(
       context,
       what: tab == _Tab.transcript
           ? tab.noun
           : '${_session.languages.resolve(_shownLang(tab)).name} ${tab.noun}',
-      options: tab != _Tab.transcript
+      options: tab == _Tab.summary
           ? null
+          : tab == _Tab.translation
+          ? _instructionsField(
+              initialText: '',
+              onChanged: (text) => instructions = text,
+            )
           : StatefulBuilder(
               builder: (context, setDialogState) => Column(
                 mainAxisSize: .min,
@@ -657,7 +711,13 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
             ),
     );
     if (confirmed && mounted) {
-      _start(recording, tab, lang: lang, note: note);
+      _start(
+        recording,
+        tab,
+        lang: lang,
+        note: note,
+        instructions: instructions,
+      );
     }
   }
 
@@ -978,21 +1038,35 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
             secondary: englishFirst
                 ? (
                     'English first',
-                    () => _start(recording, tab, viaEnglish: true),
+                    () => _translateFromPanel(recording, tab, viaEnglish: true),
                   )
                 : null,
             options: recording.hasTranscript
-                ? LanguageRow(
-                    label: 'Language',
-                    languages: _session.languages,
-                    lookup: _session.languageLookup,
-                    value: target.code,
-                    exclude: {recording.lang},
-                    onChanged: _session.showTranslation,
+                ? Column(
+                    mainAxisSize: .min,
+                    children: [
+                      LanguageRow(
+                        label: 'Language',
+                        languages: _session.languages,
+                        lookup: _session.languageLookup,
+                        value: target.code,
+                        exclude: {recording.lang},
+                        onChanged: _session.showTranslation,
+                      ),
+                      const SizedBox(height: 16),
+                      _instructionsField(
+                        key: ValueKey(
+                          '${recording.relPath}:instructions:'
+                          '$_instructionsRound',
+                        ),
+                        initialText: _instructionsFor(recording),
+                        onChanged: (text) => _instructions = text,
+                      ),
+                    ],
                   )
                 : null,
             onStart: recording.hasTranscript
-                ? () => _start(recording, tab)
+                ? () => _translateFromPanel(recording, tab)
                 : null,
           );
           if (!recording.hasTranslation) return panel;
@@ -1138,6 +1212,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     final summary = tab == _Tab.summary;
     String? lang = _newLang(recording, tab);
     var viaEnglish = false;
+    var instructions = '';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -1177,6 +1252,13 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                     contentPadding: EdgeInsets.zero,
                   ),
                 ],
+                if (!summary) ...[
+                  const SizedBox(height: 16),
+                  _instructionsField(
+                    initialText: instructions,
+                    onChanged: (text) => instructions = text,
+                  ),
+                ],
               ],
             ),
             actions: [
@@ -1202,6 +1284,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
       tab,
       into: chosen,
       viaEnglish: !summary && viaEnglish && _suggestEnglish(recording, chosen),
+      instructions: summary ? '' : instructions,
     );
   }
 

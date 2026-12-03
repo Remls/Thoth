@@ -214,10 +214,10 @@ void main() {
       'size a.mp4',
       'duration a.mp4',
       'streams a.mp4',
-      'burn a.mp4 64x36 14 10 sound card ${64 * 36 * 4} 3.0s corner 2 0 30',
+      'burn a.mp4 64x36 8 10 sound card ${64 * 36 * 4} 3.0s corner 2 0 30',
     ]);
     expect(media.frameSizes, hasLength(30));
-    expect(media.frameSizes.toSet(), {64 * 14 * 4});
+    expect(media.frameSizes.toSet(), {64 * 8 * 4});
     expect(video.readAsStringSync(), 'video 30');
   });
 
@@ -244,7 +244,7 @@ void main() {
       await tester.runAsync(job.run);
 
       expect(job.state, JobState.done, reason: job.error);
-      expect(media.calls.last, 'burn a.mp4 64x36 14 10 sound$extra');
+      expect(media.calls.last, 'burn a.mp4 64x36 8 10 sound$extra');
       expect(media.cornerFrames, watermark == Watermark.icon ? 90 : 0);
     });
   }
@@ -294,9 +294,9 @@ void main() {
     expect(job.state, JobState.done, reason: job.error);
     expect(
       media.calls.last,
-      'burn a.mp4 64x36 14 10 sound clip 1.5 2.5 corner 2 0 30',
+      'burn a.mp4 64x36 0 10 sound clip 1.5 2.5 corner 2 0 30',
     );
-    expect(media.frameSizes, hasLength(25));
+    expect(media.frameSizes, isEmpty);
     expect(media.cornerFrames, 75);
     expect(job.moment.value?.source, closeTo(3.5, 1e-9));
     expect(job.moment.value?.frame, isNull);

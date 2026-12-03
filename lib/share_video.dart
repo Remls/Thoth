@@ -321,52 +321,93 @@ final _brandPictures = <(Color, Color, bool), ui.Picture>{};
 final _subtitlePictures =
     <(String, double, double, bool, double), ui.Picture>{};
 
+/// How far up from the bottom of a frame of [size] the subtitles of [text]
+/// reach, in [language]'s text size, laid out as [paintSubtitle] draws
+/// them.
+double subtitleReach(String text, Size size, Language? language) {
+  final block = _SubtitleBlock(size, text, language);
+  final reach = block.reach;
+  block.dispose();
+  return reach;
+}
+
+/// [text] laid out as subtitles at the bottom of a frame of [size]: one
+/// dark box a line, in [language]'s text size and each line's direction.
+class _SubtitleBlock {
+  _SubtitleBlock(Size size, String text, this.language)
+    : fontSize = size.height * 0.045,
+      margin = size.height / 30,
+      width = size.width,
+      height = size.height {
+    final scaler = TextScaler.linear(language?.textScale ?? 1);
+    final style = TextStyle(
+      color: Colors.white,
+      fontSize: fontSize,
+      fontWeight: FontWeight.w500,
+      height: 1.35,
+      fontFamilyFallback: const ['Faruma'],
+    );
+    final maxWidth = math.min(
+      size.width - 2 * margin - fontSize * 0.6,
+      scaler.scale(fontSize) * 26,
+    );
+    lines = [
+      for (final line in text.split('\n'))
+        if (line.trim().isNotEmpty) _SubtitleLine(line.trim(), style, scaler),
+    ];
+    for (final line in lines) {
+      line.layout(maxWidth, rtl: language?.rtl ?? false);
+    }
+  }
+
+  final Language? language;
+  final double fontSize;
+  final double margin;
+  final double width;
+  final double height;
+  late final List<_SubtitleLine> lines;
+
+  double get _padX => fontSize * 0.27;
+  double get _padY => fontSize * 0.07;
+  double get _gap => fontSize * 0.13;
+
+  /// How far up from the bottom of the frame the boxes reach.
+  double get reach =>
+      margin +
+      lines.fold(0.0, (sum, l) => sum + l.painter.height + 2 * _padY + _gap);
+
+  void paint(Canvas canvas) {
+    var top = height - reach;
+    final band = Paint()..color = Colors.black.withValues(alpha: 0.75);
+    for (final line in lines) {
+      final painter = line.painter;
+      top += _gap;
+      final box = Rect.fromLTWH(
+        (width - painter.width) / 2 - _padX,
+        top,
+        painter.width + 2 * _padX,
+        painter.height + 2 * _padY,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(box, Radius.circular(fontSize * 0.13)),
+        band,
+      );
+      line.paint(canvas, Offset(box.left + _padX, box.top + _padY));
+      top = box.bottom;
+    }
+  }
+
+  void dispose() {
+    for (final line in lines) {
+      line.painter.dispose();
+    }
+  }
+}
+
 void _drawSubtitle(Canvas canvas, Size size, String text, Language? language) {
-  final fontSize = size.height * 0.045;
-  final scaler = TextScaler.linear(language?.textScale ?? 1);
-  final style = TextStyle(
-    color: Colors.white,
-    fontSize: fontSize,
-    fontWeight: FontWeight.w500,
-    height: 1.35,
-    fontFamilyFallback: const ['Faruma'],
-  );
-  final margin = size.height / 30;
-  final maxWidth = math.min(
-    size.width - 2 * margin - fontSize * 0.6,
-    scaler.scale(fontSize) * 26,
-  );
-  final padX = fontSize * 0.27;
-  final padY = fontSize * 0.07;
-  final gap = fontSize * 0.13;
-  final lines = [
-    for (final line in text.split('\n'))
-      if (line.trim().isNotEmpty) _SubtitleLine(line.trim(), style, scaler),
-  ];
-  for (final line in lines) {
-    line.layout(maxWidth, rtl: language?.rtl ?? false);
-  }
-  var top =
-      size.height -
-      margin -
-      lines.fold(0.0, (sum, l) => sum + l.painter.height + 2 * padY + gap);
-  final band = Paint()..color = Colors.black.withValues(alpha: 0.75);
-  for (final line in lines) {
-    final painter = line.painter;
-    top += gap;
-    final box = Rect.fromLTWH(
-      (size.width - painter.width) / 2 - padX,
-      top,
-      painter.width + 2 * padX,
-      painter.height + 2 * padY,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(box, Radius.circular(fontSize * 0.13)),
-      band,
-    );
-    line.paint(canvas, Offset(box.left + padX, box.top + padY));
-    top = box.bottom;
-  }
+  final block = _SubtitleBlock(size, text, language);
+  block.paint(canvas);
+  block.dispose();
 }
 
 /// One subtitle line, with readings above its words when it has them in
@@ -410,7 +451,6 @@ class _SubtitleLine {
   void paint(Canvas canvas, Offset offset) {
     painter.paint(canvas, offset);
     if (_ruby) _paintReadings(canvas, offset);
-    painter.dispose();
   }
 
   void _paintReadings(Canvas canvas, Offset offset) {
@@ -792,10 +832,17 @@ class VideoSubtitlesJob extends Job with MakesVideo {
     final scale = shorter > _maxShortSide ? _maxShortSide / shorter : 1.0;
     final width = _even(shown.width * scale);
     final height = _even(shown.height * scale);
-    final band = _even(height * 0.42);
     final track = subtitles;
     final cues = _cues(library, recording, subtitles, readings, trim);
     final language = languages.resolve(track?.lang ?? recording.lang);
+    final frame = Size(width.toDouble(), height.toDouble());
+    var reach = 0.0;
+    for (final cue in cues) {
+      final text = subtitleText(cue).trim();
+      if (text.isEmpty) continue;
+      reach = math.max(reach, subtitleReach(text, frame, language));
+    }
+    final band = reach == 0 ? 0 : math.min(height, _even(reach.ceil() + 3));
     final total = (duration * _overlayFps).ceil();
     final hasSound = (await media.streams(file))?.audio != null;
     final endCard = watermark == Watermark.full
@@ -807,6 +854,27 @@ class VideoSubtitlesJob extends Job with MakesVideo {
         : null;
     final corner = cornerLogoBox(width, height);
     final spans = penSpans(cues);
+
+    var making = 'Making the video';
+    var percent = -1;
+
+    /// Reports how far the video has got at [seconds] in, with [subtitle]
+    /// showing, every [every]th of [count] pictures.
+    void report(int i, int count, int every, double seconds, String? text) {
+      if (i % every == 0) {
+        moment.value = (
+          frame: null,
+          source: (clip?.start ?? 0) + seconds,
+          subtitle: text,
+          language: language,
+        );
+      }
+      final done = i * 100 ~/ count;
+      if (done != percent) {
+        percent = done;
+        setStatus('$making ($done%)', progress: i / count);
+      }
+    }
 
     Stream<Uint8List> logo() async* {
       final spring = MoonSpring(spans);
@@ -840,18 +908,16 @@ class VideoSubtitlesJob extends Job with MakesVideo {
         final current = await next!;
         if (i + 1 < count) next = picture(i + 1);
         yield current;
+        if (band == 0) report(i, count, _cornerFps ~/ 2, i / _cornerFps, null);
       }
     }
-
-    var making = 'Making the video';
 
     Stream<Uint8List> frames() async* {
       Uint8List? frame;
       String? drawn;
       var first = true;
       var cue = 0;
-      var percent = -1;
-      for (var i = 0; i < total && !cancelled; i++) {
+      for (var i = 0; i < total && !cancelled && band > 0; i++) {
         final seconds = i / _overlayFps;
         while (cue < cues.length && cues[cue].end <= seconds) {
           cue++;
@@ -871,19 +937,7 @@ class VideoSubtitlesJob extends Job with MakesVideo {
           );
         }
         yield frame!;
-        if (i % (_overlayFps ~/ 2) == 0) {
-          moment.value = (
-            frame: null,
-            source: (clip?.start ?? 0) + seconds,
-            subtitle: text,
-            language: language,
-          );
-        }
-        final done = i * 100 ~/ total;
-        if (done != percent) {
-          percent = done;
-          setStatus('$making ($done%)', progress: i / total);
-        }
+        report(i, total, _overlayFps ~/ 2, seconds, text);
       }
     }
 

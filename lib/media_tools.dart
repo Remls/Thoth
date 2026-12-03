@@ -184,17 +184,16 @@ abstract class MediaTools {
   /// as it plays, or null when it has none.
   Future<({int width, int height})?> videoSize(File file);
 
-  /// Writes an MP4 to [output] of [video], only its [clip] when given, scaled to [width] by [height]
-  /// with a band [band] pixels tall laid over its bottom. [frames] gives the
-  /// band's raw RGBA pictures, with straight alpha, at [fps] a second. With
-  /// [corner], raw RGBA pictures [cornerSize] pixels square at [cornerFps]
-  /// a second, they sit [cornerMargin] pixels in from the top left. With
-  /// [endCard],
-  /// a raw RGBA picture of the full size, it follows for [endSeconds],
-  /// faded in. The picture is H.264 and the first sound stream, when
-  /// [hasSound], AAC, with silence under the end card. [frames] may be
-  /// called again to start over with another encoder, after [onRetry] is
-  /// called.
+  /// Writes an MP4 to [output] of [video], only its [clip] when given,
+  /// scaled to [width] by [height] with a band [band] pixels tall laid over
+  /// its bottom, or none when [band] is 0. [frames] gives the band's raw
+  /// RGBA pictures, with straight alpha, at [fps] a second. With [corner],
+  /// raw RGBA pictures [cornerSize] pixels square at [cornerFps] a second,
+  /// they sit [cornerMargin] pixels in from the top left. With [endCard], a
+  /// raw RGBA picture of the full size, it follows for [endSeconds], faded
+  /// in. The picture is H.264 and the first sound stream, when [hasSound],
+  /// AAC, with silence under the end card. [frames] may be called again to
+  /// start over with another encoder, after [onRetry] is called.
   Future<void> burnSubtitles({
     required File video,
     required File output,
@@ -626,24 +625,36 @@ class FfmpegMediaTools implements MediaTools {
     int cornerFps = 30,
     void Function()? onRetry,
   }) async {
-    final cardInput = endCard == null ? null : 2;
-    final cornerInput = corner == null ? null : (endCard == null ? 2 : 3);
-    final graph = [
-      '[0:v]scale=$width:$height,setsar=1[v]',
-      '[v][1:v]overlay=0:${height - band}:eof_action=pass[banded]',
-      if (cornerInput != null) ...[
-        '[banded][$cornerInput:v]overlay=$cornerMargin:$cornerMargin:'
-            'eof_action=repeat[marked]',
-      ],
-      '[${cornerInput == null ? 'banded' : 'marked'}]format=yuv420p[main]',
-      if (cardInput != null) ...[
+    var next = 1;
+    final bandInput = band > 0 ? next++ : null;
+    final cardInput = endCard != null ? next++ : null;
+    final cornerInput = corner != null ? next++ : null;
+    final graph = ['[0:v]scale=$width:$height,setsar=1[v]'];
+    var picture = 'v';
+    if (bandInput != null) {
+      graph.add(
+        '[v][$bandInput:v]overlay=0:${height - band}:eof_action=pass[banded]',
+      );
+      picture = 'banded';
+    }
+    if (cornerInput != null) {
+      graph.add(
+        '[$picture][$cornerInput:v]overlay=$cornerMargin:$cornerMargin:'
+        'eof_action=repeat[marked]',
+      );
+      picture = 'marked';
+    }
+    graph.add('[$picture]format=yuv420p[main]');
+    if (cardInput != null) {
+      graph.addAll([
         '[$cardInput:v]loop=loop=-1:size=1,trim=duration=$endSeconds,'
             'fps=30,format=yuv420p,setsar=1,fade=t=in:st=0:d=0.4[card]',
         '[main][card]concat=n=2:v=1:a=0,settb=1/60000[out]',
         if (hasSound) '[0:a:0]apad=pad_dur=$endSeconds[sound]',
-      ] else
-        '[main]settb=1/60000[out]',
-    ].join(';');
+      ]);
+    } else {
+      graph.add('[main]settb=1/60000[out]');
+    }
     List<String> raw(String pipe, int w, int h, int rate) => [
       '-f',
       'rawvideo',
@@ -667,12 +678,12 @@ class FfmpegMediaTools implements MediaTools {
           ..._clipArgs(clip),
           '-i',
           video.path,
-          ...raw(pipes[0], width, band, fps),
-          if (endCard != null) ...raw(pipes[1], width, height, 1),
-          if (corner != null)
-            ...raw(pipes.last, cornerSize, cornerSize, cornerFps),
+          if (bandInput != null) ...raw(pipes[bandInput - 1], width, band, fps),
+          if (cardInput != null) ...raw(pipes[cardInput - 1], width, height, 1),
+          if (cornerInput != null)
+            ...raw(pipes[cornerInput - 1], cornerSize, cornerSize, cornerFps),
           '-filter_complex',
-          graph,
+          graph.join(';'),
           '-map',
           '[out]',
           if (hasSound) ...['-map', endCard == null ? '0:a:0' : '[sound]'],
@@ -686,7 +697,7 @@ class FfmpegMediaTools implements MediaTools {
           output.path,
         ],
         [
-          frames(),
+          if (bandInput != null) frames(),
           if (endCard != null) Stream.value(endCard),
           if (corner != null) corner(),
         ],

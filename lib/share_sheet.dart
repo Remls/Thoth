@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'backup.dart';
+import 'furigana_icon.dart';
 import 'job.dart';
 import 'job_panel.dart';
 import 'library.dart';
@@ -553,7 +554,7 @@ class _ShareSheetState extends State<_ShareSheet> {
           SwitchListTile(
             value: readings,
             onChanged: (value) => setState(() => _readings = value),
-            secondary: const Icon(Icons.text_fields),
+            secondary: const FuriganaIcon(off: false),
             title: const Text('Furigana'),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
             shape: RoundedRectangleBorder(

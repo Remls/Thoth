@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'media_tools.dart';
@@ -132,4 +134,45 @@ int? parseTenths(String text) {
   final s = int.parse(m[3]!);
   if (m[2] != null && s >= 60 || m[1] != null && min >= 60) return null;
   return ((h * 60 + min) * 60 + s) * 10 + int.parse(m[4] ?? '0');
+}
+
+/// The sample rate the trim timeline measures loudness at.
+const _timelineRate = 1000;
+
+/// Measured timelines by recording path, with the size and modification
+/// time they were measured at.
+final _timelines = <String, ({String stamp, Future<List<double>> levels})>{};
+
+/// The loudness of the whole of [file], [seconds] long, for the trim
+/// timeline, kept until the file changes.
+Future<List<double>> timelineLevels(
+  MediaTools media,
+  File file,
+  double seconds,
+) {
+  final stat = file.statSync();
+  final stamp = '${stat.size} ${stat.modified.millisecondsSinceEpoch}';
+  final kept = _timelines[file.path];
+  if (kept != null && kept.stamp == stamp) return kept.levels;
+  final levels = media.levels(
+    file,
+    start: 0,
+    length: seconds,
+    fps: (600 / seconds).ceil().clamp(1, 24),
+    sampleRate: _timelineRate,
+  );
+  _timelines.remove(file.path);
+  if (_timelines.length >= 8) _timelines.remove(_timelines.keys.first);
+  _timelines[file.path] = (stamp: stamp, levels: levels);
+  unawaited(
+    levels.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (identical(_timelines[file.path]?.levels, levels)) {
+          _timelines.remove(file.path);
+        }
+      },
+    ),
+  );
+  return levels;
 }

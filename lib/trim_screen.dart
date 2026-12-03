@@ -140,15 +140,8 @@ class _TrimScreenState extends State<TrimScreen> {
   }
 
   Future<void> _loadLevels() async {
-    final seconds = _total / 10;
-    final fps = (600 / seconds).ceil().clamp(1, 24);
     try {
-      final raw = await widget.media.levels(
-        widget.file,
-        start: 0,
-        length: seconds,
-        fps: fps,
-      );
+      final raw = await timelineLevels(widget.media, widget.file, _total / 10);
       if (mounted) setState(() => _levels = raw);
     } on MediaException {
       if (mounted) setState(() => _levels = const []);

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -47,7 +48,11 @@ List<Silence> parseSilences(String log) {
   return out;
 }
 
-/// The sample rate [MediaTools.levels] decodes at.
+/// [levelsFromPcm] on another isolate.
+Future<List<double>> _measure(Uint8List pcm, int sampleRate, int fps) =>
+    Isolate.run(() => levelsFromPcm(pcm, sampleRate: sampleRate, fps: fps));
+
+/// The sample rate [MediaTools.levels] decodes at unless told otherwise.
 const levelSampleRate = 8000;
 
 /// The loudness of 16-bit little-endian mono [pcm] at [sampleRate], [fps]
@@ -130,12 +135,14 @@ abstract class MediaTools {
   });
 
   /// The loudness of [length] seconds of [file]'s first sound stream from
-  /// [start], [fps] values a second, as [levelsFromPcm] gives it.
+  /// [start], [fps] values a second, as [levelsFromPcm] gives it, measured
+  /// at [sampleRate].
   Future<List<double>> levels(
     File file, {
     required double start,
     required double length,
     required int fps,
+    int sampleRate = levelSampleRate,
   });
 
   /// Writes an MP4 to [output] from the raw RGBA pictures that [frames]
@@ -428,6 +435,7 @@ class FfmpegMediaTools implements MediaTools {
     required double start,
     required double length,
     required int fps,
+    int sampleRate = levelSampleRate,
   }) async {
     final out = File(
       '${Directory.systemTemp.path}/levels-${DateTime.now().microsecondsSinceEpoch}.pcm',
@@ -445,12 +453,12 @@ class FfmpegMediaTools implements MediaTools {
         '-ac',
         '1',
         '-ar',
-        '$levelSampleRate',
+        '$sampleRate',
         '-f',
         's16le',
         out.path,
       ], 'measuring loudness');
-      return levelsFromPcm(out.readAsBytesSync(), fps: fps);
+      return await _measure(await out.readAsBytes(), sampleRate, fps);
     } finally {
       if (out.existsSync()) out.deleteSync();
     }

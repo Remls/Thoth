@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -275,9 +276,26 @@ class _ShareSheetState extends State<_ShareSheet> {
   List<String> _langs(ShareKind kind) =>
       shareLangs(widget.session.library, widget.recording.file, kind);
 
+  /// Starts measuring the recording's loudness for the trim timeline.
+  Future<void> _measureTimeline() async {
+    final recording = widget.recording;
+    final seconds =
+        widget.session.durations.of(recording) ??
+        await _previewMedia.duration(recording.file);
+    if (seconds == null) return;
+    unawaited(
+      timelineLevels(
+        FfmpegMediaTools(),
+        recording.file,
+        seconds,
+      ).then((_) {}, onError: (Object _) {}),
+    );
+  }
+
   void _pickKind(ShareKind kind) {
     if (kind == ShareKind.recording) {
       setState(() => _kind = kind);
+      unawaited(_measureTimeline());
       return;
     }
     if (kind == ShareKind.everything) {

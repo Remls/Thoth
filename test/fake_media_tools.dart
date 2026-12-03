@@ -123,6 +123,7 @@ class FakeMediaTools implements MediaTools {
     required double start,
     required double length,
     required int fps,
+    int sampleRate = levelSampleRate,
   }) async {
     final name = p.basename(file.path);
     _record('levels $name $start $length');

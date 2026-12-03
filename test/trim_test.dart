@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thoth/srt.dart';
 import 'package:thoth/trim.dart';
+
+import 'fake_media_tools.dart';
 
 Cue cue(double start, double end) =>
     Cue(start, end, const [CueItem(null, 'a')]);
@@ -105,5 +109,18 @@ void main() {
     expect(parseTenths(' 1:00:01.27 '), 36012);
     expect(parseTenths('1:75'), isNull);
     expect(parseTenths('a'), isNull);
+  });
+
+  test('timeline levels are measured once until the file changes', () async {
+    final dir = Directory.systemTemp.createTempSync('timeline');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/a.mp3')..writeAsStringSync('abc');
+    final media = FakeMediaTools();
+    await timelineLevels(media, file, 3);
+    await timelineLevels(media, file, 3);
+    expect(media.calls, ['levels a.mp3 0.0 3.0']);
+    file.writeAsStringSync('abcd');
+    await timelineLevels(media, file, 4);
+    expect(media.calls, hasLength(2));
   });
 }

@@ -12,6 +12,11 @@ Download the APK from the [latest release](https://github.com/Remls/Thoth/releas
   <img src="docs/screenshots/summary.png" width="200" alt="Summary of the recording">
 </p>
 
+<p>
+  <img src="docs/share-audio.gif" height="225" alt="Video shared from an audio recording, with English subtitles">
+  <img src="docs/share-video.gif" height="225" alt="Video recording shared with Dhivehi subtitles and the end card">
+</p>
+
 ## Features
 
 - Transcripts with speaker labels, synced to playback
@@ -25,11 +30,6 @@ Download the APK from the [latest release](https://github.com/Remls/Thoth/releas
 - Import, sharing, and backup to one zip
 - Shareable videos with the subtitles burned in, made from audio or video recordings
 - Your own API keys
-
-<p>
-  <img src="docs/share-audio.gif" height="225" alt="Video shared from an audio recording, with English subtitles">
-  <img src="docs/share-video.gif" height="225" alt="Video recording shared with Dhivehi subtitles and the end card">
-</p>
 
 ## Requirements
 

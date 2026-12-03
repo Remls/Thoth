@@ -49,6 +49,26 @@ void main() {
 
   tearDown(() => root.deleteSync(recursive: true));
 
+  test(
+    'the searcher keeps up with changes and answers the newest query',
+    () async {
+      final searcher = LibrarySearcher(root.path);
+      addTearDown(searcher.dispose);
+      expect((await searcher.search('budget')).hits, hasLength(6));
+
+      touch(
+        '.loose/transcript.srt',
+        '1\n00:00:02,000 --> 00:00:03,000\nnothing to see\n',
+      );
+      final results = await Future.wait([
+        searcher.search('bud'),
+        searcher.search('budg'),
+        searcher.search('budget'),
+      ]);
+      expect([for (final r in results) r.hits.length], [5, 5, 5]);
+    },
+  );
+
   test('finds lines, translations and notes, skipping the trash', () {
     final result = searchLibrary(root.path, 'BUDGET');
     expect(result.capped, isFalse);

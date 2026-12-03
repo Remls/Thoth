@@ -17,12 +17,15 @@ class LibrarySearchScreen extends StatefulWidget {
     super.key,
     required this.rootPath,
     required this.languageOf,
-    this.search = searchLibraryInBackground,
+    this.search,
   });
 
   final String rootPath;
   final Language Function(String code) languageOf;
-  final Future<LibrarySearchResult> Function(String rootPath, String query)
+
+  /// Searches the library at the root path, or null for a [LibrarySearcher]
+  /// of the screen's own.
+  final Future<LibrarySearchResult> Function(String rootPath, String query)?
   search;
 
   @override
@@ -36,9 +39,11 @@ class _LibrarySearchScreenState extends State<LibrarySearchScreen> {
   LibrarySearchResult? _result;
   bool _running = false;
   int _generation = 0;
+  LibrarySearcher? _searcher;
 
   @override
   void dispose() {
+    _searcher?.dispose();
     _debounce?.cancel();
     _field.dispose();
     super.dispose();
@@ -58,7 +63,10 @@ class _LibrarySearchScreenState extends State<LibrarySearchScreen> {
       if (!_running) _result = null;
     });
     if (!_running) return;
-    final result = await widget.search(widget.rootPath, text);
+    final search = widget.search;
+    final result = search != null
+        ? await search(widget.rootPath, text)
+        : await (_searcher ??= LibrarySearcher(widget.rootPath)).search(text);
     if (!mounted || generation != _generation) return;
     setState(() {
       _result = result;

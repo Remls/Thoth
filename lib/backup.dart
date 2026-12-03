@@ -115,12 +115,14 @@ final _playbackCopies = {
   Sidecar.playbackSound.fileName,
 };
 
-/// Whether [path] is a playback copy, or one being made, in a sidecar
-/// folder.
+/// Whether [path] is a playback copy, one being made, or a transcription's
+/// working file, in a sidecar folder.
 bool _isPlaybackCopy(String path) {
   final name = p.basename(path);
   return p.basename(p.dirname(path)).startsWith('.') &&
-      (_playbackCopies.contains(name) || name.startsWith('.partial-'));
+      (_playbackCopies.contains(name) ||
+          name.startsWith('.partial-') ||
+          name.startsWith('.') && name.contains('.tmp'));
 }
 
 /// Every file under [dir], minus the ignored names and playback copies.

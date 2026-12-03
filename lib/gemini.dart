@@ -7,9 +7,12 @@ import 'package:http/http.dart' as http;
 import 'text_generator.dart';
 
 class GeminiException implements Exception {
-  const GeminiException(this.message);
+  const GeminiException(this.message, {this.statusCode});
 
   final String message;
+
+  /// The HTTP status the API answered with, when the error came from one.
+  final int? statusCode;
 
   @override
   String toString() => message;
@@ -298,6 +301,6 @@ class GeminiClient {
     } on FormatException {
       // Keeps the status code as the message.
     }
-    throw GeminiException(message);
+    throw GeminiException(message, statusCode: res.statusCode);
   }
 }

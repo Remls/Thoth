@@ -76,6 +76,7 @@ void main() {
       apiKey: 'key',
       model: 'model-x',
       pollInterval: Duration.zero,
+      retryDelays: const [Duration.zero, Duration.zero],
       media: media,
       clientFactory: () => MockClient((req) async {
         calls.add('${req.method} ${req.url.path}');
@@ -197,6 +198,31 @@ void main() {
 
     expect(j.state, JobState.cancelled);
     expect(library.sidecarDir(recording.file).existsSync(), isFalse);
+  });
+
+  test('a busy or failing server is tried again', () async {
+    var tries = 0;
+    final j = job((req) {
+      tries++;
+      if (tries < 3) return http.Response('{}', tries == 1 ? 503 : 429);
+      return _sse('1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: one\n');
+    });
+    await j.run();
+
+    expect(j.state, JobState.done, reason: j.error);
+    expect(tries, 3);
+  });
+
+  test('a request error is not tried again', () async {
+    var tries = 0;
+    final j = job((req) {
+      tries++;
+      return http.Response('{}', 400);
+    });
+    await j.run();
+
+    expect(j.state, JobState.failed);
+    expect(tries, 1);
   });
 
   group('audio preparation', () {
@@ -364,6 +390,54 @@ void main() {
         'PROMPT',
       );
     });
+
+    test(
+      'a failed run in parts carries on from the part it stopped at',
+      () async {
+        final file = File(p.join(root.path, 'folder', 'talk.mp3'))
+          ..writeAsStringSync('x' * 1500);
+        recording = library.describe(file);
+        FakeMediaTools media() => FakeMediaTools()
+          ..bitratesByName['talk.mp3'] = 24000
+          ..silencesByName['talk.mp3'] = const [(start: 1190, end: 1194)];
+        var generated = 0;
+        var failOn = 2;
+        TranscriptionJob run() => job((req) {
+          generated++;
+          if (generated == failOn) return http.Response('{}', 400);
+          return _sse(
+            '1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: try $generated\n',
+          );
+        }, media: media());
+
+        final first = run();
+        await first.run();
+        expect(first.state, JobState.failed);
+        expect(generated, 2);
+
+        failOn = 0;
+        final second = run();
+        await second.run();
+        await pumpEventQueue();
+
+        expect(second.state, JobState.done, reason: second.error);
+        expect(generated, 4);
+        expect(
+          sidecar(Sidecar.transcriptSrt),
+          '1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: try 1\n\n'
+          '2\n00:10:01,000 --> 00:10:02,000\nSpeaker 1: try 3\n\n'
+          '3\n00:19:53,000 --> 00:19:54,000\nSpeaker 1: try 4\n',
+        );
+        expect(
+          library
+              .sidecarFile(recording.file, Sidecar.transcriptSrt)
+              .parent
+              .listSync()
+              .map((e) => p.basename(e.path)),
+          isNot(contains('.transcript.parts.tmp.json')),
+        );
+      },
+    );
 
     test('long audio is transcribed in parts and joined', () async {
       final file = File(p.join(root.path, 'folder', 'talk.mp3'))

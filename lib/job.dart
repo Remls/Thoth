@@ -44,6 +44,8 @@ abstract class Job extends ChangeNotifier {
     return client;
   }
 
+  bool get isCancelled => _cancelled;
+
   void cancel() {
     if (state != JobState.running) return;
     _cancelled = true;

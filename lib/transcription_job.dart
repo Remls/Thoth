@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import 'gemini.dart';
@@ -118,9 +120,90 @@ String _lastLines(String srt, int count) {
   return lines.skip(lines.length > count ? lines.length - count : 0).join('\n');
 }
 
+/// The finished parts of [recording]'s transcription in [language], saved
+/// in [file] so a run that fails partway can carry on from the first part
+/// still to do. They only count for the same recording cut at the same
+/// [starts].
+class _SavedParts {
+  _SavedParts(this.file, this.recording, this.language, this.starts);
+
+  final File file;
+  final File recording;
+  final String language;
+  final List<double> starts;
+
+  String get _source {
+    final stat = recording.statSync();
+    return '${stat.size} ${stat.modified.millisecondsSinceEpoch}';
+  }
+
+  List<String> load() {
+    if (!file.existsSync()) return [];
+    try {
+      final saved = jsonDecode(file.readAsStringSync()) as Map;
+      final cuts = (saved['starts'] as List).cast<num>();
+      final same =
+          saved['source'] == _source &&
+          saved['language'] == language &&
+          cuts.length == starts.length &&
+          [
+            for (var i = 0; i < cuts.length; i++)
+              (cuts[i] - starts[i]).abs() < 0.01,
+          ].every((match) => match);
+      return same ? (saved['parts'] as List).cast<String>() : [];
+    } on Object {
+      return [];
+    }
+  }
+
+  void save(List<String> parts) => file.writeAsStringSync(
+    jsonEncode({
+      'source': _source,
+      'language': language,
+      'starts': starts,
+      'parts': parts,
+    }),
+  );
+
+  void clear() {
+    if (file.existsSync()) file.deleteSync();
+  }
+}
+
+/// Whether [error] is worth trying again: a dropped connection, the API
+/// being busy, or a server error.
+bool _passing(Object error) =>
+    error is http.ClientException ||
+    error is SocketException ||
+    error is TimeoutException ||
+    error is GeminiException &&
+        (error.statusCode == 429 || (error.statusCode ?? 0) >= 500);
+
+/// Runs [attempt], trying again after each of [delays] when it fails in a
+/// way that may pass, unless [job] is cancelled. [status] reports the wait.
+Future<T> _withRetries<T>(
+  Job job,
+  List<Duration> delays,
+  void Function(String) status,
+  Future<T> Function() attempt,
+) async {
+  for (var i = 0; ; i++) {
+    try {
+      return await attempt();
+    } on Object catch (e) {
+      if (i >= delays.length || job.isCancelled || !_passing(e)) rethrow;
+      status('Trying again in ${delays[i].inSeconds} s');
+      await Future<void>.delayed(delays[i]);
+      if (job.isCancelled) rethrow;
+    }
+  }
+}
+
 /// Transcribes [recording] within [job]: upload, streamed generation, then
 /// the transcript, plain text and language sidecars. Long audio is cut into
-/// parts that are uploaded and transcribed one after another.
+/// parts that are uploaded and transcribed one after another, each saved
+/// as it finishes so a failed run can carry on later. A part that fails
+/// in a way that may pass is tried again after each of [retryDelays].
 Future<void> transcribeRecording(
   Job job, {
   required Library library,
@@ -130,6 +213,10 @@ Future<void> transcribeRecording(
   required String model,
   MediaTools? media,
   Duration pollInterval = const Duration(seconds: 2),
+  List<Duration> retryDelays = const [
+    Duration(seconds: 3),
+    Duration(seconds: 10),
+  ],
 }) async {
   final dir = library.sidecarDir(recording);
   final prepared = File(p.join(dir.path, '.upload.tmp.opus'));
@@ -146,8 +233,16 @@ Future<void> transcribeRecording(
       note: library.contextOf(recording),
     );
     final prompt = buildTranscriptionPrompt(language);
-    final parts = <String>[];
-    for (var i = 0; i < starts.length; i++) {
+    final saved = starts.length > 1
+        ? _SavedParts(
+            File(p.join(dir.path, '.transcript.parts.tmp.json')),
+            recording,
+            language.code,
+            starts,
+          )
+        : null;
+    final parts = saved?.load() ?? <String>[];
+    for (var i = parts.length; i < starts.length; i++) {
       var file = audio;
       if (starts.length > 1) {
         dir.createSync(recursive: true);
@@ -165,31 +260,43 @@ Future<void> transcribeRecording(
         }
         file = piece;
       }
+      final part = starts.length == 1 ? null : (i + 1, starts.length);
       parts.add(
-        await _transcribePart(
+        await _withRetries(
           job,
-          gemini,
-          apiKey: apiKey,
-          file: file,
-          mimeType: mimeType,
-          model: model,
-          language: language,
-          prompt: background(
-            starts.length == 1
-                ? prompt
-                : forPart(
-                    prompt,
-                    part: i + 1,
-                    parts: starts.length,
-                    previous: i == 0
-                        ? ''
-                        : _lastLines(stripRuby(parts.last), 10),
-                  ),
+          retryDelays,
+          (text) => job.setStatus(
+            part == null
+                ? text
+                : 'Part ${part.$1} of ${part.$2}: '
+                      '${text[0].toLowerCase()}${text.substring(1)}',
           ),
-          part: starts.length == 1 ? null : (i + 1, starts.length),
-          pollInterval: pollInterval,
+          () => _transcribePart(
+            job,
+            gemini,
+            apiKey: apiKey,
+            file: file,
+            mimeType: mimeType,
+            model: model,
+            language: language,
+            prompt: background(
+              starts.length == 1
+                  ? prompt
+                  : forPart(
+                      prompt,
+                      part: i + 1,
+                      parts: starts.length,
+                      previous: i == 0
+                          ? ''
+                          : _lastLines(stripRuby(parts.last), 10),
+                    ),
+            ),
+            part: part,
+            pollInterval: pollInterval,
+          ),
         ),
       );
+      saved?.save(parts);
     }
 
     final withReadings = joinSrtParts(parts, starts);
@@ -211,6 +318,7 @@ Future<void> transcribeRecording(
     library
         .sidecarFile(recording, Sidecar.lang)
         .writeAsStringSync('${language.code}\n');
+    saved?.clear();
   } finally {
     for (final f in [prepared, ?piece]) {
       if (f.existsSync()) f.deleteSync();
@@ -295,6 +403,7 @@ class TranscriptionJob extends Job {
     this.media,
     super.clientFactory,
     this.pollInterval = const Duration(seconds: 2),
+    this.retryDelays = const [Duration(seconds: 3), Duration(seconds: 10)],
   });
 
   final Library library;
@@ -304,6 +413,10 @@ class TranscriptionJob extends Job {
   final String model;
   final MediaTools? media;
   final Duration pollInterval;
+
+  /// How long to wait before each new try of a part that failed in a way
+  /// that may pass.
+  final List<Duration> retryDelays;
 
   @override
   Future<void> perform() => transcribeRecording(
@@ -315,5 +428,6 @@ class TranscriptionJob extends Job {
     model: model,
     media: media,
     pollInterval: pollInterval,
+    retryDelays: retryDelays,
   );
 }

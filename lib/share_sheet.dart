@@ -78,13 +78,23 @@ Future<void> showShareSheet(
   if (picked == null || !context.mounted) return;
   final ShareChoice choice;
   switch (picked) {
-    case RecordingShareOptions(:final asVideo, :final subtitles)
+    case RecordingShareOptions(
+          :final asVideo,
+          :final subtitles,
+          :final readings,
+        )
         when asVideo || subtitles != null:
       if (recording.isVideo) {
         _showMessage(context, 'Subtitles on videos come in a later step');
         return;
       }
-      await _shareAudioVideo(context, session, recording, subtitles);
+      await _shareAudioVideo(
+        context,
+        session,
+        recording,
+        subtitles,
+        readings: readings,
+      );
       return;
     case RecordingShareOptions():
       choice = (kind: ShareKind.recording, lang: null, format: null);
@@ -129,14 +139,16 @@ Future<void> showShareSheet(
   );
 }
 
-/// Makes [recording], an audio recording, into a video with [subtitles]
-/// behind a progress dialog, then sends it to another app.
+/// Makes [recording], an audio recording, into a video with [subtitles],
+/// with furigana when [readings], behind a progress dialog, then sends it
+/// to another app.
 Future<void> _shareAudioVideo(
   BuildContext context,
   Session session,
   Recording recording,
-  SubtitleTrack? subtitles,
-) async {
+  SubtitleTrack? subtitles, {
+  required bool readings,
+}) async {
   final video = File(
     p.join((await _shareOutDir()).path, '${recording.name}.mp4'),
   );
@@ -146,6 +158,7 @@ Future<void> _shareAudioVideo(
     video,
     colors: darkVariant(Theme.of(context).colorScheme),
     subtitles: subtitles,
+    readings: readings,
   );
   await showJobProgress(context, job, title: 'Making video');
   if (!context.mounted) return;
@@ -183,6 +196,9 @@ class _ShareSheetState extends State<_ShareSheet> {
   /// Whether the recording itself is being shared as a video.
   bool _asVideo = false;
   SubtitleTrack? _subtitles;
+
+  /// Whether the subtitles show furigana, or null for the Readings setting.
+  bool? _readings;
 
   /// Whether the language step was shown, so going back returns to it.
   bool _pickedLang = false;
@@ -330,6 +346,11 @@ class _ShareSheetState extends State<_ShareSheet> {
     final tracks = subtitleTracks(library, recording.file);
     final theme = Theme.of(context);
     final subtitles = subtitlesAllowed ? _subtitles : null;
+    final hasReadings =
+        subtitles != null &&
+        readingsFile(library, recording.file, subtitles).existsSync();
+    final readings =
+        hasReadings && (_readings ?? widget.session.settings.readings);
 
     String trackName(SubtitleTrack? track) => track == null
         ? 'None'
@@ -347,6 +368,7 @@ class _ShareSheetState extends State<_ShareSheet> {
           recording: recording,
           asVideo: _asVideo,
           subtitles: subtitles,
+          readings: readings,
         ),
       ),
       children: [
@@ -384,12 +406,23 @@ class _ShareSheetState extends State<_ShareSheet> {
               ],
             ),
           ),
+        if (hasReadings)
+          SwitchListTile(
+            value: readings,
+            onChanged: (value) => setState(() => _readings = value),
+            title: const Text('Furigana'),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
           child: FilledButton.icon(
             onPressed: () => Navigator.pop<Object>(context, (
               asVideo: _asVideo,
               subtitles: subtitles,
+              readings: readings,
             )),
             icon: const Icon(Icons.share_outlined),
             label: Text(

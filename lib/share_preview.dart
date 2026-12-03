@@ -18,8 +18,9 @@ const _loopSeconds = 5.0;
 
 /// A preview of how [recording] will look when shared: an audio card, the
 /// video made from its sound when [asVideo], or the video itself, muted,
-/// with [subtitles] over it. It loops a few seconds from the first
-/// subtitle. [media] measures loudness and finds a playable copy.
+/// with [subtitles] over it, with furigana when [readings]. It loops a few
+/// seconds from the first subtitle. [media] measures loudness and finds a
+/// playable copy.
 class SharePreview extends StatefulWidget {
   const SharePreview({
     super.key,
@@ -28,6 +29,7 @@ class SharePreview extends StatefulWidget {
     required this.recording,
     required this.asVideo,
     required this.subtitles,
+    required this.readings,
   });
 
   final Session session;
@@ -35,6 +37,7 @@ class SharePreview extends StatefulWidget {
   final Recording recording;
   final bool asVideo;
   final SubtitleTrack? subtitles;
+  final bool readings;
 
   @override
   State<SharePreview> createState() => _SharePreviewState();
@@ -69,7 +72,9 @@ class _SharePreviewState extends State<SharePreview>
   @override
   void didUpdateWidget(SharePreview old) {
     super.didUpdateWidget(old);
-    if (old.subtitles == widget.subtitles) return;
+    if (old.subtitles == widget.subtitles && old.readings == widget.readings) {
+      return;
+    }
     final start = _loopStart;
     _loadCues();
     if (_loopStart == start) return;
@@ -93,7 +98,12 @@ class _SharePreviewState extends State<SharePreview>
     final track = widget.subtitles;
     _cues = track == null
         ? const []
-        : subtitleCues(widget.session.library, widget.recording.file, track);
+        : subtitleCues(
+            widget.session.library,
+            widget.recording.file,
+            track,
+            readings: widget.readings,
+          );
   }
 
   void _loadLevels() {

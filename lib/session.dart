@@ -516,12 +516,13 @@ class Session extends ChangeNotifier {
 
   /// Starts making [recording], an audio recording, into a video at
   /// [output] in the dark scheme [colors], with [subtitles] drawn in when
-  /// set.
+  /// set, with furigana when [readings].
   AudioVideoJob startAudioVideo(
     Recording recording,
     File output, {
     required ColorScheme colors,
     SubtitleTrack? subtitles,
+    bool readings = false,
   }) {
     final job = AudioVideoJob(
       library: library,
@@ -531,6 +532,7 @@ class Session extends ChangeNotifier {
       video: output,
       colors: colors,
       subtitles: subtitles,
+      readings: readings,
     );
     _start(JobKind.video, recording.relPath, job);
     return job;

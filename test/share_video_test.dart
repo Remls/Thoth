@@ -93,6 +93,25 @@ void main() {
     },
   );
 
+  test('subtitles keep furigana only when asked and it exists', () {
+    final rec = touch('a.mp3');
+    const track = SubtitleTrack.translation('ja');
+    touch('.a/translation.ja.srt', '1\n00:00:01,000 --> 00:00:02,000\n東京へ\n');
+    expect(
+      subtitleAt(subtitleCues(library, rec, track, readings: true), 1.5),
+      '東京へ',
+    );
+    touch(
+      '.a/furigana.ja.srt',
+      '1\n00:00:01,000 --> 00:00:02,000\n｜東京《とうきょう》へ\n',
+    );
+    expect(
+      subtitleAt(subtitleCues(library, rec, track, readings: true), 1.5),
+      '｜東京《とうきょう》へ',
+    );
+    expect(subtitleAt(subtitleCues(library, rec, track), 1.5), '東京へ');
+  });
+
   testWidgets('an audio recording becomes one frame per tick of video', (
     tester,
   ) async {

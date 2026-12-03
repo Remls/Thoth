@@ -11,14 +11,20 @@ import 'languages.dart';
 import 'library.dart';
 import 'media_tools.dart';
 import 'ruby.dart';
+import 'ruby_text.dart';
 import 'srt.dart';
 
 /// The width and height, in pixels, of a video made from an audio recording.
 const videoFrameSize = 720.0;
 
 /// How the recording itself is shared: [asVideo] for an audio recording
-/// made into a video, with [subtitles] burned in when set.
-typedef RecordingShareOptions = ({bool asVideo, SubtitleTrack? subtitles});
+/// made into a video, with [subtitles] burned in when set, with their
+/// furigana when [readings].
+typedef RecordingShareOptions = ({
+  bool asVideo,
+  SubtitleTrack? subtitles,
+  bool readings,
+});
 
 /// Subtitles to put in a shared video: the transcript, or the translation
 /// into [lang].
@@ -48,14 +54,31 @@ List<SubtitleTrack> subtitleTracks(Library library, File recording) => [
     SubtitleTrack.translation(lang),
 ];
 
-/// The cues of [track] for [recording], without readings or speaker labels.
-List<Cue> subtitleCues(Library library, File recording, SubtitleTrack track) {
+/// The cues of [track] for [recording], with furigana in ruby notation when
+/// [readings] and it has them.
+List<Cue> subtitleCues(
+  Library library,
+  File recording,
+  SubtitleTrack track, {
+  bool readings = false,
+}) {
+  final marked = readings ? readingsFile(library, recording, track) : null;
+  if (marked != null && marked.existsSync()) {
+    return parseSrt(marked.readAsStringSync());
+  }
   final file = track.isTranscript
       ? library.sidecarFile(recording, Sidecar.transcriptSrt)
       : library.translationFile(recording, track.lang!);
   if (!file.existsSync()) return const [];
   return parseSrt(stripRuby(file.readAsStringSync()));
 }
+
+/// [track] with furigana for [recording], which exists only when it has
+/// readings.
+File readingsFile(Library library, File recording, SubtitleTrack track) =>
+    track.isTranscript
+    ? library.sidecarFile(recording, Sidecar.furigana)
+    : library.translationFuriganaFile(recording, track.lang!);
 
 /// The text of [cue] as subtitles: one line per item, as the video player
 /// shows it.
@@ -248,16 +271,58 @@ void paintSubtitle(
   final gap = fontSize * 0.13;
   final lines = [
     for (final line in text.split('\n'))
-      if (line.trim().isNotEmpty) line.trim(),
+      if (line.trim().isNotEmpty) _SubtitleLine(line.trim(), style, scaler),
   ];
-  final painters = [
-    for (final line in lines)
-      () {
-        final direction = lineIsRtl(line, rtl: language?.rtl ?? false)
-            ? TextDirection.rtl
-            : TextDirection.ltr;
-        final span = TextSpan(text: line, style: style);
-        return TextPainter(
+  for (final line in lines) {
+    line.layout(maxWidth, rtl: language?.rtl ?? false);
+  }
+  var top =
+      size.height -
+      margin -
+      lines.fold(0.0, (sum, l) => sum + l.painter.height + 2 * padY + gap);
+  final band = Paint()..color = Colors.black.withValues(alpha: 0.75);
+  for (final line in lines) {
+    final painter = line.painter;
+    top += gap;
+    final box = Rect.fromLTWH(
+      (size.width - painter.width) / 2 - padX,
+      top,
+      painter.width + 2 * padX,
+      painter.height + 2 * padY,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(box, Radius.circular(fontSize * 0.13)),
+      band,
+    );
+    line.paint(canvas, Offset(box.left + padX, box.top + padY));
+    top = box.bottom;
+  }
+}
+
+/// One subtitle line, with readings above its words when it has them in
+/// ruby notation.
+class _SubtitleLine {
+  _SubtitleLine(String text, this.style, this.scaler)
+    : segments = parseRuby(text);
+
+  final List<RubySegment> segments;
+  final TextStyle style;
+  final TextScaler scaler;
+  late final TextPainter painter;
+
+  bool get _ruby => segments.any((s) => s.reading != null);
+
+  void layout(double maxWidth, {required bool rtl}) {
+    final plain = segments.map((s) => s.base).join();
+    final direction = lineIsRtl(plain, rtl: rtl)
+        ? TextDirection.rtl
+        : TextDirection.ltr;
+    final span = TextSpan(
+      text: plain,
+      style: _ruby ? style.copyWith(height: rubyLineHeight) : style,
+    );
+    painter =
+        TextPainter(
           text: span,
           textAlign: TextAlign.center,
           textDirection: direction,
@@ -270,28 +335,53 @@ void paintSubtitle(
             textDirection: direction,
           ),
         );
-      }(),
-  ];
-  var top =
-      size.height -
-      margin -
-      painters.fold(0.0, (sum, p) => sum + p.height + 2 * padY + gap);
-  final band = Paint()..color = Colors.black.withValues(alpha: 0.75);
-  for (final painter in painters) {
-    top += gap;
-    final box = Rect.fromLTWH(
-      (size.width - painter.width) / 2 - padX,
-      top,
-      painter.width + 2 * padX,
-      painter.height + 2 * padY,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(box, Radius.circular(fontSize * 0.13)),
-      band,
-    );
-    painter.paint(canvas, Offset(box.left + padX, box.top + padY));
-    top = box.bottom;
+  }
+
+  void paint(Canvas canvas, Offset offset) {
+    painter.paint(canvas, offset);
+    if (_ruby) _paintReadings(canvas, offset);
     painter.dispose();
+  }
+
+  void _paintReadings(Canvas canvas, Offset offset) {
+    final fontSize = scaler.scale(style.fontSize!);
+    final lines = painter.computeLineMetrics();
+    var start = 0;
+    for (final segment in segments) {
+      final end = start + segment.base.length;
+      final reading = segment.reading;
+      if (reading != null) {
+        final boxes = painter.getBoxesForSelection(
+          TextSelection(baseOffset: start, extentOffset: end),
+        );
+        if (boxes.isNotEmpty) {
+          final word = boxes.first.toRect();
+          final baseline = lines
+              .firstWhere(
+                (l) => word.center.dy < l.baseline + l.descent,
+                orElse: () => lines.last,
+              )
+              .baseline;
+          final text = TextPainter(
+            text: TextSpan(
+              text: reading,
+              style: style.copyWith(fontSize: fontSize * 0.5, height: 1),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          text.paint(
+            canvas,
+            offset +
+                Offset(
+                  word.center.dx - text.width / 2,
+                  baseline - fontSize * 0.92 - text.height,
+                ),
+          );
+          text.dispose();
+        }
+      }
+      start = end;
+    }
   }
 }
 
@@ -343,7 +433,7 @@ Future<Uint8List> renderFrame(CustomPainter painter) async {
 }
 
 /// Makes [recording], an audio recording, into a square video at [video],
-/// with [subtitles] drawn in when set.
+/// with [subtitles] drawn in when set, with furigana when [readings].
 class AudioVideoJob extends Job {
   AudioVideoJob({
     required this.library,
@@ -353,6 +443,7 @@ class AudioVideoJob extends Job {
     required this.video,
     required this.colors,
     this.subtitles,
+    this.readings = false,
   });
 
   final Library library;
@@ -364,6 +455,9 @@ class AudioVideoJob extends Job {
   /// The dark scheme the frames are drawn in.
   final ColorScheme colors;
   final SubtitleTrack? subtitles;
+
+  /// Whether the subtitles show their furigana.
+  final bool readings;
 
   @override
   Future<void> perform() async {
@@ -385,7 +479,7 @@ class AudioVideoJob extends Job {
     final track = subtitles;
     final cues = track == null
         ? const <Cue>[]
-        : subtitleCues(library, file, track);
+        : subtitleCues(library, file, track, readings: readings);
     final language = track == null
         ? null
         : languages.resolve(track.lang ?? recording.lang);

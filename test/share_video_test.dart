@@ -55,6 +55,15 @@ void main() {
     expect(levels[2], 1);
   });
 
+  test('levels keep time when the rate does not divide evenly', () {
+    final levels = levelsFromPcm(
+      pcm(List.filled(8000 * 60, 1000)),
+      sampleRate: 8000,
+      fps: 24,
+    );
+    expect(levels, hasLength(24 * 60));
+  });
+
   test('smoothed levels rise quickly and fall slowly', () {
     final smooth = smoothLevels([1, 0, 0]);
     expect(smooth[0], closeTo(0.6, 1e-9));

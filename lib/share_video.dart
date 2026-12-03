@@ -592,6 +592,7 @@ class AudioVideoJob extends Job with MakesVideo {
         start: clip?.start ?? 0,
         length: duration,
         fps: videoFps,
+        sampleRate: videoLevelSampleRate,
       ),
     );
     if (cancelled) throw const JobFailure('cancelled');

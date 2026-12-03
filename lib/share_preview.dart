@@ -131,6 +131,7 @@ class _SharePreviewState extends State<SharePreview>
           start: from,
           length: _loopLength,
           fps: videoFps,
+          sampleRate: videoLevelSampleRate,
         )
         .then(
           (raw) {

@@ -61,12 +61,17 @@ int videoBitrate(int pixels, int? source) {
   return (source * 1.25).round().clamp(1000000, most);
 }
 
+/// A sample rate for loudness that video frames divide exactly: 100
+/// samples a frame at 24 frames a second.
+const videoLevelSampleRate = 2400;
+
 /// The sample rate [MediaTools.levels] decodes at unless told otherwise.
 const levelSampleRate = 8000;
 
 /// The loudness of 16-bit little-endian mono [pcm] at [sampleRate], [fps]
 /// values a second, each from 0 at -50 dBFS or quieter to 1 at -10 dBFS or
-/// louder.
+/// louder. Value k covers the samples from k / [fps] seconds, so the
+/// values keep time with the sound however [sampleRate] divides.
 List<double> levelsFromPcm(
   Uint8List pcm, {
   int sampleRate = levelSampleRate,
@@ -74,10 +79,10 @@ List<double> levelsFromPcm(
 }) {
   final samples = ByteData.sublistView(pcm);
   final count = pcm.lengthInBytes ~/ 2;
-  final perFrame = sampleRate ~/ fps;
   final out = <double>[];
-  for (var from = 0; from < count; from += perFrame) {
-    final to = math.min(from + perFrame, count);
+  for (var k = 0; k * sampleRate ~/ fps < count; k++) {
+    final from = k * sampleRate ~/ fps;
+    final to = math.min((k + 1) * sampleRate ~/ fps, count);
     var sum = 0.0;
     for (var i = from; i < to; i++) {
       final v = samples.getInt16(i * 2, Endian.little) / 32768;

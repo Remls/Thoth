@@ -150,9 +150,15 @@ class Session extends ChangeNotifier {
 
   Future<void> open(Recording r, {Duration position = Duration.zero}) async {
     recording = r;
-    translationLang = _firstTranslationLang(r);
+    final translating = runningLangs(JobKind.translate, r.relPath);
+    translationLang = translating.isNotEmpty
+        ? translating.first
+        : _firstTranslationLang(r);
+    final summarizing = runningLangs(JobKind.summary, r.relPath);
     final preferred = settings.translateLang;
-    summaryLang = r.summaries.isEmpty || r.summaries.contains(preferred)
+    summaryLang = summarizing.isNotEmpty
+        ? summarizing.first
+        : r.summaries.isEmpty || r.summaries.contains(preferred)
         ? preferred
         : r.summaries.contains(translationLang)
         ? translationLang
@@ -355,6 +361,13 @@ class Session extends ChangeNotifier {
   Job? jobFor(JobKind kind, String target, {String? lang}) =>
       _jobs[(kind, target, lang)];
 
+  /// The languages that [kind] jobs on [target] are running in.
+  Set<String> runningLangs(JobKind kind, String target) => {
+    for (final MapEntry(key: (k, t, lang), value: job) in _jobs.entries)
+      if (k == kind && t == target && lang != null)
+        if (job.state == JobState.running) lang,
+  };
+
   bool isRunning(JobKind kind, String target) =>
       jobFor(kind, target)?.state == JobState.running;
 
@@ -373,8 +386,6 @@ class Session extends ChangeNotifier {
     });
   }
 
-  /// Starts transcribing [r]. Returns a message instead when a setting is
-  /// missing.
   /// The language preselected for new transcriptions, or [defaultLang] when
   /// the chosen one has left the list.
   String get transcribeLang {
@@ -383,12 +394,14 @@ class Session extends ChangeNotifier {
   }
 
   /// Starts transcribing [r] in [lang], first saving [context] as the note
-  /// about it when given.
+  /// about it when given. Returns a message instead when a setting is
+  /// missing. Does nothing while [r] is being transcribed.
   String? startTranscription(Recording r, String lang, {String? context}) {
     if (settings.geminiKey.isEmpty) return 'Add a Gemini API key in Settings';
     if (settings.geminiModel.isEmpty) {
       return 'Choose a Gemini model in Settings';
     }
+    if (isRunning(JobKind.transcribe, r.relPath)) return null;
     if (context != null) library.writeContext(r.file, context);
     _start(
       JobKind.transcribe,
@@ -407,7 +420,8 @@ class Session extends ChangeNotifier {
 
   /// Starts translating [r] into [lang], into English first when
   /// [viaEnglish], with the user's [instructions] for this translation.
-  /// Returns a message instead when a setting is missing.
+  /// Returns a message instead when a setting is missing. Does nothing
+  /// while a translation of [r] into [lang] runs.
   String? startTranslation(
     Recording r,
     String lang, {
@@ -416,6 +430,7 @@ class Session extends ChangeNotifier {
   }) {
     final (generator, problem) = TextGenerator.fromSettings(settings);
     if (generator == null) return problem;
+    if (runningLangs(JobKind.translate, r.relPath).contains(lang)) return null;
     _start(
       JobKind.translate,
       r.relPath,
@@ -434,10 +449,12 @@ class Session extends ChangeNotifier {
   }
 
   /// Starts summarizing [r] in [lang], translating it first when needed.
-  /// Returns a message instead when a setting is missing.
+  /// Returns a message instead when a setting is missing. Does nothing
+  /// while a summary of [r] in [lang] runs.
   String? startSummary(Recording r, String lang) {
     final (generator, problem) = TextGenerator.fromSettings(settings);
     if (generator == null) return problem;
+    if (runningLangs(JobKind.summary, r.relPath).contains(lang)) return null;
     _start(
       JobKind.summary,
       r.relPath,

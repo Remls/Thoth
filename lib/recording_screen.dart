@@ -1077,6 +1077,10 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                         lookup: _session.languageLookup,
                         value: target.code,
                         exclude: {recording.lang},
+                        running: _session.runningLangs(
+                          JobKind.translate,
+                          recording.relPath,
+                        ),
                         onChanged: _session.showTranslation,
                       ),
                       const SizedBox(height: 16),
@@ -1138,6 +1142,10 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                     languages: _session.languages,
                     lookup: _session.languageLookup,
                     value: target.code,
+                    running: _session.runningLangs(
+                      JobKind.summary,
+                      recording.relPath,
+                    ),
                     onChanged: _session.showSummary,
                   )
                 : null,

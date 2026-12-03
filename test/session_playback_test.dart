@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:thoth/job.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings.dart';
@@ -83,5 +87,28 @@ void main() {
     expect(playback.position, const Duration(seconds: 20));
     session.seekBy(const Duration(seconds: -30));
     expect(playback.position, Duration.zero);
+  });
+
+  test('a running translation is shown again and not started twice', () async {
+    await session.settings.setGeminiKey('key');
+    await session.settings.setGeminiModel('model');
+    final r = recording('a.mp3');
+    library.sidecarFile(r.file, Sidecar.transcriptSrt)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('1\n00:00:00,000 --> 00:00:01,000\nhi\n');
+    await http.runWithClient(() async {
+      expect(session.startTranslation(r, 'ja'), isNull);
+      final job = session.jobFor(JobKind.translate, r.relPath, lang: 'ja')!;
+      expect(job.state, JobState.running);
+      expect(session.startTranslation(r, 'ja'), isNull);
+      expect(
+        session.jobFor(JobKind.translate, r.relPath, lang: 'ja'),
+        same(job),
+      );
+      await session.open(library.describe(r.file));
+      expect(session.translationLang, 'ja');
+      expect(session.runningLangs(JobKind.translate, r.relPath), {'ja'});
+      job.cancel();
+    }, () => MockClient((_) => Completer<http.Response>().future));
   });
 }

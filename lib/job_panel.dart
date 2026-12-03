@@ -8,14 +8,16 @@ import 'prompts.dart';
 import 'sheet.dart';
 
 /// Asks for a language from [languages], leaving out [exclude], with
-/// [current] ticked, in a sheet that can also add a language. Resolves to the
-/// code, or null when cancelled.
+/// [current] ticked and those in [running] marked as having a job running,
+/// in a sheet that can also add a language. Resolves to the code, or null
+/// when cancelled.
 Future<String?> pickLanguage(
   BuildContext context,
   LanguageList languages,
   LanguageLookup lookup, {
   String? current,
   Set<String> exclude = const {},
+  Set<String> running = const {},
 }) async {
   const add = '';
   final code = await showSheet<String>(
@@ -29,6 +31,12 @@ Future<String?> pickLanguage(
               title: l.name,
               subtitle: l.script,
               selected: l.code == current,
+              trailing: running.contains(l.code)
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : null,
               onTap: () => Navigator.pop(context, l.code),
             ),
         const SheetDivider(),
@@ -45,8 +53,6 @@ Future<String?> pickLanguage(
   return (await showLanguageEditor(context, languages, lookup))?.code;
 }
 
-/// Picks a code from [languages], leaving out [exclude], in a sheet that
-/// can also add a language.
 /// The language a [LanguageDropdown] over [languages] without [exclude]
 /// shows for [value]: [value] when it is one of the choices, else the
 /// default language, else the first choice, or null when there are none.
@@ -64,6 +70,9 @@ String? pickerLanguage(
   return shown.firstOrNull;
 }
 
+/// Picks a code from [languages], leaving out [exclude], in a sheet that
+/// can also add a language. Languages in [running] are marked as having a
+/// job running.
 class LanguageDropdown extends StatelessWidget {
   const LanguageDropdown({
     super.key,
@@ -72,6 +81,7 @@ class LanguageDropdown extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.exclude = const {},
+    this.running = const {},
   });
 
   final LanguageList languages;
@@ -81,6 +91,7 @@ class LanguageDropdown extends StatelessWidget {
   final String? value;
   final ValueChanged<String> onChanged;
   final Set<String> exclude;
+  final Set<String> running;
 
   Future<void> _pick(BuildContext context, String? current) async {
     final code = await pickLanguage(
@@ -89,6 +100,7 @@ class LanguageDropdown extends StatelessWidget {
       lookup,
       current: current,
       exclude: exclude,
+      running: running,
     );
     if (code != null) onChanged(code);
   }
@@ -168,6 +180,7 @@ class LanguageRow extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.exclude = const {},
+    this.running = const {},
   });
 
   final String label;
@@ -178,6 +191,9 @@ class LanguageRow extends StatelessWidget {
 
   /// Languages left out of the choices.
   final Set<String> exclude;
+
+  /// Languages marked as having a job running.
+  final Set<String> running;
 
   @override
   Widget build(BuildContext context) {
@@ -192,6 +208,7 @@ class LanguageRow extends StatelessWidget {
           value: value,
           onChanged: onChanged,
           exclude: exclude,
+          running: running,
         ),
       ],
     );

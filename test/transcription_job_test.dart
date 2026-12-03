@@ -219,6 +219,8 @@ void main() {
       expect(j.state, JobState.done, reason: j.error);
       expect(media.calls, [
         'bitrate talk.mp3',
+        'streams talk.mp3',
+        'duration talk.mp3',
         'prepare talk.mp3',
         'duration .upload.tmp.opus',
       ]);
@@ -252,6 +254,8 @@ void main() {
 
       expect(media.calls, [
         'bitrate talk.m4a',
+        'streams talk.m4a',
+        'duration talk.m4a',
         'prepare talk.m4a',
         'duration .upload.tmp.opus',
       ]);
@@ -265,8 +269,29 @@ void main() {
       await pumpEventQueue();
 
       expect(j.state, JobState.done, reason: j.error);
-      expect(media.calls, ['prepare talk.mp4', 'duration .upload.tmp.opus']);
+      expect(media.calls, [
+        'streams talk.mp4',
+        'duration talk.mp4',
+        'prepare talk.mp4',
+        'duration .upload.tmp.opus',
+      ]);
       expect(uploads, ['prepared film']);
+    });
+
+    test('fails clearly for a video with no sound', () async {
+      recording = add('talk.mp4', 'film');
+      final media = FakeMediaTools()
+        ..streamsByName['talk.mp4'] = (
+          format: 'mov,mp4,m4a,3gp,3g2,mj2',
+          audio: null,
+          video: 'h264',
+        );
+      final j = job((req) => _sse(srtReply(req)), media: media);
+      await j.run();
+
+      expect(j.state, JobState.failed);
+      expect(j.error, 'this recording has no sound to transcribe');
+      expect(media.calls, ['streams talk.mp4']);
     });
 
     test('a failed preparation uploads nothing and leaves no files', () async {

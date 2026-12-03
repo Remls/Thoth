@@ -107,8 +107,12 @@ abstract class MediaTools {
 
   /// Writes the first sound stream of [input] to [output] as Ogg Opus for
   /// speech: rumble below 80 Hz cut, loudness evened out, mono at 16 kHz and
-  /// 32 kbps.
-  Future<void> prepareForTranscription(File input, File output);
+  /// 32 kbps. [onTime] gets how many seconds of [input] are written.
+  Future<void> prepareForTranscription(
+    File input,
+    File output, {
+    void Function(double seconds)? onTime,
+  });
 
   /// Joins [inputs] end to end into [output] without re-encoding.
   Future<void> concat(List<File> inputs, File output);
@@ -228,24 +232,32 @@ class FfmpegMediaTools implements MediaTools {
   }
 
   @override
-  Future<void> prepareForTranscription(File input, File output) {
-    return _run([
-      '-i',
-      input.path,
-      '-map',
-      '0:a:0',
-      '-af',
-      'highpass=f=80,loudnorm',
-      '-ac',
-      '1',
-      '-ar',
-      '16000',
-      '-c:a',
-      'libopus',
-      '-b:a',
-      '32k',
-      output.path,
-    ], 'preparing the audio');
+  Future<void> prepareForTranscription(
+    File input,
+    File output, {
+    void Function(double seconds)? onTime,
+  }) {
+    return _run(
+      [
+        '-i',
+        input.path,
+        '-map',
+        '0:a:0',
+        '-af',
+        'highpass=f=80,loudnorm',
+        '-ac',
+        '1',
+        '-ar',
+        '16000',
+        '-c:a',
+        'libopus',
+        '-b:a',
+        '32k',
+        output.path,
+      ],
+      'preparing the audio',
+      onTime: onTime,
+    );
   }
 
   @override

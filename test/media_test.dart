@@ -455,7 +455,12 @@ void main() {
     await job.run();
 
     expect(job.state, JobState.done, reason: job.error);
-    expect(media.calls, ['prepare clip.mp4', 'duration .upload.tmp.opus']);
+    expect(media.calls, [
+      'streams clip.mp4',
+      'duration clip.mp4',
+      'prepare clip.mp4',
+      'duration .upload.tmp.opus',
+    ]);
     expect(String.fromCharCodes(uploaded.single), 'prepared frames');
     expect(read('.clip/.upload.tmp.opus'), isNull);
     expect(read('.clip/transcript.srt'), contains('hello'));

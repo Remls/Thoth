@@ -70,7 +70,11 @@ class FakeMediaTools implements MediaTools {
   }
 
   @override
-  Future<void> prepareForTranscription(File input, File output) async {
+  Future<void> prepareForTranscription(
+    File input,
+    File output, {
+    void Function(double seconds)? onTime,
+  }) async {
     _record('prepare ${p.basename(input.path)}');
     output.writeAsStringSync('prepared ${input.readAsStringSync()}');
   }

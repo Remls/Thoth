@@ -50,10 +50,27 @@ Future<File> _uploadAudio(
   }
   job.resetOutput();
   job.setStatus('Preparing the audio');
+  if ((await media.streams(recording))?.audio == null) {
+    throw const JobFailure('this recording has no sound to transcribe');
+  }
+  final total = await media.duration(recording);
+  var lastPercent = -1;
   prepared.parent.createSync(recursive: true);
   job.onCancel = media.cancel;
   try {
-    await media.prepareForTranscription(recording, prepared);
+    await media.prepareForTranscription(
+      recording,
+      prepared,
+      onTime: total == null || total <= 0
+          ? null
+          : (seconds) {
+              final done = (seconds / total).clamp(0.0, 1.0);
+              final percent = (done * 100).floor();
+              if (percent == lastPercent) return;
+              lastPercent = percent;
+              job.setStatus('Preparing the audio ($percent%)', progress: done);
+            },
+    );
   } finally {
     job.onCancel = null;
   }

@@ -32,8 +32,9 @@ const uploadAsIsBitrate = 32000;
 
 /// The file to upload for [recording]: the recording itself when Gemini
 /// takes its format and its bitrate is at most [uploadAsIsBitrate], else
-/// its sound written to [prepared] by [media].
-Future<File> _uploadAudio(
+/// its sound written to [prepared] by [media], with the silences found
+/// while writing it.
+Future<({File file, List<Silence>? silences})> _uploadAudio(
   Job job,
   File recording,
   File prepared,
@@ -43,12 +44,14 @@ Future<File> _uploadAudio(
     p.extension(recording.path).toLowerCase(),
   );
   if (media == null) {
-    if (takenAsIs) return recording;
+    if (takenAsIs) return (file: recording, silences: null);
     throw const JobFailure('this file needs audio extraction');
   }
   if (takenAsIs) {
     final bitrate = await media.bitrate(recording);
-    if (bitrate != null && bitrate <= uploadAsIsBitrate) return recording;
+    if (bitrate != null && bitrate <= uploadAsIsBitrate) {
+      return (file: recording, silences: null);
+    }
   }
   job.resetOutput();
   job.setStatus('Preparing the audio');
@@ -59,8 +62,9 @@ Future<File> _uploadAudio(
   var lastPercent = -1;
   prepared.parent.createSync(recursive: true);
   job.onCancel = media.cancel;
+  final List<Silence> silences;
   try {
-    await media.prepareForTranscription(
+    silences = await media.prepareForTranscription(
       recording,
       prepared,
       onTime: total == null || total <= 0
@@ -76,7 +80,7 @@ Future<File> _uploadAudio(
   } finally {
     job.onCancel = null;
   }
-  return prepared;
+  return (file: prepared, silences: silences);
 }
 
 /// The start of each part, in seconds, that [total] seconds of audio is
@@ -100,11 +104,18 @@ double _cutNear(double mark, List<Silence> silences) {
   return best == null ? mark : (best.start + best.end) / 2;
 }
 
-/// The part starts for [audio], from its length and silences.
-Future<List<double>> _partStarts(Job job, File audio, MediaTools? media) async {
+/// The part starts for [audio], from its length and its [silences], found
+/// here when not given.
+Future<List<double>> _partStarts(
+  Job job,
+  File audio,
+  MediaTools? media,
+  List<Silence>? silences,
+) async {
   if (media == null) return const [0];
   final total = await media.duration(audio);
   if (total == null || total <= chunkMaxMinutes * 60) return const [0];
+  if (silences != null) return planParts(total, silences);
   job.setStatus('Finding pauses to cut at');
   job.onCancel = media.cancel;
   try {
@@ -223,10 +234,11 @@ Future<void> transcribeRecording(
   File? piece;
   final gemini = GeminiClient(apiKey: apiKey, client: job.openClient());
   try {
-    final audio = await _uploadAudio(job, recording, prepared, media);
+    final upload = await _uploadAudio(job, recording, prepared, media);
+    final audio = upload.file;
     final ext = p.extension(audio.path).toLowerCase();
     final mimeType = _mimeTypes[ext]!;
-    final starts = await _partStarts(job, audio, media);
+    final starts = await _partStarts(job, audio, media, upload.silences);
     String background(String prompt) => withBackground(
       prompt,
       title: p.basenameWithoutExtension(recording.path),

@@ -70,13 +70,15 @@ class FakeMediaTools implements MediaTools {
   }
 
   @override
-  Future<void> prepareForTranscription(
+  Future<List<Silence>> prepareForTranscription(
     File input,
     File output, {
     void Function(double seconds)? onTime,
   }) async {
-    _record('prepare ${p.basename(input.path)}');
+    final name = p.basename(input.path);
+    _record('prepare $name');
     output.writeAsStringSync('prepared ${input.readAsStringSync()}');
+    return silencesByName[name] ?? const [];
   }
 
   @override

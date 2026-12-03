@@ -122,7 +122,8 @@ abstract class MediaTools {
   /// Writes the first sound stream of [input] to [output] as Ogg Opus for
   /// speech: rumble below 80 Hz cut, loudness evened out, mono at 16 kHz and
   /// 32 kbps. [onTime] gets how many seconds of [input] are written.
-  Future<void> prepareForTranscription(
+  /// Returns the silences in [output], as [silences] finds them.
+  Future<List<Silence>> prepareForTranscription(
     File input,
     File output, {
     void Function(double seconds)? onTime,
@@ -259,19 +260,19 @@ class FfmpegMediaTools implements MediaTools {
   }
 
   @override
-  Future<void> prepareForTranscription(
+  Future<List<Silence>> prepareForTranscription(
     File input,
     File output, {
     void Function(double seconds)? onTime,
-  }) {
-    return _run(
+  }) async {
+    final log = await _run(
       [
         '-i',
         input.path,
         '-map',
         '0:a:0',
         '-af',
-        'highpass=f=80,loudnorm',
+        'highpass=f=80,loudnorm,silencedetect=noise=-35dB:d=0.5',
         '-ac',
         '1',
         '-ar',
@@ -283,8 +284,10 @@ class FfmpegMediaTools implements MediaTools {
         output.path,
       ],
       'preparing the audio',
+      logLevel: 'info',
       onTime: onTime,
     );
+    return parseSilences(log);
   }
 
   @override

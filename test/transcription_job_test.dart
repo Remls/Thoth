@@ -439,6 +439,30 @@ void main() {
       },
     );
 
+    test(
+      'prepared long audio is cut at the silences found while preparing',
+      () async {
+        final file = File(p.join(root.path, 'folder', 'talk.m4a'))
+          ..writeAsStringSync('x' * 1500);
+        recording = library.describe(file);
+        final media = FakeMediaTools()
+          ..silencesByName['talk.m4a'] = const [(start: 1190, end: 1194)];
+        final j = job(
+          (req) => _sse('1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: hi\n'),
+          media: media,
+        );
+        await j.run();
+
+        expect(j.state, JobState.done, reason: j.error);
+        expect(media.calls, isNot(contains('silences .upload.tmp.opus')));
+        expect(media.calls.where((c) => c.startsWith('split')), [
+          'split 0.0 600.0',
+          'split 600.0 592.0',
+          'split 1192.0 end',
+        ]);
+      },
+    );
+
     test('long audio is transcribed in parts and joined', () async {
       final file = File(p.join(root.path, 'folder', 'talk.mp3'))
         ..writeAsStringSync('x' * 1500);

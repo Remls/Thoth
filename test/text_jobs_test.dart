@@ -560,6 +560,43 @@ void main() {
       inputs = [];
     });
 
+    test('translates up to three recordings at once', () async {
+      for (final name in ['c', 'd', 'e', 'f', 'g']) {
+        touch('set/$name.mp3');
+        touch('set/.$name/transcript.srt', _srt);
+      }
+      var running = 0;
+      var most = 0;
+      final j = FolderSummaryJob(
+        library: library,
+        folder: folder,
+        mode: FolderSummaryMode.flat,
+        language: shipped('dv'),
+        languages: LanguageList(root),
+        generator: _gemini,
+        geminiKey: '',
+        geminiModel: '',
+        clientFactory: () => MockClient((req) async {
+          final (prompt, _) = _parts(req);
+          if (!prompt.contains('You are translating')) {
+            return _geminiText('summary');
+          }
+          running++;
+          most = most < running ? running : most;
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          running--;
+          return _geminiText(_srt.replaceAll('one', 'uno'));
+        }),
+      );
+      await j.run();
+
+      expect(j.state, JobState.done, reason: j.error);
+      expect(most, 3);
+      for (final name in ['a', 'c', 'd', 'e', 'f', 'g']) {
+        expect(read('set/.$name/translation.srt'), contains('uno'));
+      }
+    });
+
     test('flat mode translates, then summarizes the transcripts', () async {
       final j = job(FolderSummaryMode.flat);
       await j.run();

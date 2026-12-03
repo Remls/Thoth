@@ -129,14 +129,19 @@ String _aboutRecording(String prompt, Library library, File recording) =>
       note: library.contextOf(recording),
     );
 
+/// The model's answer to [prompt] about [input], streamed into [job]'s
+/// output when [live], else gathered apart so other work can share the
+/// job.
 Future<String> _generate(
   Job job,
   TextGenerator generator, {
   required String prompt,
   required String input,
   List<PromptImage> images = const [],
+  bool live = true,
 }) async {
-  job.resetOutput();
+  if (live) job.resetOutput();
+  final apart = StringBuffer();
   final chunks = generator.generate(
     job.openClient(),
     prompt: prompt,
@@ -144,9 +149,9 @@ Future<String> _generate(
     images: images,
   );
   await for (final chunk in chunks) {
-    job.appendOutput(chunk);
+    live ? job.appendOutput(chunk) : apart.write(chunk);
   }
-  final text = job.output.toString().trim();
+  final text = (live ? job.output : apart).toString().trim();
   if (text.isEmpty) throw const JobFailure('empty response from the model');
   return text;
 }
@@ -155,7 +160,8 @@ Future<String> _generate(
 /// translation and, when the model adds readings, the translation with them.
 /// A recording in another language that has an English translation is
 /// translated from the English, with the transcript as a reference.
-/// [instructions] are the user's notes for this translation only.
+/// [instructions] are the user's notes for this translation only. The
+/// answer streams into [job]'s output when [live].
 Future<void> translateRecording(
   Job job,
   Library library,
@@ -164,6 +170,7 @@ Future<void> translateRecording(
   LanguageList languages, {
   String to = englishLang,
   String instructions = '',
+  bool live = true,
 }) async {
   final srt = library.sidecarFile(recording, Sidecar.transcriptSrt);
   if (!srt.existsSync()) throw const JobFailure('no source transcript');
@@ -194,6 +201,7 @@ Future<void> translateRecording(
     input: viaEnglish
         ? withOriginal(english.readAsStringSync(), srt.readAsStringSync())
         : srt.readAsStringSync(),
+    live: live,
   );
   final withReadings = stripCodeFence(out);
   library
@@ -207,7 +215,8 @@ Future<void> translateRecording(
   }
 }
 
-/// Summarizes [recording] in [lang] from its text in that language.
+/// Summarizes [recording] in [lang] from its text in that language. The
+/// answer streams into [job]'s output when [live].
 Future<void> summarizeRecording(
   Job job,
   Library library,
@@ -215,6 +224,7 @@ Future<void> summarizeRecording(
   TextGenerator generator,
   LanguageList languages, {
   String lang = englishLang,
+  bool live = true,
 }) async {
   final input = summaryInput(library, recording, lang: lang);
   if (input == null) {
@@ -237,6 +247,7 @@ Future<void> summarizeRecording(
     ),
     input: input.text,
     images: input.images,
+    live: live,
   );
   library.summaryFile(recording, lang).writeAsStringSync('$out\n');
 }
@@ -349,6 +360,9 @@ enum FolderSummaryMode {
   final String fileKey;
 }
 
+/// How many recordings a folder summary translates or summarizes at once.
+const _atOnce = 3;
+
 /// Summarizes every recording in a folder as one document. Transcribes,
 /// translates and (in hierarchical mode) summarizes the recordings that lack
 /// those files first.
@@ -417,20 +431,38 @@ class FolderSummaryJob extends Job {
       setStatus('Transcribed ${label(i, file)}', progress: (i + 1) / n);
     }
 
-    for (final (i, file) in sources.indexed) {
-      if (textIn(library, file, englishLang).existsSync()) {
-        continue;
-      }
-      setStatus('Translating ${label(i, file)}', progress: i / n);
-      await translateRecording(this, library, file, generator, languages);
-    }
+    await _together(
+      'Translating',
+      [
+        for (final file in sources)
+          if (!textIn(library, file, englishLang).existsSync()) file,
+      ],
+      (file) => translateRecording(
+        this,
+        library,
+        file,
+        generator,
+        languages,
+        live: false,
+      ),
+    );
 
     if (mode == FolderSummaryMode.hierarchical) {
-      for (final (i, file) in sources.indexed) {
-        if (library.summaryFile(file, englishLang).existsSync()) continue;
-        setStatus('Summarizing ${label(i, file)}', progress: i / n);
-        await summarizeRecording(this, library, file, generator, languages);
-      }
+      await _together(
+        'Summarizing',
+        [
+          for (final file in sources)
+            if (!library.summaryFile(file, englishLang).existsSync()) file,
+        ],
+        (file) => summarizeRecording(
+          this,
+          library,
+          file,
+          generator,
+          languages,
+          live: false,
+        ),
+      );
     }
 
     setStatus('Synthesizing the summary of $n recordings');
@@ -449,6 +481,41 @@ class FolderSummaryJob extends Job {
       input: parts.join('\n\n'),
     );
     library.folderSummaryFile(folder, mode.fileKey).writeAsStringSync('$out\n');
+  }
+
+  /// Runs [work] on each of [files], [_atOnce] at a time, reporting as
+  /// [doing] how many are done. Once one fails, no new one starts and the
+  /// first failure is thrown when the rest end.
+  Future<void> _together(
+    String doing,
+    List<File> files,
+    Future<void> Function(File file) work,
+  ) async {
+    if (files.isEmpty) return;
+    final todo = files.iterator;
+    var done = 0;
+    Object? failure;
+    StackTrace? trace;
+    void report() => setStatus(
+      '$doing ${files.length} recordings ($done done)',
+      progress: done / files.length,
+    );
+    Future<void> worker() async {
+      while (failure == null && todo.moveNext()) {
+        try {
+          await work(todo.current);
+          done++;
+          report();
+        } on Object catch (e, s) {
+          failure ??= e;
+          trace ??= s;
+        }
+      }
+    }
+
+    report();
+    await Future.wait([for (var i = 0; i < _atOnce; i++) worker()]);
+    if (failure case final e?) Error.throwWithStackTrace(e, trace!);
   }
 
   String _content(File file) {

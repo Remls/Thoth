@@ -633,7 +633,7 @@ class _ShareSheetState extends State<_ShareSheet> {
               watermark: _watermark,
               trim: _trim,
             )),
-            icon: Icon(makesVideo ? Symbols.movie : Symbols.share),
+            icon: Icon(makesVideo ? Symbols.movie_filter : Symbols.share),
             label: Text(makesVideo ? 'Make video' : 'Share'),
           ),
         ),

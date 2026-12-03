@@ -849,6 +849,11 @@ class AudioVideoJob extends Job with MakesVideo {
 /// Corner logo pictures a second, enough for its nib to move smoothly.
 const _cornerFps = 30;
 
+/// How often the picture shown while a video recording is made moves on,
+/// in seconds. Each move makes the player seek the recording, which slows
+/// the export.
+const _previewSeconds = 3;
+
 /// Overlay pictures a second when subtitles are laid over a video.
 const _overlayFps = 10;
 
@@ -1024,7 +1029,9 @@ class VideoSubtitlesJob extends Job with MakesVideo {
         final current = await next!;
         if (i + 1 < count) next = picture(i + 1);
         yield current;
-        if (band == 0) report(i, count, _cornerFps ~/ 2, i / _cornerFps, null);
+        if (band == 0) {
+          report(i, count, _cornerFps * _previewSeconds, i / _cornerFps, null);
+        }
       }
     }
 
@@ -1053,7 +1060,7 @@ class VideoSubtitlesJob extends Job with MakesVideo {
           );
         }
         yield frame!;
-        report(i, total, _overlayFps ~/ 2, seconds, text);
+        report(i, total, _overlayFps * _previewSeconds, seconds, text);
       }
     }
 

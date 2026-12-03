@@ -301,7 +301,7 @@ void main() {
     );
     expect(media.frameSizes, isEmpty);
     expect(media.cornerFrames, 75);
-    expect(job.moment.value?.source, closeTo(3.5, 1e-9));
+    expect(job.moment.value?.source, closeTo(1.5, 1e-9));
     expect(job.moment.value?.frame, isNull);
   });
 }

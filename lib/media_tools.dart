@@ -126,13 +126,14 @@ abstract class MediaTools {
   /// Writes an MP4 to [output] from the raw RGBA pictures that [frames]
   /// gives, [size] pixels square at [fps] a second, as H.264 with the first
   /// sound stream of [audio] as AAC. [frames] may be called again to start
-  /// over with another encoder.
+  /// over with another encoder, after [onRetry] is called.
   Future<void> encodeVideo({
     required Stream<Uint8List> Function() frames,
     required int size,
     required int fps,
     required File audio,
     required File output,
+    void Function()? onRetry,
   });
 
   /// The width and height [file]'s first picture stream shows at, turned
@@ -140,10 +141,12 @@ abstract class MediaTools {
   Future<({int width, int height})?> videoSize(File file);
 
   /// Writes an MP4 to [output] of [video] scaled to [width] by [height]
-  /// with a band [band] pixels tall laid over its bottom. [frames] gives the
-  /// band's raw RGBA pictures, with straight alpha, at [fps] a second. The
-  /// picture is H.264 and the first sound stream, if any, AAC. [frames] may
-  /// be called again to start over with another encoder.
+  /// with a band [band] pixels tall laid over its bottom, then [endCard], a
+  /// raw RGBA picture of the same size, held for [endSeconds] and faded in.
+  /// [frames] gives the band's raw RGBA pictures, with straight alpha, at
+  /// [fps] a second. The picture is H.264 and the first sound stream, when
+  /// [hasSound], AAC with silence under the end card. [frames] may be called
+  /// again to start over with another encoder, after [onRetry] is called.
   Future<void> burnSubtitles({
     required File video,
     required File output,
@@ -152,6 +155,10 @@ abstract class MediaTools {
     required int band,
     required int fps,
     required Stream<Uint8List> Function() frames,
+    required Uint8List endCard,
+    required double endSeconds,
+    required bool hasSound,
+    void Function()? onRetry,
   });
 
   /// Stops the operation in progress, which then fails as cancelled.
@@ -370,10 +377,13 @@ class FfmpegMediaTools implements MediaTools {
     required int fps,
     required File audio,
     required File output,
+    void Function()? onRetry,
   }) => _withEncoder(
     size * size,
-    (codec) => _withFramePipe(
-      (pipe) => [
+    output,
+    onRetry,
+    (codec) => _withFramePipes(
+      (pipes) => [
         '-f',
         'rawvideo',
         '-pix_fmt',
@@ -383,7 +393,7 @@ class FfmpegMediaTools implements MediaTools {
         '-r',
         '$fps',
         '-i',
-        pipe,
+        pipes.single,
         '-i',
         audio.path,
         '-map',
@@ -399,7 +409,7 @@ class FfmpegMediaTools implements MediaTools {
         '+faststart',
         output.path,
       ],
-      frames(),
+      [frames()],
     ),
   );
 
@@ -444,10 +454,16 @@ class FfmpegMediaTools implements MediaTools {
     required int band,
     required int fps,
     required Stream<Uint8List> Function() frames,
+    required Uint8List endCard,
+    required double endSeconds,
+    required bool hasSound,
+    void Function()? onRetry,
   }) => _withEncoder(
     width * height,
-    (codec) => _withFramePipe(
-      (pipe) => [
+    output,
+    onRetry,
+    (codec) => _withFramePipes(
+      (pipes) => [
         '-i',
         video.path,
         '-f',
@@ -459,14 +475,30 @@ class FfmpegMediaTools implements MediaTools {
         '-r',
         '$fps',
         '-i',
-        pipe,
+        pipes[0],
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'rgba',
+        '-s',
+        '${width}x$height',
+        '-r',
+        '1',
+        '-i',
+        pipes[1],
         '-filter_complex',
-        '[0:v]scale=$width:$height[v];'
-            '[v][1:v]overlay=0:${height - band}:eof_action=pass[out]',
+        [
+          '[0:v]scale=$width:$height,setsar=1[v]',
+          '[v][1:v]overlay=0:${height - band}:eof_action=pass,'
+              'format=yuv420p[main]',
+          '[2:v]loop=loop=-1:size=1,trim=duration=$endSeconds,fps=30,'
+              'format=yuv420p,setsar=1,fade=t=in:st=0:d=0.4[card]',
+          '[main][card]concat=n=2:v=1:a=0,settb=1/60000[out]',
+          if (hasSound) '[0:a:0]apad=pad_dur=$endSeconds[sound]',
+        ].join(';'),
         '-map',
         '[out]',
-        '-map',
-        '0:a:0?',
+        if (hasSound) ...['-map', '[sound]'],
         ...codec,
         '-c:a',
         'aac',
@@ -476,14 +508,18 @@ class FfmpegMediaTools implements MediaTools {
         '+faststart',
         output.path,
       ],
-      frames(),
+      [frames(), Stream.value(endCard)],
     ),
   );
 
   /// Runs [encode] with the phone's H.264 encoder at a bitrate for
-  /// [pixels] a frame, then with ffmpeg's MPEG-4 encoder if that fails.
+  /// [pixels] a frame, then with ffmpeg's MPEG-4 encoder if that fails or
+  /// leaves [output] without a picture, calling [onRetry] before it starts
+  /// over.
   Future<void> _withEncoder(
     int pixels,
+    File output,
+    void Function()? onRetry,
     Future<void> Function(List<String> codec) encode,
   ) async {
     try {
@@ -497,57 +533,75 @@ class FfmpegMediaTools implements MediaTools {
         '-pix_fmt',
         'nv12',
       ]);
+      if ((await streams(output))?.video == null) {
+        throw const MediaException('the encoder wrote no picture');
+      }
     } on MediaException catch (e) {
       if (e.message == 'cancelled') rethrow;
+      onRetry?.call();
       await encode(const ['-c:v', 'mpeg4', '-q:v', '3', '-pix_fmt', 'yuv420p']);
     }
   }
 
-  /// Runs ffmpeg with the arguments [arguments] gives for a pipe, writing
-  /// [frames] into the pipe while it runs. Fails when ffmpeg stops reading
-  /// before the last frame.
-  Future<void> _withFramePipe(
-    List<String> Function(String pipe) arguments,
-    Stream<Uint8List> frames,
+  /// Runs ffmpeg with the arguments [arguments] gives for one pipe per
+  /// stream in [streams], writing each stream into its pipe while it runs.
+  /// Fails when ffmpeg stops reading before the last picture.
+  Future<void> _withFramePipes(
+    List<String> Function(List<String> pipes) arguments,
+    List<Stream<Uint8List>> streams,
   ) async {
-    final pipe = await FFmpegKitConfig.registerNewFFmpegPipe();
-    if (pipe == null) throw const MediaException('making the video failed');
+    final pipes = <String>[];
     try {
+      for (final _ in streams) {
+        final pipe = await FFmpegKitConfig.registerNewFFmpegPipe();
+        if (pipe == null) {
+          throw const MediaException('making the video failed');
+        }
+        pipes.add(pipe);
+      }
       var finished = false;
-      var complete = false;
       final done = _run(
-        arguments(pipe),
+        arguments(pipes),
         'making the video',
       ).whenComplete(() => finished = true);
-      final opening = File(pipe).open(mode: FileMode.writeOnly);
-      await Future.any([opening, done.catchError((_) => '')]);
-      if (finished) {
-        final reader = await File(pipe).open();
-        await reader.close();
-        await (await opening).close();
-        await done;
-        return;
-      }
-      final sink = await opening;
-      try {
-        await for (final frame in frames) {
-          if (finished) break;
-          await sink.writeFrom(frame);
+
+      Future<bool> feed(String pipe, Stream<Uint8List> stream) async {
+        final opening = File(pipe).open(mode: FileMode.writeOnly);
+        await Future.any([opening, done.catchError((_) => '')]);
+        if (finished) {
+          final reader = await File(pipe).open();
+          await reader.close();
+          await (await opening).close();
+          return false;
         }
-        complete = true;
-      } on FileSystemException {
-        // ffmpeg stopped reading. Its own error is reported below.
-      } finally {
-        await sink.close().catchError((_) => sink);
+        final sink = await opening;
+        try {
+          await for (final frame in stream) {
+            if (finished) return false;
+            await sink.writeFrom(frame);
+          }
+          return true;
+        } on FileSystemException {
+          // ffmpeg stopped reading. Its own error is reported below.
+          return false;
+        } finally {
+          await sink.close().catchError((_) => sink);
+        }
       }
+
+      final fed = await Future.wait([
+        for (final (i, stream) in streams.indexed) feed(pipes[i], stream),
+      ]);
       await done;
-      if (!complete) {
+      if (fed.contains(false)) {
         throw const MediaException(
           'making the video failed: the encoder stopped',
         );
       }
     } finally {
-      await FFmpegKitConfig.closeFFmpegPipe(pipe);
+      for (final pipe in pipes) {
+        await FFmpegKitConfig.closeFFmpegPipe(pipe);
+      }
     }
   }
 

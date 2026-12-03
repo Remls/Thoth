@@ -539,11 +539,13 @@ class Session extends ChangeNotifier {
   }
 
   /// Starts making a copy of [recording], a video recording, at [output]
-  /// with [subtitles] drawn over it, with furigana when [readings].
+  /// with [subtitles] drawn over it, with furigana when [readings], and an
+  /// end card in the dark scheme [colors].
   VideoSubtitlesJob startVideoSubtitles(
     Recording recording,
     File output, {
     required SubtitleTrack subtitles,
+    required ColorScheme colors,
     bool readings = false,
   }) {
     final job = VideoSubtitlesJob(
@@ -553,6 +555,7 @@ class Session extends ChangeNotifier {
       media: FfmpegMediaTools(),
       video: output,
       subtitles: subtitles,
+      colors: colors,
       readings: readings,
     );
     _start(JobKind.video, recording.relPath, job);

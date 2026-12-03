@@ -155,6 +155,7 @@ void main() {
       media: media,
       video: video,
       subtitles: const SubtitleTrack.transcript(),
+      colors: darkVariant(appColorScheme(Brightness.dark)),
     );
     await tester.runAsync(job.run);
 
@@ -162,7 +163,8 @@ void main() {
     expect(media.calls, [
       'size a.mp4',
       'duration a.mp4',
-      'burn a.mp4 64x36 14 10',
+      'streams a.mp4',
+      'burn a.mp4 64x36 14 10 card ${64 * 36 * 4} 3.0s sound',
     ]);
     expect(media.frameSizes, hasLength(30));
     expect(media.frameSizes.toSet(), {64 * 14 * 4});

@@ -155,6 +155,7 @@ Future<void> _shareAsVideo(
       recording,
       video,
       subtitles: subtitles!,
+      colors: darkVariant(Theme.of(context).colorScheme),
       readings: readings,
     );
   } else {

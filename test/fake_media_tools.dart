@@ -119,6 +119,7 @@ class FakeMediaTools implements MediaTools {
     required int fps,
     required File audio,
     required File output,
+    void Function()? onRetry,
   }) async {
     _record('encode ${p.basename(audio.path)} $size $fps');
     frameSizes.clear();
@@ -146,8 +147,15 @@ class FakeMediaTools implements MediaTools {
     required int band,
     required int fps,
     required Stream<Uint8List> Function() frames,
+    required Uint8List endCard,
+    required double endSeconds,
+    required bool hasSound,
+    void Function()? onRetry,
   }) async {
-    _record('burn ${p.basename(video.path)} ${width}x$height $band $fps');
+    _record(
+      'burn ${p.basename(video.path)} ${width}x$height $band $fps '
+      'card ${endCard.length} ${endSeconds}s ${hasSound ? 'sound' : 'silent'}',
+    );
     frameSizes.clear();
     await for (final frame in frames()) {
       frameSizes.add(frame.length);

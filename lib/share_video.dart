@@ -406,13 +406,17 @@ List<double> smoothLevels(List<double> raw) {
   ];
 }
 
-/// [painter]'s picture as raw RGBA pixels, [videoFrameSize] pixels square.
-Future<Uint8List> renderFrame(CustomPainter painter) async {
-  const side = videoFrameSize;
+/// [painter]'s picture as raw RGBA pixels, [width] by [height], square
+/// frames of [videoFrameSize] pixels when not given.
+Future<Uint8List> renderFrame(
+  CustomPainter painter, {
+  int width = videoFrameSize ~/ 1,
+  int height = videoFrameSize ~/ 1,
+}) async {
   final recorder = ui.PictureRecorder();
-  painter.paint(Canvas(recorder), const Size(side, side));
+  painter.paint(Canvas(recorder), Size(width.toDouble(), height.toDouble()));
   final picture = recorder.endRecording();
-  final image = await picture.toImage(side.toInt(), side.toInt());
+  final image = await picture.toImage(width, height);
   try {
     final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
     return data!.buffer.asUint8List();
@@ -475,6 +479,8 @@ class AudioVideoJob extends Job {
         : languages.resolve(track.lang ?? recording.lang);
     final total = (duration * videoFps).ceil();
 
+    var making = 'Making the video';
+
     Stream<Uint8List> frames() async* {
       Uint8List? frame;
       (int, String?)? shown;
@@ -507,7 +513,7 @@ class AudioVideoJob extends Job {
         final done = i * 100 ~/ total;
         if (done != percent) {
           percent = done;
-          setStatus('Making the video ($done%)');
+          setStatus('$making ($done%)');
         }
       }
     }
@@ -515,6 +521,7 @@ class AudioVideoJob extends Job {
     try {
       await media.encodeVideo(
         frames: frames,
+        onRetry: () => making = 'Making the video again with another encoder',
         size: videoFrameSize.toInt(),
         fps: videoFps,
         audio: file,
@@ -572,7 +579,8 @@ Future<Uint8List> renderSubtitleBand(
 int _even(num value) => value.floor() ~/ 2 * 2;
 
 /// Makes a copy of [recording], a video recording, at [video] with
-/// [subtitles] drawn over it, with furigana when [readings].
+/// [subtitles] drawn over it, with furigana when [readings], and the app's
+/// end card after it.
 class VideoSubtitlesJob extends Job {
   VideoSubtitlesJob({
     required this.library,
@@ -581,6 +589,7 @@ class VideoSubtitlesJob extends Job {
     required this.media,
     required this.video,
     required this.subtitles,
+    required this.colors,
     this.readings = false,
   });
 
@@ -590,6 +599,9 @@ class VideoSubtitlesJob extends Job {
   final MediaTools media;
   final File video;
   final SubtitleTrack subtitles;
+
+  /// The dark scheme the end card is drawn in.
+  final ColorScheme colors;
   final bool readings;
 
   @override
@@ -614,6 +626,14 @@ class VideoSubtitlesJob extends Job {
     final cues = subtitleCues(library, file, subtitles, readings: readings);
     final language = languages.resolve(subtitles.lang ?? recording.lang);
     final total = (duration * _overlayFps).ceil();
+    final hasSound = (await media.streams(file))?.audio != null;
+    final endCard = await renderFrame(
+      EndCardPainter(colors: colors),
+      width: width,
+      height: height,
+    );
+
+    var making = 'Making the video';
 
     Stream<Uint8List> frames() async* {
       Uint8List? frame;
@@ -644,7 +664,7 @@ class VideoSubtitlesJob extends Job {
         final done = i * 100 ~/ total;
         if (done != percent) {
           percent = done;
-          setStatus('Making the video ($done%)');
+          setStatus('$making ($done%)');
         }
       }
     }
@@ -658,6 +678,10 @@ class VideoSubtitlesJob extends Job {
         band: band,
         fps: _overlayFps,
         frames: frames,
+        onRetry: () => making = 'Making the video again with another encoder',
+        endCard: endCard,
+        endSeconds: endCardSeconds,
+        hasSound: hasSound,
       );
     } finally {
       onCancel = null;
@@ -703,4 +727,58 @@ void paintThothMark(Canvas canvas, Rect box, Color color) {
     paint,
   );
   canvas.restore();
+}
+
+/// How long the end card after a video with subtitles shows, in seconds.
+const endCardSeconds = 3.0;
+
+/// The card after a shared video: the app's mark on a circle, its name and
+/// its address, centred in the dark scheme [colors].
+class EndCardPainter extends CustomPainter {
+  const EndCardPainter({required this.colors});
+
+  final ColorScheme colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = colors.surfaceContainer,
+    );
+    final unit = size.shortestSide;
+    final logo = unit * 0.26;
+    final name = TextPainter(
+      text: TextSpan(
+        text: 'Thoth',
+        style: TextStyle(
+          color: colors.onSurface,
+          fontSize: unit * 0.08,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final address = TextPainter(
+      text: TextSpan(
+        text: 'remls.io/thoth',
+        style: TextStyle(color: colors.onSurfaceVariant, fontSize: unit * 0.04),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final gap = unit * 0.05;
+    final total = logo + gap + name.height + address.height;
+    var top = (size.height - total) / 2;
+    final circle = Rect.fromLTWH((size.width - logo) / 2, top, logo, logo);
+    canvas.drawCircle(circle.center, logo / 2, Paint()..color = colors.primary);
+    paintThothMark(canvas, circle, colors.onPrimary);
+    top += logo + gap;
+    name.paint(canvas, Offset((size.width - name.width) / 2, top));
+    top += name.height;
+    address.paint(canvas, Offset((size.width - address.width) / 2, top));
+    name.dispose();
+    address.dispose();
+  }
+
+  @override
+  bool shouldRepaint(EndCardPainter old) => old.colors != colors;
 }

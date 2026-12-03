@@ -1,9 +1,11 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'fullscreen_video.dart';
 import 'job.dart';
 import 'languages.dart';
 import 'library.dart';
@@ -55,8 +57,9 @@ List<Cue> subtitleCues(Library library, File recording, SubtitleTrack track) {
   return parseSrt(stripRuby(file.readAsStringSync()));
 }
 
-/// The text of [cue] as subtitles: one line per item, without speakers.
-String subtitleText(Cue cue) => cue.items.map((i) => i.text).join('\n');
+/// The text of [cue] as subtitles: one line per item, as the video player
+/// shows it.
+String subtitleText(Cue cue) => subtitleLines(cue).join('\n');
 
 /// The text shown at [seconds] in [cues], or null between cues.
 String? subtitleAt(List<Cue> cues, double seconds) {
@@ -216,49 +219,80 @@ class AudioFramePainter extends CustomPainter {
       old.language != language;
 }
 
-/// Draws [text] as subtitles near the bottom of a frame of [size], in
-/// [language]'s direction and text size: white on a dark rounded box, sized
-/// for a frame whose shorter side is [videoFrameSize] pixels.
+/// Draws [text] as subtitles near the bottom of a frame of [size] the way
+/// the video player shows them: each line on its own dark band, in
+/// [language]'s text size and each line's own direction, sized to the
+/// frame's height.
 void paintSubtitle(
   Canvas canvas,
   Size size, {
   required String text,
   Language? language,
 }) {
-  final scale = size.shortestSide / videoFrameSize;
-  final painter = TextPainter(
-    text: TextSpan(
-      text: text,
-      style: TextStyle(
-        color: Colors.white,
-        fontSize: 34 * (language?.textScale ?? 1),
-        height: 1.35,
-        fontFamilyFallback: const ['Faruma'],
-      ),
-    ),
-    textAlign: TextAlign.center,
-    textDirection: language?.rtl ?? false
-        ? TextDirection.rtl
-        : TextDirection.ltr,
-    maxLines: 4,
-    ellipsis: '…',
-  )..layout(maxWidth: size.width / scale - 96);
-  canvas.save();
-  canvas.scale(scale);
-  final width = size.width / scale;
-  final bottom = size.height / scale - 48;
-  final box = Rect.fromLTWH(
-    (width - painter.width) / 2 - 20,
-    bottom - painter.height - 24,
-    painter.width + 40,
-    painter.height + 24,
+  final fontSize = size.height * 0.045;
+  final scaler = TextScaler.linear(language?.textScale ?? 1);
+  final style = TextStyle(
+    color: Colors.white,
+    fontSize: fontSize,
+    fontWeight: FontWeight.w500,
+    height: 1.35,
+    fontFamilyFallback: const ['Faruma'],
   );
-  canvas.drawRRect(
-    RRect.fromRectAndRadius(box, const Radius.circular(16)),
-    Paint()..color = Colors.black.withValues(alpha: 0.45),
+  final margin = size.height / 30;
+  final maxWidth = math.min(
+    size.width - 2 * margin - fontSize * 0.6,
+    scaler.scale(fontSize) * 26,
   );
-  painter.paint(canvas, box.topLeft + const Offset(20, 12));
-  canvas.restore();
+  final padX = fontSize * 0.27;
+  final padY = fontSize * 0.07;
+  final gap = fontSize * 0.13;
+  final lines = [
+    for (final line in text.split('\n'))
+      if (line.trim().isNotEmpty) line.trim(),
+  ];
+  final painters = [
+    for (final line in lines)
+      () {
+        final direction = lineIsRtl(line, rtl: language?.rtl ?? false)
+            ? TextDirection.rtl
+            : TextDirection.ltr;
+        final span = TextSpan(text: line, style: style);
+        return TextPainter(
+          text: span,
+          textAlign: TextAlign.center,
+          textDirection: direction,
+          textScaler: scaler,
+        )..layout(
+          maxWidth: balancedWidth(
+            span,
+            maxWidth,
+            textScaler: scaler,
+            textDirection: direction,
+          ),
+        );
+      }(),
+  ];
+  var top =
+      size.height -
+      margin -
+      painters.fold(0.0, (sum, p) => sum + p.height + 2 * padY + gap);
+  final band = Paint()..color = Colors.black.withValues(alpha: 0.75);
+  for (final painter in painters) {
+    top += gap;
+    final box = Rect.fromLTWH(
+      (size.width - painter.width) / 2 - padX,
+      top,
+      painter.width + 2 * padX,
+      painter.height + 2 * padY,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(box, Radius.circular(fontSize * 0.13)),
+      band,
+    );
+    painter.paint(canvas, Offset(box.left + padX, box.top + padY));
+    top = box.bottom;
+    painter.dispose();
+  }
 }
 
 /// Subtitles drawn over a frame, for laying over a video.

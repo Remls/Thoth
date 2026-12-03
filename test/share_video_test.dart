@@ -73,22 +73,25 @@ void main() {
     ]);
   });
 
-  test('subtitles drop readings and speakers, and show only within a cue', () {
-    final rec = touch('a.mp3');
-    touch(
-      '.a/translation.ja.srt',
-      '1\n00:00:01,000 --> 00:00:02,000\n'
-          'Speaker 1: ｜東京《とうきょう》へ\nSpeaker 2: はい\n',
-    );
-    final cues = subtitleCues(
-      library,
-      rec,
-      const SubtitleTrack.translation('ja'),
-    );
-    expect(subtitleAt(cues, 0.5), isNull);
-    expect(subtitleAt(cues, 1.5), '東京へ\nはい');
-    expect(subtitleAt(cues, 2.5), isNull);
-  });
+  test(
+    'subtitles drop readings, mark speaker changes, and show within a cue',
+    () {
+      final rec = touch('a.mp3');
+      touch(
+        '.a/translation.ja.srt',
+        '1\n00:00:01,000 --> 00:00:02,000\n'
+            'Speaker 1: ｜東京《とうきょう》へ\nSpeaker 2: はい\n',
+      );
+      final cues = subtitleCues(
+        library,
+        rec,
+        const SubtitleTrack.translation('ja'),
+      );
+      expect(subtitleAt(cues, 0.5), isNull);
+      expect(subtitleAt(cues, 1.5), '– 東京へ\n– はい');
+      expect(subtitleAt(cues, 2.5), isNull);
+    },
+  );
 
   testWidgets('an audio recording becomes one frame per tick of video', (
     tester,

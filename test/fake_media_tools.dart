@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
-import 'package:transcripts/media_tools.dart';
+import 'package:thoth/media_tools.dart';
 
 /// Media tools over text files: a file's length is its character count,
 /// joining concatenates text and splitting takes a substring.

@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:transcripts/prompts.dart';
-import 'package:transcripts/settings.dart';
+import 'package:thoth/prompts.dart';
+import 'package:thoth/settings.dart';
 
 import 'languages_fixture.dart';
 

@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:transcripts/notes.dart';
-import 'package:transcripts/ruby_text.dart';
-import 'package:transcripts/search.dart';
-import 'package:transcripts/srt.dart';
-import 'package:transcripts/transcript_view.dart';
+import 'package:thoth/notes.dart';
+import 'package:thoth/ruby_text.dart';
+import 'package:thoth/search.dart';
+import 'package:thoth/srt.dart';
+import 'package:thoth/transcript_view.dart';
 
 import 'languages_fixture.dart';
 

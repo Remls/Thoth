@@ -3,9 +3,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
-import 'package:transcripts/languages.dart';
-import 'package:transcripts/library_search.dart';
-import 'package:transcripts/library_search_screen.dart';
+import 'package:thoth/languages.dart';
+import 'package:thoth/library_search.dart';
+import 'package:thoth/library_search_screen.dart';
 
 const _srt =
     '1\n00:00:01,000 --> 00:00:04,000\nSpeaker 1: the budget is set\n\n'

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:transcripts/playback.dart';
+import 'package:thoth/playback.dart';
 import 'package:video_player/video_player.dart';
 
 /// Playback that records what it is asked to do and plays nothing.

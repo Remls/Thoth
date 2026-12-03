@@ -24,10 +24,10 @@ Future<void> main() async {
   final handler = await AudioService.init(
     builder: PlaybackHandler.new,
     config: const AudioServiceConfig(
-      androidNotificationChannelId: 'io.remls.transcripts.playback',
+      androidNotificationChannelId: 'io.remls.thoth.playback',
       androidNotificationChannelName: 'Playback',
       androidNotificationOngoing: true,
-      androidNotificationIcon: 'drawable/ic_stat_lines',
+      androidNotificationIcon: 'drawable/ic_stat_thoth',
       fastForwardInterval: skipInterval,
       rewindInterval: skipInterval,
     ),
@@ -55,15 +55,12 @@ Future<void> main() async {
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
   ).attach(session);
   runApp(
-    TranscriptsApp(
-      session: session,
-      pip: PipController(const AndroidPipWindow()),
-    ),
+    ThothApp(session: session, pip: PipController(const AndroidPipWindow())),
   );
 }
 
-class TranscriptsApp extends StatelessWidget {
-  const TranscriptsApp({super.key, required this.session, required this.pip});
+class ThothApp extends StatelessWidget {
+  const ThothApp({super.key, required this.session, required this.pip});
 
   final Session session;
   final PipController pip;
@@ -78,7 +75,7 @@ class TranscriptsApp extends StatelessWidget {
           builder: (context, _) {
             final wallpaper = session.settings.wallpaperColors;
             return MaterialApp(
-              title: 'Transcripts',
+              title: 'Thoth',
               theme: appTheme(
                 (wallpaper ? wallpaperLight : null) ?? appColorScheme(.light),
               ),

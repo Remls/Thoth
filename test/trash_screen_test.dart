@@ -3,9 +3,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
-import 'package:transcripts/library.dart';
-import 'package:transcripts/trash.dart';
-import 'package:transcripts/trash_screen.dart';
+import 'package:thoth/library.dart';
+import 'package:thoth/trash.dart';
+import 'package:thoth/trash_screen.dart';
 
 void main() {
   late Directory root;

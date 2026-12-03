@@ -1,4 +1,4 @@
-import 'package:transcripts/languages.dart';
+import 'package:thoth/languages.dart';
 
 /// The shipped entry for [code].
 Language shipped(String code) =>

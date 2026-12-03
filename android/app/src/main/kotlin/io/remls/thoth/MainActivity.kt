@@ -1,4 +1,4 @@
-package io.remls.transcripts
+package io.remls.thoth
 
 import android.Manifest
 import android.app.Activity
@@ -55,7 +55,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "transcripts/share").also {
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/share").also {
             it.setMethodCallHandler { call, result ->
                 if (call.method == "takePending") {
                     result.success(pending.toList())
@@ -65,7 +65,7 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
         }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "transcripts/files")
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/files")
             .setMethodCallHandler { call, result ->
                 if (call.method == "saveAs") {
                     saveSource = File(call.argument<String>("path")!!)
@@ -80,7 +80,7 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
         JobService.createChannels(this)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "transcripts/jobs")
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/jobs")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "keepAlive" -> {
@@ -109,7 +109,7 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
-        pipChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "transcripts/pip").also {
+        pipChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/pip").also {
             it.setMethodCallHandler { call, result ->
                 if (call.method == "setVideo") {
                     pipActive = call.argument<Boolean>("active")!!
@@ -280,10 +280,10 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private companion object {
-        const val EXTRA_HANDLED = "io.remls.transcripts.HANDLED"
+        const val EXTRA_HANDLED = "io.remls.thoth.HANDLED"
         const val REQUEST_SAVE = 1
         const val REQUEST_NOTIFY = 2
-        const val ACTION_PIP = "io.remls.transcripts.PIP_ACTION"
+        const val ACTION_PIP = "io.remls.thoth.PIP_ACTION"
         const val EXTRA_PIP_ACTION = "action"
     }
 }

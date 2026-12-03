@@ -5,9 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:transcripts/language_editor.dart';
-import 'package:transcripts/language_lookup.dart';
-import 'package:transcripts/languages.dart';
+import 'package:thoth/language_editor.dart';
+import 'package:thoth/language_lookup.dart';
+import 'package:thoth/languages.dart';
 
 http.Response _sse(String text) {
   final event = {

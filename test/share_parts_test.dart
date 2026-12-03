@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:transcripts/library.dart';
-import 'package:transcripts/share_parts.dart';
+import 'package:thoth/library.dart';
+import 'package:thoth/share_parts.dart';
 
 const _srt =
     '1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: one\n\n'

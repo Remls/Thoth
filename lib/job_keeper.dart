@@ -20,7 +20,7 @@ abstract class BackgroundKeeper {
 class AndroidBackgroundKeeper implements BackgroundKeeper {
   const AndroidBackgroundKeeper();
 
-  static const _channel = MethodChannel('transcripts/jobs');
+  static const _channel = MethodChannel('thoth/jobs');
 
   @override
   Future<void> keepAlive(String text) =>

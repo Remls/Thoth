@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:transcripts/job.dart';
-import 'package:transcripts/job_keeper.dart';
-import 'package:transcripts/session.dart';
+import 'package:thoth/job.dart';
+import 'package:thoth/job_keeper.dart';
+import 'package:thoth/session.dart';
 
 class _FakeKeeper implements BackgroundKeeper {
   final calls = <String>[];

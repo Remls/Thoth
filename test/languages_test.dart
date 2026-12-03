@@ -4,10 +4,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
-import 'package:transcripts/job_panel.dart';
-import 'package:transcripts/language_lookup.dart';
-import 'package:transcripts/languages.dart';
-import 'package:transcripts/prompts.dart';
+import 'package:thoth/job_panel.dart';
+import 'package:thoth/language_lookup.dart';
+import 'package:thoth/languages.dart';
+import 'package:thoth/prompts.dart';
 
 import 'languages_fixture.dart';
 

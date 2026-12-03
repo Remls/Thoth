@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-const _channel = MethodChannel('transcripts/share');
+const _channel = MethodChannel('thoth/share');
 
 /// Calls [onFiles] with the files other apps share into this one, copied into
 /// the app's cache, and the number of shared files that could not be read.

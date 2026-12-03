@@ -1,8 +1,8 @@
-# Transcripts App
+# Thoth
 
 An Android app that transcribes recordings with Gemini, then translates and summarizes them with Gemini or Claude. It handles speech that mixes languages, such as Dhivehi, Japanese or Korean with English.
 
-Download the APK from the [latest release](https://github.com/Remls/TranscriptsApp/releases/latest). Most phones take the `arm64-v8a` build.
+Download the APK from the [latest release](https://github.com/Remls/Thoth/releases/latest). Most phones take the `arm64-v8a` build.
 
 <p>
   <img src="docs/screenshots/library.png" width="200" alt="Library with folders, recordings and the mini player">
@@ -42,12 +42,12 @@ flutter pub get
 Release builds are signed with the key in `android/key.properties`, and without it they cannot be installed. `flutter run` works without one. Android only installs an update signed with the same key, so set this up before the first install:
 
 ```bash
-keytool -genkey -v -keystore ~/.android/transcripts-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias transcripts
+keytool -genkey -v -keystore ~/.android/thoth-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias thoth
 ```
 
 ```
-storeFile=/Users/<you>/.android/transcripts-release.jks
-keyAlias=transcripts
+storeFile=/Users/<you>/.android/thoth-release.jks
+keyAlias=thoth
 storePassword=...
 keyPassword=...
 ```

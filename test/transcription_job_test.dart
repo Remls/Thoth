@@ -6,11 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
-import 'package:transcripts/job.dart';
-import 'package:transcripts/library.dart';
-import 'package:transcripts/media_tools.dart';
-import 'package:transcripts/prompts.dart';
-import 'package:transcripts/transcription_job.dart';
+import 'package:thoth/job.dart';
+import 'package:thoth/library.dart';
+import 'package:thoth/media_tools.dart';
+import 'package:thoth/prompts.dart';
+import 'package:thoth/transcription_job.dart';
 
 import 'fake_media_tools.dart';
 import 'languages_fixture.dart';

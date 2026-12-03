@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Drawables that plugins look up by name. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/audio_service_*,@drawable/ic_stat_lines" />
+    tools:keep="@drawable/audio_service_*,@drawable/ic_stat_thoth" />

@@ -27,7 +27,7 @@ enum PipAction { back, play, pause, forward }
 class AndroidPipWindow implements PipWindow {
   const AndroidPipWindow();
 
-  static const _channel = MethodChannel('transcripts/pip');
+  static const _channel = MethodChannel('thoth/pip');
 
   @override
   Future<void> setVideo({

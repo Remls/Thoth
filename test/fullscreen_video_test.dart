@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:transcripts/fullscreen_video.dart';
-import 'package:transcripts/srt.dart';
+import 'package:thoth/fullscreen_video.dart';
+import 'package:thoth/srt.dart';
 
 import 'languages_fixture.dart';
 

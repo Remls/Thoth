@@ -4,9 +4,9 @@ import 'dart:typed_data';
 import 'package:archive/archive_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:transcripts/backup.dart';
-import 'package:transcripts/library.dart';
-import 'package:transcripts/trash.dart';
+import 'package:thoth/backup.dart';
+import 'package:thoth/library.dart';
+import 'package:thoth/trash.dart';
 
 void main() {
   late Directory tmp;
@@ -339,9 +339,6 @@ void main() {
   });
 
   test('backupFileName carries the date', () {
-    expect(
-      backupFileName(DateTime(2026, 3, 7)),
-      'transcripts-backup-2026-03-07.zip',
-    );
+    expect(backupFileName(DateTime(2026, 3, 7)), 'thoth-backup-2026-03-07.zip');
   });
 }

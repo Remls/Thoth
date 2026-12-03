@@ -4,12 +4,12 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Brightness;
 import 'package:path/path.dart' as p;
-import 'package:transcripts/job.dart';
-import 'package:transcripts/languages.dart';
-import 'package:transcripts/library.dart';
-import 'package:transcripts/media_tools.dart';
-import 'package:transcripts/share_video.dart';
-import 'package:transcripts/theme.dart';
+import 'package:thoth/job.dart';
+import 'package:thoth/languages.dart';
+import 'package:thoth/library.dart';
+import 'package:thoth/media_tools.dart';
+import 'package:thoth/share_video.dart';
+import 'package:thoth/theme.dart';
 
 import 'fake_media_tools.dart';
 

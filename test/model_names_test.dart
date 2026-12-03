@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:transcripts/model_names.dart';
+import 'package:thoth/model_names.dart';
 
 void main() {
   test('model ids read as names', () {

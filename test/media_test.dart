@@ -5,15 +5,15 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:transcripts/combine.dart';
-import 'package:transcripts/notes.dart';
-import 'package:transcripts/srt.dart';
-import 'package:transcripts/durations.dart';
-import 'package:transcripts/job.dart';
-import 'package:transcripts/library.dart';
-import 'package:transcripts/rechunk.dart';
-import 'package:transcripts/transcription_job.dart';
-import 'package:transcripts/trash.dart';
+import 'package:thoth/combine.dart';
+import 'package:thoth/notes.dart';
+import 'package:thoth/srt.dart';
+import 'package:thoth/durations.dart';
+import 'package:thoth/job.dart';
+import 'package:thoth/library.dart';
+import 'package:thoth/rechunk.dart';
+import 'package:thoth/transcription_job.dart';
+import 'package:thoth/trash.dart';
 
 import 'fake_media_tools.dart';
 

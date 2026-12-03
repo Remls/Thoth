@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:transcripts/library.dart';
-import 'package:transcripts/playback_source.dart';
+import 'package:thoth/library.dart';
+import 'package:thoth/playback_source.dart';
 
 import 'fake_media_tools.dart';
 

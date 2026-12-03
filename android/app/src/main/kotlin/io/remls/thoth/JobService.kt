@@ -1,4 +1,4 @@
-package io.remls.transcripts
+package io.remls.thoth
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -27,7 +27,7 @@ class JobService : Service() {
         )
         if (wakeLock == null) {
             val power = getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "transcripts:jobs")
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "thoth:jobs")
                 .apply { acquire(MAX_AWAKE_MS) }
         }
         return START_NOT_STICKY
@@ -69,8 +69,8 @@ class JobService : Service() {
 
         fun statusNotification(context: Context, text: String): Notification =
             Notification.Builder(context, STATUS_CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_lines)
-                .setContentTitle("Transcripts is working")
+                .setSmallIcon(R.drawable.ic_stat_thoth)
+                .setContentTitle("Thoth is working")
                 .setContentText(text)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -79,7 +79,7 @@ class JobService : Service() {
 
         fun resultNotification(context: Context, title: String, text: String): Notification =
             Notification.Builder(context, RESULT_CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_lines)
+                .setSmallIcon(R.drawable.ic_stat_thoth)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setAutoCancel(true)

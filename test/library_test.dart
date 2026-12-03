@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:transcripts/library.dart';
+import 'package:thoth/library.dart';
 
 void main() {
   late Directory root;

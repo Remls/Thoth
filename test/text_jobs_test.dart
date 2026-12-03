@@ -5,13 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
-import 'package:transcripts/job.dart';
-import 'package:transcripts/languages.dart';
-import 'package:transcripts/library.dart';
-import 'package:transcripts/prompts.dart';
-import 'package:transcripts/settings.dart';
-import 'package:transcripts/text_generator.dart';
-import 'package:transcripts/text_jobs.dart';
+import 'package:thoth/job.dart';
+import 'package:thoth/languages.dart';
+import 'package:thoth/library.dart';
+import 'package:thoth/prompts.dart';
+import 'package:thoth/settings.dart';
+import 'package:thoth/text_generator.dart';
+import 'package:thoth/text_jobs.dart';
 
 import 'languages_fixture.dart';
 

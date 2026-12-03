@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:transcripts/swipe_back.dart';
+import 'package:thoth/swipe_back.dart';
 
 void main() {
   testWidgets('dragging right past the first tab swipes back once', (

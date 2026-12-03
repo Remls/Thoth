@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:transcripts/library.dart';
-import 'package:transcripts/srt.dart';
-import 'package:transcripts/transcript_edits.dart';
+import 'package:thoth/library.dart';
+import 'package:thoth/srt.dart';
+import 'package:thoth/transcript_edits.dart';
 
 const _srt =
     '1\n00:00:01,500 --> 00:00:04,000\nSpeaker 1: one\nSpeaker 2: two\n\n'

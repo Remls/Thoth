@@ -105,7 +105,7 @@ Transcription uploads the recording as it is when Gemini takes its format and it
 
 ## Emulator
 
-- Put files in private storage: push to `/data/local/tmp`, then `adb shell run-as io.remls.transcripts cp -r /data/local/tmp/<dir> app_flutter/audios/`.
+- Put files in private storage: push to `/data/local/tmp`, then `adb shell run-as io.remls.thoth cp -r /data/local/tmp/<dir> app_flutter/audios/`.
 - Screenshots: `adb exec-out screencap -p`.
 - Test media is synthetic, made with ffmpeg (`sine` for tones, `testsrc2` for video).
 

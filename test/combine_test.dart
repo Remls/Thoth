@@ -2,11 +2,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:transcripts/combine.dart';
-import 'package:transcripts/job.dart';
-import 'package:transcripts/library.dart';
-import 'package:transcripts/notes.dart';
-import 'package:transcripts/trash.dart';
+import 'package:thoth/combine.dart';
+import 'package:thoth/job.dart';
+import 'package:thoth/library.dart';
+import 'package:thoth/notes.dart';
+import 'package:thoth/trash.dart';
 
 import 'fake_media_tools.dart';
 

@@ -423,5 +423,5 @@ Future<bool> hasWrapperFolderInBackground(String zipPath) {
 /// The file name for a backup made at [now].
 String backupFileName(DateTime now) {
   String two(int v) => v.toString().padLeft(2, '0');
-  return 'transcripts-backup-${now.year}-${two(now.month)}-${two(now.day)}.zip';
+  return 'thoth-backup-${now.year}-${two(now.month)}-${two(now.day)}.zip';
 }

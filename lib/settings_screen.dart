@@ -185,7 +185,7 @@ class SettingsScreen extends StatelessWidget {
                   page: true,
                   onTap: () => showLicensePage(
                     context: context,
-                    applicationName: 'Transcripts',
+                    applicationName: 'Thoth',
                   ),
                 ),
               ]),

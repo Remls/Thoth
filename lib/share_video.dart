@@ -173,7 +173,7 @@ class AudioFramePainter extends CustomPainter {
     const icon = 64.0;
     const gap = 18.0;
     final name = _layout(
-      'Transcripts',
+      'Thoth',
       TextStyle(
         color: colors.onSurface,
         fontSize: 32,
@@ -184,7 +184,7 @@ class AudioFramePainter extends CustomPainter {
       TextDirection.ltr,
     );
     final address = _layout(
-      'remls.io/transcripts',
+      'remls.io/thoth',
       TextStyle(color: colors.onSurfaceVariant, fontSize: 20, height: 1.2),
       1,
       TextDirection.ltr,
@@ -198,25 +198,14 @@ class AudioFramePainter extends CustomPainter {
     address.paint(canvas, Offset(left + icon + gap, textTop + name.height));
   }
 
-  /// The launcher icon's three lines on a circle in [box], in [colors].
+  /// The app's mark on a circle in [box], in [colors].
   void _appIcon(Canvas canvas, Rect box) {
     canvas.drawCircle(
       box.center,
       box.width / 2,
       Paint()..color = colors.primary,
     );
-    final unit = box.width / 72;
-    final line = Paint()
-      ..color = colors.onPrimary
-      ..strokeWidth = 5.4 * unit
-      ..strokeCap = StrokeCap.round;
-    for (final (y, end) in [(24.0, 54.0), (36.0, 54.0), (48.0, 40.0)]) {
-      canvas.drawLine(
-        box.topLeft + Offset(18 * unit, y * unit),
-        box.topLeft + Offset(end * unit, y * unit),
-        line,
-      );
-    }
+    paintThothMark(canvas, box, colors.onPrimary);
   }
 
   TextPainter _layout(
@@ -675,4 +664,43 @@ class VideoSubtitlesJob extends Job {
     }
     if (cancelled) throw const JobFailure('cancelled');
   }
+}
+
+/// The app's mark, a moon disc in a crescent on a pen nib, in [color],
+/// filling [box] the way it fills the launcher icon's circle.
+void paintThothMark(Canvas canvas, Rect box, Color color) {
+  canvas.save();
+  canvas.translate(box.left, box.top);
+  canvas.scale(box.width / 72, box.height / 72);
+  canvas.translate(-18, -18);
+  final paint = Paint()..color = color;
+  canvas.drawPath(
+    Path()
+      ..moveTo(35.75, 33.71)
+      ..arcToPoint(
+        const Offset(72.25, 33.71),
+        radius: const Radius.circular(22),
+        largeArc: true,
+        clockwise: false,
+      )
+      ..arcToPoint(
+        const Offset(35.75, 33.71),
+        radius: const Radius.circular(19),
+        largeArc: true,
+      )
+      ..close(),
+    paint,
+  );
+  canvas.drawCircle(const Offset(54, 39), 11.5, paint);
+  canvas.drawPath(
+    Path()
+      ..moveTo(49.5, 65)
+      ..lineTo(58.5, 65)
+      ..lineTo(58.5, 73)
+      ..lineTo(54, 82)
+      ..lineTo(49.5, 73)
+      ..close(),
+    paint,
+  );
+  canvas.restore();
 }

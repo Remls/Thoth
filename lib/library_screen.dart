@@ -307,7 +307,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           null => null,
         },
         appBar: AppBar(
-          title: const Text('Transcripts'),
+          title: const Text('Thoth'),
           actions: [
             IconButton(
               tooltip: 'Search all recordings',

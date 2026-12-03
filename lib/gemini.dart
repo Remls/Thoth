@@ -246,10 +246,8 @@ class GeminiClient {
     }
   }
 
-  /// Names of the models that can generate content, without the "models/"
-  /// prefix.
-  /// The models that generate content, the main ones first by
-  /// [compareGeminiModels].
+  /// The models that generate content, with ids without the "models/"
+  /// prefix, the main ones first by [compareGeminiModels].
   Future<List<ModelInfo>> listModels() async {
     final res = await client.get(
       Uri.parse('$baseUrl/v1beta/models?pageSize=1000'),

@@ -19,6 +19,7 @@ import 'playback.dart';
 import 'session.dart';
 import 'settings.dart';
 import 'theme.dart';
+import 'video_export.dart';
 import 'video_playback.dart';
 
 Future<void> main() async {
@@ -86,6 +87,7 @@ class ThothApp extends StatelessWidget {
                 (wallpaper ? wallpaperDark : null) ?? appColorScheme(.dark),
               ),
               themeMode: session.settings.themeMode,
+              navigatorKey: appNavigator,
               navigatorObservers: [pipRouteObserver],
               home: LibraryScreen(session: session, pip: pip),
             );

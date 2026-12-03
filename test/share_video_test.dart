@@ -264,6 +264,7 @@ void main() {
     ]);
     expect(media.frameSizes, hasLength(60));
     expect(job.progress, closeTo(59 / 60, 1e-9));
+    expect(job.moment.value?.frame, hasLength(720 * 720 * 4));
   });
 
   testWidgets('a trimmed video makes only the kept part', (tester) async {
@@ -288,5 +289,7 @@ void main() {
     );
     expect(media.frameSizes, hasLength(25));
     expect(media.cornerFrames, 75);
+    expect(job.moment.value?.source, closeTo(3.5, 1e-9));
+    expect(job.moment.value?.frame, isNull);
   });
 }

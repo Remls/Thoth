@@ -487,6 +487,22 @@ List<Cue> _cues(
   return trim == null ? cues : trimCues(cues, trim);
 }
 
+/// A moment of a video being made, to show how far it has got: the
+/// [frame] drawn for it as raw RGBA pixels [videoFrameSize] square, or for
+/// a video recording, the [subtitle] in [language] over the recording at
+/// [source] seconds.
+typedef VideoMoment = ({
+  Uint8List? frame,
+  double source,
+  String? subtitle,
+  Language? language,
+});
+
+/// A job that makes a video, publishing the latest [moment] as it goes.
+mixin MakesVideo on Job {
+  final moment = ValueNotifier<VideoMoment?>(null);
+}
+
 /// Frames a second in a video made from an audio recording.
 const videoFps = 24;
 
@@ -521,7 +537,7 @@ Future<Uint8List> renderFrame(
 
 /// Makes [recording], an audio recording, into a square video at [video],
 /// with [subtitles] drawn in when set, with furigana when [readings].
-class AudioVideoJob extends Job {
+class AudioVideoJob extends Job with MakesVideo {
   AudioVideoJob({
     required this.library,
     required this.recording,
@@ -639,6 +655,14 @@ class AudioVideoJob extends Job {
         final current = await next!;
         if (i + 1 < total) next = picture(i + 1);
         yield current;
+        if (i % (videoFps ~/ 2) == 0) {
+          moment.value = (
+            frame: current,
+            source: 0,
+            subtitle: null,
+            language: null,
+          );
+        }
         final done = i * 100 ~/ total;
         if (done != percent) {
           percent = done;
@@ -714,7 +738,7 @@ int _even(num value) => value.floor() ~/ 2 * 2;
 /// Makes a copy of [recording], a video recording, at [video] with
 /// [subtitles] drawn over it when set, with furigana when [readings],
 /// branded as [watermark] says.
-class VideoSubtitlesJob extends Job {
+class VideoSubtitlesJob extends Job with MakesVideo {
   VideoSubtitlesJob({
     required this.library,
     required this.recording,
@@ -845,6 +869,14 @@ class VideoSubtitlesJob extends Job {
           );
         }
         yield frame!;
+        if (i % (_overlayFps ~/ 2) == 0) {
+          moment.value = (
+            frame: null,
+            source: (clip?.start ?? 0) + seconds,
+            subtitle: text,
+            language: language,
+          );
+        }
         final done = i * 100 ~/ total;
         if (done != percent) {
           percent = done;

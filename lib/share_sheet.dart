@@ -9,7 +9,6 @@ import 'package:share_plus/share_plus.dart';
 
 import 'backup.dart';
 import 'furigana_icon.dart';
-import 'job.dart';
 import 'job_panel.dart';
 import 'library.dart';
 import 'media_tools.dart';
@@ -22,6 +21,7 @@ import 'playback.dart';
 import 'theme.dart';
 import 'trim.dart';
 import 'trim_screen.dart';
+import 'video_export.dart';
 
 const _zipMimeType = 'application/zip';
 
@@ -151,8 +151,8 @@ Future<void> showShareSheet(
 }
 
 /// Makes a video of [recording] with [subtitles], with furigana when
-/// [readings], behind a progress dialog, then sends it to another app. An
-/// audio recording becomes a video of its sound.
+/// [readings], in a dialog that shows it being made and then saves or
+/// shares it. An audio recording becomes a video of its sound.
 Future<void> _shareAsVideo(
   BuildContext context,
   Session session,
@@ -162,11 +162,9 @@ Future<void> _shareAsVideo(
   required Watermark watermark,
   TrimRange? trim,
 }) async {
-  final video = File(
-    p.join((await _shareOutDir()).path, '${recording.name}.mp4'),
-  );
+  final video = await videoExportFile(recording.name);
   if (!context.mounted) return;
-  final Job job;
+  final MakesVideo job;
   if (recording.isVideo) {
     job = session.startVideoSubtitles(
       recording,
@@ -188,17 +186,10 @@ Future<void> _shareAsVideo(
       trim: trim,
     );
   }
-  await showJobProgress(context, job, title: 'Making video');
-  if (!context.mounted) return;
-  switch (job.state) {
-    case JobState.done:
-      await SharePlus.instance.share(
-        ShareParams(files: [XFile(video.path, mimeType: 'video/mp4')]),
-      );
-    case JobState.failed:
-      _showMessage(context, 'Could not make the video: ${job.error}');
-    default:
-  }
+  await showVideoExport(
+    context,
+    VideoExport(session: session, recording: recording, job: job, file: video),
+  );
 }
 
 /// Cuts [recording] to [trim] behind a progress dialog, then sends the cut
@@ -646,7 +637,7 @@ class _ShareSheetState extends State<_ShareSheet> {
               trim: _trim,
             )),
             icon: const Icon(Icons.share_outlined),
-            label: Text(makesVideo ? 'Make video and share' : 'Share'),
+            label: Text(makesVideo ? 'Make video' : 'Share'),
           ),
         ),
       ],

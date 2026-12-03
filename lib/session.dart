@@ -346,6 +346,19 @@ class Session extends ChangeNotifier {
     (e) => e.key.$2 == relPath && e.value.state == JobState.running,
   );
 
+  /// Why a job could not start: another job is working on the same
+  /// recordings.
+  static const busyMessage = 'Wait for the running job to finish';
+
+  /// Whether a folder summary is running on [folder].
+  bool _folderSummaryOn(Directory folder) => _jobs.entries.any(
+    (e) =>
+        (e.key.$1 == JobKind.folderFlat ||
+            e.key.$1 == JobKind.folderHierarchical) &&
+        e.key.$2 == folder.path &&
+        e.value.state == JobState.running,
+  );
+
   /// Whether a job is running on [folder] or on a recording inside it.
   bool folderBusy(Directory folder) {
     final prefix = '${p.basename(folder.path)}/';
@@ -395,13 +408,15 @@ class Session extends ChangeNotifier {
 
   /// Starts transcribing [r] in [lang], first saving [context] as the note
   /// about it when given. Returns a message instead when a setting is
-  /// missing. Does nothing while [r] is being transcribed.
+  /// missing or a folder summary is working through [r]'s folder. Does
+  /// nothing while [r] is being transcribed.
   String? startTranscription(Recording r, String lang, {String? context}) {
     if (settings.geminiKey.isEmpty) return 'Add a Gemini API key in Settings';
     if (settings.geminiModel.isEmpty) {
       return 'Choose a Gemini model in Settings';
     }
     if (isRunning(JobKind.transcribe, r.relPath)) return null;
+    if (_folderSummaryOn(r.file.parent)) return busyMessage;
     if (context != null) library.writeContext(r.file, context);
     _start(
       JobKind.transcribe,
@@ -420,8 +435,9 @@ class Session extends ChangeNotifier {
 
   /// Starts translating [r] into [lang], into English first when
   /// [viaEnglish], with the user's [instructions] for this translation.
-  /// Returns a message instead when a setting is missing. Does nothing
-  /// while a translation of [r] into [lang] runs.
+  /// Returns a message instead when a setting is missing or a folder
+  /// summary is working through [r]'s folder. Does nothing while a
+  /// translation of [r] into [lang] runs.
   String? startTranslation(
     Recording r,
     String lang, {
@@ -431,6 +447,7 @@ class Session extends ChangeNotifier {
     final (generator, problem) = TextGenerator.fromSettings(settings);
     if (generator == null) return problem;
     if (runningLangs(JobKind.translate, r.relPath).contains(lang)) return null;
+    if (_folderSummaryOn(r.file.parent)) return busyMessage;
     _start(
       JobKind.translate,
       r.relPath,
@@ -449,12 +466,14 @@ class Session extends ChangeNotifier {
   }
 
   /// Starts summarizing [r] in [lang], translating it first when needed.
-  /// Returns a message instead when a setting is missing. Does nothing
-  /// while a summary of [r] in [lang] runs.
+  /// Returns a message instead when a setting is missing or a folder
+  /// summary is working through [r]'s folder. Does nothing while a summary
+  /// of [r] in [lang] runs.
   String? startSummary(Recording r, String lang) {
     final (generator, problem) = TextGenerator.fromSettings(settings);
     if (generator == null) return problem;
     if (runningLangs(JobKind.summary, r.relPath).contains(lang)) return null;
+    if (_folderSummaryOn(r.file.parent)) return busyMessage;
     _start(
       JobKind.summary,
       r.relPath,
@@ -471,7 +490,8 @@ class Session extends ChangeNotifier {
   }
 
   /// Starts summarizing [folder], transcribing its untranscribed recordings
-  /// in [lang] first. Returns a message instead when a setting is missing.
+  /// in [lang] first. Returns a message instead when a setting is missing
+  /// or another job is running in [folder].
   String? startFolderSummary(
     Directory folder,
     FolderSummaryMode mode,
@@ -479,6 +499,7 @@ class Session extends ChangeNotifier {
   ) {
     final (generator, problem) = TextGenerator.fromSettings(settings);
     if (generator == null) return problem;
+    if (folderBusy(folder)) return busyMessage;
     _start(
       folderJobKind(mode),
       folder.path,

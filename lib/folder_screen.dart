@@ -52,10 +52,12 @@ class _FolderScreenState extends State<FolderScreen> {
       SnackBar(
         content: Text(problem),
         persist: false,
-        action: SnackBarAction(
-          label: 'Settings',
-          onPressed: widget.onOpenSettings,
-        ),
+        action: problem == Session.busyMessage
+            ? null
+            : SnackBarAction(
+                label: 'Settings',
+                onPressed: widget.onOpenSettings,
+              ),
       ),
     );
   }

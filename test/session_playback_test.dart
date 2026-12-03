@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/session.dart';
+import 'package:thoth/text_jobs.dart';
 import 'package:thoth/settings.dart';
 
 import 'fake_media_tools.dart';
@@ -109,6 +110,32 @@ void main() {
       expect(session.translationLang, 'ja');
       expect(session.runningLangs(JobKind.translate, r.relPath), {'ja'});
       job.cancel();
+    }, () => MockClient((_) => Completer<http.Response>().future));
+  });
+
+  test('jobs that overlap a running folder summary are refused', () async {
+    await session.settings.setGeminiKey('key');
+    await session.settings.setGeminiModel('model');
+    final r = recording('talks/a.mp3');
+    final folder = r.file.parent;
+    await http.runWithClient(() async {
+      expect(
+        session.startFolderSummary(folder, FolderSummaryMode.flat, 'en'),
+        isNull,
+      );
+      expect(
+        session.startFolderSummary(
+          folder,
+          FolderSummaryMode.hierarchical,
+          'en',
+        ),
+        Session.busyMessage,
+      );
+      expect(session.startTranscription(r, 'en'), Session.busyMessage);
+      expect(session.startTranslation(r, 'ja'), Session.busyMessage);
+      for (final mode in FolderSummaryMode.values) {
+        session.jobFor(folderJobKind(mode), folder.path)?.cancel();
+      }
     }, () => MockClient((_) => Completer<http.Response>().future));
   });
 }

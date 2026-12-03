@@ -660,7 +660,9 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
         SnackBar(
           content: Text(problem),
           persist: false,
-          action: SnackBarAction(label: 'Settings', onPressed: _openSettings),
+          action: problem == Session.busyMessage
+              ? null
+              : SnackBarAction(label: 'Settings', onPressed: _openSettings),
         ),
       );
       return;

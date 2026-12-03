@@ -2,10 +2,16 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Brightness;
 import 'package:path/path.dart' as p;
+import 'package:transcripts/job.dart';
+import 'package:transcripts/languages.dart';
 import 'package:transcripts/library.dart';
 import 'package:transcripts/media_tools.dart';
 import 'package:transcripts/share_video.dart';
+import 'package:transcripts/theme.dart';
+
+import 'fake_media_tools.dart';
 
 void main() {
   late Directory root;
@@ -82,5 +88,34 @@ void main() {
     expect(subtitleAt(cues, 0.5), isNull);
     expect(subtitleAt(cues, 1.5), '東京へ\nはい');
     expect(subtitleAt(cues, 2.5), isNull);
+  });
+
+  testWidgets('an audio recording becomes one frame per tick of video', (
+    tester,
+  ) async {
+    final rec = touch('a.mp3', 'abc');
+    touch('.a/transcript.srt', '1\n00:00:01,000 --> 00:00:02,000\nhi\n');
+    final media = FakeMediaTools();
+    final video = File(p.join(root.path, 'out.mp4'));
+    final job = AudioVideoJob(
+      library: library,
+      recording: library.describe(rec),
+      languages: LanguageList(root),
+      media: media,
+      video: video,
+      colors: darkVariant(appColorScheme(Brightness.dark)),
+      subtitles: const SubtitleTrack.transcript(),
+    );
+    await tester.runAsync(job.run);
+
+    expect(job.state, JobState.done, reason: job.error);
+    expect(media.calls, [
+      'duration a.mp3',
+      'levels a.mp3 0.0 3.0',
+      'encode a.mp3 720 $videoFps',
+    ]);
+    expect(media.frameSizes, hasLength(3 * videoFps));
+    expect(media.frameSizes.toSet(), {720 * 720 * 4});
+    expect(video.readAsStringSync(), 'video ${3 * videoFps}');
   });
 }

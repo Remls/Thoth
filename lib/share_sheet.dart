@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'backup.dart';
+import 'job.dart';
 import 'job_panel.dart';
 import 'library.dart';
 import 'media_tools.dart';
@@ -14,6 +15,7 @@ import 'share_parts.dart';
 import 'share_preview.dart';
 import 'share_video.dart';
 import 'sheet.dart';
+import 'theme.dart';
 
 const _zipMimeType = 'application/zip';
 
@@ -78,7 +80,11 @@ Future<void> showShareSheet(
   switch (picked) {
     case RecordingShareOptions(:final asVideo, :final subtitles)
         when asVideo || subtitles != null:
-      _showMessage(context, 'Making videos comes in the next step');
+      if (recording.isVideo) {
+        _showMessage(context, 'Subtitles on videos come in a later step');
+        return;
+      }
+      await _shareAudioVideo(context, session, recording, subtitles);
       return;
     case RecordingShareOptions():
       choice = (kind: ShareKind.recording, lang: null, format: null);
@@ -87,6 +93,7 @@ Future<void> showShareSheet(
     default:
       return;
   }
+  if (!context.mounted) return;
 
   if (choice.kind == ShareKind.everything) {
     if (session.recordingBusy(recording.relPath)) {
@@ -120,6 +127,37 @@ Future<void> showShareSheet(
         ? ShareParams(text: payload.text, subject: recording.name)
         : ShareParams(files: [XFile(file.path, mimeType: payload.mimeType)]),
   );
+}
+
+/// Makes [recording], an audio recording, into a video with [subtitles]
+/// behind a progress dialog, then sends it to another app.
+Future<void> _shareAudioVideo(
+  BuildContext context,
+  Session session,
+  Recording recording,
+  SubtitleTrack? subtitles,
+) async {
+  final video = File(
+    p.join((await _shareOutDir()).path, '${recording.name}.mp4'),
+  );
+  if (!context.mounted) return;
+  final job = session.startAudioVideo(
+    recording,
+    video,
+    colors: darkVariant(Theme.of(context).colorScheme),
+    subtitles: subtitles,
+  );
+  await showJobProgress(context, job, title: 'Making video');
+  if (!context.mounted) return;
+  switch (job.state) {
+    case JobState.done:
+      await SharePlus.instance.share(
+        ShareParams(files: [XFile(video.path, mimeType: 'video/mp4')]),
+      );
+    case JobState.failed:
+      _showMessage(context, 'Could not make the video: ${job.error}');
+    default:
+  }
 }
 
 /// The share sheet's steps: the piece, then its language when there is more

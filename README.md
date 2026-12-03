@@ -2,6 +2,8 @@
 
 An Android app that transcribes recordings with Gemini, then translates and summarizes them with Gemini or Claude. It handles speech that mixes languages, such as Dhivehi, Japanese or Korean with English.
 
+Download the APK from the [latest release](https://github.com/Remls/TranscriptsApp/releases/latest). Most phones take the `arm64-v8a` build.
+
 <p>
   <img src="docs/screenshots/library.png" width="200" alt="Library with folders, recordings and the mini player">
   <img src="docs/screenshots/transcript-dv.png" width="200" alt="Dhivehi transcript, right to left, with speakers and a note">

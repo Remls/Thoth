@@ -11,6 +11,7 @@ import 'playback_source.dart';
 import 'session.dart';
 import 'share_video.dart';
 import 'srt.dart';
+import 'theme.dart';
 
 /// How long the preview plays before it starts over, in seconds.
 const _loopSeconds = 5.0;
@@ -232,7 +233,7 @@ class _SharePreviewState extends State<SharePreview>
           dimension: 200,
           child: CustomPaint(
             painter: AudioFramePainter(
-              title: widget.recording.name,
+              colors: darkVariant(theme.colorScheme),
               level: _level,
               subtitle: subtitle,
               language: _subtitleLanguage,

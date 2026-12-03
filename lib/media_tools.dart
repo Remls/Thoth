@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit_config.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
 
@@ -120,6 +121,18 @@ abstract class MediaTools {
     required double start,
     required double length,
     required int fps,
+  });
+
+  /// Writes an MP4 to [output] from the raw RGBA pictures that [frames]
+  /// gives, [size] pixels square at [fps] a second, as H.264 with the first
+  /// sound stream of [audio] as AAC. [frames] may be called again to start
+  /// over with another encoder.
+  Future<void> encodeVideo({
+    required Stream<Uint8List> Function() frames,
+    required int size,
+    required int fps,
+    required File audio,
+    required File output,
   });
 
   /// Stops the operation in progress, which then fails as cancelled.
@@ -328,6 +341,109 @@ class FfmpegMediaTools implements MediaTools {
       return levelsFromPcm(out.readAsBytesSync(), fps: fps);
     } finally {
       if (out.existsSync()) out.deleteSync();
+    }
+  }
+
+  @override
+  Future<void> encodeVideo({
+    required Stream<Uint8List> Function() frames,
+    required int size,
+    required int fps,
+    required File audio,
+    required File output,
+  }) async {
+    try {
+      await _encodeVideo(frames(), size, fps, audio, output, const [
+        '-c:v',
+        'h264_mediacodec',
+        '-b:v',
+        '2M',
+        '-g',
+        '48',
+        '-pix_fmt',
+        'nv12',
+      ]);
+    } on MediaException catch (e) {
+      if (e.message == 'cancelled') rethrow;
+      await _encodeVideo(frames(), size, fps, audio, output, const [
+        '-c:v',
+        'mpeg4',
+        '-q:v',
+        '3',
+        '-pix_fmt',
+        'yuv420p',
+      ]);
+    }
+  }
+
+  Future<void> _encodeVideo(
+    Stream<Uint8List> frames,
+    int size,
+    int fps,
+    File audio,
+    File output,
+    List<String> codec,
+  ) async {
+    final pipe = await FFmpegKitConfig.registerNewFFmpegPipe();
+    if (pipe == null) throw const MediaException('making the video failed');
+    try {
+      var finished = false;
+      var complete = false;
+      final done = _run([
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'rgba',
+        '-s',
+        '${size}x$size',
+        '-r',
+        '$fps',
+        '-i',
+        pipe,
+        '-i',
+        audio.path,
+        '-map',
+        '0:v',
+        '-map',
+        '1:a:0',
+        ...codec,
+        '-c:a',
+        'aac',
+        '-b:a',
+        '160k',
+        '-movflags',
+        '+faststart',
+        output.path,
+      ], 'making the video').whenComplete(() => finished = true);
+      final opening = File(pipe).open(mode: FileMode.writeOnly);
+      await Future.any([opening, done.catchError((_) => '')]);
+      if (finished) {
+        final reader = await File(pipe).open();
+        await reader.close();
+        await (await opening).close();
+        await done;
+        return;
+      }
+      final sink = await opening;
+      try {
+        await for (final frame in frames) {
+          if (finished) break;
+          await sink.writeFrom(frame);
+        }
+        complete = true;
+      } on FileSystemException {
+        // ffmpeg stopped reading. Its own error is reported below.
+      } finally {
+        await sink.close().catchError((_) => sink);
+      }
+      await done;
+      if (!complete) {
+        throw const MediaException(
+          'making the video failed: the encoder stopped',
+        );
+      }
+    } finally {
+      await FFmpegKitConfig.closeFFmpegPipe(pipe);
     }
   }
 

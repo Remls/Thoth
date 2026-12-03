@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:transcripts/media_tools.dart';
@@ -106,6 +107,25 @@ class FakeMediaTools implements MediaTools {
     final name = p.basename(file.path);
     _record('levels $name $start $length');
     return levelsByName[name] ?? List.filled((length * fps).ceil(), 0);
+  }
+
+  /// The sizes of the frames [encodeVideo] was given last.
+  final frameSizes = <int>[];
+
+  @override
+  Future<void> encodeVideo({
+    required Stream<Uint8List> Function() frames,
+    required int size,
+    required int fps,
+    required File audio,
+    required File output,
+  }) async {
+    _record('encode ${p.basename(audio.path)} $size $fps');
+    frameSizes.clear();
+    await for (final frame in frames()) {
+      frameSizes.add(frame.length);
+    }
+    output.writeAsStringSync('video ${frameSizes.length}');
   }
 
   @override

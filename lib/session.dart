@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart' show ColorScheme;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +14,7 @@ import 'language_lookup.dart';
 import 'languages.dart';
 import 'library.dart';
 import 'media_tools.dart';
+import 'share_video.dart';
 import 'notes.dart';
 import 'playback.dart';
 import 'playback_source.dart';
@@ -38,6 +40,7 @@ enum JobKind {
   folderHierarchical,
   rechunk,
   combine,
+  video,
 }
 
 JobKind folderJobKind(FolderSummaryMode mode) {
@@ -508,6 +511,28 @@ class Session extends ChangeNotifier {
       media: media,
     );
     _start(JobKind.combine, parts.first.file.parent.path, job);
+    return job;
+  }
+
+  /// Starts making [recording], an audio recording, into a video at
+  /// [output] in the dark scheme [colors], with [subtitles] drawn in when
+  /// set.
+  AudioVideoJob startAudioVideo(
+    Recording recording,
+    File output, {
+    required ColorScheme colors,
+    SubtitleTrack? subtitles,
+  }) {
+    final job = AudioVideoJob(
+      library: library,
+      recording: recording,
+      languages: languages,
+      media: FfmpegMediaTools(),
+      video: output,
+      colors: colors,
+      subtitles: subtitles,
+    );
+    _start(JobKind.video, recording.relPath, job);
     return job;
   }
 

@@ -42,6 +42,7 @@ const _labels = {
   JobKind.folderHierarchical: 'Folder summary',
   JobKind.rechunk: 'Split',
   JobKind.combine: 'Combine',
+  JobKind.video: 'Video',
 };
 
 /// Holds the background service for as long as any job runs, mirrors the

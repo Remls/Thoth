@@ -1,9 +1,13 @@
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'job.dart';
 import 'languages.dart';
 import 'library.dart';
+import 'media_tools.dart';
 import 'ruby.dart';
 import 'srt.dart';
 
@@ -62,22 +66,20 @@ String? subtitleAt(List<Cue> cues, double seconds) {
   return null;
 }
 
-const _background = Color(0xFF1C1F33);
-const _accent = Color(0xFFB4C3FF);
-
-/// One frame of a video made from an audio recording: [title] at the top, a
-/// circle that grows with [level] (0 to 1) in the middle and [subtitle]
-/// below it, written in [language]'s direction. Drawn on a square of any
-/// size, laid out as [videoFrameSize] pixels.
+/// One frame of a video made from an audio recording: the app's icon, name
+/// and address at the top, a circle that grows with [level] (0 to 1) in the
+/// middle and [subtitle] below it, written in [language]'s direction. Drawn
+/// on a square of any size, laid out as [videoFrameSize] pixels, in the
+/// dark scheme [colors].
 class AudioFramePainter extends CustomPainter {
   const AudioFramePainter({
-    required this.title,
+    required this.colors,
     required this.level,
     this.subtitle,
     this.language,
   });
 
-  final String title;
+  final ColorScheme colors;
   final double level;
   final String? subtitle;
   final Language? language;
@@ -91,34 +93,29 @@ class AudioFramePainter extends CustomPainter {
     const side = videoFrameSize;
     canvas.drawRect(
       const Rect.fromLTWH(0, 0, side, side),
-      Paint()..color = _background,
+      Paint()..color = colors.surfaceContainer,
     );
 
     final hasSubtitle = subtitle != null && subtitle.trim().isNotEmpty;
-    final center = Offset(side / 2, hasSubtitle ? 300 : 370);
+    const center = Offset(side / 2, side / 2);
     final pulse = level.clamp(0.0, 1.0);
-    const base = 92.0;
+    const base = 80.0;
     for (var ring = 3; ring >= 1; ring--) {
       canvas.drawCircle(
         center,
-        base + ring * (14 + 34 * pulse),
-        Paint()..color = _accent.withValues(alpha: 0.07 + 0.05 * (3 - ring)),
+        base + ring * (12 + 26 * pulse),
+        Paint()
+          ..color = colors.primary.withValues(alpha: 0.07 + 0.05 * (3 - ring)),
       );
     }
-    canvas.drawCircle(center, base + 10 * pulse, Paint()..color = _accent);
+    canvas.drawCircle(
+      center,
+      base + 8 * pulse,
+      Paint()..color = colors.primary,
+    );
     _icon(canvas, center);
 
-    _text(
-      canvas,
-      title,
-      top: 48,
-      style: const TextStyle(
-        color: Color(0xDDFFFFFF),
-        fontSize: 30,
-        fontWeight: FontWeight.w500,
-      ),
-      maxLines: 2,
-    );
+    _brand(canvas);
     canvas.restore();
     if (hasSubtitle) {
       paintSubtitle(canvas, size, text: subtitle.trim(), language: language);
@@ -134,7 +131,7 @@ class AudioFramePainter extends CustomPainter {
           fontFamily: icon.fontFamily,
           package: icon.fontPackage,
           fontSize: 84,
-          color: _background,
+          color: colors.onPrimary,
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -145,19 +142,54 @@ class AudioFramePainter extends CustomPainter {
     );
   }
 
-  /// Lays out [text] centred across the frame from [top], returning its
-  /// height.
-  double _text(
-    Canvas canvas,
-    String text, {
-    required double top,
-    required TextStyle style,
-    int? maxLines,
-    TextDirection direction = TextDirection.ltr,
-  }) {
-    final painter = _layout(text, style, maxLines, direction);
-    painter.paint(canvas, Offset((videoFrameSize - painter.width) / 2, top));
-    return painter.height;
+  /// The app's icon, name and address, centred at the top.
+  void _brand(Canvas canvas) {
+    const icon = 64.0;
+    const gap = 18.0;
+    final name = _layout(
+      'Transcripts',
+      TextStyle(
+        color: colors.onSurface,
+        fontSize: 32,
+        fontWeight: FontWeight.w600,
+        height: 1.1,
+      ),
+      1,
+      TextDirection.ltr,
+    );
+    final address = _layout(
+      'remls.io/transcripts',
+      TextStyle(color: colors.onSurfaceVariant, fontSize: 20, height: 1.2),
+      1,
+      TextDirection.ltr,
+    );
+    final textWidth = name.width > address.width ? name.width : address.width;
+    final left = (videoFrameSize - icon - gap - textWidth) / 2;
+    const top = 44.0;
+    _appIcon(canvas, Rect.fromLTWH(left, top, icon, icon));
+    final textTop = top + (icon - name.height - address.height) / 2;
+    name.paint(canvas, Offset(left + icon + gap, textTop));
+    address.paint(canvas, Offset(left + icon + gap, textTop + name.height));
+  }
+
+  /// The launcher icon in [box]: three white lines on blue.
+  void _appIcon(Canvas canvas, Rect box) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(box, Radius.circular(box.width * 0.28)),
+      Paint()..color = const Color(0xFF2F81F7),
+    );
+    final unit = box.width / 72;
+    final line = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 5.4 * unit
+      ..strokeCap = StrokeCap.round;
+    for (final (y, end) in [(24.0, 54.0), (36.0, 54.0), (48.0, 40.0)]) {
+      canvas.drawLine(
+        box.topLeft + Offset(18 * unit, y * unit),
+        box.topLeft + Offset(end * unit, y * unit),
+        line,
+      );
+    }
   }
 
   TextPainter _layout(
@@ -178,9 +210,9 @@ class AudioFramePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(AudioFramePainter old) =>
+      old.colors != colors ||
       old.level != level ||
       old.subtitle != subtitle ||
-      old.title != title ||
       old.language != language;
 }
 
@@ -249,7 +281,7 @@ class SubtitlePainter extends CustomPainter {
 }
 
 /// Frames a second in a video made from an audio recording.
-const videoFps = 30;
+const videoFps = 24;
 
 /// [raw] loudness eased so the picture does not flicker: it rises quickly
 /// and falls slowly.
@@ -258,4 +290,121 @@ List<double> smoothLevels(List<double> raw) {
   return [
     for (final v in raw) current += (v - current) * (v > current ? 0.6 : 0.15),
   ];
+}
+
+/// [painter]'s picture as raw RGBA pixels, [videoFrameSize] pixels square.
+Future<Uint8List> renderFrame(CustomPainter painter) async {
+  const side = videoFrameSize;
+  final recorder = ui.PictureRecorder();
+  painter.paint(Canvas(recorder), const Size(side, side));
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(side.toInt(), side.toInt());
+  try {
+    final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    return data!.buffer.asUint8List();
+  } finally {
+    image.dispose();
+    picture.dispose();
+  }
+}
+
+/// Makes [recording], an audio recording, into a square video at [video],
+/// with [subtitles] drawn in when set.
+class AudioVideoJob extends Job {
+  AudioVideoJob({
+    required this.library,
+    required this.recording,
+    required this.languages,
+    required this.media,
+    required this.video,
+    required this.colors,
+    this.subtitles,
+  });
+
+  final Library library;
+  final Recording recording;
+  final LanguageList languages;
+  final MediaTools media;
+  final File video;
+
+  /// The dark scheme the frames are drawn in.
+  final ColorScheme colors;
+  final SubtitleTrack? subtitles;
+
+  @override
+  Future<void> perform() async {
+    var cancelled = false;
+    onCancel = () {
+      cancelled = true;
+      media.cancel();
+    };
+    setStatus('Measuring loudness');
+    final file = recording.file;
+    final duration = await media.duration(file);
+    if (duration == null) {
+      throw const JobFailure('could not read the recording');
+    }
+    final levels = smoothLevels(
+      await media.levels(file, start: 0, length: duration, fps: videoFps),
+    );
+    if (cancelled) throw const JobFailure('cancelled');
+    final track = subtitles;
+    final cues = track == null
+        ? const <Cue>[]
+        : subtitleCues(library, file, track);
+    final language = track == null
+        ? null
+        : languages.resolve(track.lang ?? recording.lang);
+    final total = (duration * videoFps).ceil();
+
+    Stream<Uint8List> frames() async* {
+      Uint8List? frame;
+      (int, String?)? shown;
+      var cue = 0;
+      var percent = -1;
+      for (var i = 0; i < total && !cancelled; i++) {
+        final seconds = i / videoFps;
+        while (cue < cues.length && cues[cue].end <= seconds) {
+          cue++;
+        }
+        final subtitle = cue < cues.length && cues[cue].start <= seconds
+            ? subtitleText(cues[cue])
+            : null;
+        final level = levels.isEmpty
+            ? 0.0
+            : levels[i.clamp(0, levels.length - 1)];
+        final key = ((level * 100).round(), subtitle);
+        if (key != shown) {
+          shown = key;
+          frame = await renderFrame(
+            AudioFramePainter(
+              colors: colors,
+              level: key.$1 / 100,
+              subtitle: subtitle,
+              language: language,
+            ),
+          );
+        }
+        yield frame!;
+        final done = i * 100 ~/ total;
+        if (done != percent) {
+          percent = done;
+          setStatus('Making the video ($done%)');
+        }
+      }
+    }
+
+    try {
+      await media.encodeVideo(
+        frames: frames,
+        size: videoFrameSize.toInt(),
+        fps: videoFps,
+        audio: file,
+        output: video,
+      );
+    } finally {
+      onCancel = null;
+    }
+    if (cancelled) throw const JobFailure('cancelled');
+  }
 }

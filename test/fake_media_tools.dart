@@ -206,4 +206,8 @@ class FakeMediaTools implements MediaTools {
 
   @override
   void cancel() => cancelled = true;
+
+  /// The same fake, so tests see every job's calls in one place.
+  @override
+  MediaTools fresh() => this;
 }

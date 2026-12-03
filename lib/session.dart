@@ -175,7 +175,7 @@ class Session extends ChangeNotifier {
     try {
       final source = await playbackSource(
         library,
-        media,
+        media.fresh(),
         r.file,
         onConverting: () {
           preparing = true;
@@ -427,7 +427,7 @@ class Session extends ChangeNotifier {
         language: languages.resolve(lang),
         apiKey: settings.geminiKey,
         model: settings.geminiModel,
-        media: media,
+        media: media.fresh(),
       ),
     );
     return null;
@@ -512,7 +512,7 @@ class Session extends ChangeNotifier {
         generator: generator,
         geminiKey: settings.geminiKey,
         geminiModel: settings.geminiModel,
-        media: media,
+        media: media.fresh(),
       ),
     );
     return null;
@@ -530,7 +530,7 @@ class Session extends ChangeNotifier {
       recording: recording.file,
       targetSeconds: targetSeconds,
       maxSeconds: maxSeconds,
-      media: media,
+      media: media.fresh(),
     );
     _start(JobKind.rechunk, recording.relPath, job);
     return job;
@@ -547,7 +547,7 @@ class Session extends ChangeNotifier {
       parts: parts,
       mapping: mapping,
       outputStem: outputStem,
-      media: media,
+      media: media.fresh(),
     );
     _start(JobKind.combine, parts.first.file.parent.path, job);
     return job;
@@ -569,7 +569,7 @@ class Session extends ChangeNotifier {
       library: library,
       recording: recording,
       languages: languages,
-      media: FfmpegMediaTools(),
+      media: media.fresh(),
       video: output,
       colors: colors,
       subtitles: subtitles,
@@ -597,7 +597,7 @@ class Session extends ChangeNotifier {
       library: library,
       recording: recording,
       languages: languages,
-      media: FfmpegMediaTools(),
+      media: media.fresh(),
       video: output,
       subtitles: subtitles,
       colors: colors,

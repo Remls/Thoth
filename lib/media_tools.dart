@@ -211,6 +211,10 @@ abstract class MediaTools {
 
   /// Stops the operation in progress, which then fails as cancelled.
   void cancel();
+
+  /// Media tools of their own for one job, so that cancelling it stops
+  /// only that job's work.
+  MediaTools fresh();
 }
 
 class FfmpegMediaTools implements MediaTools {
@@ -791,6 +795,9 @@ class FfmpegMediaTools implements MediaTools {
       }
     }
   }
+
+  @override
+  MediaTools fresh() => FfmpegMediaTools();
 
   @override
   void cancel() {

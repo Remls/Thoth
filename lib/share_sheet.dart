@@ -259,8 +259,11 @@ class _ShareSheetState extends State<_ShareSheet> {
   final _previewMedia = FfmpegMediaTools();
 
   /// Whether the recording itself is being shared as a video.
-  bool _asVideo = false;
-  SubtitleTrack? _subtitles;
+  late bool _asVideo = !widget.recording.isVideo;
+  late SubtitleTrack? _subtitles = subtitleTracks(
+    widget.session.library,
+    widget.recording.file,
+  ).firstOrNull;
 
   /// Whether the subtitles show furigana, or null for the Readings setting.
   bool? _readings;
@@ -608,17 +611,7 @@ class _ShareSheetState extends State<_ShareSheet> {
                         const Icon(Icons.hide_source_outlined),
                       ),
                       (Watermark.icon, 'Icon', const ThothMarkIcon()),
-                      recording.isVideo
-                          ? (
-                              Watermark.full,
-                              'End card',
-                              const Icon(Icons.last_page),
-                            )
-                          : (
-                              Watermark.full,
-                              'Full',
-                              const Icon(Icons.branding_watermark_outlined),
-                            ),
+                      (Watermark.full, 'App link', const Icon(Icons.link)),
                     ])
                       ButtonSegment(
                         value: option,
@@ -630,6 +623,15 @@ class _ShareSheetState extends State<_ShareSheet> {
                   onSelectionChanged: (s) =>
                       setState(() => _watermark = s.single),
                 ),
+                if (recording.isVideo) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'The app link shows on an end card after the video.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

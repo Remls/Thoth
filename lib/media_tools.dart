@@ -125,13 +125,15 @@ abstract class MediaTools {
   /// Writes [clip] of [input] to [output]. Sound alone is copied as it is.
   /// With a [picture], the picture is encoded as H.264 and the first sound
   /// stream as AAC, so the cut falls where asked. [onRetry] is called
-  /// before it starts over with another encoder.
+  /// before it starts over with another encoder. [onProgress] gets how
+  /// much is written, from 0 to 1.
   Future<void> trim(
     File input,
     File output, {
     required Clip clip,
     required bool picture,
     void Function()? onRetry,
+    void Function(double done)? onProgress,
   });
 
   /// The loudness of [length] seconds of [file]'s first sound stream from
@@ -311,15 +313,15 @@ class FfmpegMediaTools implements MediaTools {
     List<String> arguments,
     String what, {
     String logLevel = 'error',
+    void Function(double seconds)? onTime,
   }) async {
     final done = Completer<void>();
-    final session = await FFmpegKit.executeWithArgumentsAsync([
-      '-hide_banner',
-      '-loglevel',
-      logLevel,
-      '-y',
-      ...arguments,
-    ], (_) => done.complete());
+    final session = await FFmpegKit.executeWithArgumentsAsync(
+      ['-hide_banner', '-loglevel', logLevel, '-y', ...arguments],
+      (_) => done.complete(),
+      null,
+      onTime == null ? null : (s) => onTime(s.getTime() / 1000),
+    );
     _sessionId = session.getSessionId();
     await done.future;
     _sessionId = null;
@@ -380,18 +382,25 @@ class FfmpegMediaTools implements MediaTools {
     required Clip clip,
     required bool picture,
     void Function()? onRetry,
+    void Function(double done)? onProgress,
   }) async {
+    void time(double seconds) =>
+        onProgress?.call((seconds / clip.length).clamp(0.0, 1.0));
     if (!picture) {
-      await _run([
-        ..._clipArgs(clip),
-        '-i',
-        input.path,
-        '-map',
-        '0:a:0',
-        '-c',
-        'copy',
-        output.path,
-      ], 'trimming');
+      await _run(
+        [
+          ..._clipArgs(clip),
+          '-i',
+          input.path,
+          '-map',
+          '0:a:0',
+          '-c',
+          'copy',
+          output.path,
+        ],
+        'trimming',
+        onTime: time,
+      );
       return;
     }
     final size = await videoSize(input);
@@ -399,23 +408,27 @@ class FfmpegMediaTools implements MediaTools {
       (size?.width ?? 1280) * (size?.height ?? 720),
       output,
       onRetry,
-      (codec) => _run([
-        ..._clipArgs(clip),
-        '-i',
-        input.path,
-        '-map',
-        '0:v:0',
-        '-map',
-        '0:a:0?',
-        ...codec,
-        '-c:a',
-        'aac',
-        '-b:a',
-        '160k',
-        '-movflags',
-        '+faststart',
-        output.path,
-      ], 'trimming'),
+      (codec) => _run(
+        [
+          ..._clipArgs(clip),
+          '-i',
+          input.path,
+          '-map',
+          '0:v:0',
+          '-map',
+          '0:a:0?',
+          ...codec,
+          '-c:a',
+          'aac',
+          '-b:a',
+          '160k',
+          '-movflags',
+          '+faststart',
+          output.path,
+        ],
+        'trimming',
+        onTime: time,
+      ),
     );
   }
 

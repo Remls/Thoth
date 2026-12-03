@@ -102,6 +102,7 @@ class FakeMediaTools implements MediaTools {
     required Clip clip,
     required bool picture,
     void Function()? onRetry,
+    void Function(double done)? onProgress,
   }) async {
     _record(
       'trim ${p.basename(input.path)} ${clip.start} ${clip.length} '

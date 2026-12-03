@@ -414,21 +414,21 @@ class FolderSummaryJob extends Job {
           'transcribe failed on ${p.basename(file.path)}: ${e.message}',
         );
       }
-      setStatus('Transcribed ${label(i, file)}');
+      setStatus('Transcribed ${label(i, file)}', progress: (i + 1) / n);
     }
 
     for (final (i, file) in sources.indexed) {
       if (textIn(library, file, englishLang).existsSync()) {
         continue;
       }
-      setStatus('Translating ${label(i, file)}');
+      setStatus('Translating ${label(i, file)}', progress: i / n);
       await translateRecording(this, library, file, generator, languages);
     }
 
     if (mode == FolderSummaryMode.hierarchical) {
       for (final (i, file) in sources.indexed) {
         if (library.summaryFile(file, englishLang).existsSync()) continue;
-        setStatus('Summarizing ${label(i, file)}');
+        setStatus('Summarizing ${label(i, file)}', progress: i / n);
         await summarizeRecording(this, library, file, generator, languages);
       }
     }

@@ -263,6 +263,7 @@ void main() {
       'encode a.mp3 720 $videoFps clip 1.5 2.5',
     ]);
     expect(media.frameSizes, hasLength(60));
+    expect(job.progress, closeTo(59 / 60, 1e-9));
   });
 
   testWidgets('a trimmed video makes only the kept part', (tester) async {

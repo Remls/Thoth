@@ -22,6 +22,9 @@ abstract class Job extends ChangeNotifier {
 
   JobState state = JobState.running;
   String status = '';
+
+  /// How far along the job is, from 0 to 1, or null when it is not known.
+  double? progress;
   String? error;
 
   /// The model text streamed so far in the current phase.
@@ -50,8 +53,10 @@ abstract class Job extends ChangeNotifier {
     onCancel?.call();
   }
 
-  void setStatus(String value) {
+  /// Shows [value] as the status, with [progress] when it is known.
+  void setStatus(String value, {double? progress}) {
     status = value;
+    this.progress = progress;
     notifyListeners();
   }
 

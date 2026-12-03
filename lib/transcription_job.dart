@@ -217,11 +217,12 @@ Future<String> _transcribePart(
   required (int, int)? part,
   required Duration pollInterval,
 }) async {
-  void status(String text) => job.setStatus(
+  void status(String text, {double? done}) => job.setStatus(
     part == null
         ? text
         : 'Part ${part.$1} of ${part.$2}: '
               '${text[0].toLowerCase()}${text.substring(1)}',
+    progress: part == null ? done : (part.$1 - 1 + (done ?? 0)) / part.$2,
   );
   GeminiFile? remote;
   try {
@@ -236,7 +237,7 @@ Future<String> _transcribePart(
         final percent = (fraction * 100).floor();
         if (percent == lastPercent) return;
         lastPercent = percent;
-        status('Uploading $megabytes MB ($percent%)');
+        status('Uploading $megabytes MB ($percent%)', done: fraction);
       },
     );
     status('Waiting for Gemini to process the file');

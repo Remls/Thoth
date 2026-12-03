@@ -220,11 +220,13 @@ Future<void> _shareTrimmed(
     await runWithProgressDialog(
       context,
       'Trimming',
-      (_) => FfmpegMediaTools().trim(
+      (report) => FfmpegMediaTools().trim(
         recording.file,
         out,
         clip: trim.clip,
         picture: picture,
+        onProgress: report,
+        onRetry: () => report(0),
       ),
     );
   } on Exception catch (e) {

@@ -624,7 +624,7 @@ class AudioVideoJob extends Job {
         final done = i * 100 ~/ total;
         if (done != percent) {
           percent = done;
-          setStatus('$making ($done%)');
+          setStatus('$making ($done%)', progress: i / total);
         }
       }
     }
@@ -830,7 +830,7 @@ class VideoSubtitlesJob extends Job {
         final done = i * 100 ~/ total;
         if (done != percent) {
           percent = done;
-          setStatus('$making ($done%)');
+          setStatus('$making ($done%)', progress: i / total);
         }
       }
     }

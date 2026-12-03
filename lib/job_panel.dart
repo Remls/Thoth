@@ -306,7 +306,7 @@ class JobPanel extends StatelessWidget {
         children: [
           Text(job.status, style: theme.textTheme.titleSmall),
           const SizedBox(height: 12),
-          const LinearProgressIndicator(),
+          LinearProgressIndicator(value: job.progress),
           const SizedBox(height: 12),
           Expanded(
             child: SingleChildScrollView(
@@ -438,7 +438,7 @@ Future<void> showJobProgress(
               mainAxisSize: .min,
               crossAxisAlignment: .start,
               children: [
-                const LinearProgressIndicator(),
+                LinearProgressIndicator(value: job.progress),
                 const SizedBox(height: 12),
                 Text(job.status),
               ],

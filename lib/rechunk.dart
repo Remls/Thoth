@@ -313,7 +313,7 @@ class RechunkJob extends Job {
       double start(int i) => i * targetSeconds;
       double? length(int i) => i < count - 1 ? targetSeconds : null;
       for (var i = 0; i < count; i++) {
-        setStatus('Cutting chunk ${i + 1} of $count');
+        setStatus('Cutting chunk ${i + 1} of $count', progress: i / count);
         final piece = temp('split${i + 1}');
         pieces.add(piece);
         await media.split(joined, piece, start: start(i), length: length(i));

@@ -143,8 +143,9 @@ abstract class MediaTools {
   /// Writes an MP4 to [output] of [video] scaled to [width] by [height]
   /// with a band [band] pixels tall laid over its bottom. [frames] gives the
   /// band's raw RGBA pictures, with straight alpha, at [fps] a second. With
-  /// [corner], a raw RGBA picture [cornerSize] pixels square, it sits
-  /// [cornerMargin] pixels in from the top left throughout. With [endCard],
+  /// [corner], raw RGBA pictures [cornerSize] pixels square at [cornerFps]
+  /// a second, they sit [cornerMargin] pixels in from the top left. With
+  /// [endCard],
   /// a raw RGBA picture of the full size, it follows for [endSeconds],
   /// faded in. The picture is H.264 and the first sound stream, when
   /// [hasSound], AAC, with silence under the end card. [frames] may be
@@ -161,9 +162,10 @@ abstract class MediaTools {
     required bool hasSound,
     Uint8List? endCard,
     double endSeconds = 0,
-    Uint8List? corner,
+    Stream<Uint8List> Function()? corner,
     int cornerSize = 0,
     int cornerMargin = 0,
+    int cornerFps = 30,
     void Function()? onRetry,
   });
 
@@ -173,6 +175,10 @@ abstract class MediaTools {
 
 class FfmpegMediaTools implements MediaTools {
   int? _sessionId;
+
+  /// Whether the phone's H.264 encoder has worked in this run of the app,
+  /// or null before it has been tried.
+  static bool? _hardwareH264;
 
   @override
   Future<double?> duration(File file) async {
@@ -463,9 +469,10 @@ class FfmpegMediaTools implements MediaTools {
     required bool hasSound,
     Uint8List? endCard,
     double endSeconds = 0,
-    Uint8List? corner,
+    Stream<Uint8List> Function()? corner,
     int cornerSize = 0,
     int cornerMargin = 0,
+    int cornerFps = 30,
     void Function()? onRetry,
   }) {
     final cardInput = endCard == null ? null : 2;
@@ -474,8 +481,8 @@ class FfmpegMediaTools implements MediaTools {
       '[0:v]scale=$width:$height,setsar=1[v]',
       '[v][1:v]overlay=0:${height - band}:eof_action=pass[banded]',
       if (cornerInput != null) ...[
-        '[$cornerInput:v]loop=loop=-1:size=1[logo]',
-        '[banded][logo]overlay=$cornerMargin:$cornerMargin[marked]',
+        '[banded][$cornerInput:v]overlay=$cornerMargin:$cornerMargin:'
+            'eof_action=repeat[marked]',
       ],
       '[${cornerInput == null ? 'banded' : 'marked'}]format=yuv420p[main]',
       if (cardInput != null) ...[
@@ -508,7 +515,8 @@ class FfmpegMediaTools implements MediaTools {
           video.path,
           ...raw(pipes[0], width, band, fps),
           if (endCard != null) ...raw(pipes[1], width, height, 1),
-          if (corner != null) ...raw(pipes.last, cornerSize, cornerSize, 1),
+          if (corner != null)
+            ...raw(pipes.last, cornerSize, cornerSize, cornerFps),
           '-filter_complex',
           graph,
           '-map',
@@ -526,7 +534,7 @@ class FfmpegMediaTools implements MediaTools {
         [
           frames(),
           if (endCard != null) Stream.value(endCard),
-          if (corner != null) Stream.value(corner),
+          if (corner != null) corner(),
         ],
       ),
     );
@@ -535,13 +543,15 @@ class FfmpegMediaTools implements MediaTools {
   /// Runs [encode] with the phone's H.264 encoder at a bitrate for
   /// [pixels] a frame, then with ffmpeg's MPEG-4 encoder if that fails or
   /// leaves [output] without a picture, calling [onRetry] before it starts
-  /// over.
+  /// over. Once H.264 has failed, later calls go straight to MPEG-4.
   Future<void> _withEncoder(
     int pixels,
     File output,
     void Function()? onRetry,
     Future<void> Function(List<String> codec) encode,
   ) async {
+    const mpeg4 = ['-c:v', 'mpeg4', '-q:v', '3', '-pix_fmt', 'yuv420p'];
+    if (_hardwareH264 == false) return encode(mpeg4);
     try {
       await encode([
         '-c:v',
@@ -556,10 +566,12 @@ class FfmpegMediaTools implements MediaTools {
       if ((await streams(output))?.video == null) {
         throw const MediaException('the encoder wrote no picture');
       }
+      _hardwareH264 = true;
     } on MediaException catch (e) {
       if (e.message == 'cancelled') rethrow;
+      _hardwareH264 = false;
       onRetry?.call();
-      await encode(const ['-c:v', 'mpeg4', '-q:v', '3', '-pix_fmt', 'yuv420p']);
+      await encode(mpeg4);
     }
   }
 

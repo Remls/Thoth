@@ -50,6 +50,7 @@ class _SharePreviewState extends State<SharePreview>
   late final Ticker _ticker = createTicker(_tick);
   Duration _elapsed = Duration.zero;
   List<Cue> _cues = const [];
+  List<Span> _spans = const [];
 
   /// Loudness from the loop start, [videoFps] values a second, or null
   /// while it is measured.
@@ -106,6 +107,7 @@ class _SharePreviewState extends State<SharePreview>
             track,
             readings: widget.readings,
           );
+    _spans = penSpans(_cues);
   }
 
   void _loadLevels() {
@@ -247,6 +249,8 @@ class _SharePreviewState extends State<SharePreview>
             painter: AudioFramePainter(
               colors: darkVariant(theme.colorScheme),
               watermark: widget.watermark,
+              spans: _spans,
+              seconds: _loopStart + _offset,
               level: _level,
               subtitle: subtitle,
               language: _subtitleLanguage,
@@ -289,7 +293,7 @@ class _SharePreviewState extends State<SharePreview>
                               ),
                       ),
               ),
-              if (widget.watermark == Watermark.icon)
+              if (widget.watermark != Watermark.none)
                 Positioned(
                   left: height * 0.04,
                   top: height * 0.04,
@@ -298,6 +302,8 @@ class _SharePreviewState extends State<SharePreview>
                     child: CustomPaint(
                       painter: CornerLogoPainter(
                         colors: darkVariant(theme.colorScheme),
+                        spans: _spans,
+                        seconds: _loopStart + _offset,
                       ),
                     ),
                   ),

@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -21,6 +23,7 @@ import 'video_playback.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(_fontLicenses);
   final handler = await AudioService.init(
     builder: PlaybackHandler.new,
     config: const AudioServiceConfig(
@@ -90,5 +93,17 @@ class ThothApp extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// The licenses of the fonts bundled for shared videos.
+Stream<LicenseEntry> _fontLicenses() async* {
+  for (final (family, file) in [
+    ('Bricolage Grotesque', 'BricolageGrotesque'),
+    ('Instrument Sans', 'InstrumentSans'),
+  ]) {
+    yield LicenseEntryWithLineBreaks([
+      family,
+    ], await rootBundle.loadString('assets/fonts/$file-OFL.txt'));
   }
 }

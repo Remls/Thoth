@@ -76,6 +76,8 @@ flutter:
 
   assets:
     - assets/languages.json
+    - assets/fonts/BricolageGrotesque-OFL.txt
+    - assets/fonts/InstrumentSans-OFL.txt
 
   # To add assets to your application, add an assets section, like this:
   # assets:
@@ -112,3 +114,10 @@ flutter:
     - family: Faruma
       fonts:
         - asset: assets/fonts/Faruma.ttf
+    # Variable fonts for the app's name and address in shared videos.
+    - family: Bricolage Grotesque
+      fonts:
+        - asset: assets/fonts/BricolageGrotesque.ttf
+    - family: Instrument Sans
+      fonts:
+        - asset: assets/fonts/InstrumentSans.ttf

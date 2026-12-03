@@ -9,6 +9,7 @@ import 'package:thoth/languages.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/media_tools.dart';
 import 'package:thoth/share_video.dart';
+import 'package:thoth/srt.dart';
 import 'package:thoth/theme.dart';
 
 import 'fake_media_tools.dart';
@@ -112,6 +113,45 @@ void main() {
     expect(subtitleAt(subtitleCues(library, rec, track), 1.5), '東京へ');
   });
 
+  test('the nib eases at the edges and lifts partway between close lines', () {
+    final cues = [
+      Cue(1, 2, [const CueItem(null, 'a')]),
+      Cue(2, 3, [const CueItem(null, 'b')]),
+      Cue(5, 6, [const CueItem(null, 'c')]),
+    ];
+    final spans = penSpans(cues);
+    expect(spans, [
+      (start: 1.0, end: 2.0),
+      (start: 2.0, end: 3.0),
+      (start: 5.0, end: 6.0),
+    ]);
+    expect(penAt(spans, 0.5), 0);
+    expect(penAt(spans, 1.125), closeTo(0.5, 1e-9));
+    expect(penAt(spans, 1.5), 1);
+    expect(penAt(spans, 2.125), closeTo(0.5, 1e-9));
+    expect(penAt(spans, 2.5), 1);
+    expect(penAt(spans, 3.125), closeTo(0.5, 1e-9));
+    expect(penAt(spans, 4), 0);
+    expect(penAt(spans, 5.5), 1);
+  });
+
+  test('strokes show from the nib touching until they fade', () {
+    const spans = <Span>[(start: 1, end: 3)];
+    expect(strokesShow(spans, 1.2), isFalse);
+    expect(strokesShow(spans, 1.3), isTrue);
+    expect(strokesShow(spans, 4.4), isTrue);
+    expect(strokesShow(spans, 4.6), isFalse);
+  });
+
+  test('the moon trails the nib, overshoots and settles', () {
+    const spans = <Span>[(start: 1, end: 3)];
+    expect(moonAt(spans, 0.5), closeTo(0, 1e-9));
+    expect(moonAt(spans, 1.125), lessThan(penAt(spans, 1.125)));
+    final after = [for (var t = 1.2; t < 1.8; t += 0.01) moonAt(spans, t)];
+    expect(after.reduce((a, b) => a > b ? a : b), greaterThan(1));
+    expect(moonAt(spans, 2.5), closeTo(1, 0.01));
+  });
+
   testWidgets('an audio recording becomes one frame per tick of video', (
     tester,
   ) async {
@@ -164,7 +204,7 @@ void main() {
       'size a.mp4',
       'duration a.mp4',
       'streams a.mp4',
-      'burn a.mp4 64x36 14 10 sound card ${64 * 36 * 4} 3.0s',
+      'burn a.mp4 64x36 14 10 sound card ${64 * 36 * 4} 3.0s corner 2 0 30',
     ]);
     expect(media.frameSizes, hasLength(30));
     expect(media.frameSizes.toSet(), {64 * 14 * 4});
@@ -173,7 +213,7 @@ void main() {
 
   for (final (watermark, extra) in [
     (Watermark.none, ''),
-    (Watermark.icon, ' corner ${2 * 2 * 4} 2 0'),
+    (Watermark.icon, ' corner 2 0 30'),
   ]) {
     testWidgets('a video with watermark ${watermark.name} has no end card', (
       tester,
@@ -195,6 +235,7 @@ void main() {
 
       expect(job.state, JobState.done, reason: job.error);
       expect(media.calls.last, 'burn a.mp4 64x36 14 10 sound$extra');
+      expect(media.cornerFrames, watermark == Watermark.icon ? 90 : 0);
     });
   }
 }

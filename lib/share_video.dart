@@ -110,12 +110,26 @@ class AudioFramePainter extends CustomPainter {
     this.subtitle,
     this.language,
     this.watermark = Watermark.full,
+    this.spans = const [],
+    this.seconds = 0,
+    this.moon,
   });
 
   final ColorScheme colors;
 
-  /// [Watermark.full] adds the app's name at the top, and [Watermark.icon]
-  /// puts its mark in the circle instead.
+  /// When subtitles show, from [penSpans], so the app's mark can write
+  /// around the circle while they do.
+  final List<Span> spans;
+
+  /// The moment this frame shows, in seconds from the start.
+  final double seconds;
+
+  /// How far the moon disc dips, as [moonAt] gives it for [seconds] when
+  /// not given.
+  final double? moon;
+
+  /// Anything but [Watermark.none] puts the app's mark in the circle, and
+  /// [Watermark.full] adds its name and address at the top.
   final Watermark watermark;
   final double level;
   final String? subtitle;
@@ -147,13 +161,17 @@ class AudioFramePainter extends CustomPainter {
     }
     final core = base + 8 * pulse;
     canvas.drawCircle(center, core, Paint()..color = colors.primary);
-    if (watermark != Watermark.icon) {
+    if (watermark == Watermark.none) {
       _icon(canvas, center);
     } else {
+      final box = Rect.fromCircle(center: center, radius: core);
+      paintRecordStrokes(canvas, box, colors.onPrimary, spans, seconds);
       paintThothMark(
         canvas,
-        Rect.fromCircle(center: center, radius: core),
+        box,
         colors.onPrimary,
+        pen: penAt(spans, seconds),
+        moon: moon ?? moonAt(spans, seconds),
       );
     }
     if (watermark == Watermark.full) _brand(canvas);
@@ -183,44 +201,37 @@ class AudioFramePainter extends CustomPainter {
     );
   }
 
-  /// The app's icon, name and address, centred at the top.
+  /// The app's name and address, centred at the top.
   void _brand(Canvas canvas) {
-    const icon = 64.0;
-    const gap = 18.0;
+    final key = (colors.onSurface, colors.onSurfaceVariant);
+    var picture = _brandPictures[key];
+    if (picture == null) {
+      final recorder = ui.PictureRecorder();
+      _drawBrand(Canvas(recorder));
+      picture = _brandPictures[key] = recorder.endRecording();
+    }
+    canvas.drawPicture(picture);
+  }
+
+  void _drawBrand(Canvas canvas) {
     final name = _layout(
       'Thoth',
-      TextStyle(
-        color: colors.onSurface,
-        fontSize: 32,
-        fontWeight: FontWeight.w600,
-        height: 1.1,
-      ),
+      brandNameStyle(colors.onSurface, 34),
       1,
       TextDirection.ltr,
     );
     final address = _layout(
       'remls.io/thoth',
-      TextStyle(color: colors.onSurfaceVariant, fontSize: 20, height: 1.2),
+      brandAddressStyle(colors.onSurfaceVariant, 18),
       1,
       TextDirection.ltr,
     );
-    final textWidth = name.width > address.width ? name.width : address.width;
-    final left = (videoFrameSize - icon - gap - textWidth) / 2;
     const top = 44.0;
-    _appIcon(canvas, Rect.fromLTWH(left, top, icon, icon));
-    final textTop = top + (icon - name.height - address.height) / 2;
-    name.paint(canvas, Offset(left + icon + gap, textTop));
-    address.paint(canvas, Offset(left + icon + gap, textTop + name.height));
-  }
-
-  /// The app's mark on a circle in [box], in [colors].
-  void _appIcon(Canvas canvas, Rect box) {
-    canvas.drawCircle(
-      box.center,
-      box.width / 2,
-      Paint()..color = colors.primary,
+    name.paint(canvas, Offset((videoFrameSize - name.width) / 2, top));
+    address.paint(
+      canvas,
+      Offset((videoFrameSize - address.width) / 2, top + name.height),
     );
-    paintThothMark(canvas, box, colors.onPrimary);
   }
 
   TextPainter _layout(
@@ -243,6 +254,9 @@ class AudioFramePainter extends CustomPainter {
   bool shouldRepaint(AudioFramePainter old) =>
       old.colors != colors ||
       old.watermark != watermark ||
+      old.spans != spans ||
+      old.seconds != seconds ||
+      old.moon != moon ||
       old.level != level ||
       old.subtitle != subtitle ||
       old.language != language;
@@ -258,6 +272,35 @@ void paintSubtitle(
   required String text,
   Language? language,
 }) {
+  final key = (
+    text,
+    size.width,
+    size.height,
+    language?.rtl ?? false,
+    language?.textScale ?? 1.0,
+  );
+  var picture = _subtitlePictures.remove(key);
+  if (picture == null) {
+    final recorder = ui.PictureRecorder();
+    _drawSubtitle(Canvas(recorder), size, text, language);
+    picture = recorder.endRecording();
+  }
+  _subtitlePictures[key] = picture;
+  if (_subtitlePictures.length > 8) {
+    _subtitlePictures.remove(_subtitlePictures.keys.first);
+  }
+  canvas.drawPicture(picture);
+}
+
+/// The app's name and address drawn in each pair of text colors.
+final _brandPictures = <(Color, Color), ui.Picture>{};
+
+/// Subtitles drawn lately, reused while the same line shows from frame to
+/// frame, the latest last.
+final _subtitlePictures =
+    <(String, double, double, bool, double), ui.Picture>{};
+
+void _drawSubtitle(Canvas canvas, Size size, String text, Language? language) {
   final fontSize = size.height * 0.045;
   final scaler = TextScaler.linear(language?.textScale ?? 1);
   final style = TextStyle(
@@ -498,15 +541,18 @@ class AudioVideoJob extends Job {
         ? null
         : languages.resolve(track.lang ?? recording.lang);
     final total = (duration * videoFps).ceil();
+    final spans = penSpans(cues);
 
     var making = 'Making the video';
 
     Stream<Uint8List> frames() async* {
-      Uint8List? frame;
-      (int, String?)? shown;
+      final spring = MoonSpring(spans);
+      Future<Uint8List>? frame;
+      (int, int, int, String?, int)? shown;
       var cue = 0;
-      var percent = -1;
-      for (var i = 0; i < total && !cancelled; i++) {
+
+      /// Picture [i], drawn only when it differs from the one before.
+      Future<Uint8List> picture(int i) {
         final seconds = i / videoFps;
         while (cue < cues.length && cues[cue].end <= seconds) {
           cue++;
@@ -517,20 +563,38 @@ class AudioVideoJob extends Job {
         final level = levels.isEmpty
             ? 0.0
             : levels[i.clamp(0, levels.length - 1)];
-        final key = ((level * 100).round(), subtitle);
-        if (key != shown) {
+        final moon = spring.at(seconds);
+        final key = (
+          (level * 100).round(),
+          (penAt(spans, seconds) * 20).round(),
+          (moon * 40).round(),
+          subtitle,
+          strokesShow(spans, seconds) ? i : -1,
+        );
+        if (key != shown || frame == null) {
           shown = key;
-          frame = await renderFrame(
+          frame = renderFrame(
             AudioFramePainter(
               colors: colors,
               watermark: watermark,
+              spans: spans,
+              seconds: seconds,
+              moon: moon,
               level: key.$1 / 100,
               subtitle: subtitle,
               language: language,
             ),
           );
         }
-        yield frame!;
+        return frame!;
+      }
+
+      var percent = -1;
+      var next = total > 0 ? picture(0) : null;
+      for (var i = 0; i < total && !cancelled; i++) {
+        final current = await next!;
+        if (i + 1 < total) next = picture(i + 1);
+        yield current;
         final done = i * 100 ~/ total;
         if (done != percent) {
           percent = done;
@@ -554,6 +618,9 @@ class AudioVideoJob extends Job {
     if (cancelled) throw const JobFailure('cancelled');
   }
 }
+
+/// Corner logo pictures a second, enough for its nib to move smoothly.
+const _cornerFps = 30;
 
 /// Overlay pictures a second when subtitles are laid over a video.
 const _overlayFps = 10;
@@ -626,8 +693,8 @@ class VideoSubtitlesJob extends Job {
   final ColorScheme colors;
   final bool readings;
 
-  /// [Watermark.full] adds the end card, [Watermark.icon] the app's logo in
-  /// the top left corner.
+  /// Anything but [Watermark.none] puts the app's logo in the top left
+  /// corner, and [Watermark.full] adds the end card.
   final Watermark watermark;
 
   @override
@@ -664,13 +731,42 @@ class VideoSubtitlesJob extends Job {
           )
         : null;
     final corner = cornerLogoBox(width, height);
-    final logo = watermark == Watermark.icon
-        ? await renderFrame(
-            CornerLogoPainter(colors: colors),
-            width: corner.size,
-            height: corner.size,
-          )
-        : null;
+    final spans = penSpans(cues);
+
+    Stream<Uint8List> logo() async* {
+      final spring = MoonSpring(spans);
+      final pictures = <(int, int), Future<Uint8List>>{};
+      final count = (duration * _cornerFps).ceil();
+
+      /// Picture [i], reused while the mark rests in the same pose.
+      Future<Uint8List> picture(int i) {
+        final seconds = i / _cornerFps;
+        final moon = spring.at(seconds);
+        Future<Uint8List> render() => renderFrame(
+          CornerLogoPainter(
+            colors: colors,
+            spans: spans,
+            seconds: seconds,
+            moon: moon,
+          ),
+          width: corner.size,
+          height: corner.size,
+        );
+        if (strokesShow(spans, seconds)) return render();
+        final pose = (
+          (penAt(spans, seconds) * 20).round(),
+          (moon * 40).round(),
+        );
+        return pictures[pose] ??= render();
+      }
+
+      var next = count > 0 ? picture(0) : null;
+      for (var i = 0; i < count && !cancelled; i++) {
+        final current = await next!;
+        if (i + 1 < count) next = picture(i + 1);
+        yield current;
+      }
+    }
 
     var making = 'Making the video';
 
@@ -720,9 +816,10 @@ class VideoSubtitlesJob extends Job {
         onRetry: () => making = 'Making the video again with another encoder',
         endCard: endCard,
         endSeconds: endCardSeconds,
-        corner: logo,
+        corner: watermark == Watermark.none ? null : logo,
         cornerSize: corner.size,
         cornerMargin: corner.margin,
+        cornerFps: _cornerFps,
         hasSound: hasSound,
       );
     } finally {
@@ -733,12 +830,22 @@ class VideoSubtitlesJob extends Job {
 }
 
 /// The app's mark, a moon disc in a crescent on a pen nib, in [color],
-/// filling [box] the way it fills the launcher icon's circle.
-void paintThothMark(Canvas canvas, Rect box, Color color) {
+/// filling [box] the way it fills the launcher icon's circle. With [pen] at
+/// 1 the whole mark dips until the nib touches the edge of that circle, as
+/// if writing. Values between 0 and 1 move it part of the way. The moon
+/// disc dips by [moon] instead, the same as [pen] when not given.
+void paintThothMark(
+  Canvas canvas,
+  Rect box,
+  Color color, {
+  double pen = 0,
+  double? moon,
+}) {
+  final dip = 4 * pen.clamp(0.0, 1.0);
   canvas.save();
   canvas.translate(box.left, box.top);
   canvas.scale(box.width / 72, box.height / 72);
-  canvas.translate(-18, -18);
+  canvas.translate(-18, 4 + dip - 18);
   final paint = Paint()..color = color;
   canvas.drawPath(
     Path()
@@ -757,7 +864,7 @@ void paintThothMark(Canvas canvas, Rect box, Color color) {
       ..close(),
     paint,
   );
-  canvas.drawCircle(const Offset(54, 39), 11.5, paint);
+  canvas.drawCircle(Offset(54, 39 + 4 * (moon ?? pen) - dip), 11.5, paint);
   canvas.drawPath(
     Path()
       ..moveTo(49.5, 65)
@@ -771,11 +878,231 @@ void paintThothMark(Canvas canvas, Rect box, Color color) {
   canvas.restore();
 }
 
+/// A stretch of time, in seconds, that a subtitle shows.
+typedef Span = ({double start, double end});
+
+/// Seconds the nib takes to reach the circle or lift off it.
+const _penSeconds = 0.25;
+
+/// The stretches of [cues] that show a subtitle, in seconds, one per line.
+List<Span> penSpans(List<Cue> cues) => [
+  for (final cue in cues)
+    if (subtitleText(cue).trim().isNotEmpty) (start: cue.start, end: cue.end),
+];
+
+/// How far the mark dips at [seconds], from 0 resting to 1 with the nib on
+/// the circle. It eases down when a subtitle in [spans] appears and back up
+/// when it goes, so between lines that follow closely it lifts only part of
+/// the way.
+double penAt(List<Span> spans, double seconds) {
+  double ease(double x) {
+    final t = x.clamp(0.0, 1.0);
+    return t * t * (3 - 2 * t);
+  }
+
+  var pen = 0.0;
+  for (final span in _around(spans, seconds, _penSeconds)) {
+    final here = seconds < span.end
+        ? ease((seconds - span.start) / _penSeconds)
+        : 1 - ease((seconds - span.end) / _penSeconds);
+    pen = math.max(pen, here);
+  }
+  return pen;
+}
+
+/// How far the moon disc dips at [seconds]: it follows [penAt] on a spring,
+/// so it trails the nib, overshoots a little and settles.
+double moonAt(List<Span> spans, double seconds) =>
+    MoonSpring(spans).at(seconds);
+
+/// The moon's spring over [spans], carried forward from the last moment
+/// asked for when moments come in order, as frames do.
+class MoonSpring {
+  MoonSpring(this.spans);
+
+  final List<Span> spans;
+  double? _time;
+  double _moon = 0;
+  double _speed = 0;
+
+  /// How far the moon disc dips at [seconds], as [moonAt] gives it.
+  double at(double seconds) {
+    const omega = 2 * math.pi * 3;
+    const damping = 0.45;
+    const step = 1 / 240;
+    final last = _time;
+    if (last == null || seconds < last || seconds - last > 1) {
+      _time = seconds - 1;
+      _moon = penAt(spans, _time!);
+      _speed = 0;
+    }
+    var time = _time!;
+    while (time < seconds) {
+      final dt = math.min(step, seconds - time);
+      final pull =
+          omega * omega * (penAt(spans, time) - _moon) -
+          2 * damping * omega * _speed;
+      _speed += pull * dt;
+      _moon += _speed * dt;
+      time += dt;
+    }
+    _time = time;
+    return _moon;
+  }
+}
+
+/// Seconds the circle takes to turn once under the pen, like a record.
+const _turnSeconds = 5.0;
+
+/// Seconds a stroke takes to fade once the pen lifts.
+const _strokeFadeSeconds = 1.5;
+
+/// Whether any stroke shows on the circle at [seconds].
+bool strokesShow(List<Span> spans, double seconds) =>
+    _around(spans, seconds, _strokeFadeSeconds).any(
+      (s) =>
+          seconds >= s.start + _penSeconds &&
+          seconds < s.end + _strokeFadeSeconds,
+    );
+
+/// The latest end among the first spans of a list, for [_around].
+final _endsSoFar = Expando<List<double>>();
+
+/// The spans in [spans] that started by [seconds] and ended less than
+/// [after] seconds before it, found from the end without scanning the rest.
+Iterable<Span> _around(List<Span> spans, double seconds, double after) sync* {
+  final ends = _endsSoFar[spans] ??= () {
+    var latest = double.negativeInfinity;
+    return [for (final s in spans) latest = math.max(latest, s.end)];
+  }();
+  var low = 0;
+  var high = spans.length;
+  while (low < high) {
+    final middle = (low + high) >> 1;
+    if (spans[middle].start <= seconds) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  for (var i = low - 1; i >= 0 && ends[i] + after > seconds; i--) {
+    yield spans[i];
+  }
+}
+
+/// Draws in [color] the strokes the pen has written by [seconds] around the
+/// circle that [box] holds, as [paintThothMark] maps it. The pen touches
+/// the bottom of the circle while a subtitle in [spans] shows, and the
+/// circle turns clockwise under it, so each stroke grows from the bottom
+/// and travels round. Older ink is thinner and fainter, a stroke is at
+/// most one full turn long, and it fades once the pen lifts.
+void paintRecordStrokes(
+  Canvas canvas,
+  Rect box,
+  Color color,
+  List<Span> spans,
+  double seconds,
+) {
+  canvas.save();
+  canvas.translate(box.left, box.top);
+  canvas.scale(box.width / 72, box.height / 72);
+  canvas.translate(-18, -18);
+  const width = 3.0;
+  const center = Offset(54, 54);
+  const edge = 36.0;
+  const turn = 2 * math.pi / _turnSeconds;
+  for (final span in _around(spans, seconds, _strokeFadeSeconds)) {
+    final touch = span.start + _penSeconds;
+    final lift = math.max(span.end, touch);
+    if (seconds < touch || seconds >= lift + _strokeFadeSeconds) continue;
+    final fade = seconds <= lift
+        ? 1.0
+        : 1 - (seconds - lift) / _strokeFadeSeconds;
+    final newest = math.min(seconds, lift);
+    final sweep = math.min((newest - touch) * turn, 2 * math.pi);
+    if (sweep <= 0) continue;
+    final head = math.pi / 2 + (seconds - newest) * turn;
+    final pieces = math.max(2, (sweep / (2 * math.pi) * 96).ceil());
+    Offset at(double angle, double radius) =>
+        center + Offset(math.cos(angle), math.sin(angle)) * radius;
+    final round = sweep < 2 * math.pi;
+    // How far the rounded head reaches: none under the nib while writing,
+    // growing as the circle carries the head away after the pen lifts.
+    final cap = round
+        ? math.min(
+            math.min(sweep / 2, width * 0.5 / (edge - width * 0.5)),
+            (seconds - newest) * turn,
+          )
+        : 0.0;
+    final outer = <Offset>[];
+    final inner = <Offset>[];
+    for (var i = 0; i <= pieces; i++) {
+      final age = i / pieces;
+      final angle = head + cap + (sweep - cap) * age;
+      outer.add(at(angle, edge));
+      inner.add(at(angle, edge - width * (1 - 0.5 * age)));
+    }
+    final tailHalf = width * 0.25;
+    final headHalf = width * 0.5;
+    final shape = Path()..moveTo(outer.first.dx, outer.first.dy);
+    for (final point in outer.skip(1)) {
+      shape.lineTo(point.dx, point.dy);
+    }
+    if (round) {
+      shape.arcToPoint(inner.last, radius: Radius.circular(tailHalf));
+    } else {
+      shape.lineTo(inner.last.dx, inner.last.dy);
+    }
+    for (final point in inner.reversed.skip(1)) {
+      shape.lineTo(point.dx, point.dy);
+    }
+    if (cap > 0) {
+      shape.arcToPoint(outer.first, radius: Radius.circular(headHalf));
+    }
+    shape.close();
+    canvas.drawPath(
+      shape,
+      Paint()
+        ..shader = SweepGradient(
+          endAngle: sweep,
+          colors: [
+            color.withValues(alpha: fade),
+            color.withValues(alpha: fade * 0.3),
+          ],
+          transform: GradientRotation(head),
+        ).createShader(Rect.fromCircle(center: center, radius: edge)),
+    );
+  }
+  canvas.restore();
+}
+
+/// The app's name in shared videos, in Bricolage Grotesque ExtraBold.
+TextStyle brandNameStyle(Color color, double size) => TextStyle(
+  color: color,
+  fontFamily: 'Bricolage Grotesque',
+  fontSize: size,
+  fontWeight: FontWeight.w800,
+  fontVariations: const [FontVariation('wght', 800), FontVariation('opsz', 96)],
+  letterSpacing: -size * 0.022,
+  height: 1.1,
+);
+
+/// The app's address in shared videos, in Instrument Sans Medium.
+TextStyle brandAddressStyle(Color color, double size) => TextStyle(
+  color: color,
+  fontFamily: 'Instrument Sans',
+  fontSize: size,
+  fontWeight: FontWeight.w500,
+  fontVariations: const [FontVariation('wght', 500)],
+  height: 1.3,
+);
+
 /// How long the end card after a video with subtitles shows, in seconds.
 const endCardSeconds = 3.0;
 
-/// The card after a shared video: the app's mark on a circle, its name and
-/// its address, centred in the dark scheme [colors].
+/// The card after a shared video: the app's mark, its name and its address,
+/// centred on a dark background with a glow from the top, in the dark scheme
+/// [colors].
 class EndCardPainter extends CustomPainter {
   const EndCardPainter({required this.colors});
 
@@ -785,34 +1112,45 @@ class EndCardPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = colors.surfaceContainer,
+      Paint()..color = colors.surfaceContainerLowest,
+    );
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          Offset(size.width / 2, size.height * 0.08),
+          math.max(size.width, size.height) * 0.6,
+          [
+            colors.primary.withValues(alpha: 0.24),
+            colors.primary.withValues(alpha: 0),
+          ],
+          const [0, 0.6],
+        ),
     );
     final unit = size.shortestSide;
-    final logo = unit * 0.26;
+    final logo = unit * 0.3;
     final name = TextPainter(
       text: TextSpan(
         text: 'Thoth',
-        style: TextStyle(
-          color: colors.onSurface,
-          fontSize: unit * 0.08,
-          fontWeight: FontWeight.w600,
-        ),
+        style: brandNameStyle(colors.onSurface, unit * 0.13),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
     final address = TextPainter(
       text: TextSpan(
         text: 'remls.io/thoth',
-        style: TextStyle(color: colors.onSurfaceVariant, fontSize: unit * 0.04),
+        style: brandAddressStyle(colors.onSurfaceVariant, unit * 0.045),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    final gap = unit * 0.05;
+    final gap = unit * 0.01;
     final total = logo + gap + name.height + address.height;
     var top = (size.height - total) / 2;
-    final circle = Rect.fromLTWH((size.width - logo) / 2, top, logo, logo);
-    canvas.drawCircle(circle.center, logo / 2, Paint()..color = colors.primary);
-    paintThothMark(canvas, circle, colors.onPrimary);
+    paintThothMark(
+      canvas,
+      Rect.fromLTWH((size.width - logo) / 2, top, logo, logo),
+      colors.primary,
+    );
     top += logo + gap;
     name.paint(canvas, Offset((size.width - name.width) / 2, top));
     top += name.height;
@@ -835,9 +1173,24 @@ class EndCardPainter extends CustomPainter {
 /// The app's logo for the corner of a video: its mark on a circle in the
 /// dark scheme [colors], filling the square it is drawn in.
 class CornerLogoPainter extends CustomPainter {
-  const CornerLogoPainter({required this.colors});
+  const CornerLogoPainter({
+    required this.colors,
+    this.spans = const [],
+    this.seconds = 0,
+    this.moon,
+  });
 
   final ColorScheme colors;
+
+  /// When subtitles show, from [penSpans].
+  final List<Span> spans;
+
+  /// The moment this picture shows, in seconds from the start.
+  final double seconds;
+
+  /// How far the moon disc dips, as [moonAt] gives it for [seconds] when
+  /// not given.
+  final double? moon;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -847,11 +1200,22 @@ class CornerLogoPainter extends CustomPainter {
       size.shortestSide / 2,
       Paint()..color = colors.primary,
     );
-    paintThothMark(canvas, box, colors.onPrimary);
+    paintRecordStrokes(canvas, box, colors.onPrimary, spans, seconds);
+    paintThothMark(
+      canvas,
+      box,
+      colors.onPrimary,
+      pen: penAt(spans, seconds),
+      moon: moon ?? moonAt(spans, seconds),
+    );
   }
 
   @override
-  bool shouldRepaint(CornerLogoPainter old) => old.colors != colors;
+  bool shouldRepaint(CornerLogoPainter old) =>
+      old.colors != colors ||
+      old.spans != spans ||
+      old.seconds != seconds ||
+      old.moon != moon;
 }
 
 /// The app's mark as an icon, in the surrounding icon color and size.

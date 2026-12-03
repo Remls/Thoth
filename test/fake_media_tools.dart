@@ -150,23 +150,28 @@ class FakeMediaTools implements MediaTools {
     required bool hasSound,
     Uint8List? endCard,
     double endSeconds = 0,
-    Uint8List? corner,
+    Stream<Uint8List> Function()? corner,
     int cornerSize = 0,
     int cornerMargin = 0,
+    int cornerFps = 30,
     void Function()? onRetry,
   }) async {
     _record(
       'burn ${p.basename(video.path)} ${width}x$height $band $fps '
       '${hasSound ? 'sound' : 'silent'}'
       '${endCard == null ? '' : ' card ${endCard.length} ${endSeconds}s'}'
-      '${corner == null ? '' : ' corner ${corner.length} $cornerSize $cornerMargin'}',
+      '${corner == null ? '' : ' corner $cornerSize $cornerMargin $cornerFps'}',
     );
     frameSizes.clear();
     await for (final frame in frames()) {
       frameSizes.add(frame.length);
     }
+    cornerFrames = corner == null ? 0 : await corner().length;
     output.writeAsStringSync('video ${frameSizes.length}');
   }
+
+  /// How many corner logo pictures [burnSubtitles] was given last.
+  int cornerFrames = 0;
 
   @override
   void cancel() => cancelled = true;

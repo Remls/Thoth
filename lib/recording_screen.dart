@@ -517,7 +517,9 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     final preferred = tab == _Tab.translation
         ? _session.translateLangFor(recording)
         : _session.settings.translateLang;
-    if (!taken.contains(preferred)) return preferred;
+    if (!taken.contains(preferred) && _session.languages.contains(preferred)) {
+      return preferred;
+    }
     for (final l in _session.languages.all) {
       if (!taken.contains(l.code)) return l.code;
     }
@@ -582,6 +584,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     _Tab tab, {
     bool viaEnglish = false,
   }) {
+    _matchPanel(recording, tab);
     final instructions = _instructionsFor(recording);
     setState(() {
       _instructions = '';
@@ -597,7 +600,25 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
       _transcribeLangPath = recording.relPath;
       _transcribeLang = _session.transcribeLang;
     }
-    return _transcribeLang;
+    return pickerLanguage(_session.languages, _transcribeLang) ??
+        _transcribeLang;
+  }
+
+  /// The language the panel of [tab] offers for [recording]: the one shown,
+  /// unless its picker cannot offer it.
+  String _panelLang(Recording recording, _Tab tab) =>
+      pickerLanguage(
+        _session.languages,
+        _shownLang(tab),
+        exclude: tab == _Tab.translation ? {recording.lang} : const {},
+      ) ??
+      _shownLang(tab);
+
+  /// Shows the language the panel of [tab] offers, so a job started from it
+  /// runs in that language.
+  void _matchPanel(Recording recording, _Tab tab) {
+    final lang = _panelLang(recording, tab);
+    if (lang != _shownLang(tab)) _show(tab, lang);
   }
 
   /// Starts the job behind [tab], reporting a missing setting or a failed
@@ -674,7 +695,8 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   Future<void> _regenerate(Recording recording, _Tab tab) async {
     var lang = _session.languages.contains(recording.lang)
         ? recording.lang
-        : _session.transcribeLang;
+        : pickerLanguage(_session.languages, _session.transcribeLang) ??
+              _session.transcribeLang;
     var note = _session.library.contextOf(recording.file);
     var instructions = '';
     final confirmed = await confirmRegenerate(
@@ -1018,7 +1040,11 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
           ],
         );
       case _Tab.translation:
-        final target = _session.languages.resolve(_session.translationLang);
+        final target = _session.languages.resolve(
+          _hasContent(recording, tab) && !running
+              ? _session.translationLang
+              : _panelLang(recording, tab),
+        );
         if (!_hasContent(recording, tab) || running) {
           final englishFirst =
               recording.hasTranscript &&
@@ -1088,7 +1114,11 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
           ],
         );
       case _Tab.summary:
-        final target = _session.languages.resolve(_session.summaryLang);
+        final target = _session.languages.resolve(
+          _session.summary != null && !running
+              ? _session.summaryLang
+              : _panelLang(recording, tab),
+        );
         final summary = _session.summary;
         if (summary == null || running) {
           final ready = recording.hasTranscript;
@@ -1111,7 +1141,12 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                     onChanged: _session.showSummary,
                   )
                 : null,
-            onStart: ready ? () => _start(recording, tab) : null,
+            onStart: ready
+                ? () {
+                    _matchPanel(recording, tab);
+                    _start(recording, tab);
+                  }
+                : null,
           );
           if (!recording.hasSummary) return panel;
           return Column(

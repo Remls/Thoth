@@ -173,4 +173,13 @@ void main() {
     expect(list['ta']!.name, 'Tamil');
     expect(find.text('Tamil'), findsOneWidget);
   });
+
+  test('the picker language is the value only when it is a choice', () {
+    final list = LanguageList(root);
+    expect(pickerLanguage(list, 'ko'), 'ko');
+    expect(pickerLanguage(list, 'xx'), 'dv');
+    expect(pickerLanguage(list, 'en', exclude: {'en'}), 'dv');
+    expect(pickerLanguage(list, 'en', exclude: {'en', 'dv'}), 'ja');
+    expect(pickerLanguage(list, null), 'dv');
+  });
 }

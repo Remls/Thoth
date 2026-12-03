@@ -47,6 +47,23 @@ Future<String?> pickLanguage(
 
 /// Picks a code from [languages], leaving out [exclude], in a sheet that
 /// can also add a language.
+/// The language a [LanguageDropdown] over [languages] without [exclude]
+/// shows for [value]: [value] when it is one of the choices, else the
+/// default language, else the first choice, or null when there are none.
+String? pickerLanguage(
+  LanguageList languages,
+  String? value, {
+  Set<String> exclude = const {},
+}) {
+  final shown = [
+    for (final l in languages.all)
+      if (!exclude.contains(l.code)) l.code,
+  ];
+  if (shown.contains(value)) return value;
+  if (shown.contains(defaultLang)) return defaultLang;
+  return shown.firstOrNull;
+}
+
 class LanguageDropdown extends StatelessWidget {
   const LanguageDropdown({
     super.key,
@@ -81,15 +98,7 @@ class LanguageDropdown extends StatelessWidget {
     return ListenableBuilder(
       listenable: languages,
       builder: (context, _) {
-        final shown = [
-          for (final l in languages.all)
-            if (!exclude.contains(l.code)) l,
-        ];
-        final current = shown.any((l) => l.code == value)
-            ? value
-            : shown.any((l) => l.code == defaultLang)
-            ? defaultLang
-            : shown.firstOrNull?.code;
+        final current = pickerLanguage(languages, value, exclude: exclude);
         return PickerButton(
           label: current == null ? 'Choose' : languages.resolve(current).name,
           onPressed: () => _pick(context, current),

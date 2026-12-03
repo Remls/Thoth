@@ -198,15 +198,16 @@ class AudioFramePainter extends CustomPainter {
     address.paint(canvas, Offset(left + icon + gap, textTop + name.height));
   }
 
-  /// The launcher icon in [box]: three white lines on blue.
+  /// The launcher icon's three lines on a circle in [box], in [colors].
   void _appIcon(Canvas canvas, Rect box) {
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(box, Radius.circular(box.width * 0.28)),
-      Paint()..color = const Color(0xFF2F81F7),
+    canvas.drawCircle(
+      box.center,
+      box.width / 2,
+      Paint()..color = colors.primary,
     );
     final unit = box.width / 72;
     final line = Paint()
-      ..color = Colors.white
+      ..color = colors.onPrimary
       ..strokeWidth = 5.4 * unit
       ..strokeCap = StrokeCap.round;
     for (final (y, end) in [(24.0, 54.0), (36.0, 54.0), (48.0, 40.0)]) {

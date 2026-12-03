@@ -504,6 +504,28 @@ void main() {
       expect(reloaded.of(recording), 7);
     },
   );
+
+  test('recordings passed while probing are measured afterwards', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final a = library.describe(touch('a.mp3', 'x' * 3));
+    final b = library.describe(touch('b.mp3', 'x' * 5));
+    final many = [
+      for (var i = 0; i < 25; i++) library.describe(touch('m$i.mp3', 'x' * i)),
+    ];
+    final cache = DurationCache(prefs, media);
+    var notified = 0;
+    cache.addListener(() => notified++);
+
+    final first = cache.probe([a, ...many]);
+    await cache.probe([a, b]);
+    await first;
+
+    expect(cache.of(b), 5);
+    expect(many.map(cache.of), [for (var i = 0; i < 25; i++) i]);
+    expect(notified, lessThan(10));
+    expect(DurationCache(prefs, media).of(b), 5);
+  });
 }
 
 String _name(String code) =>

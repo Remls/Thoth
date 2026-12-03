@@ -220,6 +220,55 @@ void main() {
     );
   });
 
+  test('generateStream fails when the response stops early', () async {
+    GeminiClient ending(String reason) => _client(
+      (req) async => http.Response(
+        _sse([
+          _textEvent([
+            {'text': 'Half a '},
+          ]),
+          {
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {'text': 'line'},
+                  ],
+                },
+                'finishReason': reason,
+              },
+            ],
+          },
+        ]),
+        200,
+      ),
+    );
+    expect(
+      await ending('STOP').generateStream(model: 'm', prompt: 'p').toList(),
+      ['Half a ', 'line'],
+    );
+    expect(
+      ending('MAX_TOKENS').generateStream(model: 'm', prompt: 'p').toList(),
+      throwsA(
+        isA<GeminiException>().having(
+          (e) => e.message,
+          'message',
+          'the response was cut off at the output limit',
+        ),
+      ),
+    );
+    expect(
+      ending('SAFETY').generateStream(model: 'm', prompt: 'p').toList(),
+      throwsA(
+        isA<GeminiException>().having(
+          (e) => e.message,
+          'message',
+          'the response stopped early (SAFETY)',
+        ),
+      ),
+    );
+  });
+
   test('listModels keeps the models that generate content', () async {
     final gemini = _client(
       (req) async => _jsonResponse({

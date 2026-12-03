@@ -236,13 +236,22 @@ class GeminiClient {
       }
       final candidates = event['candidates'] as List?;
       if (candidates == null || candidates.isEmpty) continue;
-      final parts = ((candidates.first as Map)['content'] as Map?)?['parts'];
-      if (parts is! List) continue;
-      for (final part in parts) {
-        if (part is! Map || part['thought'] == true) continue;
-        final text = part['text'];
-        if (text is String && text.isNotEmpty) yield text;
+      final candidate = candidates.first as Map;
+      final parts = (candidate['content'] as Map?)?['parts'];
+      if (parts is List) {
+        for (final part in parts) {
+          if (part is! Map || part['thought'] == true) continue;
+          final text = part['text'];
+          if (text is String && text.isNotEmpty) yield text;
+        }
       }
+      final reason = candidate['finishReason'];
+      if (reason == null || reason == 'STOP') continue;
+      throw GeminiException(
+        reason == 'MAX_TOKENS'
+            ? 'the response was cut off at the output limit'
+            : 'the response stopped early ($reason)',
+      );
     }
   }
 

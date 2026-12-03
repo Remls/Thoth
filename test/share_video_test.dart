@@ -184,10 +184,13 @@ void main() {
     expect(media.calls, [
       'duration a.mp3',
       'levels a.mp3 0.0 3.0',
-      'encode a.mp3 720 $videoFps',
+      'encode a.mp3 720 $videoFps 3.0s circle 392 band 86 10',
     ]);
+    expect(media.backgroundSize, 720 * 720 * 4);
     expect(media.frameSizes, hasLength(3 * videoFps));
-    expect(media.frameSizes.toSet(), {720 * 720 * 4});
+    expect(media.frameSizes.toSet(), {392 * 392 * 4});
+    expect(media.bandSizes, hasLength(30));
+    expect(media.bandSizes.toSet(), {720 * 86 * 4});
     expect(video.readAsStringSync(), 'video ${3 * videoFps}');
   });
 
@@ -269,7 +272,7 @@ void main() {
     expect(media.calls, [
       'duration a.mp3',
       'levels a.mp3 1.5 2.5',
-      'encode a.mp3 720 $videoFps clip 1.5 2.5',
+      'encode a.mp3 720 $videoFps 2.5s circle 392 band 0 10 clip 1.5 2.5',
     ]);
     expect(media.frameSizes, hasLength(60));
     expect(job.progress, closeTo(59 / 60, 1e-9));

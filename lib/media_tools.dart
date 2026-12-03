@@ -165,15 +165,25 @@ abstract class MediaTools {
     int sampleRate = levelSampleRate,
   });
 
-  /// Writes an MP4 to [output] from the raw RGBA pictures that [frames]
-  /// gives, [size] pixels square at [fps] a second, as H.264 with the first
-  /// sound stream of [audio] as AAC, only its [clip] when given. [frames]
-  /// may be called again to start over with another encoder, after
-  /// [onRetry] is called.
+  /// Writes an MP4 to [output], [size] pixels square at [fps] a second and
+  /// [seconds] long, as H.264 with the first sound stream of [audio] as
+  /// AAC, only its [clip] when given. The picture is [background], one raw
+  /// RGBA picture, with the raw RGBA pictures [circle] gives, [circleSize]
+  /// pixels square at [fps] a second, laid over its middle, and the ones
+  /// [band] gives, [bandHeight] pixels tall at [bandFps] a second, over its
+  /// bottom, or none when [bandHeight] is 0. Both have straight alpha.
+  /// [circle] and [band] may be called again to start over with another
+  /// encoder, after [onRetry] is called.
   Future<void> encodeVideo({
-    required Stream<Uint8List> Function() frames,
+    required Uint8List background,
+    required Stream<Uint8List> Function() circle,
+    required int circleSize,
+    required Stream<Uint8List> Function() band,
+    required int bandHeight,
+    required int bandFps,
     required int size,
     required int fps,
+    required double seconds,
     required File audio,
     required File output,
     Clip? clip,
@@ -510,48 +520,73 @@ class FfmpegMediaTools implements MediaTools {
 
   @override
   Future<void> encodeVideo({
-    required Stream<Uint8List> Function() frames,
+    required Uint8List background,
+    required Stream<Uint8List> Function() circle,
+    required int circleSize,
+    required Stream<Uint8List> Function() band,
+    required int bandHeight,
+    required int bandFps,
     required int size,
     required int fps,
+    required double seconds,
     required File audio,
     required File output,
     Clip? clip,
     void Function()? onRetry,
-  }) => _withEncoder(
-    size * size,
-    output,
-    onRetry,
-    (codec) => _withFramePipes(
-      (pipes) => [
-        '-f',
-        'rawvideo',
-        '-pix_fmt',
-        'rgba',
-        '-s',
-        '${size}x$size',
-        '-r',
-        '$fps',
-        '-i',
-        pipes.single,
-        ..._clipArgs(clip),
-        '-i',
-        audio.path,
-        '-map',
-        '0:v',
-        '-map',
-        '1:a:0',
-        ...codec,
-        '-c:a',
-        'aac',
-        '-b:a',
-        '160k',
-        '-movflags',
-        '+faststart',
-        output.path,
-      ],
-      [frames()],
-    ),
-  );
+  }) {
+    final at = (size - circleSize) ~/ 2;
+    final banded = bandHeight > 0;
+    final graph = [
+      '[0:v]loop=loop=-1:size=1,trim=duration=$seconds,fps=$fps,'
+          'setsar=1[bg]',
+      '[bg][1:v]overlay=$at:$at:eof_action=repeat[lit]',
+      if (banded)
+        '[lit][2:v]overlay=0:${size - bandHeight}:eof_action=pass[sub]',
+      '[${banded ? 'sub' : 'lit'}]format=yuv420p[out]',
+    ].join(';');
+    List<String> raw(String pipe, int w, int h, int rate) => [
+      '-f',
+      'rawvideo',
+      '-pix_fmt',
+      'rgba',
+      '-s',
+      '${w}x$h',
+      '-r',
+      '$rate',
+      '-i',
+      pipe,
+    ];
+    return _withEncoder(
+      size * size,
+      output,
+      onRetry,
+      (codec) => _withFramePipes(
+        (pipes) => [
+          ...raw(pipes[0], size, size, 1),
+          ...raw(pipes[1], circleSize, circleSize, fps),
+          if (banded) ...raw(pipes[2], size, bandHeight, bandFps),
+          ..._clipArgs(clip),
+          '-i',
+          audio.path,
+          '-filter_complex',
+          graph,
+          '-map',
+          '[out]',
+          '-map',
+          '${banded ? 3 : 2}:a:0',
+          ...codec,
+          '-c:a',
+          'aac',
+          '-b:a',
+          '160k',
+          '-movflags',
+          '+faststart',
+          output.path,
+        ],
+        [Stream.value(background), circle(), if (banded) band()],
+      ),
+    );
+  }
 
   @override
   Future<({int width, int height})?> videoSize(File file) async {

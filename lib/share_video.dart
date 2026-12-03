@@ -102,12 +102,16 @@ String? subtitleAt(List<Cue> cues, double seconds) {
   return null;
 }
 
+/// The layers of a frame of a video made from an audio recording.
+enum FramePart { background, circle, subtitle }
+
 /// One frame of a video made from an audio recording: a circle that grows
 /// with [level] (0 to 1) in the middle, [subtitle] below it, written in
 /// [language]'s direction, and the app's branding as [watermark] says,
 /// crediting it with the subtitles when [subtitled]. Drawn on a square of
 /// any size, laid out as [videoFrameSize] pixels, in the dark scheme
 /// [colors].
+
 class AudioFramePainter extends CustomPainter {
   const AudioFramePainter({
     required this.colors,
@@ -119,10 +123,19 @@ class AudioFramePainter extends CustomPainter {
     this.spans = const [],
     this.seconds = 0,
     this.moon,
+    this.parts = const {
+      FramePart.background,
+      FramePart.circle,
+      FramePart.subtitle,
+    },
   });
 
   final ColorScheme colors;
   final bool subtitled;
+
+  /// The layers drawn, on a transparent canvas when the background is not
+  /// one of them.
+  final Set<FramePart> parts;
 
   /// When subtitles show, from [penSpans], so the app's mark can write
   /// around the circle while they do.
@@ -149,12 +162,25 @@ class AudioFramePainter extends CustomPainter {
     canvas.save();
     canvas.scale(scale);
     const side = videoFrameSize;
-    canvas.drawRect(
-      const Rect.fromLTWH(0, 0, side, side),
-      Paint()..color = colors.surfaceContainer,
-    );
-
+    if (parts.contains(FramePart.background)) {
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, side, side),
+        Paint()..color = colors.surfaceContainer,
+      );
+      if (watermark == Watermark.full) _brand(canvas);
+    }
+    if (parts.contains(FramePart.circle)) _circle(canvas);
+    canvas.restore();
     final hasSubtitle = subtitle != null && subtitle.trim().isNotEmpty;
+    if (hasSubtitle && parts.contains(FramePart.subtitle)) {
+      paintSubtitle(canvas, size, text: subtitle.trim(), language: language);
+    }
+  }
+
+  /// The circle that grows with [level], with the app's mark or a sound
+  /// icon in it.
+  void _circle(Canvas canvas) {
+    const side = videoFrameSize;
     const center = Offset(side / 2, side / 2);
     final pulse = level.clamp(0.0, 1.0);
     const base = 80.0;
@@ -180,11 +206,6 @@ class AudioFramePainter extends CustomPainter {
         pen: penAt(spans, seconds),
         moon: moon ?? moonAt(spans, seconds),
       );
-    }
-    if (watermark == Watermark.full) _brand(canvas);
-    canvas.restore();
-    if (hasSubtitle) {
-      paintSubtitle(canvas, size, text: subtitle.trim(), language: language);
     }
   }
 
@@ -278,6 +299,7 @@ class AudioFramePainter extends CustomPainter {
       old.seconds != seconds ||
       old.moon != moon ||
       old.level != level ||
+      old.parts != parts ||
       old.subtitled != subtitled ||
       old.subtitle != subtitle ||
       old.language != language;
@@ -576,6 +598,32 @@ Future<Uint8List> renderFrame(
   }
 }
 
+/// How far from the middle of an audio video's frame its circle reaches
+/// at its loudest, rings included, in [videoFrameSize] pixels.
+const _circleReach = 196.0;
+
+/// [painter]'s picture over a frame [videoFrameSize] pixels square, cut to
+/// [region], as raw RGBA pixels with straight alpha.
+Future<Uint8List> renderRegion(CustomPainter painter, Rect region) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)..translate(-region.left, -region.top);
+  painter.paint(canvas, const Size(videoFrameSize, videoFrameSize));
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(
+    region.width.round(),
+    region.height.round(),
+  );
+  try {
+    final data = await image.toByteData(
+      format: ui.ImageByteFormat.rawStraightRgba,
+    );
+    return data!.buffer.asUint8List();
+  } finally {
+    image.dispose();
+    picture.dispose();
+  }
+}
+
 /// Makes [recording], an audio recording, into a square video at [video],
 /// with [subtitles] drawn in when set, with furigana when [readings].
 class AudioVideoJob extends Job with MakesVideo {
@@ -643,24 +691,44 @@ class AudioVideoJob extends Job with MakesVideo {
         : languages.resolve(track.lang ?? recording.lang);
     final total = (duration * videoFps).ceil();
     final spans = penSpans(cues);
+    const side = videoFrameSize;
+    const frame = Size(side, side);
+    var reach = 0.0;
+    for (final cue in cues) {
+      final text = subtitleText(cue).trim();
+      if (text.isEmpty) continue;
+      reach = math.max(reach, subtitleReach(text, frame, language));
+    }
+    final band = reach == 0
+        ? 0
+        : math.min(side.toInt(), _even(reach.ceil() + 3));
+    final circle =
+        _even(side / 2 + _circleReach) - _even(side / 2 - _circleReach);
+    final region = Rect.fromCenter(
+      center: const Offset(side / 2, side / 2),
+      width: circle.toDouble(),
+      height: circle.toDouble(),
+    );
+    final background = await renderFrame(
+      AudioFramePainter(
+        colors: colors,
+        level: 0,
+        watermark: watermark,
+        subtitled: track != null,
+        parts: const {FramePart.background},
+      ),
+    );
 
     var making = 'Making the video';
 
-    Stream<Uint8List> frames() async* {
+    Stream<Uint8List> circles() async* {
       final spring = MoonSpring(spans);
-      Future<Uint8List>? frame;
-      (int, int, int, String?, int)? shown;
-      var cue = 0;
+      Future<Uint8List>? shownPicture;
+      (int, int, int, int)? shown;
 
       /// Picture [i], drawn only when it differs from the one before.
       Future<Uint8List> picture(int i) {
         final seconds = i / videoFps;
-        while (cue < cues.length && cues[cue].end <= seconds) {
-          cue++;
-        }
-        final subtitle = cue < cues.length && cues[cue].start <= seconds
-            ? subtitleText(cues[cue])
-            : null;
         final level = levels.isEmpty
             ? 0.0
             : levels[i.clamp(0, levels.length - 1)];
@@ -669,26 +737,24 @@ class AudioVideoJob extends Job with MakesVideo {
           (level * 100).round(),
           (penAt(spans, seconds) * 20).round(),
           (moon * 40).round(),
-          subtitle,
           strokesShow(spans, seconds) ? i : -1,
         );
-        if (key != shown || frame == null) {
+        if (key != shown || shownPicture == null) {
           shown = key;
-          frame = renderFrame(
+          shownPicture = renderRegion(
             AudioFramePainter(
               colors: colors,
               watermark: watermark,
-              subtitled: track != null,
               spans: spans,
               seconds: seconds,
               moon: moon,
               level: key.$1 / 100,
-              subtitle: subtitle,
-              language: language,
+              parts: const {FramePart.circle},
             ),
+            region,
           );
         }
-        return frame!;
+        return shownPicture!;
       }
 
       var percent = -1;
@@ -698,8 +764,23 @@ class AudioVideoJob extends Job with MakesVideo {
         if (i + 1 < total) next = picture(i + 1);
         yield current;
         if (i % (videoFps ~/ 2) == 0) {
+          final seconds = i / videoFps;
+          final level = levels.isEmpty
+              ? 0.0
+              : levels[i.clamp(0, levels.length - 1)];
           moment.value = (
-            frame: current,
+            frame: await renderFrame(
+              AudioFramePainter(
+                colors: colors,
+                watermark: watermark,
+                subtitled: track != null,
+                spans: spans,
+                seconds: seconds,
+                level: level,
+                subtitle: subtitleAt(cues, seconds),
+                language: language,
+              ),
+            ),
             source: 0,
             subtitle: null,
             language: null,
@@ -713,12 +794,47 @@ class AudioVideoJob extends Job with MakesVideo {
       }
     }
 
+    Stream<Uint8List> bands() async* {
+      Uint8List? picture;
+      String? drawn;
+      var first = true;
+      final count = (duration * _overlayFps).ceil();
+      var cue = 0;
+      for (var i = 0; i < count && !cancelled; i++) {
+        final seconds = i / _overlayFps;
+        while (cue < cues.length && cues[cue].end <= seconds) {
+          cue++;
+        }
+        final text = cue < cues.length && cues[cue].start <= seconds
+            ? subtitleText(cues[cue])
+            : null;
+        if (first || text != drawn) {
+          first = false;
+          drawn = text;
+          picture = await renderSubtitleBand(
+            text,
+            width: side.toInt(),
+            height: side.toInt(),
+            band: band,
+            language: language,
+          );
+        }
+        yield picture!;
+      }
+    }
+
     try {
       await media.encodeVideo(
-        frames: frames,
+        background: background,
+        circle: circles,
+        circleSize: circle,
+        band: bands,
+        bandHeight: band,
+        bandFps: _overlayFps,
         onRetry: () => making = 'Making the video again with another encoder',
-        size: videoFrameSize.toInt(),
+        size: side.toInt(),
         fps: videoFps,
+        seconds: duration,
         audio: file,
         output: video,
         clip: clip,

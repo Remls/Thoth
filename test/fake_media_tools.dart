@@ -138,20 +138,42 @@ class FakeMediaTools implements MediaTools {
   /// The sizes of the frames [encodeVideo] was given last.
   final frameSizes = <int>[];
 
+  /// The sizes of the band pictures [encodeVideo] was given last.
+  final bandSizes = <int>[];
+
+  /// The size of the background [encodeVideo] was given last.
+  int backgroundSize = 0;
+
   @override
   Future<void> encodeVideo({
-    required Stream<Uint8List> Function() frames,
+    required Uint8List background,
+    required Stream<Uint8List> Function() circle,
+    required int circleSize,
+    required Stream<Uint8List> Function() band,
+    required int bandHeight,
+    required int bandFps,
     required int size,
     required int fps,
+    required double seconds,
     required File audio,
     required File output,
     Clip? clip,
     void Function()? onRetry,
   }) async {
-    _record('encode ${p.basename(audio.path)} $size $fps${_clip(clip)}');
+    _record(
+      'encode ${p.basename(audio.path)} $size $fps ${seconds}s '
+      'circle $circleSize band $bandHeight $bandFps${_clip(clip)}',
+    );
+    backgroundSize = background.length;
     frameSizes.clear();
-    await for (final frame in frames()) {
+    await for (final frame in circle()) {
       frameSizes.add(frame.length);
+    }
+    bandSizes.clear();
+    if (bandHeight > 0) {
+      await for (final frame in band()) {
+        bandSizes.add(frame.length);
+      }
     }
     output.writeAsStringSync('video ${frameSizes.length}');
   }

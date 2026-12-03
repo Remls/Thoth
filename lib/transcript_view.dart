@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
@@ -354,7 +355,7 @@ class _TranscriptViewState extends State<TranscriptView> {
                 child: FilledButton.tonalIcon(
                   onPressed: _jumpToCurrent,
                   icon: Icon(
-                    above ? Icons.arrow_upward : Icons.arrow_downward,
+                    above ? Symbols.arrow_upward : Symbols.arrow_downward,
                     size: 18,
                   ),
                   label: const Text('Jump to current'),
@@ -443,7 +444,7 @@ class _NoteTile extends StatelessWidget {
                 crossAxisAlignment: .start,
                 children: [
                   Icon(
-                    Icons.sticky_note_2_outlined,
+                    Symbols.sticky_note_2,
                     size: 18,
                     color: scheme.onTertiaryContainer,
                   ),

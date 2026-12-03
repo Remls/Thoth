@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -181,7 +182,7 @@ class _VideoPanelState extends State<VideoPanel>
                     child: IconButton(
                       tooltip: 'Fullscreen',
                       color: Colors.white,
-                      icon: const Icon(Icons.fullscreen),
+                      icon: const Icon(Symbols.fullscreen),
                       onPressed: _openFullscreen,
                     ),
                   ),

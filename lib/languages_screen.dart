@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'language_editor.dart';
@@ -67,7 +68,7 @@ class LanguagesScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Languages')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showLanguageEditor(context, languages, lookup),
-        icon: const Icon(Icons.add),
+        icon: const Icon(Symbols.add),
         label: const Text('Add language'),
       ),
       body: ListenableBuilder(
@@ -94,7 +95,7 @@ class LanguagesScreen extends StatelessWidget {
                       ? null
                       : IconButton(
                           tooltip: 'Remove',
-                          icon: const Icon(Icons.delete_outline),
+                          icon: const Icon(Symbols.delete),
                           onPressed: () => _remove(context, language),
                         ),
                 ),

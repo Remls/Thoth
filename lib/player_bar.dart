@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'playback.dart';
@@ -41,7 +42,7 @@ class PlayerBar extends StatelessWidget {
                   const Spacer(),
                   IconButton(
                     tooltip: 'Back 10 seconds',
-                    icon: const Icon(Icons.replay_10),
+                    icon: const Icon(Symbols.replay_10),
                     onPressed: () => session.seekBy(-skipInterval),
                   ),
                   const SizedBox(width: 8),
@@ -52,7 +53,10 @@ class PlayerBar extends StatelessWidget {
                       return IconButton.filled(
                         iconSize: 32,
                         tooltip: playing ? 'Pause' : 'Play',
-                        icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                        icon: Icon(
+                          playing ? Symbols.pause : Symbols.play_arrow,
+                          fill: 1,
+                        ),
                         onPressed: playing ? _player.pause : _player.play,
                       );
                     },
@@ -60,7 +64,7 @@ class PlayerBar extends StatelessWidget {
                   const SizedBox(width: 8),
                   IconButton(
                     tooltip: 'Forward 10 seconds',
-                    icon: const Icon(Icons.forward_10),
+                    icon: const Icon(Symbols.forward_10),
                     onPressed: () => session.seekBy(skipInterval),
                   ),
                   const Spacer(),
@@ -70,7 +74,7 @@ class PlayerBar extends StatelessWidget {
                       alignment: .centerRight,
                       child: IconButton(
                         tooltip: 'Add note here',
-                        icon: const Icon(Icons.note_add_outlined),
+                        icon: const Icon(Symbols.note_add),
                         onPressed: onAddNote,
                       ),
                     ),

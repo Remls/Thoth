@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -197,12 +198,12 @@ class BackupSection extends StatelessWidget {
       mainAxisSize: .min,
       children: [
         ListTile(
-          leading: const Icon(Icons.archive_outlined),
+          leading: const Icon(Symbols.archive),
           title: const Text('Create backup'),
           onTap: () => _create(context),
         ),
         ListTile(
-          leading: const Icon(Icons.unarchive_outlined),
+          leading: const Icon(Symbols.unarchive),
           title: const Text('Restore from backup'),
           onTap: () => _restore(context),
         ),

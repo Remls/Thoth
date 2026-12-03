@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -311,12 +312,12 @@ class _LibraryScreenState extends State<LibraryScreen>
           actions: [
             IconButton(
               tooltip: 'Search all recordings',
-              icon: const Icon(Icons.search),
+              icon: const Icon(Symbols.search),
               onPressed: () => _onLibraryAction(LibraryAction.search),
             ),
             IconButton(
               tooltip: 'Import files',
-              icon: const Icon(Icons.add),
+              icon: const Icon(Symbols.add),
               onPressed: () => _onLibraryAction(LibraryAction.import),
             ),
             MenuButton(
@@ -324,19 +325,19 @@ class _LibraryScreenState extends State<LibraryScreen>
               groups: [
                 [
                   menuEntry(
-                    Icons.create_new_folder_outlined,
+                    Symbols.create_new_folder,
                     'New folder',
                     () => _onLibraryAction(LibraryAction.newFolder),
                   ),
                 ],
                 [
                   menuEntry(
-                    Icons.delete_outline,
+                    Symbols.delete,
                     'Trash',
                     () => _onLibraryAction(LibraryAction.trash),
                   ),
                   menuEntry(
-                    Icons.settings_outlined,
+                    Symbols.settings,
                     'Settings',
                     () => _onLibraryAction(LibraryAction.settings),
                   ),
@@ -380,7 +381,7 @@ class EmptyLibrary extends StatelessWidget {
           mainAxisSize: .min,
           children: [
             Icon(
-              Icons.library_music_outlined,
+              Symbols.library_music,
               size: 48,
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -398,7 +399,7 @@ class EmptyLibrary extends StatelessWidget {
             const SizedBox(height: 24),
             FilledButton.icon(
               onPressed: onImport,
-              icon: const Icon(Icons.add),
+              icon: const Icon(Symbols.add),
               label: const Text('Import files'),
             ),
           ],

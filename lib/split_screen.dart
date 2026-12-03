@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -141,7 +142,7 @@ class _SplitScreenState extends State<SplitScreen> {
           for (final (name, seconds) in members)
             ListTile(
               dense: true,
-              leading: const Icon(Icons.graphic_eq, size: 20),
+              leading: const Icon(Symbols.graphic_eq, size: 20),
               title: Text(name),
               trailing: Text(formatClock(seconds)),
             ),

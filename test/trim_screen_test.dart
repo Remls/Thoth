@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thoth/languages.dart';
 import 'package:thoth/srt.dart';
@@ -118,11 +119,11 @@ void main() {
     await tester.pump();
     expect(player.position, const Duration(seconds: 4));
     expect(player.playing, isTrue);
-    expect(find.byIcon(Icons.stop), findsOneWidget);
+    expect(find.byIcon(Symbols.stop), findsOneWidget);
     await player.seek(const Duration(milliseconds: 9200));
     await tester.pump();
     expect(player.playing, isFalse);
-    expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+    expect(find.byIcon(Symbols.play_arrow), findsOneWidget);
   });
 
   testWidgets('tapping the timeline plays from there, markers stay', (

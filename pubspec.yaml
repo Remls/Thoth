@@ -51,6 +51,7 @@ dependencies:
   url_launcher: ^6.3.3
   dynamic_color: ^2.1.0
   audio_service: ^0.18.19
+  material_symbols_icons: ^4.2960.0
 
 dev_dependencies:
   flutter_test:

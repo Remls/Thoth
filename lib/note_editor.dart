@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:image_picker/image_picker.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'notes.dart';
@@ -114,7 +115,7 @@ Future<void> editNote(
                         ),
                         IconButton.filledTonal(
                           tooltip: 'Remove picture',
-                          icon: const Icon(Icons.close, size: 18),
+                          icon: const Icon(Symbols.close, size: 18),
                           onPressed: () => setDialogState(() {
                             picked = null;
                             removed = true;
@@ -128,7 +129,7 @@ Future<void> editNote(
                         Expanded(
                           child: OutlinedButton.icon(
                             onPressed: () => pick(ImageSource.gallery),
-                            icon: const Icon(Icons.image_outlined, size: 18),
+                            icon: const Icon(Symbols.image, size: 18),
                             label: const Text('Gallery'),
                           ),
                         ),
@@ -136,10 +137,7 @@ Future<void> editNote(
                         Expanded(
                           child: OutlinedButton.icon(
                             onPressed: () => pick(ImageSource.camera),
-                            icon: const Icon(
-                              Icons.photo_camera_outlined,
-                              size: 18,
-                            ),
+                            icon: const Icon(Symbols.photo_camera, size: 18),
                             label: const Text('Camera'),
                           ),
                         ),

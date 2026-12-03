@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -322,7 +323,7 @@ class _ShareSheetState extends State<_ShareSheet> {
   @override
   Widget build(BuildContext context) {
     final kind = _kind;
-    const chevron = Icon(Icons.chevron_right);
+    const chevron = Icon(Symbols.chevron_right);
     if (kind == null) {
       return SheetBody(
         title: 'Share ${widget.recording.name}',
@@ -335,12 +336,12 @@ class _ShareSheetState extends State<_ShareSheet> {
               leading: Icon(switch (k) {
                 ShareKind.recording =>
                   widget.recording.isVideo
-                      ? Icons.videocam_outlined
-                      : Icons.graphic_eq,
-                ShareKind.transcript => Icons.subject,
-                ShareKind.translation => Icons.translate,
-                ShareKind.summary => Icons.summarize_outlined,
-                ShareKind.everything => Icons.folder_zip_outlined,
+                      ? Symbols.videocam
+                      : Symbols.graphic_eq,
+                ShareKind.transcript => Symbols.subject,
+                ShareKind.translation => Symbols.translate,
+                ShareKind.summary => Symbols.summarize,
+                ShareKind.everything => Symbols.folder_zip,
               }),
               title: switch (k) {
                 ShareKind.recording => 'Recording',
@@ -384,9 +385,9 @@ class _ShareSheetState extends State<_ShareSheet> {
         for (final format in formatsFor(kind))
           SheetOption(
             leading: Icon(switch (format) {
-              ShareFormat.srt => Icons.subtitles_outlined,
-              ShareFormat.text => Icons.description_outlined,
-              ShareFormat.plain => Icons.notes,
+              ShareFormat.srt => Symbols.subtitles,
+              ShareFormat.text => Symbols.description,
+              ShareFormat.plain => Symbols.notes,
             }),
             title: format.label,
             onTap: () => Navigator.pop<ShareChoice>(context, (
@@ -498,7 +499,7 @@ class _ShareSheetState extends State<_ShareSheet> {
       ),
       children: [
         ListTile(
-          leading: const Icon(Icons.content_cut),
+          leading: const Icon(Symbols.content_cut),
           title: const Text('Trim'),
           trailing: Row(
             mainAxisSize: .min,
@@ -513,7 +514,7 @@ class _ShareSheetState extends State<_ShareSheet> {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-              const Icon(Icons.chevron_right),
+              const Icon(Symbols.chevron_right),
             ],
           ),
           onTap: _openTrim,
@@ -526,7 +527,7 @@ class _ShareSheetState extends State<_ShareSheet> {
           SwitchListTile(
             value: _asVideo,
             onChanged: (value) => setState(() => _asVideo = value),
-            secondary: const Icon(Icons.videocam_outlined),
+            secondary: const Icon(Symbols.videocam),
             title: const Text('Share as video'),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
             shape: RoundedRectangleBorder(
@@ -539,7 +540,7 @@ class _ShareSheetState extends State<_ShareSheet> {
             child: Row(
               children: [
                 Icon(
-                  Icons.subtitles_outlined,
+                  Symbols.subtitles,
                   color: theme.colorScheme.onSurfaceVariant.withValues(
                     alpha: subtitlesAllowed ? 1 : 0.38,
                   ),
@@ -584,7 +585,7 @@ class _ShareSheetState extends State<_ShareSheet> {
                 Row(
                   children: [
                     Icon(
-                      Icons.branding_watermark_outlined,
+                      Symbols.branding_watermark,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                     const SizedBox(width: 16),
@@ -596,13 +597,9 @@ class _ShareSheetState extends State<_ShareSheet> {
                   showSelectedIcon: false,
                   segments: [
                     for (final (option, label, icon) in [
-                      (
-                        Watermark.none,
-                        'None',
-                        const Icon(Icons.hide_source_outlined),
-                      ),
-                      (Watermark.icon, 'Icon', const ThothMarkIcon()),
-                      (Watermark.full, 'App link', const Icon(Icons.link)),
+                      (Watermark.none, 'None', const Icon(Symbols.hide_source)),
+                      (Watermark.icon, 'Icon only', const ThothMarkIcon()),
+                      (Watermark.full, 'App link', const Icon(Symbols.link)),
                     ])
                       ButtonSegment(
                         value: option,
@@ -636,7 +633,7 @@ class _ShareSheetState extends State<_ShareSheet> {
               watermark: _watermark,
               trim: _trim,
             )),
-            icon: const Icon(Icons.share_outlined),
+            icon: Icon(makesVideo ? Symbols.movie : Symbols.share),
             label: Text(makesVideo ? 'Make video' : 'Share'),
           ),
         ),

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -161,7 +162,7 @@ class _CombineScreenState extends State<CombineScreen> {
                   subtitle: Text(formatClock(_durations[f.path] ?? 0)),
                   secondary: ReorderableDragStartListener(
                     index: i,
-                    child: const Icon(Icons.drag_handle),
+                    child: const Icon(Symbols.drag_handle),
                   ),
                   onChanged: (on) => setState(() {
                     on == true

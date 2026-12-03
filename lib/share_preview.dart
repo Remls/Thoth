@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -244,7 +245,7 @@ class _SharePreviewState extends State<SharePreview>
         child: Column(
           mainAxisAlignment: .center,
           children: [
-            Icon(Icons.graphic_eq, size: 56, color: scheme.onSurfaceVariant),
+            Icon(Symbols.graphic_eq, size: 56, color: scheme.onSurfaceVariant),
             const SizedBox(height: 12),
             Text(
               widget.recording.name,
@@ -301,7 +302,7 @@ class _SharePreviewState extends State<SharePreview>
                     : Center(
                         child: _videoFailed
                             ? const Icon(
-                                Icons.videocam_off_outlined,
+                                Symbols.videocam_off,
                                 color: Colors.white54,
                               )
                             : const SizedBox.square(

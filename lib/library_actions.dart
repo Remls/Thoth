@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -88,8 +89,9 @@ Future<FolderChoice?> pickFolder(
             contentPadding: EdgeInsets.zero,
             leading: Icon(
               chosen
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked,
+                  ? Symbols.radio_button_checked
+                  : Symbols.radio_button_unchecked,
+              fill: chosen ? 1 : 0,
             ),
             title: Text(label),
             trailing: Icon(icon, size: 18),
@@ -106,7 +108,7 @@ Future<FolderChoice?> pickFolder(
               children: [
                 option(
                   'No folder',
-                  Icons.folder_off_outlined,
+                  Symbols.folder_off,
                   !creating && selected == null,
                   () {
                     creating = false;
@@ -116,7 +118,7 @@ Future<FolderChoice?> pickFolder(
                 for (final folder in folders)
                   option(
                     p.basename(folder.path),
-                    Icons.folder_outlined,
+                    Symbols.folder,
                     !creating && selected == folder.path,
                     () {
                       creating = false;
@@ -125,7 +127,7 @@ Future<FolderChoice?> pickFolder(
                   ),
                 option(
                   'New folder',
-                  Icons.create_new_folder_outlined,
+                  Symbols.create_new_folder,
                   creating,
                   () => creating = true,
                 ),

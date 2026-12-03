@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'library.dart';
@@ -13,15 +14,15 @@ enum RecordingAction { share, split, combine, rename, move, trash }
 
 /// The actions on a recording, in menu order, with the groups they fall in.
 const recordingActionGroups = [
-  [(RecordingAction.share, Icons.share_outlined, 'Share')],
+  [(RecordingAction.share, Symbols.share, 'Share')],
   [
-    (RecordingAction.split, Icons.call_split, 'Split into chunks'),
-    (RecordingAction.combine, Icons.merge, 'Combine with others'),
+    (RecordingAction.split, Symbols.call_split, 'Split into chunks'),
+    (RecordingAction.combine, Symbols.merge, 'Combine with others'),
   ],
   [
-    (RecordingAction.rename, Icons.edit_outlined, 'Rename'),
-    (RecordingAction.move, Icons.drive_file_move_outlined, 'Move to folder'),
-    (RecordingAction.trash, Icons.delete_outlined, 'Move to trash'),
+    (RecordingAction.rename, Symbols.edit, 'Rename'),
+    (RecordingAction.move, Symbols.drive_file_move, 'Move to folder'),
+    (RecordingAction.trash, Symbols.delete, 'Move to trash'),
   ],
 ];
 
@@ -194,7 +195,7 @@ class _FolderRow extends StatelessWidget {
               SizedBox(
                 width: _iconLeft,
                 child: Icon(
-                  open ? Icons.expand_more : Icons.chevron_right,
+                  open ? Symbols.expand_more : Symbols.chevron_right,
                   size: 20,
                   color: scheme.onSurfaceVariant,
                 ),
@@ -203,10 +204,11 @@ class _FolderRow extends StatelessWidget {
                 width: _iconBox,
                 child: Icon(
                   section.folder == null
-                      ? Icons.inbox_outlined
+                      ? Symbols.inbox
                       : open
-                      ? Icons.folder_open
-                      : Icons.folder,
+                      ? Symbols.folder_open
+                      : Symbols.folder,
+                  fill: section.folder != null && !open ? 1 : 0,
                   size: _iconBox,
                   color: scheme.primary,
                 ),
@@ -244,29 +246,29 @@ class _FolderRow extends StatelessWidget {
                   groups: [
                     [
                       menuEntry(
-                        Icons.summarize_outlined,
+                        Symbols.summarize,
                         'Summary',
                         () => onAction(FolderAction.summary),
                       ),
                       menuEntry(
-                        Icons.merge,
+                        Symbols.merge,
                         'Combine recordings',
                         () => onAction(FolderAction.combine),
                       ),
                       menuEntry(
-                        Icons.folder_zip_outlined,
+                        Symbols.folder_zip,
                         'Share as .zip',
                         () => onAction(FolderAction.shareZip),
                       ),
                     ],
                     [
                       menuEntry(
-                        Icons.edit_outlined,
+                        Symbols.edit,
                         'Rename',
                         () => onAction(FolderAction.rename),
                       ),
                       menuEntry(
-                        Icons.delete_outline,
+                        Symbols.delete,
                         'Move to trash',
                         () => onAction(FolderAction.trash),
                         destructive: true,
@@ -279,7 +281,7 @@ class _FolderRow extends StatelessWidget {
                     child: Align(
                       alignment: const Alignment(0.62, 0),
                       child: Icon(
-                        Icons.more_vert,
+                        Symbols.more_vert,
                         size: 20,
                         color: scheme.onSurfaceVariant,
                       ),
@@ -341,9 +343,7 @@ class _RecordingRow extends StatelessWidget {
               SizedBox(
                 width: _iconBox,
                 child: Icon(
-                  recording.isVideo
-                      ? Icons.videocam_outlined
-                      : Icons.graphic_eq,
+                  recording.isVideo ? Symbols.videocam : Symbols.graphic_eq,
                   size: 16,
                   color: muted,
                 ),
@@ -377,9 +377,13 @@ class _RecordingRow extends StatelessWidget {
                       .merge(_level),
                 ),
               ),
-              status(Icons.subject, 'Transcript', recording.hasTranscript),
-              status(Icons.translate, 'Translation', recording.hasTranslation),
-              status(Icons.summarize_outlined, 'Summary', recording.hasSummary),
+              status(Symbols.subject, 'Transcript', recording.hasTranscript),
+              status(
+                Symbols.translate,
+                'Translation',
+                recording.hasTranslation,
+              ),
+              status(Symbols.summarize, 'Summary', recording.hasSummary),
             ],
           ),
         ),

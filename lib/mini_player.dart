@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'library.dart';
@@ -54,9 +55,7 @@ class MiniPlayer extends StatelessWidget {
                 child: Row(
                   children: [
                     Icon(
-                      recording.isVideo
-                          ? Icons.videocam_outlined
-                          : Icons.graphic_eq,
+                      recording.isVideo ? Symbols.videocam : Symbols.graphic_eq,
                       size: 20,
                       color: scheme.onSurfaceVariant,
                     ),
@@ -90,7 +89,10 @@ class MiniPlayer extends StatelessWidget {
                         final now = snap.data ?? false;
                         return IconButton(
                           tooltip: now ? 'Pause' : 'Play',
-                          icon: Icon(now ? Icons.pause : Icons.play_arrow),
+                          icon: Icon(
+                            now ? Symbols.pause : Symbols.play_arrow,
+                            fill: 1,
+                          ),
                           onPressed: now ? onPause : onPlay,
                         );
                       },

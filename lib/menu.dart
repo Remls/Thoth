@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// One item in a [MenuButton]: an icon, a label and what it does. A
@@ -74,7 +75,7 @@ class MenuButton extends StatelessWidget {
                             ? scheme.onSecondaryContainer
                             : null,
                       ),
-                trailingIcon: entry.selected ? const Icon(Icons.check) : null,
+                trailingIcon: entry.selected ? const Icon(Symbols.check) : null,
                 style: MenuItemButton.styleFrom(
                   minimumSize: const Size(200, 48),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -104,7 +105,7 @@ class MenuButton extends StatelessWidget {
           return IconButton(
             tooltip: tooltip,
             onPressed: toggle,
-            icon: const Icon(Icons.more_vert),
+            icon: const Icon(Symbols.more_vert),
           );
         }
         return Tooltip(

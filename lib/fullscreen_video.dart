@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -441,8 +442,9 @@ class _FullscreenVideoState extends State<FullscreenVideo>
         onPressed: () => _pickSubtitles(buttonContext),
         icon: Icon(
           _subtitleMode == .off
-              ? Icons.closed_caption_disabled_outlined
-              : Icons.closed_caption,
+              ? Symbols.closed_caption_disabled
+              : Symbols.closed_caption,
+          fill: _subtitleMode == .off ? 0 : 1,
         ),
       ),
     );
@@ -479,9 +481,9 @@ class _FullscreenVideoState extends State<FullscreenVideo>
           for (final choice in choices)
             SheetOption(
               leading: Icon(switch (choice.$1) {
-                .off => Icons.closed_caption_disabled_outlined,
-                .transcript => Icons.subject,
-                .translation => Icons.translate,
+                .off => Symbols.closed_caption_disabled,
+                .transcript => Symbols.subject,
+                .translation => Symbols.translate,
               }),
               title: switch (choice.$1) {
                 .off => 'Off',
@@ -616,7 +618,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
       alignment: side < 0 ? const Alignment(-0.6, 0) : const Alignment(0.6, 0),
       child: IgnorePointer(
         child: _RoundButton(
-          icon: side < 0 ? Icons.replay_10 : Icons.forward_10,
+          icon: side < 0 ? Symbols.replay_10 : Symbols.forward_10,
           size: 64,
         ),
       ),
@@ -660,7 +662,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                     children: [
                       IconButton(
                         tooltip: 'Exit fullscreen',
-                        icon: const Icon(Icons.arrow_back),
+                        icon: const Icon(Symbols.arrow_back),
                         onPressed: _exit,
                       ),
                       Expanded(
@@ -679,7 +681,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                     mainAxisSize: .min,
                     children: [
                       _RoundButton(
-                        icon: Icons.replay_10,
+                        icon: Symbols.replay_10,
                         size: 56,
                         tooltip: 'Back 10 seconds',
                         onPressed: () => _session.seekBy(-skipInterval),
@@ -690,7 +692,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                         builder: (context, snap) {
                           final playing = snap.data ?? player.playing;
                           return _RoundButton(
-                            icon: playing ? Icons.pause : Icons.play_arrow,
+                            icon: playing ? Symbols.pause : Symbols.play_arrow,
                             size: 76,
                             tooltip: playing ? 'Pause' : 'Play',
                             onPressed: playing ? player.pause : player.play,
@@ -699,7 +701,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                       ),
                       const SizedBox(width: 40),
                       _RoundButton(
-                        icon: Icons.forward_10,
+                        icon: Symbols.forward_10,
                         size: 56,
                         tooltip: 'Forward 10 seconds',
                         onPressed: () => _session.seekBy(skipInterval),
@@ -728,7 +730,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                               _subtitlesButton(),
                               IconButton(
                                 tooltip: 'Exit fullscreen',
-                                icon: const Icon(Icons.fullscreen_exit),
+                                icon: const Icon(Symbols.fullscreen_exit),
                                 onPressed: _exit,
                               ),
                             ],
@@ -830,7 +832,7 @@ class _RoundButton extends StatelessWidget {
         foregroundColor: Colors.white,
         fixedSize: Size.square(size),
       ),
-      icon: Icon(icon),
+      icon: Icon(icon, fill: 1),
     );
   }
 }

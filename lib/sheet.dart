@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Shows a bottom sheet built by [builder], with a drag handle, sized to its
@@ -56,7 +57,7 @@ class SheetBody extends StatelessWidget {
                   IconButton(
                     tooltip: 'Back',
                     onPressed: onBack,
-                    icon: const Icon(Icons.arrow_back),
+                    icon: const Icon(Symbols.arrow_back),
                   ),
                   const SizedBox(width: 4),
                 ],
@@ -172,7 +173,7 @@ class SheetOption extends StatelessWidget {
                   if (trailing != null)
                     trailing!
                   else if (selected)
-                    Icon(Icons.check, color: scheme.onSecondaryContainer),
+                    Icon(Symbols.check, color: scheme.onSecondaryContainer),
                 ],
               ),
             ),
@@ -214,7 +215,7 @@ class PickerButton extends StatelessWidget {
         children: [
           Flexible(child: Text(label, overflow: .ellipsis)),
           const SizedBox(width: 4),
-          const Icon(Icons.arrow_drop_down),
+          const Icon(Symbols.arrow_drop_down),
         ],
       ),
     );

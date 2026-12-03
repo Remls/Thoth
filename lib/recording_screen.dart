@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fullscreen_video.dart';
@@ -286,14 +287,14 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     return AppBar(
       leading: IconButton(
         tooltip: 'Stop selecting',
-        icon: const Icon(Icons.close),
+        icon: const Icon(Symbols.close),
         onPressed: _clearSelection,
       ),
       title: Text('$count selected'),
       actions: [
         IconButton(
           tooltip: 'Change speaker',
-          icon: const Icon(Icons.swap_horiz),
+          icon: const Icon(Symbols.swap_horiz),
           onPressed: () async {
             if (await changeSpeakerOf(context, _session, _selectedLines())) {
               _clearSelection();
@@ -302,7 +303,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
         ),
         IconButton(
           tooltip: 'Delete',
-          icon: const Icon(Icons.delete_outline),
+          icon: const Icon(Symbols.delete),
           onPressed: () async {
             if (await deleteLines(context, _session, _selectedLines())) {
               _clearSelection();
@@ -795,12 +796,12 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
           IconButton(
             tooltip: 'Speakers',
             onPressed: () => showSpeakersSheet(context, _session),
-            icon: const Icon(Icons.record_voice_over_outlined),
+            icon: const Icon(Symbols.record_voice_over),
           ),
         IconButton(
           tooltip: 'Regenerate',
           onPressed: () => _regenerate(recording, tab),
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(Symbols.refresh),
         ),
       ],
     );
@@ -861,7 +862,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                 leading: _searching
                     ? IconButton(
                         tooltip: 'Close search',
-                        icon: const Icon(Icons.arrow_back),
+                        icon: const Icon(Symbols.arrow_back),
                         onPressed: _closeSearch,
                       )
                     : null,
@@ -890,7 +891,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                           ),
                         IconButton(
                           tooltip: 'Previous match',
-                          icon: const Icon(Icons.keyboard_arrow_up),
+                          icon: const Icon(Symbols.keyboard_arrow_up),
                           onPressed: matchCount == 0
                               ? null
                               : () => setState(
@@ -900,7 +901,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                         ),
                         IconButton(
                           tooltip: 'Next match',
-                          icon: const Icon(Icons.keyboard_arrow_down),
+                          icon: const Icon(Symbols.keyboard_arrow_down),
                           onPressed: matchCount == 0
                               ? null
                               : () => setState(
@@ -915,14 +916,14 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                             tooltip: _showVideo ? 'Hide video' : 'Show video',
                             icon: Icon(
                               _showVideo
-                                  ? Icons.videocam_outlined
-                                  : Icons.videocam_off_outlined,
+                                  ? Symbols.videocam
+                                  : Symbols.videocam_off,
                             ),
                             onPressed: () => _setShowVideo(!_showVideo),
                           ),
                         IconButton(
                           tooltip: 'Search',
-                          icon: const Icon(Icons.search),
+                          icon: const Icon(Symbols.search),
                           onPressed: _openSearch,
                         ),
                         _menu(recording),
@@ -990,7 +991,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
       case _Tab.transcript:
         if (!recording.hasTranscript || running) {
           return JobPanel(
-            icon: Icons.subject,
+            icon: Symbols.subject,
             title: 'No transcript yet',
             actionLabel: 'Transcribe',
             job: job,
@@ -1050,7 +1051,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
               recording.hasTranscript &&
               _suggestEnglish(recording, target.code);
           final panel = JobPanel(
-            icon: Icons.translate,
+            icon: Symbols.translate,
             title: 'No translation yet',
             actionLabel: 'Translate',
             job: job,
@@ -1127,7 +1128,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
         if (summary == null || running) {
           final ready = recording.hasTranscript;
           final panel = JobPanel(
-            icon: Icons.summarize_outlined,
+            icon: Symbols.summarize,
             title: 'No summary yet',
             actionLabel: 'Summarize',
             job: job,
@@ -1209,7 +1210,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
           mainAxisSize: .min,
           children: [
             Text(_session.languages.resolve(_shownLang(tab)).name),
-            const Icon(Icons.arrow_drop_down),
+            const Icon(Symbols.arrow_drop_down),
           ],
         ),
       ),
@@ -1234,7 +1235,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
             ),
           const SheetDivider(),
           SheetOption(
-            leading: const Icon(Icons.add),
+            leading: const Icon(Symbols.add),
             title: 'New ${tab.noun}…',
             onTap: () => Navigator.pop(context, newOne),
           ),
@@ -1424,7 +1425,7 @@ class _UnknownLanguageBar extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                Icons.translate,
+                Symbols.translate,
                 size: 18,
                 color: theme.colorScheme.onSecondaryContainer,
               ),

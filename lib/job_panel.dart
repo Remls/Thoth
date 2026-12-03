@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'job.dart';
@@ -41,7 +42,7 @@ Future<String?> pickLanguage(
             ),
         const SheetDivider(),
         SheetOption(
-          leading: const Icon(Icons.add),
+          leading: const Icon(Symbols.add),
           title: 'Add language…',
           onTap: () => Navigator.pop(context, add),
         ),
@@ -355,7 +356,7 @@ class JobPanel extends StatelessWidget {
           Center(
             child: OutlinedButton.icon(
               onPressed: job.cancel,
-              icon: const Icon(Icons.close),
+              icon: const Icon(Symbols.close),
               label: const Text('Cancel'),
             ),
           ),

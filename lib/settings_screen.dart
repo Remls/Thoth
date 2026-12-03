@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -57,7 +58,7 @@ class SettingsScreen extends StatelessWidget {
               const _Heading('Languages'),
               _Group([
                 _Row(
-                  icon: Icons.subject,
+                  icon: Symbols.subject,
                   title: 'Default for transcription',
                   value: languages.resolve(session.transcribeLang).name,
                   onTap: () => _pickLanguage(
@@ -67,7 +68,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 _Row(
-                  icon: Icons.translate,
+                  icon: Symbols.translate,
                   title: 'Default for translations and summaries',
                   value: languages.resolve(translateLang).name,
                   onTap: () => _pickLanguage(
@@ -77,7 +78,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 _Row(
-                  icon: Icons.language,
+                  icon: Symbols.language,
                   title: 'Language list',
                   value: '$count ${count == 1 ? 'language' : 'languages'}',
                   page: true,
@@ -94,7 +95,7 @@ class SettingsScreen extends StatelessWidget {
               const _Heading('AI models'),
               _Group([
                 _Row(
-                  icon: Icons.auto_awesome_outlined,
+                  icon: Symbols.auto_awesome,
                   title: 'Gemini',
                   value: _settings.geminiKey.isEmpty
                       ? 'No API key'
@@ -109,7 +110,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 _Row(
-                  icon: Icons.auto_awesome_outlined,
+                  icon: Symbols.auto_awesome,
                   title: 'Claude',
                   value: _settings.anthropicKey.isEmpty
                       ? 'No API key'
@@ -126,14 +127,14 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 _Choice<TextProvider>(
-                  icon: Icons.graphic_eq,
+                  icon: Symbols.graphic_eq,
                   title: 'Transcribe with',
                   options: const [(TextProvider.gemini, 'Gemini')],
                   value: TextProvider.gemini,
                   note: 'Only Gemini supports audio file uploads.',
                 ),
                 _Choice<TextProvider>(
-                  icon: Icons.summarize_outlined,
+                  icon: Symbols.summarize,
                   title: 'Translate and summarize with',
                   options: const [
                     (TextProvider.gemini, 'Gemini'),
@@ -149,12 +150,12 @@ class SettingsScreen extends StatelessWidget {
               const _Heading('Appearance'),
               _Group([
                 _Choice<ThemeMode>(
-                  icon: Icons.contrast,
+                  icon: Symbols.contrast,
                   title: 'Theme',
                   icons: const {
-                    ThemeMode.system: Icons.brightness_auto_outlined,
-                    ThemeMode.light: Icons.light_mode_outlined,
-                    ThemeMode.dark: Icons.dark_mode_outlined,
+                    ThemeMode.system: Symbols.brightness_auto,
+                    ThemeMode.light: Symbols.light_mode,
+                    ThemeMode.dark: Symbols.dark_mode,
                   },
                   options: const [
                     (ThemeMode.system, 'Auto'),
@@ -165,7 +166,7 @@ class SettingsScreen extends StatelessWidget {
                   onChanged: _settings.setThemeMode,
                 ),
                 SwitchListTile(
-                  secondary: const Icon(Icons.palette_outlined),
+                  secondary: const Icon(Symbols.palette),
                   title: const Text('Wallpaper colors'),
                   subtitle: wallpaperColorsAvailable
                       ? null
@@ -179,13 +180,13 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 24),
               _Group([
                 _Row(
-                  icon: Icons.settings_backup_restore,
+                  icon: Symbols.settings_backup_restore,
                   title: 'Backup and restore',
                   page: true,
                   onTap: () => _push(context, _BackupScreen(session: session)),
                 ),
                 _Row(
-                  icon: Icons.description_outlined,
+                  icon: Symbols.description,
                   title: 'Open-source licenses',
                   page: true,
                   onTap: () => showLicensePage(
@@ -331,24 +332,24 @@ class _ProviderScreenState extends State<_ProviderScreen> {
     final links = _gemini
         ? const [
             (
-              Icons.key_outlined,
+              Symbols.key,
               'Get an API key',
               'https://aistudio.google.com/apikey',
             ),
             (
-              Icons.bar_chart,
+              Symbols.bar_chart,
               'Usage and billing',
               'https://aistudio.google.com/billing',
             ),
           ]
         : const [
             (
-              Icons.key_outlined,
+              Symbols.key,
               'Get an API key',
               'https://platform.claude.com/settings/keys',
             ),
             (
-              Icons.bar_chart,
+              Symbols.bar_chart,
               'Usage and billing',
               'https://platform.claude.com/settings/billing',
             ),
@@ -364,7 +365,7 @@ class _ProviderScreenState extends State<_ProviderScreen> {
             listenable: _settings,
             builder: (context, _) => _Group([
               _Row(
-                icon: Icons.tune,
+                icon: Symbols.tune,
                 title: 'Model',
                 value: _modelId.isEmpty ? 'None chosen' : _modelName,
                 detail: _modelName == _modelId ? null : _modelId,
@@ -384,7 +385,7 @@ class _ProviderScreenState extends State<_ProviderScreen> {
               _Row(
                 icon: icon,
                 title: label,
-                trailing: const Icon(Icons.open_in_new),
+                trailing: const Icon(Symbols.open_in_new),
                 onTap: () => _open(url),
               ),
           ]),
@@ -447,12 +448,12 @@ class _ModelSheetState extends State<_ModelSheet> {
         if (shown.isNotEmpty) const SheetDivider(),
         if (hidden > 0)
           SheetOption(
-            leading: const Icon(Icons.expand_more),
+            leading: const Icon(Symbols.expand_more),
             title: 'Show all models ($hidden more)',
             onTap: () => setState(() => _all = true),
           ),
         SheetOption(
-          leading: const Icon(Icons.edit_outlined),
+          leading: const Icon(Symbols.edit),
           title: 'Enter a model ID…',
           onTap: () => Navigator.pop<ModelInfo>(context, (
             id: '',
@@ -559,7 +560,7 @@ class _Row extends StatelessWidget {
                   ),
               ],
             ),
-      trailing: trailing ?? (page ? const Icon(Icons.chevron_right) : null),
+      trailing: trailing ?? (page ? const Icon(Symbols.chevron_right) : null),
       onTap: onTap,
     );
   }
@@ -688,7 +689,7 @@ class _KeyFieldState extends State<_KeyField> {
         labelText: widget.label,
         suffixIcon: IconButton(
           tooltip: _hidden ? 'Show' : 'Hide',
-          icon: Icon(_hidden ? Icons.visibility : Icons.visibility_off),
+          icon: Icon(_hidden ? Symbols.visibility : Symbols.visibility_off),
           onPressed: () => setState(() => _hidden = !_hidden),
         ),
       ),

@@ -70,12 +70,11 @@ class _FuriganaPainter extends CustomPainter {
     final stroke = Paint()
       ..color = color
       ..style = .stroke
-      ..strokeWidth = 2;
-    canvas.drawCircle(center, 9, stroke);
-
-    final slashFrom = center + const Offset(-6.36, -6.36);
-    final slashTo = center + const Offset(6.36, 6.36);
+      ..strokeWidth = 1.5;
+    const slashFrom = Offset(1.55, 2.6);
+    const slashTo = Offset(21.35, 22.4);
     canvas.saveLayer(Offset.zero & const Size(24, 24), Paint());
+    canvas.drawCircle(center, 9.25, stroke);
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.scale(12);
@@ -85,16 +84,17 @@ class _FuriganaPainter extends CustomPainter {
       Paint()
         ..color = color
         ..style = .stroke
-        ..strokeWidth = 0.5 / 12,
+        ..strokeWidth = 0.2 / 12,
     );
     canvas.restore();
     if (off) {
+      const gap = Offset(1.06, -1.06);
       canvas.drawLine(
-        slashFrom,
-        slashTo,
+        slashFrom + gap,
+        slashTo + gap,
         Paint()
           ..blendMode = .clear
-          ..strokeWidth = 3.5,
+          ..strokeWidth = 1.5,
       );
     }
     canvas.restore();

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'languages.dart';
@@ -304,7 +305,7 @@ class _TrimScreenState extends State<TrimScreen> {
           IconButton(
             tooltip: 'Whole recording',
             onPressed: _range.isWhole ? null : _reset,
-            icon: const Icon(Icons.restart_alt),
+            icon: const Icon(Symbols.restart_alt),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, _range),
@@ -373,7 +374,8 @@ class _TrimScreenState extends State<TrimScreen> {
                           ? _stop
                           : () => _playFrom(_cursor),
                       icon: Icon(
-                        _stopAt != null ? Icons.stop : Icons.play_arrow,
+                        _stopAt != null ? Symbols.stop : Symbols.play_arrow,
+                        fill: 1,
                       ),
                       label: Text(formatTenths(_range.end - _range.start)),
                     ),
@@ -468,12 +470,12 @@ class _TimeField extends StatelessWidget {
         prefixIcon: IconButton(
           tooltip: '$label back a tenth',
           onPressed: () => onNudge(-1),
-          icon: const Icon(Icons.remove),
+          icon: const Icon(Symbols.remove),
         ),
         suffixIcon: IconButton(
           tooltip: '$label forward a tenth',
           onPressed: () => onNudge(1),
-          icon: const Icon(Icons.add),
+          icon: const Icon(Symbols.add),
         ),
       ),
     );

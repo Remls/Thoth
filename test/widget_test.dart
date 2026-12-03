@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thoth/library_list.dart';
 import 'package:thoth/library_screen.dart';
@@ -300,12 +301,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('line 1'), findsNothing);
     expect(find.text('Jump to current'), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+    expect(find.byIcon(Symbols.arrow_upward), findsOneWidget);
 
     active.value = 58;
     await tester.pumpAndSettle();
     expect(find.text('Jump to current'), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_downward), findsOneWidget);
+    expect(find.byIcon(Symbols.arrow_downward), findsOneWidget);
 
     await tester.tap(find.text('Jump to current'));
     await tester.pumpAndSettle();

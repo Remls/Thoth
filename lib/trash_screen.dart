@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'library.dart';
@@ -143,26 +144,26 @@ class _TrashScreenState extends State<TrashScreen> {
             ? AppBar(
                 leading: IconButton(
                   tooltip: 'Stop selecting',
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(Symbols.close),
                   onPressed: () => setState(() => _selection = null),
                 ),
                 title: Text('${selection.length} selected'),
                 actions: [
                   IconButton(
                     tooltip: 'Select all',
-                    icon: const Icon(Icons.select_all),
+                    icon: const Icon(Symbols.select_all),
                     onPressed: () => setState(
                       () => _selection = {for (final i in _items) i.dir.path},
                     ),
                   ),
                   IconButton(
                     tooltip: 'Restore',
-                    icon: const Icon(Icons.restore_from_trash_outlined),
+                    icon: const Icon(Symbols.restore_from_trash),
                     onPressed: _restoreSelected,
                   ),
                   IconButton(
                     tooltip: 'Delete permanently',
-                    icon: const Icon(Icons.delete_forever_outlined),
+                    icon: const Icon(Symbols.delete_forever),
                     onPressed: _deleteSelected,
                   ),
                 ],
@@ -206,13 +207,15 @@ class _TrashScreenState extends State<TrashScreen> {
                       leading: selection == null
                           ? Icon(
                               item.isFolder
-                                  ? Icons.folder_outlined
-                                  : Icons.graphic_eq,
+                                  ? Symbols.folder
+                                  : Symbols.graphic_eq,
+                              fill: item.isFolder ? 1 : 0,
                             )
                           : Icon(
                               selection.contains(item.dir.path)
-                                  ? Icons.check_circle
-                                  : Icons.radio_button_unchecked,
+                                  ? Symbols.check_circle
+                                  : Symbols.radio_button_unchecked,
+                              fill: selection.contains(item.dir.path) ? 1 : 0,
                             ),
                       title: Text(item.name, maxLines: 2, overflow: .ellipsis),
                       subtitle: Text(
@@ -229,19 +232,19 @@ class _TrashScreenState extends State<TrashScreen> {
                               groups: [
                                 [
                                   menuEntry(
-                                    Icons.checklist,
+                                    Symbols.checklist,
                                     'Select multiple',
                                     () => _toggle(item),
                                   ),
                                   menuEntry(
-                                    Icons.restore,
+                                    Symbols.restore,
                                     'Restore',
                                     () => _restore(item),
                                   ),
                                 ],
                                 [
                                   menuEntry(
-                                    Icons.delete_forever_outlined,
+                                    Symbols.delete_forever,
                                     'Delete permanently',
                                     () => _delete(item),
                                     destructive: true,

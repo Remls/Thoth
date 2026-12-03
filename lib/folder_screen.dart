@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -102,12 +103,12 @@ class _FolderScreenState extends State<FolderScreen> {
               TextButton.icon(
                 onPressed: () =>
                     shareText(summary.trim(), subject: p.basename(folder.path)),
-                icon: const Icon(Icons.share_outlined, size: 18),
+                icon: const Icon(Symbols.share, size: 18),
                 label: const Text('Share'),
               ),
               TextButton.icon(
                 onPressed: () => _regenerate(context, mode),
-                icon: const Icon(Icons.refresh, size: 18),
+                icon: const Icon(Symbols.refresh, size: 18),
                 label: const Text('Regenerate'),
               ),
             ],
@@ -117,7 +118,7 @@ class _FolderScreenState extends State<FolderScreen> {
       );
     }
     return JobPanel(
-      icon: Icons.summarize_outlined,
+      icon: Symbols.summarize,
       title: 'No summary yet',
       note: _notes[mode],
       actionLabel: 'Generate',

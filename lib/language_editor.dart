@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'language_lookup.dart';
@@ -175,7 +176,7 @@ class _LanguageEditorState extends State<LanguageEditor> {
           alignment: AlignmentDirectional.centerStart,
           child: TextButton.icon(
             onPressed: _askGemini,
-            icon: const Icon(Icons.travel_explore, size: 18),
+            icon: const Icon(Symbols.travel_explore, size: 18),
             label: Text(
               matches.isEmpty
                   ? 'Not in the built-in list. Ask Gemini'

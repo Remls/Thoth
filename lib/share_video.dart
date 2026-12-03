@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fullscreen_video.dart';
@@ -188,7 +189,7 @@ class AudioFramePainter extends CustomPainter {
   }
 
   void _icon(Canvas canvas, Offset center) {
-    final icon = Icons.graphic_eq;
+    final icon = Symbols.graphic_eq;
     final painter = TextPainter(
       text: TextSpan(
         text: String.fromCharCode(icon.codePoint),
@@ -1367,9 +1368,13 @@ class _MarkPainter extends CustomPainter {
 
   final Color color;
 
+  /// How far up the mark moves, as a share of the icon's height, to centre
+  /// it on its own bounds rather than the launcher icon's circle.
+  static const _lift = 4.75 / 72;
+
   @override
   void paint(Canvas canvas, Size size) =>
-      paintThothMark(canvas, Offset.zero & size, color);
+      paintThothMark(canvas, Offset(0, -size.height * _lift) & size, color);
 
   @override
   bool shouldRepaint(_MarkPainter old) => old.color != color;

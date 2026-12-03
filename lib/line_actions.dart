@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'languages.dart';
@@ -219,22 +220,18 @@ class _LineSheetState extends State<_LineSheet> {
           crossAxisAlignment: .start,
           children: [
             for (final (icon, label, onPressed) in [
+              (Symbols.edit, 'Edit text', () => act(_LineAction.editText)),
               (
-                Icons.edit_outlined,
-                'Edit text',
-                () => act(_LineAction.editText),
-              ),
-              (
-                Icons.record_voice_over_outlined,
+                Symbols.record_voice_over,
                 'Change speaker',
                 () => setState(() => _step = 1),
               ),
+              (Symbols.note_add, 'Add note', () => act(_LineAction.addNote)),
               (
-                Icons.note_add_outlined,
-                'Add note',
-                () => act(_LineAction.addNote),
+                Symbols.checklist,
+                'Select lines',
+                () => act(_LineAction.select),
               ),
-              (Icons.checklist, 'Select lines', () => act(_LineAction.select)),
             ])
               Expanded(
                 child: SheetAction(
@@ -248,12 +245,12 @@ class _LineSheetState extends State<_LineSheet> {
         const SheetDivider(),
         if (speaker != null)
           SheetOption(
-            leading: const Icon(Icons.badge_outlined),
+            leading: const Icon(Symbols.badge),
             title: 'Rename ${_speakerLabel(session, speaker)}',
             onTap: () => act(_LineAction.renameSpeaker),
           ),
         SheetOption(
-          leading: const Icon(Icons.delete_outline),
+          leading: const Icon(Symbols.delete),
           title: 'Delete line',
           destructive: true,
           onTap: () => act(_LineAction.delete),
@@ -543,7 +540,7 @@ List<Widget> _speakerOptions(
     if (allowNew) ...[
       const SheetDivider(),
       SheetOption(
-        leading: const Icon(Icons.add),
+        leading: const Icon(Symbols.add),
         title: 'New speaker',
         onTap: () => onPick(nextSpeakerId([...counts.keys, ?exclude])),
       ),
@@ -680,7 +677,7 @@ Future<void> showSpeakersSheet(BuildContext context, Session session) {
                 leading: SpeakerAvatar(session: session, speaker: speaker),
                 title: _speakerLabel(session, speaker),
                 subtitle: '$lines ${lines == 1 ? 'line' : 'lines'}',
-                trailing: const Icon(Icons.edit_outlined),
+                trailing: const Icon(Symbols.edit),
                 onTap: () => renameSpeaker(context, session, speaker),
               ),
             if (several || changed)
@@ -693,19 +690,19 @@ Future<void> showSpeakersSheet(BuildContext context, Session session) {
                     if (several) ...[
                       FilledButton.tonalIcon(
                         onPressed: () => _swap(context, session),
-                        icon: const Icon(Icons.swap_horiz),
+                        icon: const Icon(Symbols.swap_horiz),
                         label: const Text('Swap'),
                       ),
                       FilledButton.tonalIcon(
                         onPressed: () => _merge(context, session),
-                        icon: const Icon(Icons.merge),
+                        icon: const Icon(Symbols.merge),
                         label: const Text('Merge'),
                       ),
                     ],
                     if (changed)
                       FilledButton.tonalIcon(
                         onPressed: () => _reset(context, session),
-                        icon: const Icon(Icons.restart_alt),
+                        icon: const Icon(Symbols.restart_alt),
                         label: const Text('Reset changes'),
                       ),
                   ],

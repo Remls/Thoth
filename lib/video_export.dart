@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -201,12 +202,12 @@ class _VideoExportDialogState extends State<_VideoExportDialog> {
                 ),
                 TextButton.icon(
                   onPressed: _saved ? null : _save,
-                  icon: Icon(_saved ? Icons.check : Icons.download_outlined),
+                  icon: Icon(_saved ? Symbols.check : Symbols.download),
                   label: Text(_saved ? 'Saved' : 'Save'),
                 ),
                 FilledButton.icon(
                   onPressed: _share,
-                  icon: const Icon(Icons.share_outlined),
+                  icon: const Icon(Symbols.share),
                   label: const Text('Share'),
                 ),
               ],

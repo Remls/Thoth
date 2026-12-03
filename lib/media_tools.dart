@@ -693,8 +693,8 @@ class FfmpegMediaTools implements MediaTools {
   /// [pixels] a frame, or near [sourceBitrate] when the picture comes from
   /// a video, as [videoBitrate] gives it. Then with ffmpeg's MPEG-4 encoder
   /// if that fails or leaves [output] without a picture, calling [onRetry]
-  /// before it starts over. Once H.264 has failed, later calls go straight
-  /// to MPEG-4.
+  /// before it starts over. Once H.264 has failed where MPEG-4 then
+  /// worked, later calls go straight to MPEG-4.
   Future<void> _withEncoder(
     int pixels,
     File output,
@@ -728,9 +728,9 @@ class FfmpegMediaTools implements MediaTools {
       _hardwareH264 = true;
     } on MediaException catch (e) {
       if (e.message == 'cancelled') rethrow;
-      _hardwareH264 = false;
       onRetry?.call();
       await encode(mpeg4);
+      _hardwareH264 = false;
     }
   }
 

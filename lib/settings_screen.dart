@@ -151,6 +151,11 @@ class SettingsScreen extends StatelessWidget {
                 _Choice<ThemeMode>(
                   icon: Icons.contrast,
                   title: 'Theme',
+                  icons: const {
+                    ThemeMode.system: Icons.brightness_auto_outlined,
+                    ThemeMode.light: Icons.light_mode_outlined,
+                    ThemeMode.dark: Icons.dark_mode_outlined,
+                  },
                   options: const [
                     (ThemeMode.system, 'Auto'),
                     (ThemeMode.light, 'Light'),
@@ -569,6 +574,7 @@ class _Choice<T> extends StatelessWidget {
     required this.title,
     required this.options,
     required this.value,
+    this.icons = const {},
     this.disabled = const {},
     this.onChanged,
     this.note,
@@ -578,6 +584,9 @@ class _Choice<T> extends StatelessWidget {
   final String title;
   final List<(T, String)> options;
   final T value;
+
+  /// The icon shown beside each option that has one.
+  final Map<T, IconData> icons;
   final Set<T> disabled;
   final ValueChanged<T>? onChanged;
   final String? note;
@@ -586,48 +595,43 @@ class _Choice<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 24, 16),
-      child: Row(
-        crossAxisAlignment: .start,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      child: Column(
+        crossAxisAlignment: .stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+          Row(
+            children: [
+              Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+              const SizedBox(width: 16),
+              Expanded(child: Text(title, style: theme.textTheme.bodyLarge)),
+            ],
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: .stretch,
-              children: [
-                Text(title, style: theme.textTheme.bodyLarge),
-                const SizedBox(height: 12),
-                SegmentedButton<T>(
-                  showSelectedIcon: false,
-                  segments: [
-                    for (final (option, label) in options)
-                      ButtonSegment(
-                        value: option,
-                        label: Text(label),
-                        enabled: !disabled.contains(option),
-                      ),
-                  ],
-                  selected: {value},
-                  onSelectionChanged: onChanged == null
-                      ? null
-                      : (s) => onChanged!(s.single),
+          const SizedBox(height: 12),
+          SegmentedButton<T>(
+            showSelectedIcon: false,
+            segments: [
+              for (final (option, label) in options)
+                ButtonSegment(
+                  value: option,
+                  label: Text(label),
+                  icon: icons[option] == null ? null : Icon(icons[option]),
+                  enabled: !disabled.contains(option),
                 ),
-                if (note != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    note!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ],
-            ),
+            ],
+            selected: {value},
+            onSelectionChanged: onChanged == null
+                ? null
+                : (s) => onChanged!(s.single),
           ),
+          if (note != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              note!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ],
       ),
     );

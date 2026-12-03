@@ -141,12 +141,15 @@ abstract class MediaTools {
   Future<({int width, int height})?> videoSize(File file);
 
   /// Writes an MP4 to [output] of [video] scaled to [width] by [height]
-  /// with a band [band] pixels tall laid over its bottom, then [endCard], a
-  /// raw RGBA picture of the same size, held for [endSeconds] and faded in.
-  /// [frames] gives the band's raw RGBA pictures, with straight alpha, at
-  /// [fps] a second. The picture is H.264 and the first sound stream, when
-  /// [hasSound], AAC with silence under the end card. [frames] may be called
-  /// again to start over with another encoder, after [onRetry] is called.
+  /// with a band [band] pixels tall laid over its bottom. [frames] gives the
+  /// band's raw RGBA pictures, with straight alpha, at [fps] a second. With
+  /// [corner], a raw RGBA picture [cornerSize] pixels square, it sits
+  /// [cornerMargin] pixels in from the top left throughout. With [endCard],
+  /// a raw RGBA picture of the full size, it follows for [endSeconds],
+  /// faded in. The picture is H.264 and the first sound stream, when
+  /// [hasSound], AAC, with silence under the end card. [frames] may be
+  /// called again to start over with another encoder, after [onRetry] is
+  /// called.
   Future<void> burnSubtitles({
     required File video,
     required File output,
@@ -155,9 +158,12 @@ abstract class MediaTools {
     required int band,
     required int fps,
     required Stream<Uint8List> Function() frames,
-    required Uint8List endCard,
-    required double endSeconds,
     required bool hasSound,
+    Uint8List? endCard,
+    double endSeconds = 0,
+    Uint8List? corner,
+    int cornerSize = 0,
+    int cornerMargin = 0,
     void Function()? onRetry,
   });
 
@@ -454,63 +460,77 @@ class FfmpegMediaTools implements MediaTools {
     required int band,
     required int fps,
     required Stream<Uint8List> Function() frames,
-    required Uint8List endCard,
-    required double endSeconds,
     required bool hasSound,
+    Uint8List? endCard,
+    double endSeconds = 0,
+    Uint8List? corner,
+    int cornerSize = 0,
+    int cornerMargin = 0,
     void Function()? onRetry,
-  }) => _withEncoder(
-    width * height,
-    output,
-    onRetry,
-    (codec) => _withFramePipes(
-      (pipes) => [
-        '-i',
-        video.path,
-        '-f',
-        'rawvideo',
-        '-pix_fmt',
-        'rgba',
-        '-s',
-        '${width}x$band',
-        '-r',
-        '$fps',
-        '-i',
-        pipes[0],
-        '-f',
-        'rawvideo',
-        '-pix_fmt',
-        'rgba',
-        '-s',
-        '${width}x$height',
-        '-r',
-        '1',
-        '-i',
-        pipes[1],
-        '-filter_complex',
-        [
-          '[0:v]scale=$width:$height,setsar=1[v]',
-          '[v][1:v]overlay=0:${height - band}:eof_action=pass,'
-              'format=yuv420p[main]',
-          '[2:v]loop=loop=-1:size=1,trim=duration=$endSeconds,fps=30,'
-              'format=yuv420p,setsar=1,fade=t=in:st=0:d=0.4[card]',
-          '[main][card]concat=n=2:v=1:a=0,settb=1/60000[out]',
-          if (hasSound) '[0:a:0]apad=pad_dur=$endSeconds[sound]',
-        ].join(';'),
-        '-map',
-        '[out]',
-        if (hasSound) ...['-map', '[sound]'],
-        ...codec,
-        '-c:a',
-        'aac',
-        '-b:a',
-        '160k',
-        '-movflags',
-        '+faststart',
-        output.path,
+  }) {
+    final cardInput = endCard == null ? null : 2;
+    final cornerInput = corner == null ? null : (endCard == null ? 2 : 3);
+    final graph = [
+      '[0:v]scale=$width:$height,setsar=1[v]',
+      '[v][1:v]overlay=0:${height - band}:eof_action=pass[banded]',
+      if (cornerInput != null) ...[
+        '[$cornerInput:v]loop=loop=-1:size=1[logo]',
+        '[banded][logo]overlay=$cornerMargin:$cornerMargin[marked]',
       ],
-      [frames(), Stream.value(endCard)],
-    ),
-  );
+      '[${cornerInput == null ? 'banded' : 'marked'}]format=yuv420p[main]',
+      if (cardInput != null) ...[
+        '[$cardInput:v]loop=loop=-1:size=1,trim=duration=$endSeconds,'
+            'fps=30,format=yuv420p,setsar=1,fade=t=in:st=0:d=0.4[card]',
+        '[main][card]concat=n=2:v=1:a=0,settb=1/60000[out]',
+        if (hasSound) '[0:a:0]apad=pad_dur=$endSeconds[sound]',
+      ] else
+        '[main]settb=1/60000[out]',
+    ].join(';');
+    List<String> raw(String pipe, int w, int h, int rate) => [
+      '-f',
+      'rawvideo',
+      '-pix_fmt',
+      'rgba',
+      '-s',
+      '${w}x$h',
+      '-r',
+      '$rate',
+      '-i',
+      pipe,
+    ];
+    return _withEncoder(
+      width * height,
+      output,
+      onRetry,
+      (codec) => _withFramePipes(
+        (pipes) => [
+          '-i',
+          video.path,
+          ...raw(pipes[0], width, band, fps),
+          if (endCard != null) ...raw(pipes[1], width, height, 1),
+          if (corner != null) ...raw(pipes.last, cornerSize, cornerSize, 1),
+          '-filter_complex',
+          graph,
+          '-map',
+          '[out]',
+          if (hasSound) ...['-map', endCard == null ? '0:a:0' : '[sound]'],
+          ...codec,
+          '-c:a',
+          'aac',
+          '-b:a',
+          '160k',
+          '-movflags',
+          '+faststart',
+          output.path,
+        ],
+        [
+          frames(),
+          if (endCard != null) Stream.value(endCard),
+          if (corner != null) Stream.value(corner),
+        ],
+      ),
+    );
+  }
 
   /// Runs [encode] with the phone's H.264 encoder at a bitrate for
   /// [pixels] a frame, then with ffmpeg's MPEG-4 encoder if that fails or

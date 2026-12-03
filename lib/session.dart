@@ -523,6 +523,7 @@ class Session extends ChangeNotifier {
     required ColorScheme colors,
     SubtitleTrack? subtitles,
     bool readings = false,
+    Watermark watermark = Watermark.full,
   }) {
     final job = AudioVideoJob(
       library: library,
@@ -533,20 +534,22 @@ class Session extends ChangeNotifier {
       colors: colors,
       subtitles: subtitles,
       readings: readings,
+      watermark: watermark,
     );
     _start(JobKind.video, recording.relPath, job);
     return job;
   }
 
   /// Starts making a copy of [recording], a video recording, at [output]
-  /// with [subtitles] drawn over it, with furigana when [readings], and an
-  /// end card in the dark scheme [colors].
+  /// with [subtitles] drawn over it when set, with furigana when [readings],
+  /// branded as [watermark] says in the dark scheme [colors].
   VideoSubtitlesJob startVideoSubtitles(
     Recording recording,
     File output, {
-    required SubtitleTrack subtitles,
+    SubtitleTrack? subtitles,
     required ColorScheme colors,
     bool readings = false,
+    Watermark watermark = Watermark.full,
   }) {
     final job = VideoSubtitlesJob(
       library: library,
@@ -557,6 +560,7 @@ class Session extends ChangeNotifier {
       subtitles: subtitles,
       colors: colors,
       readings: readings,
+      watermark: watermark,
     );
     _start(JobKind.video, recording.relPath, job);
     return job;

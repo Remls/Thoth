@@ -164,10 +164,37 @@ void main() {
       'size a.mp4',
       'duration a.mp4',
       'streams a.mp4',
-      'burn a.mp4 64x36 14 10 card ${64 * 36 * 4} 3.0s sound',
+      'burn a.mp4 64x36 14 10 sound card ${64 * 36 * 4} 3.0s',
     ]);
     expect(media.frameSizes, hasLength(30));
     expect(media.frameSizes.toSet(), {64 * 14 * 4});
     expect(video.readAsStringSync(), 'video 30');
   });
+
+  for (final (watermark, extra) in [
+    (Watermark.none, ''),
+    (Watermark.icon, ' corner ${2 * 2 * 4} 2 0'),
+  ]) {
+    testWidgets('a video with watermark ${watermark.name} has no end card', (
+      tester,
+    ) async {
+      final rec = touch('a.mp4', 'abc');
+      touch('.a/transcript.srt', '1\n00:00:01,000 --> 00:00:02,000\nhi\n');
+      final media = FakeMediaTools();
+      final job = VideoSubtitlesJob(
+        library: library,
+        recording: library.describe(rec),
+        languages: LanguageList(root),
+        media: media,
+        video: File(p.join(root.path, 'out.mp4')),
+        subtitles: const SubtitleTrack.transcript(),
+        colors: darkVariant(appColorScheme(Brightness.dark)),
+        watermark: watermark,
+      );
+      await tester.runAsync(job.run);
+
+      expect(job.state, JobState.done, reason: job.error);
+      expect(media.calls.last, 'burn a.mp4 64x36 14 10 sound$extra');
+    });
+  }
 }

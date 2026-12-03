@@ -30,6 +30,7 @@ class SharePreview extends StatefulWidget {
     required this.asVideo,
     required this.subtitles,
     required this.readings,
+    this.watermark = Watermark.full,
   });
 
   final Session session;
@@ -38,6 +39,7 @@ class SharePreview extends StatefulWidget {
   final bool asVideo;
   final SubtitleTrack? subtitles;
   final bool readings;
+  final Watermark watermark;
 
   @override
   State<SharePreview> createState() => _SharePreviewState();
@@ -244,6 +246,7 @@ class _SharePreviewState extends State<SharePreview>
           child: CustomPaint(
             painter: AudioFramePainter(
               colors: darkVariant(theme.colorScheme),
+              watermark: widget.watermark,
               level: _level,
               subtitle: subtitle,
               language: _subtitleLanguage,
@@ -265,21 +268,41 @@ class _SharePreviewState extends State<SharePreview>
             text: subtitle,
             language: _subtitleLanguage,
           ),
-          child: ColoredBox(
-            color: Colors.black,
-            child: video != null
-                ? VideoPlayer(video)
-                : Center(
-                    child: _videoFailed
-                        ? const Icon(
-                            Icons.videocam_off_outlined,
-                            color: Colors.white54,
-                          )
-                        : const SizedBox.square(
-                            dimension: 24,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
+          child: Stack(
+            fit: .expand,
+            children: [
+              ColoredBox(
+                color: Colors.black,
+                child: video != null
+                    ? VideoPlayer(video)
+                    : Center(
+                        child: _videoFailed
+                            ? const Icon(
+                                Icons.videocam_off_outlined,
+                                color: Colors.white54,
+                              )
+                            : const SizedBox.square(
+                                dimension: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                      ),
+              ),
+              if (widget.watermark == Watermark.icon)
+                Positioned(
+                  left: height * 0.04,
+                  top: height * 0.04,
+                  child: SizedBox.square(
+                    dimension: height * 0.11,
+                    child: CustomPaint(
+                      painter: CornerLogoPainter(
+                        colors: darkVariant(theme.colorScheme),
+                      ),
+                    ),
                   ),
+                ),
+            ],
           ),
         ),
       ),

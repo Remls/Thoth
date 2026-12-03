@@ -82,14 +82,18 @@ Future<void> showShareSheet(
           :final asVideo,
           :final subtitles,
           :final readings,
+          :final watermark,
         )
-        when asVideo || subtitles != null:
+        when asVideo ||
+            subtitles != null ||
+            recording.isVideo && watermark != Watermark.none:
       await _shareAsVideo(
         context,
         session,
         recording,
         subtitles,
         readings: readings,
+        watermark: watermark,
       );
       return;
     case RecordingShareOptions():
@@ -144,6 +148,7 @@ Future<void> _shareAsVideo(
   Recording recording,
   SubtitleTrack? subtitles, {
   required bool readings,
+  required Watermark watermark,
 }) async {
   final video = File(
     p.join((await _shareOutDir()).path, '${recording.name}.mp4'),
@@ -154,9 +159,10 @@ Future<void> _shareAsVideo(
     job = session.startVideoSubtitles(
       recording,
       video,
-      subtitles: subtitles!,
+      subtitles: subtitles,
       colors: darkVariant(Theme.of(context).colorScheme),
       readings: readings,
+      watermark: watermark,
     );
   } else {
     job = session.startAudioVideo(
@@ -165,6 +171,7 @@ Future<void> _shareAsVideo(
       colors: darkVariant(Theme.of(context).colorScheme),
       subtitles: subtitles,
       readings: readings,
+      watermark: watermark,
     );
   }
   await showJobProgress(context, job, title: 'Making video');
@@ -206,6 +213,8 @@ class _ShareSheetState extends State<_ShareSheet> {
 
   /// Whether the subtitles show furigana, or null for the Readings setting.
   bool? _readings;
+
+  Watermark _watermark = Watermark.full;
 
   /// Whether the language step was shown, so going back returns to it.
   bool _pickedLang = false;
@@ -353,6 +362,10 @@ class _ShareSheetState extends State<_ShareSheet> {
     final tracks = subtitleTracks(library, recording.file);
     final theme = Theme.of(context);
     final subtitles = subtitlesAllowed ? _subtitles : null;
+    final makesVideo =
+        _asVideo ||
+        subtitles != null ||
+        recording.isVideo && _watermark != Watermark.none;
     final hasReadings =
         subtitles != null &&
         readingsFile(library, recording.file, subtitles).existsSync();
@@ -376,6 +389,7 @@ class _ShareSheetState extends State<_ShareSheet> {
           asVideo: _asVideo,
           subtitles: subtitles,
           readings: readings,
+          watermark: _watermark,
         ),
       ),
       children: [
@@ -383,6 +397,7 @@ class _ShareSheetState extends State<_ShareSheet> {
           SwitchListTile(
             value: _asVideo,
             onChanged: (value) => setState(() => _asVideo = value),
+            secondary: const Icon(Icons.videocam_outlined),
             title: const Text('Share as video'),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
             shape: RoundedRectangleBorder(
@@ -394,6 +409,13 @@ class _ShareSheetState extends State<_ShareSheet> {
             padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
             child: Row(
               children: [
+                Icon(
+                  Icons.subtitles_outlined,
+                  color: theme.colorScheme.onSurfaceVariant.withValues(
+                    alpha: subtitlesAllowed ? 1 : 0.38,
+                  ),
+                ),
+                const SizedBox(width: 16),
                 Expanded(
                   child: Text(
                     'Subtitles',
@@ -417,10 +439,63 @@ class _ShareSheetState extends State<_ShareSheet> {
           SwitchListTile(
             value: readings,
             onChanged: (value) => setState(() => _readings = value),
+            secondary: const Icon(Icons.text_fields),
             title: const Text('Furigana'),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+        if (_asVideo || recording.isVideo)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Column(
+              crossAxisAlignment: .stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.branding_watermark_outlined,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 16),
+                    Text('Watermark', style: theme.textTheme.bodyLarge),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SegmentedButton<Watermark>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final (option, label, icon) in [
+                      (
+                        Watermark.none,
+                        'None',
+                        const Icon(Icons.hide_source_outlined),
+                      ),
+                      (Watermark.icon, 'Icon', const ThothMarkIcon()),
+                      recording.isVideo
+                          ? (
+                              Watermark.full,
+                              'End card',
+                              const Icon(Icons.last_page),
+                            )
+                          : (
+                              Watermark.full,
+                              'Full',
+                              const Icon(Icons.branding_watermark_outlined),
+                            ),
+                    ])
+                      ButtonSegment(
+                        value: option,
+                        label: Text(label),
+                        icon: icon,
+                      ),
+                  ],
+                  selected: {_watermark},
+                  onSelectionChanged: (s) =>
+                      setState(() => _watermark = s.single),
+                ),
+              ],
             ),
           ),
         Padding(
@@ -430,11 +505,10 @@ class _ShareSheetState extends State<_ShareSheet> {
               asVideo: _asVideo,
               subtitles: subtitles,
               readings: readings,
+              watermark: _watermark,
             )),
             icon: const Icon(Icons.share_outlined),
-            label: Text(
-              _asVideo || subtitles != null ? 'Make video and share' : 'Share',
-            ),
+            label: Text(makesVideo ? 'Make video and share' : 'Share'),
           ),
         ),
       ],

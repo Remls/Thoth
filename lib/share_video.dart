@@ -17,13 +17,19 @@ import 'srt.dart';
 /// The width and height, in pixels, of a video made from an audio recording.
 const videoFrameSize = 720.0;
 
+/// How much of the app's branding a shared video carries: none, its icon
+/// only, or all of it (the name and address too, or the end card after a
+/// video).
+enum Watermark { none, icon, full }
+
 /// How the recording itself is shared: [asVideo] for an audio recording
 /// made into a video, with [subtitles] burned in when set, with their
-/// furigana when [readings].
+/// furigana when [readings], branded as [watermark] says.
 typedef RecordingShareOptions = ({
   bool asVideo,
   SubtitleTrack? subtitles,
   bool readings,
+  Watermark watermark,
 });
 
 /// Subtitles to put in a shared video: the transcript, or the translation
@@ -92,20 +98,25 @@ String? subtitleAt(List<Cue> cues, double seconds) {
   return null;
 }
 
-/// One frame of a video made from an audio recording: the app's icon, name
-/// and address at the top, a circle that grows with [level] (0 to 1) in the
-/// middle and [subtitle] below it, written in [language]'s direction. Drawn
-/// on a square of any size, laid out as [videoFrameSize] pixels, in the
-/// dark scheme [colors].
+/// One frame of a video made from an audio recording: a circle that grows
+/// with [level] (0 to 1) in the middle, [subtitle] below it, written in
+/// [language]'s direction, and the app's branding as [watermark] says.
+/// Drawn on a square of any size, laid out as [videoFrameSize] pixels, in
+/// the dark scheme [colors].
 class AudioFramePainter extends CustomPainter {
   const AudioFramePainter({
     required this.colors,
     required this.level,
     this.subtitle,
     this.language,
+    this.watermark = Watermark.full,
   });
 
   final ColorScheme colors;
+
+  /// [Watermark.full] adds the app's name at the top, and [Watermark.icon]
+  /// puts its mark in the circle instead.
+  final Watermark watermark;
   final double level;
   final String? subtitle;
   final Language? language;
@@ -134,14 +145,18 @@ class AudioFramePainter extends CustomPainter {
           ..color = colors.primary.withValues(alpha: 0.07 + 0.05 * (3 - ring)),
       );
     }
-    canvas.drawCircle(
-      center,
-      base + 8 * pulse,
-      Paint()..color = colors.primary,
-    );
-    _icon(canvas, center);
-
-    _brand(canvas);
+    final core = base + 8 * pulse;
+    canvas.drawCircle(center, core, Paint()..color = colors.primary);
+    if (watermark != Watermark.icon) {
+      _icon(canvas, center);
+    } else {
+      paintThothMark(
+        canvas,
+        Rect.fromCircle(center: center, radius: core),
+        colors.onPrimary,
+      );
+    }
+    if (watermark == Watermark.full) _brand(canvas);
     canvas.restore();
     if (hasSubtitle) {
       paintSubtitle(canvas, size, text: subtitle.trim(), language: language);
@@ -227,6 +242,7 @@ class AudioFramePainter extends CustomPainter {
   @override
   bool shouldRepaint(AudioFramePainter old) =>
       old.colors != colors ||
+      old.watermark != watermark ||
       old.level != level ||
       old.subtitle != subtitle ||
       old.language != language;
@@ -438,6 +454,7 @@ class AudioVideoJob extends Job {
     required this.colors,
     this.subtitles,
     this.readings = false,
+    this.watermark = Watermark.full,
   });
 
   final Library library;
@@ -452,6 +469,9 @@ class AudioVideoJob extends Job {
 
   /// Whether the subtitles show their furigana.
   final bool readings;
+
+  /// How much of the app's branding the frames carry.
+  final Watermark watermark;
 
   @override
   Future<void> perform() async {
@@ -503,6 +523,7 @@ class AudioVideoJob extends Job {
           frame = await renderFrame(
             AudioFramePainter(
               colors: colors,
+              watermark: watermark,
               level: key.$1 / 100,
               subtitle: subtitle,
               language: language,
@@ -579,8 +600,8 @@ Future<Uint8List> renderSubtitleBand(
 int _even(num value) => value.floor() ~/ 2 * 2;
 
 /// Makes a copy of [recording], a video recording, at [video] with
-/// [subtitles] drawn over it, with furigana when [readings], and the app's
-/// end card after it.
+/// [subtitles] drawn over it when set, with furigana when [readings],
+/// branded as [watermark] says.
 class VideoSubtitlesJob extends Job {
   VideoSubtitlesJob({
     required this.library,
@@ -588,9 +609,10 @@ class VideoSubtitlesJob extends Job {
     required this.languages,
     required this.media,
     required this.video,
-    required this.subtitles,
     required this.colors,
+    this.subtitles,
     this.readings = false,
+    this.watermark = Watermark.full,
   });
 
   final Library library;
@@ -598,11 +620,15 @@ class VideoSubtitlesJob extends Job {
   final LanguageList languages;
   final MediaTools media;
   final File video;
-  final SubtitleTrack subtitles;
+  final SubtitleTrack? subtitles;
 
-  /// The dark scheme the end card is drawn in.
+  /// The dark scheme the end card and corner logo are drawn in.
   final ColorScheme colors;
   final bool readings;
+
+  /// [Watermark.full] adds the end card, [Watermark.icon] the app's logo in
+  /// the top left corner.
+  final Watermark watermark;
 
   @override
   Future<void> perform() async {
@@ -623,15 +649,28 @@ class VideoSubtitlesJob extends Job {
     final width = _even(shown.width * scale);
     final height = _even(shown.height * scale);
     final band = _even(height * 0.42);
-    final cues = subtitleCues(library, file, subtitles, readings: readings);
-    final language = languages.resolve(subtitles.lang ?? recording.lang);
+    final track = subtitles;
+    final cues = track == null
+        ? const <Cue>[]
+        : subtitleCues(library, file, track, readings: readings);
+    final language = languages.resolve(track?.lang ?? recording.lang);
     final total = (duration * _overlayFps).ceil();
     final hasSound = (await media.streams(file))?.audio != null;
-    final endCard = await renderFrame(
-      EndCardPainter(colors: colors),
-      width: width,
-      height: height,
-    );
+    final endCard = watermark == Watermark.full
+        ? await renderFrame(
+            EndCardPainter(colors: colors),
+            width: width,
+            height: height,
+          )
+        : null;
+    final corner = cornerLogoBox(width, height);
+    final logo = watermark == Watermark.icon
+        ? await renderFrame(
+            CornerLogoPainter(colors: colors),
+            width: corner.size,
+            height: corner.size,
+          )
+        : null;
 
     var making = 'Making the video';
 
@@ -681,6 +720,9 @@ class VideoSubtitlesJob extends Job {
         onRetry: () => making = 'Making the video again with another encoder',
         endCard: endCard,
         endSeconds: endCardSeconds,
+        corner: logo,
+        cornerSize: corner.size,
+        cornerMargin: corner.margin,
         hasSound: hasSound,
       );
     } finally {
@@ -781,4 +823,61 @@ class EndCardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(EndCardPainter old) => old.colors != colors;
+}
+
+/// The size of the logo in the corner of a video [width] by [height]
+/// pixels, and its distance from the top and left edges, in pixels.
+({int size, int margin}) cornerLogoBox(int width, int height) {
+  final shorter = math.min(width, height);
+  return (size: _even(shorter * 0.11), margin: _even(shorter * 0.04));
+}
+
+/// The app's logo for the corner of a video: its mark on a circle in the
+/// dark scheme [colors], filling the square it is drawn in.
+class CornerLogoPainter extends CustomPainter {
+  const CornerLogoPainter({required this.colors});
+
+  final ColorScheme colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = Offset.zero & size;
+    canvas.drawCircle(
+      box.center,
+      size.shortestSide / 2,
+      Paint()..color = colors.primary,
+    );
+    paintThothMark(canvas, box, colors.onPrimary);
+  }
+
+  @override
+  bool shouldRepaint(CornerLogoPainter old) => old.colors != colors;
+}
+
+/// The app's mark as an icon, in the surrounding icon color and size.
+class ThothMarkIcon extends StatelessWidget {
+  const ThothMarkIcon({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = IconTheme.of(context);
+    final size = icon.size ?? 24;
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(painter: _MarkPainter(icon.color ?? Colors.black)),
+    );
+  }
+}
+
+class _MarkPainter extends CustomPainter {
+  const _MarkPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      paintThothMark(canvas, Offset.zero & size, color);
+
+  @override
+  bool shouldRepaint(_MarkPainter old) => old.color != color;
 }

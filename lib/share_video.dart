@@ -103,9 +103,10 @@ String? subtitleAt(List<Cue> cues, double seconds) {
 
 /// One frame of a video made from an audio recording: a circle that grows
 /// with [level] (0 to 1) in the middle, [subtitle] below it, written in
-/// [language]'s direction, and the app's branding as [watermark] says.
-/// Drawn on a square of any size, laid out as [videoFrameSize] pixels, in
-/// the dark scheme [colors].
+/// [language]'s direction, and the app's branding as [watermark] says,
+/// crediting it with the subtitles when [subtitled]. Drawn on a square of
+/// any size, laid out as [videoFrameSize] pixels, in the dark scheme
+/// [colors].
 class AudioFramePainter extends CustomPainter {
   const AudioFramePainter({
     required this.colors,
@@ -113,12 +114,14 @@ class AudioFramePainter extends CustomPainter {
     this.subtitle,
     this.language,
     this.watermark = Watermark.full,
+    this.subtitled = false,
     this.spans = const [],
     this.seconds = 0,
     this.moon,
   });
 
   final ColorScheme colors;
+  final bool subtitled;
 
   /// When subtitles show, from [penSpans], so the app's mark can write
   /// around the circle while they do.
@@ -206,7 +209,7 @@ class AudioFramePainter extends CustomPainter {
 
   /// The app's name and address, centred at the top.
   void _brand(Canvas canvas) {
-    final key = (colors.onSurface, colors.onSurfaceVariant);
+    final key = (colors.onSurface, colors.onSurfaceVariant, subtitled);
     var picture = _brandPictures[key];
     if (picture == null) {
       final recorder = ui.PictureRecorder();
@@ -219,17 +222,30 @@ class AudioFramePainter extends CustomPainter {
   void _drawBrand(Canvas canvas) {
     final name = _layout(
       'Thoth',
-      brandNameStyle(colors.onSurface, 34),
+      brandNameStyle(colors.onSurface, _brandName),
       1,
       TextDirection.ltr,
     );
     final address = _layout(
-      'remls.io/thoth',
-      brandAddressStyle(colors.onSurfaceVariant, 18),
+      'remls.io/Thoth',
+      brandAddressStyle(
+        colors.onSurfaceVariant,
+        _brandName * brandAddressScale,
+      ),
       1,
       TextDirection.ltr,
     );
-    const top = 44.0;
+    var top = 44.0;
+    if (subtitled) {
+      final credit = _layout(
+        'Subtitled with',
+        brandCreditStyle(colors, _brandName * brandCreditScale),
+        1,
+        TextDirection.ltr,
+      );
+      credit.paint(canvas, Offset((videoFrameSize - credit.width) / 2, top));
+      top += credit.height + _brandName * brandCreditGapScale;
+    }
     name.paint(canvas, Offset((videoFrameSize - name.width) / 2, top));
     address.paint(
       canvas,
@@ -261,6 +277,7 @@ class AudioFramePainter extends CustomPainter {
       old.seconds != seconds ||
       old.moon != moon ||
       old.level != level ||
+      old.subtitled != subtitled ||
       old.subtitle != subtitle ||
       old.language != language;
 }
@@ -296,7 +313,7 @@ void paintSubtitle(
 }
 
 /// The app's name and address drawn in each pair of text colors.
-final _brandPictures = <(Color, Color), ui.Picture>{};
+final _brandPictures = <(Color, Color, bool), ui.Picture>{};
 
 /// Subtitles drawn lately, reused while the same line shows from frame to
 /// frame, the latest last.
@@ -603,6 +620,7 @@ class AudioVideoJob extends Job {
             AudioFramePainter(
               colors: colors,
               watermark: watermark,
+              subtitled: track != null,
               spans: spans,
               seconds: seconds,
               moon: moon,
@@ -756,7 +774,7 @@ class VideoSubtitlesJob extends Job {
     final hasSound = (await media.streams(file))?.audio != null;
     final endCard = watermark == Watermark.full
         ? await renderFrame(
-            EndCardPainter(colors: colors),
+            EndCardPainter(colors: colors, subtitled: track != null),
             width: width,
             height: height,
           )
@@ -1119,6 +1137,19 @@ TextStyle brandNameStyle(Color color, double size) => TextStyle(
   height: 1.1,
 );
 
+/// The size of the branding's address, as a share of its name's size.
+const brandAddressScale = 0.5;
+
+/// The size of the line crediting the app with a video's subtitles, as a
+/// share of the branding's name size.
+const brandCreditScale = 0.4;
+
+/// The space under that credit line, as a share of the name's size.
+const brandCreditGapScale = 0.18;
+
+/// The size of the app's name at the top of an audio video's frame.
+const _brandName = 46.0;
+
 /// The app's address in shared videos, in Instrument Sans Medium.
 TextStyle brandAddressStyle(Color color, double size) => TextStyle(
   color: color,
@@ -1129,6 +1160,11 @@ TextStyle brandAddressStyle(Color color, double size) => TextStyle(
   height: 1.3,
 );
 
+/// The line that credits the app with a video's subtitles, [size] pixels
+/// tall, quieter than its address.
+TextStyle brandCreditStyle(ColorScheme colors, double size) =>
+    brandAddressStyle(colors.onSurfaceVariant.withValues(alpha: 0.6), size);
+
 /// How long the end card after a video with subtitles shows, in seconds.
 const endCardSeconds = 3.0;
 
@@ -1136,9 +1172,12 @@ const endCardSeconds = 3.0;
 /// centred on a dark background with a glow from the top, in the dark scheme
 /// [colors].
 class EndCardPainter extends CustomPainter {
-  const EndCardPainter({required this.colors});
+  const EndCardPainter({required this.colors, this.subtitled = false});
 
   final ColorScheme colors;
+
+  /// Whether the card credits the app with the video's subtitles.
+  final bool subtitled;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1161,22 +1200,42 @@ class EndCardPainter extends CustomPainter {
     );
     final unit = size.shortestSide;
     final logo = unit * 0.3;
+    final nameSize = unit * 0.12;
     final name = TextPainter(
       text: TextSpan(
         text: 'Thoth',
-        style: brandNameStyle(colors.onSurface, unit * 0.13),
+        style: brandNameStyle(colors.onSurface, nameSize),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
     final address = TextPainter(
       text: TextSpan(
-        text: 'remls.io/thoth',
-        style: brandAddressStyle(colors.onSurfaceVariant, unit * 0.045),
+        text: 'remls.io/Thoth',
+        style: brandAddressStyle(
+          colors.onSurfaceVariant,
+          nameSize * brandAddressScale,
+        ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
+    final credit = subtitled
+        ? (TextPainter(
+            text: TextSpan(
+              text: 'Subtitled with',
+              style: brandCreditStyle(colors, nameSize * brandCreditScale),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout())
+        : null;
     final gap = unit * 0.01;
-    final total = logo + gap + name.height + address.height;
+    final creditGap = credit == null ? 0.0 : nameSize * brandCreditGapScale;
+    final total =
+        logo +
+        gap +
+        (credit?.height ?? 0) +
+        creditGap +
+        name.height +
+        address.height;
     var top = (size.height - total) / 2;
     paintThothMark(
       canvas,
@@ -1184,6 +1243,11 @@ class EndCardPainter extends CustomPainter {
       colors.primary,
     );
     top += logo + gap;
+    if (credit != null) {
+      credit.paint(canvas, Offset((size.width - credit.width) / 2, top));
+      top += credit.height + creditGap;
+      credit.dispose();
+    }
     name.paint(canvas, Offset((size.width - name.width) / 2, top));
     top += name.height;
     address.paint(canvas, Offset((size.width - address.width) / 2, top));
@@ -1192,7 +1256,8 @@ class EndCardPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(EndCardPainter old) => old.colors != colors;
+  bool shouldRepaint(EndCardPainter old) =>
+      old.colors != colors || old.subtitled != subtitled;
 }
 
 /// The size of the logo in the corner of a video [width] by [height]

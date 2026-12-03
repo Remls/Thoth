@@ -267,6 +267,7 @@ class _SharePreviewState extends State<SharePreview>
             painter: AudioFramePainter(
               colors: darkVariant(theme.colorScheme),
               watermark: widget.watermark,
+              subtitled: widget.subtitles != null,
               spans: _spans,
               seconds: _loopStart + _offset,
               level: _level,

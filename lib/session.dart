@@ -538,6 +538,27 @@ class Session extends ChangeNotifier {
     return job;
   }
 
+  /// Starts making a copy of [recording], a video recording, at [output]
+  /// with [subtitles] drawn over it, with furigana when [readings].
+  VideoSubtitlesJob startVideoSubtitles(
+    Recording recording,
+    File output, {
+    required SubtitleTrack subtitles,
+    bool readings = false,
+  }) {
+    final job = VideoSubtitlesJob(
+      library: library,
+      recording: recording,
+      languages: languages,
+      media: FfmpegMediaTools(),
+      video: output,
+      subtitles: subtitles,
+      readings: readings,
+    );
+    _start(JobKind.video, recording.relPath, job);
+    return job;
+  }
+
   /// Reopens the recording that was open last, paused at its last position.
   Future<void> restore() async {
     final rel = prefs.getString(_lastAudioKey);

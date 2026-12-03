@@ -537,3 +537,142 @@ class AudioVideoJob extends Job {
     if (cancelled) throw const JobFailure('cancelled');
   }
 }
+
+/// Overlay pictures a second when subtitles are laid over a video.
+const _overlayFps = 10;
+
+/// The most pixels the shorter side of a video keeps when subtitles are laid
+/// over it. Larger videos are scaled down.
+const _maxShortSide = 1080;
+
+/// [text] as subtitles on a transparent band [band] pixels tall, cut from
+/// the bottom of a frame of [width] by [height], as raw RGBA pixels with
+/// straight alpha.
+Future<Uint8List> renderSubtitleBand(
+  String? text, {
+  required int width,
+  required int height,
+  required int band,
+  Language? language,
+}) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  canvas.translate(0, (band - height).toDouble());
+  if (text != null && text.trim().isNotEmpty) {
+    paintSubtitle(
+      canvas,
+      Size(width.toDouble(), height.toDouble()),
+      text: text.trim(),
+      language: language,
+    );
+  }
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(width, band);
+  try {
+    final data = await image.toByteData(
+      format: ui.ImageByteFormat.rawStraightRgba,
+    );
+    return data!.buffer.asUint8List();
+  } finally {
+    image.dispose();
+    picture.dispose();
+  }
+}
+
+/// [value] rounded down to an even number, as video encoders need.
+int _even(num value) => value.floor() ~/ 2 * 2;
+
+/// Makes a copy of [recording], a video recording, at [video] with
+/// [subtitles] drawn over it, with furigana when [readings].
+class VideoSubtitlesJob extends Job {
+  VideoSubtitlesJob({
+    required this.library,
+    required this.recording,
+    required this.languages,
+    required this.media,
+    required this.video,
+    required this.subtitles,
+    this.readings = false,
+  });
+
+  final Library library;
+  final Recording recording;
+  final LanguageList languages;
+  final MediaTools media;
+  final File video;
+  final SubtitleTrack subtitles;
+  final bool readings;
+
+  @override
+  Future<void> perform() async {
+    var cancelled = false;
+    onCancel = () {
+      cancelled = true;
+      media.cancel();
+    };
+    setStatus('Reading the video');
+    final file = recording.file;
+    final shown = await media.videoSize(file);
+    final duration = await media.duration(file);
+    if (shown == null || duration == null) {
+      throw const JobFailure('could not read the video');
+    }
+    final shorter = math.min(shown.width, shown.height);
+    final scale = shorter > _maxShortSide ? _maxShortSide / shorter : 1.0;
+    final width = _even(shown.width * scale);
+    final height = _even(shown.height * scale);
+    final band = _even(height * 0.42);
+    final cues = subtitleCues(library, file, subtitles, readings: readings);
+    final language = languages.resolve(subtitles.lang ?? recording.lang);
+    final total = (duration * _overlayFps).ceil();
+
+    Stream<Uint8List> frames() async* {
+      Uint8List? frame;
+      String? drawn;
+      var first = true;
+      var cue = 0;
+      var percent = -1;
+      for (var i = 0; i < total && !cancelled; i++) {
+        final seconds = i / _overlayFps;
+        while (cue < cues.length && cues[cue].end <= seconds) {
+          cue++;
+        }
+        final text = cue < cues.length && cues[cue].start <= seconds
+            ? subtitleText(cues[cue])
+            : null;
+        if (first || text != drawn) {
+          first = false;
+          drawn = text;
+          frame = await renderSubtitleBand(
+            text,
+            width: width,
+            height: height,
+            band: band,
+            language: language,
+          );
+        }
+        yield frame!;
+        final done = i * 100 ~/ total;
+        if (done != percent) {
+          percent = done;
+          setStatus('Making the video ($done%)');
+        }
+      }
+    }
+
+    try {
+      await media.burnSubtitles(
+        video: file,
+        output: video,
+        width: width,
+        height: height,
+        band: band,
+        fps: _overlayFps,
+        frames: frames,
+      );
+    } finally {
+      onCancel = null;
+    }
+    if (cancelled) throw const JobFailure('cancelled');
+  }
+}

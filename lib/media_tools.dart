@@ -135,6 +135,25 @@ abstract class MediaTools {
     required File output,
   });
 
+  /// The width and height [file]'s first picture stream shows at, turned
+  /// as it plays, or null when it has none.
+  Future<({int width, int height})?> videoSize(File file);
+
+  /// Writes an MP4 to [output] of [video] scaled to [width] by [height]
+  /// with a band [band] pixels tall laid over its bottom. [frames] gives the
+  /// band's raw RGBA pictures, with straight alpha, at [fps] a second. The
+  /// picture is H.264 and the first sound stream, if any, AAC. [frames] may
+  /// be called again to start over with another encoder.
+  Future<void> burnSubtitles({
+    required File video,
+    required File output,
+    required int width,
+    required int height,
+    required int band,
+    required int fps,
+    required Stream<Uint8List> Function() frames,
+  });
+
   /// Stops the operation in progress, which then fails as cancelled.
   void cancel();
 }
@@ -351,45 +370,10 @@ class FfmpegMediaTools implements MediaTools {
     required int fps,
     required File audio,
     required File output,
-  }) async {
-    try {
-      await _encodeVideo(frames(), size, fps, audio, output, const [
-        '-c:v',
-        'h264_mediacodec',
-        '-b:v',
-        '2M',
-        '-g',
-        '48',
-        '-pix_fmt',
-        'nv12',
-      ]);
-    } on MediaException catch (e) {
-      if (e.message == 'cancelled') rethrow;
-      await _encodeVideo(frames(), size, fps, audio, output, const [
-        '-c:v',
-        'mpeg4',
-        '-q:v',
-        '3',
-        '-pix_fmt',
-        'yuv420p',
-      ]);
-    }
-  }
-
-  Future<void> _encodeVideo(
-    Stream<Uint8List> frames,
-    int size,
-    int fps,
-    File audio,
-    File output,
-    List<String> codec,
-  ) async {
-    final pipe = await FFmpegKitConfig.registerNewFFmpegPipe();
-    if (pipe == null) throw const MediaException('making the video failed');
-    try {
-      var finished = false;
-      var complete = false;
-      final done = _run([
+  }) => _withEncoder(
+    size * size,
+    (codec) => _withFramePipe(
+      (pipe) => [
         '-f',
         'rawvideo',
         '-pix_fmt',
@@ -414,7 +398,127 @@ class FfmpegMediaTools implements MediaTools {
         '-movflags',
         '+faststart',
         output.path,
-      ], 'making the video').whenComplete(() => finished = true);
+      ],
+      frames(),
+    ),
+  );
+
+  @override
+  Future<({int width, int height})?> videoSize(File file) async {
+    final info = (await FFprobeKit.getMediaInformation(file.path))
+        .getMediaInformation();
+    final picture = info
+        ?.getStreams()
+        .where((s) => s.getType() == 'video')
+        .firstOrNull;
+    final width = picture?.getWidth();
+    final height = picture?.getHeight();
+    if (width == null || height == null) return null;
+    final turned = _rotation(picture!.getAllProperties()) % 180 != 0;
+    return turned
+        ? (width: height, height: width)
+        : (width: width, height: height);
+  }
+
+  /// The rotation in degrees a video stream's [properties] give it.
+  int _rotation(Map<dynamic, dynamic>? properties) {
+    final sideData = properties?['side_data_list'];
+    if (sideData is List) {
+      for (final entry in sideData) {
+        if (entry is Map && entry['rotation'] is num) {
+          return (entry['rotation'] as num).round();
+        }
+      }
+    }
+    final tags = properties?['tags'];
+    if (tags is Map) return int.tryParse('${tags['rotate']}') ?? 0;
+    return 0;
+  }
+
+  @override
+  Future<void> burnSubtitles({
+    required File video,
+    required File output,
+    required int width,
+    required int height,
+    required int band,
+    required int fps,
+    required Stream<Uint8List> Function() frames,
+  }) => _withEncoder(
+    width * height,
+    (codec) => _withFramePipe(
+      (pipe) => [
+        '-i',
+        video.path,
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'rgba',
+        '-s',
+        '${width}x$band',
+        '-r',
+        '$fps',
+        '-i',
+        pipe,
+        '-filter_complex',
+        '[0:v]scale=$width:$height[v];'
+            '[v][1:v]overlay=0:${height - band}:eof_action=pass[out]',
+        '-map',
+        '[out]',
+        '-map',
+        '0:a:0?',
+        ...codec,
+        '-c:a',
+        'aac',
+        '-b:a',
+        '160k',
+        '-movflags',
+        '+faststart',
+        output.path,
+      ],
+      frames(),
+    ),
+  );
+
+  /// Runs [encode] with the phone's H.264 encoder at a bitrate for
+  /// [pixels] a frame, then with ffmpeg's MPEG-4 encoder if that fails.
+  Future<void> _withEncoder(
+    int pixels,
+    Future<void> Function(List<String> codec) encode,
+  ) async {
+    try {
+      await encode([
+        '-c:v',
+        'h264_mediacodec',
+        '-b:v',
+        '${math.max(2000000, pixels * 3)}',
+        '-g',
+        '48',
+        '-pix_fmt',
+        'nv12',
+      ]);
+    } on MediaException catch (e) {
+      if (e.message == 'cancelled') rethrow;
+      await encode(const ['-c:v', 'mpeg4', '-q:v', '3', '-pix_fmt', 'yuv420p']);
+    }
+  }
+
+  /// Runs ffmpeg with the arguments [arguments] gives for a pipe, writing
+  /// [frames] into the pipe while it runs. Fails when ffmpeg stops reading
+  /// before the last frame.
+  Future<void> _withFramePipe(
+    List<String> Function(String pipe) arguments,
+    Stream<Uint8List> frames,
+  ) async {
+    final pipe = await FFmpegKitConfig.registerNewFFmpegPipe();
+    if (pipe == null) throw const MediaException('making the video failed');
+    try {
+      var finished = false;
+      var complete = false;
+      final done = _run(
+        arguments(pipe),
+        'making the video',
+      ).whenComplete(() => finished = true);
       final opening = File(pipe).open(mode: FileMode.writeOnly);
       await Future.any([opening, done.catchError((_) => '')]);
       if (finished) {

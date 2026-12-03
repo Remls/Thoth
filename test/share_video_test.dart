@@ -140,4 +140,32 @@ void main() {
     expect(media.frameSizes.toSet(), {720 * 720 * 4});
     expect(video.readAsStringSync(), 'video ${3 * videoFps}');
   });
+
+  testWidgets('a video gets a subtitle band for each tenth of a second', (
+    tester,
+  ) async {
+    final rec = touch('a.mp4', 'abc');
+    touch('.a/transcript.srt', '1\n00:00:01,000 --> 00:00:02,000\nhi\n');
+    final media = FakeMediaTools();
+    final video = File(p.join(root.path, 'out.mp4'));
+    final job = VideoSubtitlesJob(
+      library: library,
+      recording: library.describe(rec),
+      languages: LanguageList(root),
+      media: media,
+      video: video,
+      subtitles: const SubtitleTrack.transcript(),
+    );
+    await tester.runAsync(job.run);
+
+    expect(job.state, JobState.done, reason: job.error);
+    expect(media.calls, [
+      'size a.mp4',
+      'duration a.mp4',
+      'burn a.mp4 64x36 14 10',
+    ]);
+    expect(media.frameSizes, hasLength(30));
+    expect(media.frameSizes.toSet(), {64 * 14 * 4});
+    expect(video.readAsStringSync(), 'video 30');
+  });
 }

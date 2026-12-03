@@ -128,6 +128,33 @@ class FakeMediaTools implements MediaTools {
     output.writeAsStringSync('video ${frameSizes.length}');
   }
 
+  /// What [videoSize] reports for every file.
+  ({int width, int height})? size = (width: 64, height: 36);
+
+  @override
+  Future<({int width, int height})?> videoSize(File file) async {
+    _record('size ${p.basename(file.path)}');
+    return size;
+  }
+
+  @override
+  Future<void> burnSubtitles({
+    required File video,
+    required File output,
+    required int width,
+    required int height,
+    required int band,
+    required int fps,
+    required Stream<Uint8List> Function() frames,
+  }) async {
+    _record('burn ${p.basename(video.path)} ${width}x$height $band $fps');
+    frameSizes.clear();
+    await for (final frame in frames()) {
+      frameSizes.add(frame.length);
+    }
+    output.writeAsStringSync('video ${frameSizes.length}');
+  }
+
   @override
   void cancel() => cancelled = true;
 }

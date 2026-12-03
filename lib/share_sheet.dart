@@ -84,11 +84,7 @@ Future<void> showShareSheet(
           :final readings,
         )
         when asVideo || subtitles != null:
-      if (recording.isVideo) {
-        _showMessage(context, 'Subtitles on videos come in a later step');
-        return;
-      }
-      await _shareAudioVideo(
+      await _shareAsVideo(
         context,
         session,
         recording,
@@ -139,10 +135,10 @@ Future<void> showShareSheet(
   );
 }
 
-/// Makes [recording], an audio recording, into a video with [subtitles],
-/// with furigana when [readings], behind a progress dialog, then sends it
-/// to another app.
-Future<void> _shareAudioVideo(
+/// Makes a video of [recording] with [subtitles], with furigana when
+/// [readings], behind a progress dialog, then sends it to another app. An
+/// audio recording becomes a video of its sound.
+Future<void> _shareAsVideo(
   BuildContext context,
   Session session,
   Recording recording,
@@ -153,13 +149,23 @@ Future<void> _shareAudioVideo(
     p.join((await _shareOutDir()).path, '${recording.name}.mp4'),
   );
   if (!context.mounted) return;
-  final job = session.startAudioVideo(
-    recording,
-    video,
-    colors: darkVariant(Theme.of(context).colorScheme),
-    subtitles: subtitles,
-    readings: readings,
-  );
+  final Job job;
+  if (recording.isVideo) {
+    job = session.startVideoSubtitles(
+      recording,
+      video,
+      subtitles: subtitles!,
+      readings: readings,
+    );
+  } else {
+    job = session.startAudioVideo(
+      recording,
+      video,
+      colors: darkVariant(Theme.of(context).colorScheme),
+      subtitles: subtitles,
+      readings: readings,
+    );
+  }
   await showJobProgress(context, job, title: 'Making video');
   if (!context.mounted) return;
   switch (job.state) {

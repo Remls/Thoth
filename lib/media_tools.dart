@@ -52,6 +52,15 @@ List<Silence> parseSilences(String log) {
 Future<List<double>> _measure(Uint8List pcm, int sampleRate, int fps) =>
     Isolate.run(() => levelsFromPcm(pcm, sampleRate: sampleRate, fps: fps));
 
+/// The bits per second to encode a picture of [pixels] a frame at: 3 a
+/// pixel and at least 2 Mbps, or a quarter above [source], the bitrate of
+/// the video it comes from, when that is lower, and at least 1 Mbps.
+int videoBitrate(int pixels, int? source) {
+  final most = math.max(2000000, pixels * 3);
+  if (source == null || source <= 0) return most;
+  return (source * 1.25).round().clamp(1000000, most);
+}
+
 /// The sample rate [MediaTools.levels] decodes at unless told otherwise.
 const levelSampleRate = 8000;
 
@@ -416,10 +425,12 @@ class FfmpegMediaTools implements MediaTools {
       return;
     }
     final size = await videoSize(input);
+    final source = await _videoBitrate(input);
     await _withEncoder(
       (size?.width ?? 1280) * (size?.height ?? 720),
       output,
       onRetry,
+      sourceBitrate: source,
       (codec) => _run(
         [
           ..._clipArgs(clip),
@@ -551,6 +562,27 @@ class FfmpegMediaTools implements MediaTools {
         : (width: width, height: height);
   }
 
+  /// The bits per second of [file]'s first picture stream, else of the
+  /// whole file less its sound, or null when neither is known.
+  Future<int?> _videoBitrate(File file) async {
+    final info = (await FFprobeKit.getMediaInformation(file.path))
+        .getMediaInformation();
+    if (info == null) return null;
+    int? rateOf(String type) => int.tryParse(
+      info
+              .getStreams()
+              .where((s) => s.getType() == type)
+              .firstOrNull
+              ?.getBitrate() ??
+          '',
+    );
+    final picture = rateOf('video');
+    if (picture != null) return picture;
+    final total = int.tryParse(info.getBitrate() ?? '');
+    if (total == null) return null;
+    return total - (rateOf('audio') ?? 0);
+  }
+
   /// The rotation in degrees a video stream's [properties] give it.
   int _rotation(Map<dynamic, dynamic>? properties) {
     final sideData = properties?['side_data_list'];
@@ -584,7 +616,7 @@ class FfmpegMediaTools implements MediaTools {
     int cornerMargin = 0,
     int cornerFps = 30,
     void Function()? onRetry,
-  }) {
+  }) async {
     final cardInput = endCard == null ? null : 2;
     final cornerInput = corner == null ? null : (endCard == null ? 2 : 3);
     final graph = [
@@ -615,10 +647,12 @@ class FfmpegMediaTools implements MediaTools {
       '-i',
       pipe,
     ];
+    final source = await _videoBitrate(video);
     return _withEncoder(
       width * height,
       output,
       onRetry,
+      sourceBitrate: source,
       (codec) => _withFramePipes(
         (pipes) => [
           ..._clipArgs(clip),
@@ -652,23 +686,33 @@ class FfmpegMediaTools implements MediaTools {
   }
 
   /// Runs [encode] with the phone's H.264 encoder at a bitrate for
-  /// [pixels] a frame, then with ffmpeg's MPEG-4 encoder if that fails or
-  /// leaves [output] without a picture, calling [onRetry] before it starts
-  /// over. Once H.264 has failed, later calls go straight to MPEG-4.
+  /// [pixels] a frame, or near [sourceBitrate] when the picture comes from
+  /// a video, as [videoBitrate] gives it. Then with ffmpeg's MPEG-4 encoder
+  /// if that fails or leaves [output] without a picture, calling [onRetry]
+  /// before it starts over. Once H.264 has failed, later calls go straight
+  /// to MPEG-4.
   Future<void> _withEncoder(
     int pixels,
     File output,
     void Function()? onRetry,
-    Future<void> Function(List<String> codec) encode,
-  ) async {
-    const mpeg4 = ['-c:v', 'mpeg4', '-q:v', '3', '-pix_fmt', 'yuv420p'];
+    Future<void> Function(List<String> codec) encode, {
+    int? sourceBitrate,
+  }) async {
+    final bits = videoBitrate(pixels, sourceBitrate);
+    final mpeg4 = [
+      '-c:v',
+      'mpeg4',
+      ...sourceBitrate == null ? ['-q:v', '3'] : ['-b:v', '$bits'],
+      '-pix_fmt',
+      'yuv420p',
+    ];
     if (_hardwareH264 == false) return encode(mpeg4);
     try {
       await encode([
         '-c:v',
         'h264_mediacodec',
         '-b:v',
-        '${math.max(2000000, pixels * 3)}',
+        '$bits',
         '-g',
         '48',
         '-pix_fmt',

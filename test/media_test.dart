@@ -11,6 +11,7 @@ import 'package:thoth/srt.dart';
 import 'package:thoth/durations.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/library.dart';
+import 'package:thoth/media_tools.dart';
 import 'package:thoth/rechunk.dart';
 import 'package:thoth/transcription_job.dart';
 import 'package:thoth/trash.dart';
@@ -42,6 +43,15 @@ void main() {
   });
 
   tearDown(() => root.deleteSync(recursive: true));
+
+  test('video bitrate follows the source within limits', () {
+    const hd = 1280 * 720;
+    expect(videoBitrate(hd, null), hd * 3);
+    expect(videoBitrate(hd, 1000000), 1250000);
+    expect(videoBitrate(hd, 400000), 1000000);
+    expect(videoBitrate(hd, 8000000), hd * 3);
+    expect(videoBitrate(320 * 240, null), 2000000);
+  });
 
   test('familyBase strips a numeric suffix', () {
     expect(familyBase('talk'), 'talk');

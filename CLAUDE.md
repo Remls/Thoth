@@ -100,6 +100,8 @@ Transcription uploads the recording as it is when Gemini takes its format and it
 - Closures passed to `Isolate.run` must be created in top-level functions.
 - Nothing may declare `android.permission.CAMERA`, or the system camera intent stops working. After adding a package, run `aapt2 dump permissions` on the APK.
 - Release builds shrink resources. A drawable that code looks up by name must be listed in `android/app/src/main/res/raw/keep.xml`, or the lookup fails only in release builds.
+- The bundled ffmpeg has no `drawtext`, libass or PNG decoder. Shared videos get their subtitles and branding drawn in Dart and piped to ffmpeg as raw frames.
+- The H.264 MediaCodec encoder can finish without an error and write no video stream. `_withEncoder` in `media_tools.dart` checks the output and retries with mpeg4. Keep both paths.
 - `assets/fonts/Faruma.ttf` is a Thaana-only subset, so Latin text does not render in it.
 - Installing a build over a newer one fails with `INSTALL_FAILED_VERSION_DOWNGRADE`, and `flutter run` then uninstalls the app, which deletes its library.
 

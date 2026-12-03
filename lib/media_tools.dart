@@ -24,6 +24,9 @@ typedef MediaStreams = ({String format, String? audio, String? video});
 /// A stretch of silence, in seconds from the start of a file.
 typedef Silence = ({double start, double end});
 
+/// [length] seconds of a recording from [start].
+typedef Clip = ({double start, double length});
+
 final _silenceStart = RegExp(r'silence_start: (-?[\d.]+)');
 final _silenceEnd = RegExp(r'silence_end: ([\d.]+)');
 
@@ -114,6 +117,18 @@ abstract class MediaTools {
     double? length,
   });
 
+  /// Writes [clip] of [input] to [output]. Sound alone is copied as it is.
+  /// With a [picture], the picture is encoded as H.264 and the first sound
+  /// stream as AAC, so the cut falls where asked. [onRetry] is called
+  /// before it starts over with another encoder.
+  Future<void> trim(
+    File input,
+    File output, {
+    required Clip clip,
+    required bool picture,
+    void Function()? onRetry,
+  });
+
   /// The loudness of [length] seconds of [file]'s first sound stream from
   /// [start], [fps] values a second, as [levelsFromPcm] gives it.
   Future<List<double>> levels(
@@ -125,14 +140,16 @@ abstract class MediaTools {
 
   /// Writes an MP4 to [output] from the raw RGBA pictures that [frames]
   /// gives, [size] pixels square at [fps] a second, as H.264 with the first
-  /// sound stream of [audio] as AAC. [frames] may be called again to start
-  /// over with another encoder, after [onRetry] is called.
+  /// sound stream of [audio] as AAC, only its [clip] when given. [frames]
+  /// may be called again to start over with another encoder, after
+  /// [onRetry] is called.
   Future<void> encodeVideo({
     required Stream<Uint8List> Function() frames,
     required int size,
     required int fps,
     required File audio,
     required File output,
+    Clip? clip,
     void Function()? onRetry,
   });
 
@@ -140,7 +157,7 @@ abstract class MediaTools {
   /// as it plays, or null when it has none.
   Future<({int width, int height})?> videoSize(File file);
 
-  /// Writes an MP4 to [output] of [video] scaled to [width] by [height]
+  /// Writes an MP4 to [output] of [video], only its [clip] when given, scaled to [width] by [height]
   /// with a band [band] pixels tall laid over its bottom. [frames] gives the
   /// band's raw RGBA pictures, with straight alpha, at [fps] a second. With
   /// [corner], raw RGBA pictures [cornerSize] pixels square at [cornerFps]
@@ -160,6 +177,7 @@ abstract class MediaTools {
     required int fps,
     required Stream<Uint8List> Function() frames,
     required bool hasSound,
+    Clip? clip,
     Uint8List? endCard,
     double endSeconds = 0,
     Stream<Uint8List> Function()? corner,
@@ -349,6 +367,62 @@ class FfmpegMediaTools implements MediaTools {
   }
 
   @override
+  Future<void> trim(
+    File input,
+    File output, {
+    required Clip clip,
+    required bool picture,
+    void Function()? onRetry,
+  }) async {
+    if (!picture) {
+      await _run([
+        ..._clipArgs(clip),
+        '-i',
+        input.path,
+        '-map',
+        '0:a:0',
+        '-c',
+        'copy',
+        output.path,
+      ], 'trimming');
+      return;
+    }
+    final size = await videoSize(input);
+    await _withEncoder(
+      (size?.width ?? 1280) * (size?.height ?? 720),
+      output,
+      onRetry,
+      (codec) => _run([
+        ..._clipArgs(clip),
+        '-i',
+        input.path,
+        '-map',
+        '0:v:0',
+        '-map',
+        '0:a:0?',
+        ...codec,
+        '-c:a',
+        'aac',
+        '-b:a',
+        '160k',
+        '-movflags',
+        '+faststart',
+        output.path,
+      ], 'trimming'),
+    );
+  }
+
+  /// Input options that read only [clip] of the next input.
+  List<String> _clipArgs(Clip? clip) => clip == null
+      ? const []
+      : [
+          '-ss',
+          clip.start.toStringAsFixed(3),
+          '-t',
+          clip.length.toStringAsFixed(3),
+        ];
+
+  @override
   Future<List<double>> levels(
     File file, {
     required double start,
@@ -389,6 +463,7 @@ class FfmpegMediaTools implements MediaTools {
     required int fps,
     required File audio,
     required File output,
+    Clip? clip,
     void Function()? onRetry,
   }) => _withEncoder(
     size * size,
@@ -406,6 +481,7 @@ class FfmpegMediaTools implements MediaTools {
         '$fps',
         '-i',
         pipes.single,
+        ..._clipArgs(clip),
         '-i',
         audio.path,
         '-map',
@@ -467,6 +543,7 @@ class FfmpegMediaTools implements MediaTools {
     required int fps,
     required Stream<Uint8List> Function() frames,
     required bool hasSound,
+    Clip? clip,
     Uint8List? endCard,
     double endSeconds = 0,
     Stream<Uint8List> Function()? corner,
@@ -511,6 +588,7 @@ class FfmpegMediaTools implements MediaTools {
       onRetry,
       (codec) => _withFramePipes(
         (pipes) => [
+          ..._clipArgs(clip),
           '-i',
           video.path,
           ...raw(pipes[0], width, band, fps),

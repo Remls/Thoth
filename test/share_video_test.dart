@@ -11,6 +11,7 @@ import 'package:thoth/media_tools.dart';
 import 'package:thoth/share_video.dart';
 import 'package:thoth/srt.dart';
 import 'package:thoth/theme.dart';
+import 'package:thoth/trim.dart';
 
 import 'fake_media_tools.dart';
 
@@ -238,4 +239,53 @@ void main() {
       expect(media.cornerFrames, watermark == Watermark.icon ? 90 : 0);
     });
   }
+
+  testWidgets('a trimmed audio recording makes only the kept part', (
+    tester,
+  ) async {
+    final rec = touch('a.mp3', 'abcdefghij');
+    final media = FakeMediaTools();
+    final job = AudioVideoJob(
+      library: library,
+      recording: library.describe(rec),
+      languages: LanguageList(root),
+      media: media,
+      video: File(p.join(root.path, 'out.mp4')),
+      colors: darkVariant(appColorScheme(Brightness.dark)),
+      trim: TrimRange(15, 40, 100),
+    );
+    await tester.runAsync(job.run);
+
+    expect(job.state, JobState.done, reason: job.error);
+    expect(media.calls, [
+      'duration a.mp3',
+      'levels a.mp3 1.5 2.5',
+      'encode a.mp3 720 $videoFps clip 1.5 2.5',
+    ]);
+    expect(media.frameSizes, hasLength(60));
+  });
+
+  testWidgets('a trimmed video makes only the kept part', (tester) async {
+    final rec = touch('a.mp4', 'abcdefghij');
+    final media = FakeMediaTools();
+    final job = VideoSubtitlesJob(
+      library: library,
+      recording: library.describe(rec),
+      languages: LanguageList(root),
+      media: media,
+      video: File(p.join(root.path, 'out.mp4')),
+      colors: darkVariant(appColorScheme(Brightness.dark)),
+      watermark: Watermark.icon,
+      trim: TrimRange(15, 40, 100),
+    );
+    await tester.runAsync(job.run);
+
+    expect(job.state, JobState.done, reason: job.error);
+    expect(
+      media.calls.last,
+      'burn a.mp4 64x36 14 10 sound clip 1.5 2.5 corner 2 0 30',
+    );
+    expect(media.frameSizes, hasLength(25));
+    expect(media.cornerFrames, 75);
+  });
 }

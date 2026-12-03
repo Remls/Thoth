@@ -1,0 +1,807 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'languages.dart';
+import 'media_tools.dart';
+import 'playback.dart';
+import 'sheet.dart';
+import 'srt.dart';
+import 'trim.dart';
+
+/// How far either side of a moved marker its preview plays, in tenths.
+const _previewTenths = 10;
+
+/// A set of lines the trim screen can show: the transcript or a
+/// translation, named for the picker.
+typedef TrimLines = ({String name, List<Cue> lines, Language language});
+
+/// Lets the user pick the part of [file] to keep: by typing its start and
+/// end, by dragging two markers over its loudness, or by tapping its first
+/// and last line in one of [tracks], starting with [initialTrack]. Pops
+/// with the [TrimRange] picked. [player] plays the range, after loading
+/// [file] into it when [loadPlayer].
+class TrimScreen extends StatefulWidget {
+  const TrimScreen({
+    super.key,
+    required this.file,
+    required this.initial,
+    required this.tracks,
+    this.initialTrack = 0,
+    required this.media,
+    required this.player,
+    this.loadPlayer = false,
+  });
+
+  final File file;
+  final TrimRange initial;
+  final List<TrimLines> tracks;
+  final int initialTrack;
+  final MediaTools media;
+  final Playback player;
+  final bool loadPlayer;
+
+  @override
+  State<TrimScreen> createState() => _TrimScreenState();
+}
+
+/// What a change to the range moved.
+enum _Moved { start, end, both }
+
+class _TrimScreenState extends State<TrimScreen> {
+  late TrimRange _range = widget.initial;
+  late int _track = widget.initialTrack;
+  int? _anchor;
+  List<double>? _levels;
+
+  final _startField = TextEditingController();
+  final _endField = TextEditingController();
+  final _startFocus = FocusNode();
+  final _endFocus = FocusNode();
+
+  StreamSubscription<Duration>? _positions;
+  bool _loaded = false;
+
+  /// Where Play starts, in tenths, always inside the range.
+  late int _cursor = _range.start;
+
+  /// Where the cursor goes back to when playing from it reaches the end, or
+  /// null when the cursor is not following playback.
+  int? _cursorFrom;
+
+  /// Where the playing part stops, in tenths, or null when nothing plays.
+  int? _stopAt;
+
+  /// Where playback is, in tenths, while a preview plays.
+  int? _live;
+
+  /// Waits for edits to settle before playing them.
+  Timer? _replay;
+
+  int get _total => _range.total;
+
+  List<Cue> get _lines =>
+      widget.tracks.isEmpty ? const [] : widget.tracks[_track].lines;
+
+  Future<void> _pickTrack() async {
+    final picked = await showSheet<int>(
+      context,
+      builder: (context) => SheetBody(
+        title: 'Lines',
+        children: [
+          for (final (i, track) in widget.tracks.indexed)
+            SheetOption(
+              title: track.name,
+              selected: i == _track,
+              onTap: () => Navigator.pop(context, i),
+            ),
+        ],
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _track = picked;
+        _anchor = null;
+      });
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _showTimes();
+    _startFocus.addListener(() {
+      if (!_startFocus.hasFocus) _showTimes();
+    });
+    _endFocus.addListener(() {
+      if (!_endFocus.hasFocus) _showTimes();
+    });
+    _positions = widget.player.positionStream.listen(_onPosition);
+    _loaded = !widget.loadPlayer;
+    unawaited(_loadLevels());
+  }
+
+  @override
+  void dispose() {
+    _replay?.cancel();
+    unawaited(_positions?.cancel());
+    if (widget.loadPlayer) {
+      unawaited(widget.player.dispose());
+    } else if (_stopAt != null) {
+      unawaited(widget.player.pause());
+    }
+    _startField.dispose();
+    _endField.dispose();
+    _startFocus.dispose();
+    _endFocus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadLevels() async {
+    final seconds = _total / 10;
+    final fps = (600 / seconds).ceil().clamp(1, 24);
+    try {
+      final raw = await widget.media.levels(
+        widget.file,
+        start: 0,
+        length: seconds,
+        fps: fps,
+      );
+      if (mounted) setState(() => _levels = raw);
+    } on MediaException {
+      if (mounted) setState(() => _levels = const []);
+    }
+  }
+
+  void _showTimes() {
+    if (!_startFocus.hasFocus) _startField.text = formatTenths(_range.start);
+    if (!_endFocus.hasFocus) _endField.text = formatTenths(_range.end);
+  }
+
+  int _inRange(int tenths) => tenths.clamp(_range.start, _range.end - 1);
+
+  void _set(TrimRange range) {
+    setState(() {
+      _range = range;
+      _anchor = null;
+      _cursor = _inRange(_cursor);
+      _showTimes();
+    });
+  }
+
+  /// Plays what [moved] changed once edits stop for a moment, or at once
+  /// when not [settle].
+  void _replayAfter(_Moved moved, {bool settle = false}) {
+    _replay?.cancel();
+    void play() => switch (moved) {
+      _Moved.start => _preview(_range.start),
+      _Moved.end => _preview(_range.end),
+      _Moved.both => _playFrom(_range.start),
+    };
+    if (settle) {
+      _replay = Timer(const Duration(milliseconds: 600), play);
+    } else {
+      play();
+    }
+  }
+
+  void _typed(String text, {required bool start}) {
+    final tenths = parseTenths(text);
+    if (tenths == null) return;
+    _set(start ? _range.withStart(tenths) : _range.withEnd(tenths));
+    _replayAfter(start ? _Moved.start : _Moved.end, settle: true);
+  }
+
+  void _nudge(int by, {required bool start}) {
+    _set(
+      start
+          ? _range.withStart(_range.start + by)
+          : _range.withEnd(_range.end + by),
+    );
+    _replayAfter(start ? _Moved.start : _Moved.end, settle: true);
+  }
+
+  void _tapLine(int i) {
+    final anchor = _anchor;
+    final next = TrimRange.lines(_lines, anchor ?? i, i, _total);
+    _set(next);
+    setState(() => _cursor = next.start);
+    if (anchor == null) setState(() => _anchor = i);
+    _replayAfter(_Moved.both);
+  }
+
+  void _reset() {
+    _set(TrimRange(0, _total, _total));
+    _replayAfter(_Moved.both);
+  }
+
+  void _dragMarker(int tenths, {required bool start}) {
+    final snapped = snapToLines(tenths, _lines, start: start);
+    _set(start ? _range.withStart(snapped) : _range.withEnd(snapped));
+  }
+
+  void _grabCursor() {
+    _replay?.cancel();
+    if (_stopAt != null) unawaited(_stop());
+  }
+
+  void _dragCursor(int tenths) => setState(() => _cursor = _inRange(tenths));
+
+  /// Plays from [tenths], kept inside the range, to the range's end, with
+  /// the cursor following and going back there at the end.
+  void _playFrom(int tenths) {
+    _replay?.cancel();
+    final from = _inRange(tenths);
+    setState(() {
+      _cursor = from;
+      _cursorFrom = from;
+      _live = null;
+    });
+    unawaited(_play(from, _range.end));
+  }
+
+  void _preview(int tenths) {
+    setState(() => _cursorFrom = null);
+    unawaited(
+      _play(
+        math.max(0, tenths - _previewTenths),
+        math.min(_total, tenths + _previewTenths),
+      ),
+    );
+  }
+
+  Future<void> _play(int from, int to) async {
+    final player = widget.player;
+    if (!_loaded) {
+      try {
+        await player.load(
+          widget.file,
+          label: (id: widget.file.path, title: 'Trim', album: null),
+        );
+      } on PlaybackException {
+        return;
+      }
+      _loaded = true;
+    }
+    if (!mounted) return;
+    setState(() => _stopAt = to);
+    await player.seek(Duration(milliseconds: from * 100));
+    await player.play();
+  }
+
+  Future<void> _stop({bool ended = false}) async {
+    _replay?.cancel();
+    setState(() {
+      final from = _cursorFrom;
+      if (ended && from != null) _cursor = from;
+      _cursorFrom = null;
+      _stopAt = null;
+      _live = null;
+    });
+    await widget.player.pause();
+  }
+
+  void _onPosition(Duration position) {
+    final stopAt = _stopAt;
+    if (stopAt == null || !mounted) return;
+    final tenths = position.inMilliseconds ~/ 100;
+    if (tenths >= stopAt) {
+      unawaited(_stop(ended: true));
+    } else if (_cursorFrom != null) {
+      setState(() => _cursor = _inRange(tenths));
+    } else {
+      setState(() => _live = tenths);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final timeStyle = theme.textTheme.labelMedium?.copyWith(
+      color: scheme.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Trim'),
+        actions: [
+          IconButton(
+            tooltip: 'Whole recording',
+            onPressed: _range.isWhole ? null : _reset,
+            icon: const Icon(Icons.restart_alt),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, _range),
+            child: const Text('Done'),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: .stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _TimeField(
+                    label: 'Start',
+                    controller: _startField,
+                    focus: _startFocus,
+                    onChanged: (t) => _typed(t, start: true),
+                    onNudge: (by) => _nudge(by, start: true),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _TimeField(
+                    label: 'End',
+                    controller: _endField,
+                    focus: _endFocus,
+                    onChanged: (t) => _typed(t, start: false),
+                    onNudge: (by) => _nudge(by, start: false),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+            child: _Timeline(
+              levels: _levels,
+              range: _range,
+              cursor: _cursor,
+              live: _live,
+              onTap: _playFrom,
+              onMarker: _dragMarker,
+              onMarkerEnd: (start) =>
+                  _replayAfter(start ? _Moved.start : _Moved.end),
+              onCursorStart: _grabCursor,
+              onCursor: _dragCursor,
+              onCursorEnd: () => _playFrom(_cursor),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 56,
+                  child: Text(formatTenths(0), style: timeStyle),
+                ),
+                Expanded(
+                  child: Center(
+                    child: FilledButton.tonalIcon(
+                      onPressed: _stopAt != null
+                          ? _stop
+                          : () => _playFrom(_cursor),
+                      icon: Icon(
+                        _stopAt != null ? Icons.stop : Icons.play_arrow,
+                      ),
+                      label: Text(formatTenths(_range.end - _range.start)),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 56,
+                  child: Text(
+                    formatTenths(_total),
+                    textAlign: .end,
+                    style: timeStyle,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          if (widget.tracks.isEmpty)
+            Expanded(
+              child: Center(
+                child: Text(
+                  'No transcript or translation',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            )
+          else ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: PickerButton(
+                  label: widget.tracks[_track].name,
+                  onPressed: widget.tracks.length > 1 ? _pickTrack : null,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Directionality(
+                textDirection: widget.tracks[_track].language.rtl ? .rtl : .ltr,
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(8),
+                  itemCount: _lines.length,
+                  itemBuilder: (context, i) => _LineRow(
+                    cue: _lines[i],
+                    cover: lineCover(_lines[i], _range),
+                    anchor: _anchor == i,
+                    language: widget.tracks[_track].language,
+                    onTap: () => _tapLine(i),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TimeField extends StatelessWidget {
+  const _TimeField({
+    required this.label,
+    required this.controller,
+    required this.focus,
+    required this.onChanged,
+    required this.onNudge,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final FocusNode focus;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<int> onNudge;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      focusNode: focus,
+      onChanged: onChanged,
+      onSubmitted: (_) => focus.unfocus(),
+      keyboardType: TextInputType.datetime,
+      textAlign: .center,
+      style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+        contentPadding: const EdgeInsets.symmetric(vertical: 16),
+        prefixIcon: IconButton(
+          tooltip: '$label back a tenth',
+          onPressed: () => onNudge(-1),
+          icon: const Icon(Icons.remove),
+        ),
+        suffixIcon: IconButton(
+          tooltip: '$label forward a tenth',
+          onPressed: () => onNudge(1),
+          icon: const Icon(Icons.add),
+        ),
+      ),
+    );
+  }
+}
+
+/// The recording's loudness, scaled to its loudest point, with the kept
+/// part between two markers and the [cursor] where Play starts. Tapping
+/// calls [onTap]. Dragging from near a marker's handle moves that marker,
+/// and dragging anywhere else moves the cursor.
+class _Timeline extends StatefulWidget {
+  const _Timeline({
+    required this.levels,
+    required this.range,
+    required this.cursor,
+    required this.live,
+    required this.onTap,
+    required this.onMarker,
+    required this.onMarkerEnd,
+    required this.onCursorStart,
+    required this.onCursor,
+    required this.onCursorEnd,
+  });
+
+  final List<double>? levels;
+  final TrimRange range;
+  final int cursor;
+
+  /// Where a preview is playing, in tenths.
+  final int? live;
+  final ValueChanged<int> onTap;
+  final void Function(int tenths, {required bool start}) onMarker;
+  final ValueChanged<bool> onMarkerEnd;
+  final VoidCallback onCursorStart;
+  final ValueChanged<int> onCursor;
+  final VoidCallback onCursorEnd;
+
+  @override
+  State<_Timeline> createState() => _TimelineState();
+}
+
+/// What a drag on the timeline moves.
+enum _Grab { start, end, cursor }
+
+class _TimelineState extends State<_Timeline> {
+  static const _height = 96.0;
+  static const _reach = 32.0;
+
+  _Grab? _grab;
+
+  int _tenthsAt(double x, double width) =>
+      (x / width * widget.range.total).round().clamp(0, widget.range.total);
+
+  double _x(int tenths, double width) => tenths / widget.range.total * width;
+
+  void _begin(Offset at, double width) {
+    final r = widget.range;
+    final toStart = (at.dx - _x(r.start, width)).abs();
+    final toEnd = (at.dx - _x(r.end, width)).abs();
+    final low = at.dy > _height - _TimelinePainter.handleZone;
+    if (low && math.min(toStart, toEnd) <= _reach) {
+      _grab = toStart <= toEnd ? _Grab.start : _Grab.end;
+    } else {
+      _grab = _Grab.cursor;
+      widget.onCursorStart();
+    }
+    _move(at.dx, width);
+  }
+
+  void _move(double x, double width) {
+    final t = _tenthsAt(x, width);
+    switch (_grab) {
+      case _Grab.start:
+        widget.onMarker(t, start: true);
+      case _Grab.end:
+        widget.onMarker(t, start: false);
+      case _Grab.cursor:
+        widget.onCursor(t);
+      case null:
+    }
+  }
+
+  void _end() {
+    switch (_grab) {
+      case _Grab.start:
+        widget.onMarkerEnd(true);
+      case _Grab.end:
+        widget.onMarkerEnd(false);
+      case _Grab.cursor:
+        widget.onCursorEnd();
+      case null:
+    }
+    _grab = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return GestureDetector(
+          behavior: .opaque,
+          onTapUp: (d) => widget.onTap(_tenthsAt(d.localPosition.dx, width)),
+          onHorizontalDragStart: (d) => _begin(d.localPosition, width),
+          onHorizontalDragUpdate: (d) => _move(d.localPosition.dx, width),
+          onHorizontalDragEnd: (_) => _end(),
+          onHorizontalDragCancel: _end,
+          child: SizedBox(
+            height: _height,
+            child: CustomPaint(
+              painter: _TimelinePainter(
+                levels: widget.levels,
+                range: widget.range,
+                cursor: widget.cursor,
+                live: widget.live,
+                kept: scheme.primary,
+                cut: scheme.outlineVariant,
+                cursorColor: scheme.onSurface,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _TimelinePainter extends CustomPainter {
+  _TimelinePainter({
+    required this.levels,
+    required this.range,
+    required this.cursor,
+    required this.live,
+    required this.kept,
+    required this.cut,
+    required this.cursorColor,
+  });
+
+  final List<double>? levels;
+  final TrimRange range;
+  final int cursor;
+  final int? live;
+  final Color kept;
+  final Color cut;
+  final Color cursorColor;
+
+  static const _bar = 3.0;
+  static const _gap = 1.0;
+  static const _handle = 8.0;
+  static const _tab = 12.0;
+
+  /// How far up from the bottom a marker's handle can be grabbed.
+  static const handleZone = 32.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final top = _tab + 2;
+    final bottom = size.height - _handle * 2 - 4;
+    final middle = (top + bottom) / 2;
+    final waveHeight = bottom - top;
+    final count = (size.width / (_bar + _gap)).floor();
+    final values = levels ?? const <double>[];
+    final loudest = values.fold(0.0, math.max);
+    final paint = Paint();
+    double x(int tenths) => tenths / range.total * size.width;
+    for (var i = 0; i < count; i++) {
+      final left = i * (_bar + _gap);
+      var level = 0.0;
+      if (values.isNotEmpty) {
+        final from = (i * values.length / count).floor();
+        final to = math.max(from + 1, ((i + 1) * values.length / count).ceil());
+        for (var j = from; j < math.min(to, values.length); j++) {
+          level = math.max(level, values[j]);
+        }
+      }
+      final scaled = loudest > 0 ? level / loudest : 0.0;
+      final h = math.max(2.0, scaled * waveHeight);
+      final centre = left + _bar / 2;
+      final inside = centre >= x(range.start) && centre <= x(range.end);
+      paint.color = inside ? kept : cut;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(centre, middle),
+            width: _bar,
+            height: h,
+          ),
+          const Radius.circular(1.5),
+        ),
+        paint,
+      );
+    }
+    final markerPaint = Paint()..color = kept;
+    for (final t in [range.start, range.end]) {
+      final mx = x(t);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(mx - 1.5, top, mx + 1.5, bottom + 8),
+          const Radius.circular(1.5),
+        ),
+        markerPaint,
+      );
+      canvas.drawCircle(
+        Offset(mx, size.height - _handle),
+        _handle,
+        markerPaint,
+      );
+    }
+    final cursorPaint = Paint()..color = cursorColor;
+    final cx = x(cursor);
+    canvas.drawRect(Rect.fromLTRB(cx - 1, 2, cx + 1, bottom), cursorPaint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(cx, _tab / 2), width: 14, height: _tab),
+        const Radius.circular(3),
+      ),
+      cursorPaint,
+    );
+    final at = live;
+    if (at != null) {
+      final lx = x(at);
+      canvas.drawLine(
+        Offset(lx, top),
+        Offset(lx, bottom),
+        Paint()
+          ..color = cursorColor.withValues(alpha: 0.5)
+          ..strokeWidth = 1.5,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TimelinePainter old) =>
+      old.levels != levels ||
+      old.range != range ||
+      old.cursor != cursor ||
+      old.live != live ||
+      old.kept != kept ||
+      old.cut != cut ||
+      old.cursorColor != cursorColor;
+}
+
+class _LineRow extends StatelessWidget {
+  const _LineRow({
+    required this.cue,
+    required this.cover,
+    required this.anchor,
+    required this.language,
+    required this.onTap,
+  });
+
+  final Cue cue;
+  final LineCover cover;
+  final bool anchor;
+  final Language language;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final text = cue.items.map((i) => i.text).join('\n');
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final background = switch (cover) {
+      LineCover.inside => scheme.secondaryContainer,
+      LineCover.partly => scheme.secondaryContainer.withValues(alpha: 0.4),
+      LineCover.outside => Colors.transparent,
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Material(
+        color: background,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: anchor
+              ? BorderSide(color: scheme.primary, width: 1.5)
+              : BorderSide.none,
+        ),
+        clipBehavior: .antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            child: Row(
+              crossAxisAlignment: .start,
+              children: [
+                SizedBox(
+                  width: 52,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      formatClock(cue.start),
+                      textDirection: .ltr,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    text,
+                    textDirection: lineIsRtl(text, rtl: rtl) ? .rtl : .ltr,
+                    textAlign: rtl ? .right : .left,
+                    textScaler: TextScaler.linear(language.textScale),
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      height: 1.5,
+                      color: cover == LineCover.inside
+                          ? scheme.onSecondaryContainer
+                          : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

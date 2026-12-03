@@ -24,6 +24,7 @@ import 'srt.dart';
 import 'text_generator.dart';
 import 'text_jobs.dart';
 import 'transcript_edits.dart';
+import 'trim.dart';
 import 'transcription_job.dart';
 
 const playbackSpeeds = [0.5, 1.0, 1.25, 1.5, 2.0];
@@ -524,6 +525,7 @@ class Session extends ChangeNotifier {
     SubtitleTrack? subtitles,
     bool readings = false,
     Watermark watermark = Watermark.full,
+    TrimRange? trim,
   }) {
     final job = AudioVideoJob(
       library: library,
@@ -535,6 +537,7 @@ class Session extends ChangeNotifier {
       subtitles: subtitles,
       readings: readings,
       watermark: watermark,
+      trim: trim,
     );
     _start(JobKind.video, recording.relPath, job);
     return job;
@@ -550,6 +553,7 @@ class Session extends ChangeNotifier {
     required ColorScheme colors,
     bool readings = false,
     Watermark watermark = Watermark.full,
+    TrimRange? trim,
   }) {
     final job = VideoSubtitlesJob(
       library: library,
@@ -561,6 +565,7 @@ class Session extends ChangeNotifier {
       colors: colors,
       readings: readings,
       watermark: watermark,
+      trim: trim,
     );
     _start(JobKind.video, recording.relPath, job);
     return job;

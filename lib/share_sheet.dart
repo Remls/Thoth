@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -15,7 +16,10 @@ import 'share_parts.dart';
 import 'share_preview.dart';
 import 'share_video.dart';
 import 'sheet.dart';
+import 'playback.dart';
 import 'theme.dart';
+import 'trim.dart';
+import 'trim_screen.dart';
 
 const _zipMimeType = 'application/zip';
 
@@ -83,6 +87,7 @@ Future<void> showShareSheet(
           :final subtitles,
           :final readings,
           :final watermark,
+          :final trim,
         )
         when asVideo ||
             subtitles != null ||
@@ -94,7 +99,11 @@ Future<void> showShareSheet(
         subtitles,
         readings: readings,
         watermark: watermark,
+        trim: trim,
       );
+      return;
+    case RecordingShareOptions(:final trim?):
+      await _shareTrimmed(context, recording, trim);
       return;
     case RecordingShareOptions():
       choice = (kind: ShareKind.recording, lang: null, format: null);
@@ -149,6 +158,7 @@ Future<void> _shareAsVideo(
   SubtitleTrack? subtitles, {
   required bool readings,
   required Watermark watermark,
+  TrimRange? trim,
 }) async {
   final video = File(
     p.join((await _shareOutDir()).path, '${recording.name}.mp4'),
@@ -163,6 +173,7 @@ Future<void> _shareAsVideo(
       colors: darkVariant(Theme.of(context).colorScheme),
       readings: readings,
       watermark: watermark,
+      trim: trim,
     );
   } else {
     job = session.startAudioVideo(
@@ -172,6 +183,7 @@ Future<void> _shareAsVideo(
       subtitles: subtitles,
       readings: readings,
       watermark: watermark,
+      trim: trim,
     );
   }
   await showJobProgress(context, job, title: 'Making video');
@@ -185,6 +197,41 @@ Future<void> _shareAsVideo(
       _showMessage(context, 'Could not make the video: ${job.error}');
     default:
   }
+}
+
+/// Cuts [recording] to [trim] behind a progress dialog, then sends the cut
+/// to another app.
+Future<void> _shareTrimmed(
+  BuildContext context,
+  Recording recording,
+  TrimRange trim,
+) async {
+  final picture = recording.isVideo;
+  final out = File(
+    p.join(
+      (await _shareOutDir()).path,
+      '${recording.name}${picture ? '.mp4' : p.extension(recording.file.path)}',
+    ),
+  );
+  if (!context.mounted) return;
+  try {
+    await runWithProgressDialog(
+      context,
+      'Trimming',
+      (_) => FfmpegMediaTools().trim(
+        recording.file,
+        out,
+        clip: trim.clip,
+        picture: picture,
+      ),
+    );
+  } on Exception catch (e) {
+    if (context.mounted) _showMessage(context, 'Could not trim it: $e');
+    return;
+  }
+  await SharePlus.instance.share(
+    ShareParams(files: [XFile(out.path, mimeType: mediaMimeType(out.path))]),
+  );
 }
 
 /// The share sheet's steps: the piece, then its language when there is more
@@ -215,6 +262,9 @@ class _ShareSheetState extends State<_ShareSheet> {
   bool? _readings;
 
   Watermark _watermark = Watermark.full;
+
+  /// The part of the recording to share, or null for all of it.
+  TrimRange? _trim;
 
   /// Whether the language step was shown, so going back returns to it.
   bool _pickedLang = false;
@@ -355,6 +405,47 @@ class _ShareSheetState extends State<_ShareSheet> {
     if (picked != null && mounted) setState(() => _subtitles = picked.$1);
   }
 
+  String _trackName(SubtitleTrack track) => track.isTranscript
+      ? 'Transcript (${_name(widget.recording.lang)})'
+      : 'Translation (${_name(track.lang!)})';
+
+  Future<void> _openTrim() async {
+    final session = widget.session;
+    final recording = widget.recording;
+    final seconds =
+        session.durations.of(recording) ??
+        await _previewMedia.duration(recording.file);
+    if (seconds == null || !mounted) return;
+    final open = session.recording?.file.path == recording.file.path;
+    final tracks = subtitleTracks(session.library, recording.file);
+    final picked = await Navigator.push<TrimRange>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TrimScreen(
+          file: recording.file,
+          initial: _trim ?? TrimRange.whole(seconds),
+          tracks: [
+            for (final track in tracks)
+              (
+                name: _trackName(track),
+                lines: subtitleCues(session.library, recording.file, track),
+                language: session.languages.resolve(
+                  track.lang ?? recording.lang,
+                ),
+              ),
+          ],
+          initialTrack: math.max(0, tracks.indexWhere((t) => t == _subtitles)),
+          media: FfmpegMediaTools(),
+          player: open ? session.player : JustAudioPlayback(),
+          loadPlayer: !open,
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => _trim = picked.isWhole ? null : picked);
+    }
+  }
+
   Widget _recordingStep() {
     final recording = widget.recording;
     final library = widget.session.library;
@@ -372,11 +463,8 @@ class _ShareSheetState extends State<_ShareSheet> {
     final readings =
         hasReadings && (_readings ?? widget.session.settings.readings);
 
-    String trackName(SubtitleTrack? track) => track == null
-        ? 'None'
-        : track.isTranscript
-        ? 'Transcript (${_name(recording.lang)})'
-        : 'Translation (${_name(track.lang!)})';
+    String trackName(SubtitleTrack? track) =>
+        track == null ? 'None' : _trackName(track);
 
     return SheetBody(
       title: 'Share recording',
@@ -390,9 +478,35 @@ class _ShareSheetState extends State<_ShareSheet> {
           subtitles: subtitles,
           readings: readings,
           watermark: _watermark,
+          trim: _trim,
         ),
       ),
       children: [
+        ListTile(
+          leading: const Icon(Icons.content_cut),
+          title: const Text('Trim'),
+          trailing: Row(
+            mainAxisSize: .min,
+            children: [
+              Text(
+                switch (_trim) {
+                  null => 'Whole recording',
+                  final t =>
+                    '${formatTenths(t.start)} to ${formatTenths(t.end)}',
+                },
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const Icon(Icons.chevron_right),
+            ],
+          ),
+          onTap: _openTrim,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
         if (!recording.isVideo)
           SwitchListTile(
             value: _asVideo,
@@ -506,6 +620,7 @@ class _ShareSheetState extends State<_ShareSheet> {
               subtitles: subtitles,
               readings: readings,
               watermark: _watermark,
+              trim: _trim,
             )),
             icon: const Icon(Icons.share_outlined),
             label: Text(makesVideo ? 'Make video and share' : 'Share'),

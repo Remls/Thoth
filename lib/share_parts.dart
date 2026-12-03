@@ -30,6 +30,11 @@ List<ShareFormat> formatsFor(ShareKind kind) => switch (kind) {
   _ => const [],
 };
 
+/// The MIME type of the recording at [path], by its extension.
+String mediaMimeType(String path) =>
+    _mediaMimeTypes[p.extension(path).toLowerCase()] ??
+    'application/octet-stream';
+
 /// What a share hands to the system: a file, or plain text.
 class SharePayload {
   const SharePayload.file(File this.file, String this.mimeType) : text = null;
@@ -105,11 +110,7 @@ SharePayload buildSharePayload(
 
   final kind = choice.kind;
   if (kind == ShareKind.recording) {
-    return SharePayload.file(
-      recording,
-      _mediaMimeTypes[p.extension(recording.path).toLowerCase()] ??
-          'application/octet-stream',
-    );
+    return SharePayload.file(recording, mediaMimeType(recording.path));
   }
   if (kind == ShareKind.everything) {
     throw UnsupportedError(

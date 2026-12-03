@@ -1,0 +1,135 @@
+import 'dart:math' as math;
+
+import 'media_tools.dart';
+import 'srt.dart';
+
+int _ms(double seconds) => (seconds * 1000).round();
+
+/// [seconds] in whole tenths, rounded down.
+int tenthsDown(double seconds) => _ms(seconds) ~/ 100;
+
+/// [seconds] in whole tenths, rounded up.
+int tenthsUp(double seconds) => (_ms(seconds) + 99) ~/ 100;
+
+/// The part of a recording [total] tenths of a second long that runs from
+/// [start] to [end], in tenths of a second. It is at least a tenth long.
+class TrimRange {
+  TrimRange(int start, int end, this.total)
+    : start = start.clamp(0, total - 1),
+      end = end.clamp(start.clamp(0, total - 1) + 1, total);
+
+  /// The whole of a recording [seconds] long.
+  factory TrimRange.whole(double seconds) {
+    final total = math.max(1, tenthsUp(seconds));
+    return TrimRange(0, total, total);
+  }
+
+  /// From the start of line [first] to the end of line [last] of [cues], in
+  /// either order, widened to whole tenths.
+  factory TrimRange.lines(List<Cue> cues, int first, int last, int total) {
+    final (a, b) = first <= last ? (first, last) : (last, first);
+    return TrimRange(tenthsDown(cues[a].start), tenthsUp(cues[b].end), total);
+  }
+
+  final int start;
+  final int end;
+  final int total;
+
+  bool get isWhole => start == 0 && end == total;
+
+  /// This range with its start at [tenths], kept a tenth before its end.
+  TrimRange withStart(int tenths) =>
+      TrimRange(tenths.clamp(0, end - 1), end, total);
+
+  /// This range with its end at [tenths], kept a tenth after its start.
+  TrimRange withEnd(int tenths) => TrimRange(start, tenths, total);
+
+  Clip get clip => (start: start / 10, length: (end - start) / 10);
+
+  @override
+  bool operator ==(Object other) =>
+      other is TrimRange &&
+      other.start == start &&
+      other.end == end &&
+      other.total == total;
+
+  @override
+  int get hashCode => Object.hash(start, end, total);
+}
+
+/// [tenths] moved to the nearest start or end of a line in [cues] within
+/// [within] tenths, else unchanged. Line times are rounded outward, down
+/// for a range's [start] marker and up for its end marker.
+int snapToLines(
+  int tenths,
+  List<Cue> cues, {
+  required bool start,
+  int within = 3,
+}) {
+  var best = tenths;
+  var bestGap = within + 1;
+  for (final cue in cues) {
+    for (final t in [cue.start, cue.end]) {
+      final edge = start ? tenthsDown(t) : tenthsUp(t);
+      final gap = (edge - tenths).abs();
+      if (gap < bestGap) {
+        best = edge;
+        bestGap = gap;
+      }
+    }
+  }
+  return best;
+}
+
+enum LineCover { outside, partly, inside }
+
+/// How much of [cue] falls inside [range].
+LineCover lineCover(Cue cue, TrimRange range) {
+  final from = range.start * 100;
+  final to = range.end * 100;
+  final start = _ms(cue.start);
+  final end = _ms(cue.end);
+  if (end <= from || start >= to) return LineCover.outside;
+  if (start >= from && end <= to) return LineCover.inside;
+  return LineCover.partly;
+}
+
+/// The lines of [cues] that [range] keeps, timed from its start. Lines it
+/// cuts through are cut to fit, and lines that keep less than
+/// [minMs] milliseconds are left out.
+List<Cue> trimCues(List<Cue> cues, TrimRange range, {int minMs = 100}) {
+  final from = range.start * 100;
+  final to = range.end * 100;
+  final out = <Cue>[];
+  for (final cue in cues) {
+    final start = _ms(cue.start).clamp(from, to);
+    final end = _ms(cue.end).clamp(from, to);
+    if (end - start < minMs) continue;
+    out.add(Cue((start - from) / 1000, (end - from) / 1000, cue.items));
+  }
+  return out;
+}
+
+/// [tenths] as m:ss.t, or h:mm:ss.t from an hour up.
+String formatTenths(int tenths) {
+  final h = tenths ~/ 36000;
+  final m = (tenths % 36000) ~/ 600;
+  final s = (tenths % 600) ~/ 10;
+  final t = tenths % 10;
+  final ss = '${s.toString().padLeft(2, '0')}.$t';
+  return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$ss' : '$m:$ss';
+}
+
+final _timeText = RegExp(r'^(?:(?:(\d+):)?(\d+):)?(\d+)(?:\.(\d)\d*)?$');
+
+/// A time typed as s, m:ss or h:mm:ss with an optional tenth, in tenths,
+/// or null when it is not one.
+int? parseTenths(String text) {
+  final m = _timeText.firstMatch(text.trim());
+  if (m == null) return null;
+  final h = int.parse(m[1] ?? '0');
+  final min = int.parse(m[2] ?? '0');
+  final s = int.parse(m[3]!);
+  if (m[2] != null && s >= 60 || m[1] != null && min >= 60) return null;
+  return ((h * 60 + min) * 60 + s) * 10 + int.parse(m[4] ?? '0');
+}

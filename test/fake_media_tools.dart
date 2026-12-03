@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
@@ -94,6 +95,25 @@ class FakeMediaTools implements MediaTools {
     _record('split $start ${length ?? 'end'}');
   }
 
+  @override
+  Future<void> trim(
+    File input,
+    File output, {
+    required Clip clip,
+    required bool picture,
+    void Function()? onRetry,
+  }) async {
+    _record(
+      'trim ${p.basename(input.path)} ${clip.start} ${clip.length} '
+      '${picture ? 'picture' : 'sound'}',
+    );
+    final text = input.readAsStringSync();
+    final from = clip.start.toInt();
+    output.writeAsStringSync(
+      text.substring(from, math.min(text.length, from + clip.length.toInt())),
+    );
+  }
+
   /// What [levels] reports, by file name. Other files are silent.
   final levelsByName = <String, List<double>>{};
 
@@ -119,9 +139,10 @@ class FakeMediaTools implements MediaTools {
     required int fps,
     required File audio,
     required File output,
+    Clip? clip,
     void Function()? onRetry,
   }) async {
-    _record('encode ${p.basename(audio.path)} $size $fps');
+    _record('encode ${p.basename(audio.path)} $size $fps${_clip(clip)}');
     frameSizes.clear();
     await for (final frame in frames()) {
       frameSizes.add(frame.length);
@@ -148,6 +169,7 @@ class FakeMediaTools implements MediaTools {
     required int fps,
     required Stream<Uint8List> Function() frames,
     required bool hasSound,
+    Clip? clip,
     Uint8List? endCard,
     double endSeconds = 0,
     Stream<Uint8List> Function()? corner,
@@ -158,7 +180,7 @@ class FakeMediaTools implements MediaTools {
   }) async {
     _record(
       'burn ${p.basename(video.path)} ${width}x$height $band $fps '
-      '${hasSound ? 'sound' : 'silent'}'
+      '${hasSound ? 'sound' : 'silent'}${_clip(clip)}'
       '${endCard == null ? '' : ' card ${endCard.length} ${endSeconds}s'}'
       '${corner == null ? '' : ' corner $cornerSize $cornerMargin $cornerFps'}',
     );
@@ -172,6 +194,9 @@ class FakeMediaTools implements MediaTools {
 
   /// How many corner logo pictures [burnSubtitles] was given last.
   int cornerFrames = 0;
+
+  String _clip(Clip? clip) =>
+      clip == null ? '' : ' clip ${clip.start} ${clip.length}';
 
   @override
   void cancel() => cancelled = true;

@@ -13,6 +13,7 @@ import 'media_tools.dart';
 import 'ruby.dart';
 import 'ruby_text.dart';
 import 'srt.dart';
+import 'trim.dart';
 
 /// The width and height, in pixels, of a video made from an audio recording.
 const videoFrameSize = 720.0;
@@ -24,12 +25,14 @@ enum Watermark { none, icon, full }
 
 /// How the recording itself is shared: [asVideo] for an audio recording
 /// made into a video, with [subtitles] burned in when set, with their
-/// furigana when [readings], branded as [watermark] says.
+/// furigana when [readings], branded as [watermark] says, cut to [trim]
+/// when set.
 typedef RecordingShareOptions = ({
   bool asVideo,
   SubtitleTrack? subtitles,
   bool readings,
   Watermark watermark,
+  TrimRange? trim,
 });
 
 /// Subtitles to put in a shared video: the transcript, or the translation
@@ -453,6 +456,20 @@ class SubtitlePainter extends CustomPainter {
       old.text != text || old.language != language;
 }
 
+/// The lines of [track] for [recording], with furigana when [readings], cut
+/// to [trim] and timed from its start when set.
+List<Cue> _cues(
+  Library library,
+  Recording recording,
+  SubtitleTrack? track,
+  bool readings,
+  TrimRange? trim,
+) {
+  if (track == null) return const [];
+  final cues = subtitleCues(library, recording.file, track, readings: readings);
+  return trim == null ? cues : trimCues(cues, trim);
+}
+
 /// Frames a second in a video made from an audio recording.
 const videoFps = 24;
 
@@ -498,6 +515,7 @@ class AudioVideoJob extends Job {
     this.subtitles,
     this.readings = false,
     this.watermark = Watermark.full,
+    this.trim,
   });
 
   final Library library;
@@ -516,6 +534,9 @@ class AudioVideoJob extends Job {
   /// How much of the app's branding the frames carry.
   final Watermark watermark;
 
+  /// The part of the recording to keep, or null for all of it.
+  final TrimRange? trim;
+
   @override
   Future<void> perform() async {
     var cancelled = false;
@@ -525,18 +546,23 @@ class AudioVideoJob extends Job {
     };
     setStatus('Measuring loudness');
     final file = recording.file;
-    final duration = await media.duration(file);
-    if (duration == null) {
+    final full = await media.duration(file);
+    if (full == null) {
       throw const JobFailure('could not read the recording');
     }
+    final clip = trim?.clip;
+    final duration = clip?.length ?? full;
     final levels = smoothLevels(
-      await media.levels(file, start: 0, length: duration, fps: videoFps),
+      await media.levels(
+        file,
+        start: clip?.start ?? 0,
+        length: duration,
+        fps: videoFps,
+      ),
     );
     if (cancelled) throw const JobFailure('cancelled');
+    final cues = _cues(library, recording, subtitles, readings, trim);
     final track = subtitles;
-    final cues = track == null
-        ? const <Cue>[]
-        : subtitleCues(library, file, track, readings: readings);
     final language = track == null
         ? null
         : languages.resolve(track.lang ?? recording.lang);
@@ -611,6 +637,7 @@ class AudioVideoJob extends Job {
         fps: videoFps,
         audio: file,
         output: video,
+        clip: clip,
       );
     } finally {
       onCancel = null;
@@ -680,6 +707,7 @@ class VideoSubtitlesJob extends Job {
     this.subtitles,
     this.readings = false,
     this.watermark = Watermark.full,
+    this.trim,
   });
 
   final Library library;
@@ -697,6 +725,9 @@ class VideoSubtitlesJob extends Job {
   /// corner, and [Watermark.full] adds the end card.
   final Watermark watermark;
 
+  /// The part of the recording to keep, or null for all of it.
+  final TrimRange? trim;
+
   @override
   Future<void> perform() async {
     var cancelled = false;
@@ -707,19 +738,19 @@ class VideoSubtitlesJob extends Job {
     setStatus('Reading the video');
     final file = recording.file;
     final shown = await media.videoSize(file);
-    final duration = await media.duration(file);
-    if (shown == null || duration == null) {
+    final full = await media.duration(file);
+    if (shown == null || full == null) {
       throw const JobFailure('could not read the video');
     }
+    final clip = trim?.clip;
+    final duration = clip?.length ?? full;
     final shorter = math.min(shown.width, shown.height);
     final scale = shorter > _maxShortSide ? _maxShortSide / shorter : 1.0;
     final width = _even(shown.width * scale);
     final height = _even(shown.height * scale);
     final band = _even(height * 0.42);
     final track = subtitles;
-    final cues = track == null
-        ? const <Cue>[]
-        : subtitleCues(library, file, track, readings: readings);
+    final cues = _cues(library, recording, subtitles, readings, trim);
     final language = languages.resolve(track?.lang ?? recording.lang);
     final total = (duration * _overlayFps).ceil();
     final hasSound = (await media.streams(file))?.audio != null;
@@ -821,6 +852,7 @@ class VideoSubtitlesJob extends Job {
         cornerMargin: corner.margin,
         cornerFps: _cornerFps,
         hasSound: hasSound,
+        clip: clip,
       );
     } finally {
       onCancel = null;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,7 @@ import 'session.dart';
 import 'share_video.dart';
 import 'srt.dart';
 import 'theme.dart';
+import 'trim.dart';
 
 /// How long the preview plays before it starts over, in seconds.
 const _loopSeconds = 5.0;
@@ -19,8 +21,8 @@ const _loopSeconds = 5.0;
 /// A preview of how [recording] will look when shared: an audio card, the
 /// video made from its sound when [asVideo], or the video itself, muted,
 /// with [subtitles] over it, with furigana when [readings]. It loops a few
-/// seconds from the first subtitle. [media] measures loudness and finds a
-/// playable copy.
+/// seconds from the first subtitle, within [trim] when set. [media]
+/// measures loudness and finds a playable copy.
 class SharePreview extends StatefulWidget {
   const SharePreview({
     super.key,
@@ -31,6 +33,7 @@ class SharePreview extends StatefulWidget {
     required this.subtitles,
     required this.readings,
     this.watermark = Watermark.full,
+    this.trim,
   });
 
   final Session session;
@@ -40,6 +43,7 @@ class SharePreview extends StatefulWidget {
   final SubtitleTrack? subtitles;
   final bool readings;
   final Watermark watermark;
+  final TrimRange? trim;
 
   @override
   State<SharePreview> createState() => _SharePreviewState();
@@ -75,18 +79,20 @@ class _SharePreviewState extends State<SharePreview>
   @override
   void didUpdateWidget(SharePreview old) {
     super.didUpdateWidget(old);
-    if (old.subtitles == widget.subtitles && old.readings == widget.readings) {
+    if (old.subtitles == widget.subtitles &&
+        old.readings == widget.readings &&
+        old.trim == widget.trim) {
       return;
     }
-    final start = _loopStart;
+    final start = _shift + _loopStart;
     _loadCues();
-    if (_loopStart == start) return;
+    if (_shift + _loopStart == start && old.trim == widget.trim) return;
     _elapsed = Duration.zero;
     _ticker
       ..stop()
       ..start();
     _loadLevels();
-    unawaited(_video?.seekTo(_seconds(_loopStart)));
+    unawaited(_video?.seekTo(_seconds(_shift + _loopStart)));
   }
 
   @override
@@ -99,20 +105,22 @@ class _SharePreviewState extends State<SharePreview>
 
   void _loadCues() {
     final track = widget.subtitles;
-    _cues = track == null
-        ? const []
+    final trim = widget.trim;
+    final cues = track == null
+        ? const <Cue>[]
         : subtitleCues(
             widget.session.library,
             widget.recording.file,
             track,
             readings: widget.readings,
           );
+    _cues = trim == null ? cues : trimCues(cues, trim);
     _spans = penSpans(_cues);
   }
 
   void _loadLevels() {
     if (widget.recording.isVideo) return;
-    final from = _loopStart;
+    final from = _shift + _loopStart;
     if (_levelsFrom == from) return;
     _levelsFrom = from;
     _levels = null;
@@ -120,7 +128,7 @@ class _SharePreviewState extends State<SharePreview>
         .levels(
           widget.recording.file,
           start: from,
-          length: _loopSeconds,
+          length: _loopLength,
           fps: videoFps,
         )
         .then(
@@ -156,7 +164,7 @@ class _SharePreviewState extends State<SharePreview>
         return;
       }
       await controller.setVolume(0);
-      await controller.seekTo(_seconds(_loopStart));
+      await controller.seekTo(_seconds(_shift + _loopStart));
       await controller.play();
       controller.addListener(_onVideo);
       setState(() => _video = controller);
@@ -167,10 +175,10 @@ class _SharePreviewState extends State<SharePreview>
 
   void _onVideo() {
     final video = _video!;
-    final position = video.value.position.inMicroseconds / 1e6;
-    final end = _loopStart + _loopSeconds;
+    final position = video.value.position.inMicroseconds / 1e6 - _shift;
+    final end = _loopStart + _loopLength;
     if (position >= end || video.value.isCompleted) {
-      unawaited(video.seekTo(_seconds(_loopStart)));
+      unawaited(video.seekTo(_seconds(_shift + _loopStart)));
       unawaited(video.play());
     }
     setState(() {});
@@ -182,16 +190,26 @@ class _SharePreviewState extends State<SharePreview>
     if (widget.asVideo) setState(() => _elapsed = elapsed);
   }
 
-  /// Where the loop starts in the recording, in seconds.
+  /// Where the kept part starts in the recording, in seconds.
+  double get _shift => (widget.trim?.start ?? 0) / 10;
+
+  /// Where the loop starts in the kept part, in seconds.
   double get _loopStart => _cues.isEmpty ? 0 : _cues.first.start;
+
+  /// How long the loop runs, in seconds, ending with the kept part.
+  double get _loopLength {
+    final clip = widget.trim?.clip;
+    if (clip == null) return _loopSeconds;
+    return math.max(0.1, math.min(_loopSeconds, clip.length - _loopStart));
+  }
 
   /// Seconds into the loop.
   double get _offset {
     final video = _video;
     if (video != null) {
-      return video.value.position.inMicroseconds / 1e6 - _loopStart;
+      return video.value.position.inMicroseconds / 1e6 - _shift - _loopStart;
     }
-    return (_elapsed.inMicroseconds / 1e6) % _loopSeconds;
+    return (_elapsed.inMicroseconds / 1e6) % _loopLength;
   }
 
   double get _level {

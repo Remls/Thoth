@@ -1,0 +1,86 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:transcripts/library.dart';
+import 'package:transcripts/media_tools.dart';
+import 'package:transcripts/share_video.dart';
+
+void main() {
+  late Directory root;
+  late Library library;
+
+  File touch(String rel, [String content = '']) {
+    return File(p.joinAll([root.path, ...rel.split('/')]))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(content);
+  }
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('share_video_test');
+    library = Library(root);
+  });
+
+  tearDown(() => root.deleteSync(recursive: true));
+
+  Uint8List pcm(List<int> samples) {
+    final data = ByteData(samples.length * 2);
+    for (var i = 0; i < samples.length; i++) {
+      data.setInt16(i * 2, samples[i], Endian.little);
+    }
+    return data.buffer.asUint8List();
+  }
+
+  test('levels map loudness to 0 to 1, one value per frame', () {
+    final silent = List.filled(4, 0);
+    final quiet = List.filled(4, 33);
+    final loud = [32767, -32767, 32767, -32767];
+    final levels = levelsFromPcm(
+      pcm([...silent, ...quiet, ...loud]),
+      sampleRate: 8,
+      fps: 2,
+    );
+    expect(levels, hasLength(3));
+    expect(levels[0], 0);
+    expect(levels[1], 0);
+    expect(levels[2], 1);
+  });
+
+  test('smoothed levels rise quickly and fall slowly', () {
+    final smooth = smoothLevels([1, 0, 0]);
+    expect(smooth[0], closeTo(0.6, 1e-9));
+    expect(smooth[1], closeTo(0.51, 1e-9));
+    expect(smooth[2], lessThan(smooth[1]));
+  });
+
+  test('subtitle tracks list the transcript, then translations', () {
+    final rec = touch('a.mp3');
+    expect(subtitleTracks(library, rec), isEmpty);
+    touch('.a/transcript.srt', '1\n00:00:01,000 --> 00:00:02,000\nhi\n');
+    touch('.a/translation.ja.srt', '1\n00:00:01,000 --> 00:00:02,000\nx\n');
+    touch('.a/translation.srt', '1\n00:00:01,000 --> 00:00:02,000\nx\n');
+    expect(subtitleTracks(library, rec), const [
+      SubtitleTrack.transcript(),
+      SubtitleTrack.translation('en'),
+      SubtitleTrack.translation('ja'),
+    ]);
+  });
+
+  test('subtitles drop readings and speakers, and show only within a cue', () {
+    final rec = touch('a.mp3');
+    touch(
+      '.a/translation.ja.srt',
+      '1\n00:00:01,000 --> 00:00:02,000\n'
+          'Speaker 1: ｜東京《とうきょう》へ\nSpeaker 2: はい\n',
+    );
+    final cues = subtitleCues(
+      library,
+      rec,
+      const SubtitleTrack.translation('ja'),
+    );
+    expect(subtitleAt(cues, 0.5), isNull);
+    expect(subtitleAt(cues, 1.5), '東京へ\nはい');
+    expect(subtitleAt(cues, 2.5), isNull);
+  });
+}

@@ -8,8 +8,11 @@ import 'package:share_plus/share_plus.dart';
 import 'backup.dart';
 import 'job_panel.dart';
 import 'library.dart';
+import 'media_tools.dart';
 import 'session.dart';
 import 'share_parts.dart';
+import 'share_preview.dart';
+import 'share_video.dart';
 import 'sheet.dart';
 
 const _zipMimeType = 'application/zip';
@@ -66,11 +69,24 @@ Future<void> showShareSheet(
   Recording recording,
 ) async {
   final library = session.library;
-  final choice = await showSheet<ShareChoice>(
+  final picked = await showSheet<Object>(
     context,
     builder: (context) => _ShareSheet(session: session, recording: recording),
   );
-  if (choice == null || !context.mounted) return;
+  if (picked == null || !context.mounted) return;
+  final ShareChoice choice;
+  switch (picked) {
+    case RecordingShareOptions(:final asVideo, :final subtitles)
+        when asVideo || subtitles != null:
+      _showMessage(context, 'Making videos comes in the next step');
+      return;
+    case RecordingShareOptions():
+      choice = (kind: ShareKind.recording, lang: null, format: null);
+    case final ShareChoice c:
+      choice = c;
+    default:
+      return;
+  }
 
   if (choice.kind == ShareKind.everything) {
     if (session.recordingBusy(recording.relPath)) {
@@ -107,7 +123,8 @@ Future<void> showShareSheet(
 }
 
 /// The share sheet's steps: the piece, then its language when there is more
-/// than one, then its format. Pops with the [ShareChoice].
+/// than one, then its format. Pops with the [ShareChoice], or with the
+/// [RecordingShareOptions] for the recording itself.
 class _ShareSheet extends StatefulWidget {
   const _ShareSheet({required this.session, required this.recording});
 
@@ -122,6 +139,13 @@ class _ShareSheetState extends State<_ShareSheet> {
   ShareKind? _kind;
   String? _lang;
 
+  /// Media tools of the preview's own, apart from the ones jobs use.
+  final _previewMedia = FfmpegMediaTools();
+
+  /// Whether the recording itself is being shared as a video.
+  bool _asVideo = false;
+  SubtitleTrack? _subtitles;
+
   /// Whether the language step was shown, so going back returns to it.
   bool _pickedLang = false;
 
@@ -131,7 +155,11 @@ class _ShareSheetState extends State<_ShareSheet> {
       shareLangs(widget.session.library, widget.recording.file, kind);
 
   void _pickKind(ShareKind kind) {
-    if (kind == ShareKind.recording || kind == ShareKind.everything) {
+    if (kind == ShareKind.recording) {
+      setState(() => _kind = kind);
+      return;
+    }
+    if (kind == ShareKind.everything) {
       Navigator.pop<ShareChoice>(context, (
         kind: kind,
         lang: null,
@@ -186,12 +214,15 @@ class _ShareSheetState extends State<_ShareSheet> {
                 ShareKind.summary => 'Summary',
                 ShareKind.everything => 'Everything (.zip)',
               },
-              trailing: formatsFor(k).isEmpty ? null : chevron,
+              trailing: k == ShareKind.recording || formatsFor(k).isNotEmpty
+                  ? chevron
+                  : null,
               onTap: () => _pickKind(k),
             ),
         ],
       );
     }
+    if (kind == ShareKind.recording) return _recordingStep();
     if (_lang == null && kind != ShareKind.transcript) {
       return SheetBody(
         title: kind == ShareKind.summary ? 'Summary' : 'Translation',
@@ -229,6 +260,105 @@ class _ShareSheetState extends State<_ShareSheet> {
               format: format,
             )),
           ),
+      ],
+    );
+  }
+
+  Future<void> _pickSubtitles(
+    List<SubtitleTrack> tracks,
+    String Function(SubtitleTrack?) name,
+  ) async {
+    final picked = await showSheet<(SubtitleTrack?,)>(
+      context,
+      builder: (context) => SheetBody(
+        title: 'Subtitles',
+        children: [
+          for (final track in [null, ...tracks])
+            SheetOption(
+              title: name(track),
+              selected: track == _subtitles,
+              onTap: () => Navigator.pop(context, (track,)),
+            ),
+        ],
+      ),
+    );
+    if (picked != null && mounted) setState(() => _subtitles = picked.$1);
+  }
+
+  Widget _recordingStep() {
+    final recording = widget.recording;
+    final library = widget.session.library;
+    final subtitlesAllowed = recording.isVideo || _asVideo;
+    final tracks = subtitleTracks(library, recording.file);
+    final theme = Theme.of(context);
+    final subtitles = subtitlesAllowed ? _subtitles : null;
+
+    String trackName(SubtitleTrack? track) => track == null
+        ? 'None'
+        : track.isTranscript
+        ? 'Transcript (${_name(recording.lang)})'
+        : 'Translation (${_name(track.lang!)})';
+
+    return SheetBody(
+      title: 'Share recording',
+      onBack: () => setState(() => _kind = null),
+      header: Center(
+        child: SharePreview(
+          session: widget.session,
+          media: _previewMedia,
+          recording: recording,
+          asVideo: _asVideo,
+          subtitles: subtitles,
+        ),
+      ),
+      children: [
+        if (!recording.isVideo)
+          SwitchListTile(
+            value: _asVideo,
+            onChanged: (value) => setState(() => _asVideo = value),
+            title: const Text('Share as video'),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+        if (tracks.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Subtitles',
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: subtitlesAllowed
+                          ? null
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.38),
+                    ),
+                  ),
+                ),
+                PickerButton(
+                  label: trackName(subtitles),
+                  onPressed: subtitlesAllowed
+                      ? () => _pickSubtitles(tracks, trackName)
+                      : null,
+                ),
+              ],
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
+          child: FilledButton.icon(
+            onPressed: () => Navigator.pop<Object>(context, (
+              asVideo: _asVideo,
+              subtitles: subtitles,
+            )),
+            icon: const Icon(Icons.share_outlined),
+            label: Text(
+              _asVideo || subtitles != null ? 'Make video and share' : 'Share',
+            ),
+          ),
+        ),
       ],
     );
   }

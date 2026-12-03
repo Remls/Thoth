@@ -93,6 +93,21 @@ class FakeMediaTools implements MediaTools {
     _record('split $start ${length ?? 'end'}');
   }
 
+  /// What [levels] reports, by file name. Other files are silent.
+  final levelsByName = <String, List<double>>{};
+
+  @override
+  Future<List<double>> levels(
+    File file, {
+    required double start,
+    required double length,
+    required int fps,
+  }) async {
+    final name = p.basename(file.path);
+    _record('levels $name $start $length');
+    return levelsByName[name] ?? List.filled((length * fps).ceil(), 0);
+  }
+
   @override
   void cancel() => cancelled = true;
 }

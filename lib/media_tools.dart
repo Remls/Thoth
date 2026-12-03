@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/ffprobe_kit.dart';
@@ -37,6 +39,35 @@ List<Silence> parseSilences(String log) {
       out.add((start: start < 0 ? 0 : start, end: double.parse(closed[1]!)));
       start = null;
     }
+  }
+  return out;
+}
+
+/// The sample rate [MediaTools.levels] decodes at.
+const levelSampleRate = 8000;
+
+/// The loudness of 16-bit little-endian mono [pcm] at [sampleRate], [fps]
+/// values a second, each from 0 at -50 dBFS or quieter to 1 at -10 dBFS or
+/// louder.
+List<double> levelsFromPcm(
+  Uint8List pcm, {
+  int sampleRate = levelSampleRate,
+  required int fps,
+}) {
+  final samples = ByteData.sublistView(pcm);
+  final count = pcm.lengthInBytes ~/ 2;
+  final perFrame = sampleRate ~/ fps;
+  final out = <double>[];
+  for (var from = 0; from < count; from += perFrame) {
+    final to = math.min(from + perFrame, count);
+    var sum = 0.0;
+    for (var i = from; i < to; i++) {
+      final v = samples.getInt16(i * 2, Endian.little) / 32768;
+      sum += v * v;
+    }
+    final rms = math.sqrt(sum / (to - from));
+    final db = rms <= 0 ? -100.0 : 20 * math.log(rms) / math.ln10;
+    out.add(((db + 50) / 40).clamp(0.0, 1.0));
   }
   return out;
 }
@@ -80,6 +111,15 @@ abstract class MediaTools {
     File output, {
     required double start,
     double? length,
+  });
+
+  /// The loudness of [length] seconds of [file]'s first sound stream from
+  /// [start], [fps] values a second, as [levelsFromPcm] gives it.
+  Future<List<double>> levels(
+    File file, {
+    required double start,
+    required double length,
+    required int fps,
   });
 
   /// Stops the operation in progress, which then fails as cancelled.
@@ -255,6 +295,40 @@ class FfmpegMediaTools implements MediaTools {
       'copy',
       output.path,
     ], 'splitting');
+  }
+
+  @override
+  Future<List<double>> levels(
+    File file, {
+    required double start,
+    required double length,
+    required int fps,
+  }) async {
+    final out = File(
+      '${Directory.systemTemp.path}/levels-${DateTime.now().microsecondsSinceEpoch}.pcm',
+    );
+    try {
+      await _run([
+        '-ss',
+        '$start',
+        '-t',
+        '$length',
+        '-i',
+        file.path,
+        '-map',
+        '0:a:0',
+        '-ac',
+        '1',
+        '-ar',
+        '$levelSampleRate',
+        '-f',
+        's16le',
+        out.path,
+      ], 'measuring loudness');
+      return levelsFromPcm(out.readAsBytesSync(), fps: fps);
+    } finally {
+      if (out.existsSync()) out.deleteSync();
+    }
   }
 
   @override

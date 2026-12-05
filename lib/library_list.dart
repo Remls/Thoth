@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'library.dart';
 import 'srt.dart';
 import 'menu.dart';
+import 'progress_text.dart';
 import 'sheet.dart';
 
 enum LibraryAction { search, import, newFolder, trash, settings }
@@ -39,9 +40,13 @@ class LibraryList extends StatefulWidget {
     required this.onSelect,
     required this.onFolderAction,
     required this.onRecordingAction,
+    this.folderTotal,
   });
 
   final List<LibrarySection> sections;
+
+  /// A total shown after each folder's count, or null for none.
+  final String? Function(LibrarySection section)? folderTotal;
 
   /// The open recording's path relative to the library root.
   final String? selected;
@@ -88,6 +93,7 @@ class _LibraryListState extends State<LibraryList> {
         for (final section in widget.sections) ...[
           _FolderRow(
             section: section,
+            total: widget.folderTotal?.call(section),
             open: widget.expanded.contains(section.title),
             busy: section.recordings.any(widget.isBusy),
             onToggle: () => _toggle(section.title),
@@ -139,15 +145,10 @@ class _LibraryListState extends State<LibraryList> {
 const _iconLeft = 32.0;
 const _iconBox = 18.0;
 const _nameGap = 8.0;
-const _numberWidth = 40.0;
 const _statusIcon = 14.0;
 const _statusGap = 4.0;
 const _trailingWidth = 3 * (_statusIcon + _statusGap);
 const _rightPad = 14.0;
-
-/// Digits have no descenders, so they look high when centred by line box.
-/// This lowers them to sit level with the icons beside them.
-const _digitNudge = 2.0;
 
 /// Centres glyphs in their line box so text sits level with icons.
 const _level = TextStyle(height: 1.2, leadingDistribution: .even);
@@ -168,6 +169,7 @@ class _Spinner extends StatelessWidget {
 class _FolderRow extends StatelessWidget {
   const _FolderRow({
     required this.section,
+    required this.total,
     required this.open,
     required this.busy,
     required this.onToggle,
@@ -175,6 +177,7 @@ class _FolderRow extends StatelessWidget {
   });
 
   final LibrarySection section;
+  final String? total;
   final bool open;
   final bool busy;
   final VoidCallback onToggle;
@@ -229,7 +232,7 @@ class _FolderRow extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      '${section.recordings.length}',
+                      ['${section.recordings.length}', ?total].join(', '),
                       style: theme.textTheme.labelSmall
                           ?.copyWith(color: scheme.onSurfaceVariant)
                           .merge(_level),
@@ -296,7 +299,8 @@ class _FolderRow extends StatelessWidget {
   }
 }
 
-/// One recording on a single line, indented under its folder.
+/// One recording indented under its folder: its name, with its length and
+/// size below.
 class _RecordingRow extends StatelessWidget {
   const _RecordingRow({
     required this.recording,
@@ -337,7 +341,7 @@ class _RecordingRow extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(_iconLeft, 9, _rightPad, 9),
+          padding: const EdgeInsets.fromLTRB(_iconLeft, 8, _rightPad, 8),
           child: Row(
             children: [
               SizedBox(
@@ -350,33 +354,39 @@ class _RecordingRow extends StatelessWidget {
               ),
               const SizedBox(width: _nameGap),
               Expanded(
-                child: Text(
-                  recording.name,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(
-                        color: selected ? scheme.onSecondaryContainer : null,
-                        fontWeight: selected ? .w600 : null,
-                      )
-                      .merge(_level),
+                child: Column(
+                  crossAxisAlignment: .start,
+                  children: [
+                    Text(
+                      recording.name,
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(
+                            color: selected
+                                ? scheme.onSecondaryContainer
+                                : null,
+                            fontWeight: selected ? .w600 : null,
+                          )
+                          .merge(_level),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        if (duration != null) formatClock(duration!),
+                        formatBytes(recording.size),
+                      ].join('   '),
+                      style: theme.textTheme.labelSmall
+                          ?.copyWith(
+                            color: muted,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          )
+                          .merge(_level),
+                    ),
+                  ],
                 ),
               ),
-              if (busy) const _Spinner(),
-              Container(
-                width: _numberWidth,
-                padding: const EdgeInsets.only(top: _digitNudge),
-                child: Text(
-                  duration == null ? '' : formatClock(duration!),
-                  textAlign: .end,
-                  style: theme.textTheme.labelSmall
-                      ?.copyWith(
-                        color: muted,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      )
-                      .merge(_level),
-                ),
-              ),
+              if (busy) ...[const _Spinner(), const SizedBox(width: 4)],
               status(Symbols.subject, 'Transcript', recording.hasTranscript),
               status(
                 Symbols.translate,

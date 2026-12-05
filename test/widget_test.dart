@@ -14,7 +14,11 @@ import 'package:thoth/transcript_view.dart';
 
 import 'languages_fixture.dart';
 
-Recording _recording(String relPath, {bool hasTranscript = false}) {
+Recording _recording(
+  String relPath, {
+  bool hasTranscript = false,
+  int size = 0,
+}) {
   return Recording(
     file: File('/library/$relPath'),
     relPath: relPath,
@@ -22,6 +26,7 @@ Recording _recording(String relPath, {bool hasTranscript = false}) {
     hasTranscript: hasTranscript,
     translations: const [],
     summaries: const [],
+    size: size,
   );
 }
 
@@ -56,7 +61,7 @@ void main() {
     expect(find.text('first'), findsOneWidget);
     expect(find.text('alpha'), findsNothing);
     expect(find.text('beta'), findsOneWidget);
-    expect(find.text('1:15'), findsNWidgets(2));
+    expect(find.text('1:15   0 B'), findsNWidgets(2));
     expect(find.byType(CircularProgressIndicator), findsNWidgets(2));
 
     await tester.tap(find.text('gamma'));
@@ -345,5 +350,78 @@ void main() {
     ]);
     expect((spans[1] as TextSpan).style?.fontWeight, FontWeight.w700);
     expect((spans[3] as TextSpan).style?.fontStyle, FontStyle.italic);
+  });
+
+  test('sortSections orders by name, size or duration either way', () {
+    final sections = [
+      LibrarySection('a', [
+        _recording('a/x.mp3', size: 10),
+        _recording('a/y.mp3', size: 30),
+        _recording('a/z.mp3', size: 20),
+      ]),
+    ];
+    final durations = {'a/x.mp3': 5.0, 'a/z.mp3': 9.0};
+    List<String> order(LibrarySort sort, {required bool ascending}) => [
+      for (final r in sortSections(
+        sections,
+        sort,
+        ascending: ascending,
+        durationOf: (r) => durations[r.relPath],
+      ).single.recordings)
+        r.relPath,
+    ];
+    expect(sections.single.size, 60);
+    expect(order(LibrarySort.name, ascending: false), [
+      'a/z.mp3',
+      'a/y.mp3',
+      'a/x.mp3',
+    ]);
+    expect(order(LibrarySort.size, ascending: false), [
+      'a/y.mp3',
+      'a/z.mp3',
+      'a/x.mp3',
+    ]);
+    expect(order(LibrarySort.size, ascending: true), [
+      'a/x.mp3',
+      'a/z.mp3',
+      'a/y.mp3',
+    ]);
+    expect(order(LibrarySort.duration, ascending: false), [
+      'a/z.mp3',
+      'a/x.mp3',
+      'a/y.mp3',
+    ]);
+    expect(order(LibrarySort.duration, ascending: true), [
+      'a/x.mp3',
+      'a/z.mp3',
+      'a/y.mp3',
+    ]);
+  });
+
+  testWidgets('a library row shows its length and size under its name', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LibraryList(
+            sections: [
+              LibrarySection('a', [_recording('a/talk.mp3', size: 5033165)]),
+            ],
+            selected: null,
+            expanded: {'a'},
+            durationOf: (_) => 724,
+            isBusy: (_) => false,
+            onSelect: (_) {},
+            onFolderAction: (_, _) {},
+            onRecordingAction: (_, _) {},
+            folderTotal: (s) => '4.8 MB',
+          ),
+        ),
+      ),
+    );
+    expect(find.text('talk'), findsOneWidget);
+    expect(find.text('12:04   4.8 MB'), findsOneWidget);
+    expect(find.text('1, 4.8 MB'), findsOneWidget);
   });
 }

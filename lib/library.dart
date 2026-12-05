@@ -56,6 +56,7 @@ class Recording {
     required this.hasTranscript,
     required this.translations,
     required this.summaries,
+    required this.size,
   });
 
   final File file;
@@ -71,6 +72,9 @@ class Recording {
   /// The languages the recording is summarized in, English first.
   final List<String> summaries;
 
+  /// The recording file's size in bytes.
+  final int size;
+
   bool get hasTranslation => translations.isNotEmpty;
 
   /// Every language the recording has text in.
@@ -81,6 +85,57 @@ class Recording {
   bool get isVideo => videoExts.contains(p.extension(file.path).toLowerCase());
 }
 
+/// What recordings are ordered by within each folder.
+enum LibrarySort {
+  name(ascending: true),
+  size(ascending: false),
+  duration(ascending: false);
+
+  const LibrarySort({required this.ascending});
+
+  /// Whether this order starts from the smallest value when first chosen.
+  final bool ascending;
+}
+
+/// [sections] with each one's recordings ordered by [sort], smallest first
+/// when [ascending]. Recordings of equal value stay in path order, and
+/// those whose [durationOf] is unknown go last when ordering by duration.
+List<LibrarySection> sortSections(
+  List<LibrarySection> sections,
+  LibrarySort sort, {
+  required bool ascending,
+  required double? Function(Recording recording) durationOf,
+}) {
+  if (sort == LibrarySort.name && ascending) return sections;
+  int compare(Recording a, Recording b) {
+    final int order;
+    switch (sort) {
+      case LibrarySort.name:
+        order = a.relPath.compareTo(b.relPath);
+      case LibrarySort.size:
+        order = a.size.compareTo(b.size);
+      case LibrarySort.duration:
+        final x = durationOf(a);
+        final y = durationOf(b);
+        if (x == null || y == null) {
+          return x == y ? a.relPath.compareTo(b.relPath) : (x == null ? 1 : -1);
+        }
+        order = x.compareTo(y);
+    }
+    if (order != 0) return ascending ? order : -order;
+    return a.relPath.compareTo(b.relPath);
+  }
+
+  return [
+    for (final s in sections)
+      LibrarySection(
+        s.title,
+        [...s.recordings]..sort(compare),
+        folder: s.folder,
+      ),
+  ];
+}
+
 class LibrarySection {
   const LibrarySection(this.title, this.recordings, {this.folder});
 
@@ -89,6 +144,9 @@ class LibrarySection {
 
   /// The folder's directory, or null for the section of loose files.
   final Directory? folder;
+
+  /// The size of its recordings in bytes.
+  int get size => recordings.fold(0, (sum, r) => sum + r.size);
 }
 
 const looseSectionTitle = 'Other';
@@ -231,6 +289,7 @@ class Library {
       hasTranscript: sidecarFile(file, Sidecar.transcriptSrt).existsSync(),
       translations: translationLangs(file),
       summaries: summaryLangs(file),
+      size: file.lengthSync(),
     );
   }
 

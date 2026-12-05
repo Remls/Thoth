@@ -15,10 +15,13 @@ import 'mini_player.dart';
 import 'pip.dart';
 import 'recording_actions.dart';
 import 'recording_screen.dart';
+import 'progress_text.dart';
 import 'session.dart';
 import 'settings_screen.dart';
 import 'share_receiver.dart';
 import 'share_sheet.dart';
+import 'sort_sheet.dart';
+import 'srt.dart';
 import 'trash_screen.dart';
 import 'menu.dart';
 
@@ -294,76 +297,112 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([_session, _session.durations]),
-      builder: (context, _) => Scaffold(
-        bottomNavigationBar: switch (_session.recording) {
-          final recording? => MiniPlayer(
-            recording: recording,
-            playing: _session.player.playingStream,
-            progress: _progress,
-            onPlay: _session.player.play,
-            onPause: _session.player.pause,
-            onOpen: _showRecording,
+      listenable: Listenable.merge([
+        _session,
+        _session.durations,
+        _session.settings,
+      ]),
+      builder: (context, _) {
+        final (sort, ascending) = librarySortOf(_session.settings);
+        return Scaffold(
+          bottomNavigationBar: switch (_session.recording) {
+            final recording? => MiniPlayer(
+              recording: recording,
+              playing: _session.player.playingStream,
+              progress: _progress,
+              onPlay: _session.player.play,
+              onPause: _session.player.pause,
+              onOpen: _showRecording,
+            ),
+            null => null,
+          },
+          floatingActionButton: _sections.isEmpty
+              ? null
+              : FloatingActionButton.extended(
+                  onPressed: () => _onLibraryAction(LibraryAction.import),
+                  icon: const Icon(Symbols.add),
+                  label: const Text('Import'),
+                ),
+          appBar: AppBar(
+            title: const Text('Thoth'),
+            actions: [
+              IconButton(
+                tooltip: 'Search all recordings',
+                icon: const Icon(Symbols.search),
+                onPressed: () => _onLibraryAction(LibraryAction.search),
+              ),
+              MenuButton(
+                tooltip: 'More options',
+                groups: [
+                  [
+                    menuEntry(
+                      Symbols.create_new_folder,
+                      'New folder',
+                      () => _onLibraryAction(LibraryAction.newFolder),
+                    ),
+                  ],
+                  [
+                    menuEntry(
+                      Symbols.sort,
+                      'Sort…',
+                      () => showSortSheet(context, _session.settings),
+                    ),
+                  ],
+                  [
+                    menuEntry(
+                      Symbols.delete,
+                      'Trash',
+                      () => _onLibraryAction(LibraryAction.trash),
+                    ),
+                    menuEntry(
+                      Symbols.settings,
+                      'Settings',
+                      () => _onLibraryAction(LibraryAction.settings),
+                    ),
+                  ],
+                ],
+              ),
+            ],
           ),
-          null => null,
-        },
-        floatingActionButton: _sections.isEmpty
-            ? null
-            : FloatingActionButton.extended(
-                onPressed: () => _onLibraryAction(LibraryAction.import),
-                icon: const Icon(Symbols.add),
-                label: const Text('Import'),
-              ),
-        appBar: AppBar(
-          title: const Text('Thoth'),
-          actions: [
-            IconButton(
-              tooltip: 'Search all recordings',
-              icon: const Icon(Symbols.search),
-              onPressed: () => _onLibraryAction(LibraryAction.search),
-            ),
-            MenuButton(
-              tooltip: 'More options',
-              groups: [
-                [
-                  menuEntry(
-                    Symbols.create_new_folder,
-                    'New folder',
-                    () => _onLibraryAction(LibraryAction.newFolder),
+          body: _sections.isEmpty
+              ? EmptyLibrary(
+                  onImport: () => _onLibraryAction(LibraryAction.import),
+                )
+              : LibraryList(
+                  sections: sortSections(
+                    _sections,
+                    sort,
+                    ascending: ascending,
+                    durationOf: _session.durations.of,
                   ),
-                ],
-                [
-                  menuEntry(
-                    Symbols.delete,
-                    'Trash',
-                    () => _onLibraryAction(LibraryAction.trash),
-                  ),
-                  menuEntry(
-                    Symbols.settings,
-                    'Settings',
-                    () => _onLibraryAction(LibraryAction.settings),
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ),
-        body: _sections.isEmpty
-            ? EmptyLibrary(
-                onImport: () => _onLibraryAction(LibraryAction.import),
-              )
-            : LibraryList(
-                sections: _sections,
-                selected: _session.recording?.relPath,
-                expanded: _expanded,
-                durationOf: _session.durations.of,
-                isBusy: (r) => _session.recordingBusy(r.relPath),
-                onSelect: _open,
-                onFolderAction: _onFolderAction,
-                onRecordingAction: _onRecordingAction,
-              ),
-      ),
+                  folderTotal: switch (sort) {
+                    LibrarySort.name => null,
+                    LibrarySort.size => (s) => formatBytes(s.size),
+                    LibrarySort.duration => (s) => _totalDuration(s),
+                  },
+                  selected: _session.recording?.relPath,
+                  expanded: _expanded,
+                  durationOf: _session.durations.of,
+                  isBusy: (r) => _session.recordingBusy(r.relPath),
+                  onSelect: _open,
+                  onFolderAction: _onFolderAction,
+                  onRecordingAction: _onRecordingAction,
+                ),
+        );
+      },
     );
+  }
+
+  /// The total length of [section]'s recordings, or null while any is
+  /// unknown.
+  String? _totalDuration(LibrarySection section) {
+    var total = 0.0;
+    for (final r in section.recordings) {
+      final seconds = _session.durations.of(r);
+      if (seconds == null) return null;
+      total += seconds;
+    }
+    return formatClock(total);
   }
 }
 

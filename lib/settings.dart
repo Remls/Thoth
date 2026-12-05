@@ -46,6 +46,8 @@ const _translateLangPref = 'translateLang';
 const _wallpaperColorsPref = 'wallpaperColors';
 const _readingsPref = 'readings';
 const _subtitleSizePref = 'subtitleSize';
+const _librarySortPref = 'librarySort';
+const _librarySortAscendingPref = 'librarySortAscending';
 
 class Settings extends ChangeNotifier {
   Settings._(this._prefs, this._secrets, this._geminiKey, this._anthropicKey);
@@ -171,6 +173,19 @@ class Settings extends ChangeNotifier {
 
   Future<void> setSubtitleSize(String name) =>
       _setPref(_subtitleSizePref, name);
+
+  /// The name of the order the library lists recordings in, or null before
+  /// one is chosen.
+  String? get librarySort => _prefs.getString(_librarySortPref);
+
+  /// Whether the library lists recordings smallest first, or null before an
+  /// order is chosen.
+  bool? get librarySortAscending => _prefs.getBool(_librarySortAscendingPref);
+
+  Future<void> setLibrarySort(String name, {required bool ascending}) async {
+    await _prefs.setBool(_librarySortAscendingPref, ascending);
+    await _setPref(_librarySortPref, name);
+  }
 
   Future<void> setReadings(bool value) async {
     await _prefs.setBool(_readingsPref, value);

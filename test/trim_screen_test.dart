@@ -25,6 +25,7 @@ void main() {
   Future<(FakePlayback, List<TrimRange?>)> open(
     WidgetTester tester, {
     List<TrimLines>? tracks,
+    bool picture = false,
   }) async {
     final player = FakePlayback();
     final popped = <TrimRange?>[];
@@ -56,6 +57,7 @@ void main() {
                           ],
                       media: FakeMediaTools(),
                       player: player,
+                      picture: picture,
                     ),
                   ),
                 ),
@@ -201,5 +203,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('L0'), findsOneWidget);
     expect(find.text('Jump to playhead'), findsNothing);
+  });
+
+  testWidgets('the picture follows the playhead while it is dragged', (
+    tester,
+  ) async {
+    final (player, _) = await open(tester, picture: true);
+    final timeline = find.byWidgetPredicate(
+      (w) => w is SizedBox && w.height == 96,
+    );
+    final box = tester.getRect(timeline);
+    final drag = await tester.startGesture(box.center - const Offset(0, 20));
+    await drag.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(player.playing, isFalse);
+    final first = player.position;
+    await drag.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(player.position, greaterThan(first));
+    await drag.up();
+    await tester.pump();
   });
 }

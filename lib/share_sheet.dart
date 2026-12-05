@@ -24,6 +24,7 @@ import 'theme.dart';
 import 'trim.dart';
 import 'trim_screen.dart';
 import 'video_export.dart';
+import 'video_playback.dart';
 
 const _zipMimeType = 'application/zip';
 
@@ -465,8 +466,13 @@ class _ShareSheetState extends State<_ShareSheet> {
           ],
           initialTrack: math.max(0, tracks.indexWhere((t) => t == _subtitles)),
           media: FfmpegMediaTools(),
-          player: open ? session.player : JustAudioPlayback(),
+          player: open
+              ? session.player
+              : recording.isVideo
+              ? VideoPlayback()
+              : JustAudioPlayback(),
           loadPlayer: !open,
+          picture: recording.isVideo,
         ),
       ),
     );

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import 'package:video_player/video_player.dart';
 
 import 'languages.dart';
 import 'media_tools.dart';
@@ -35,6 +36,7 @@ class TrimScreen extends StatefulWidget {
     required this.media,
     required this.player,
     this.loadPlayer = false,
+    this.picture = false,
   });
 
   final File file;
@@ -44,6 +46,9 @@ class TrimScreen extends StatefulWidget {
   final MediaTools media;
   final Playback player;
   final bool loadPlayer;
+
+  /// Whether to show the recording's picture, following the playhead.
+  final bool picture;
 
   @override
   State<TrimScreen> createState() => _TrimScreenState();
@@ -159,6 +164,54 @@ class _TrimScreenState extends State<TrimScreen> {
     _positions = widget.player.positionStream.listen(_onPosition);
     _loaded = !widget.loadPlayer;
     unawaited(_loadLevels());
+    if (widget.picture && !_loaded) unawaited(_loadPicture());
+  }
+
+  /// Loads the recording so its picture shows at the start of the range.
+  Future<void> _loadPicture() async {
+    if (!await _load() || !mounted) return;
+    await widget.player.seek(Duration(milliseconds: _range.start * 100));
+    if (mounted) setState(() {});
+  }
+
+  Future<bool> _load() async {
+    if (_loaded) return true;
+    try {
+      await widget.player.load(
+        widget.file,
+        label: (id: widget.file.path, title: 'Trim', album: null),
+      );
+    } on PlaybackException {
+      return false;
+    }
+    _loaded = true;
+    return true;
+  }
+
+  /// Where the picture should go next, while a seek is under way.
+  int? _nextPicture;
+  bool _seekingPicture = false;
+
+  /// Shows the picture at [tenths] while nothing plays. A seek waits for the
+  /// one before it to finish, then goes to the latest place asked for.
+  Future<void> _showAt(int tenths) async {
+    if (!widget.picture || !_loaded || _stopAt != null) return;
+    _nextPicture = tenths;
+    if (_seekingPicture) return;
+    _seekingPicture = true;
+    try {
+      for (
+        var next = _nextPicture;
+        next != null && mounted && _stopAt == null;
+        next = _nextPicture
+      ) {
+        _nextPicture = null;
+        await widget.player.seek(Duration(milliseconds: next * 100));
+      }
+    } finally {
+      _seekingPicture = false;
+      _nextPicture = null;
+    }
   }
 
   @override
@@ -251,6 +304,7 @@ class _TrimScreenState extends State<TrimScreen> {
   void _dragMarker(int tenths, {required bool start}) {
     final snapped = snapToLines(tenths, _lines, start: start);
     _set(start ? _range.withStart(snapped) : _range.withEnd(snapped));
+    unawaited(_showAt(snapped));
   }
 
   void _grabCursor() {
@@ -258,7 +312,10 @@ class _TrimScreenState extends State<TrimScreen> {
     if (_stopAt != null) unawaited(_stop());
   }
 
-  void _dragCursor(int tenths) => setState(() => _cursor = _inRange(tenths));
+  void _dragCursor(int tenths) {
+    setState(() => _cursor = _inRange(tenths));
+    unawaited(_showAt(_cursor));
+  }
 
   /// Plays from [tenths], kept inside the range, to the range's end, with
   /// the cursor following and going back there at the end.
@@ -285,18 +342,7 @@ class _TrimScreenState extends State<TrimScreen> {
 
   Future<void> _play(int from, int to) async {
     final player = widget.player;
-    if (!_loaded) {
-      try {
-        await player.load(
-          widget.file,
-          label: (id: widget.file.path, title: 'Trim', album: null),
-        );
-      } on PlaybackException {
-        return;
-      }
-      _loaded = true;
-    }
-    if (!mounted) return;
+    if (!await _load() || !mounted) return;
     setState(() => _stopAt = to);
     await player.seek(Duration(milliseconds: from * 100));
     await player.play();
@@ -304,14 +350,15 @@ class _TrimScreenState extends State<TrimScreen> {
 
   Future<void> _stop({bool ended = false}) async {
     _replay?.cancel();
+    final from = _cursorFrom;
     setState(() {
-      final from = _cursorFrom;
       if (ended && from != null) _cursor = from;
       _cursorFrom = null;
       _stopAt = null;
       _live = null;
     });
     await widget.player.pause();
+    if (ended && from != null) await _showAt(from);
   }
 
   void _onPosition(Duration position) {
@@ -325,6 +372,27 @@ class _TrimScreenState extends State<TrimScreen> {
     } else {
       setState(() => _live = tenths);
     }
+  }
+
+  /// The recording's picture on black, a quarter of the screen high.
+  Widget _picture(BuildContext context) {
+    final video = widget.player.video;
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height / 4,
+      child: ColoredBox(
+        color: Colors.black,
+        child: Center(
+          child: !_loaded
+              ? const CircularProgressIndicator()
+              : video == null || !video.value.isInitialized
+              ? null
+              : AspectRatio(
+                  aspectRatio: video.value.aspectRatio,
+                  child: VideoPlayer(video),
+                ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -354,6 +422,7 @@ class _TrimScreenState extends State<TrimScreen> {
       body: Column(
         crossAxisAlignment: .stretch,
         children: [
+          if (widget.picture) _picture(context),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: Row(

@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'anthropic.dart';
+import 'openai.dart';
+import 'provider_logo.dart';
 import 'backup_section.dart';
 import 'gemini.dart';
 import 'job_panel.dart';
@@ -95,8 +97,8 @@ class SettingsScreen extends StatelessWidget {
               const _Heading('AI models'),
               _Group([
                 _Row(
-                  icon: Symbols.auto_awesome,
-                  title: 'Gemini',
+                  leading: const ProviderLogo(TextProvider.gemini),
+                  title: 'Google (Gemini)',
                   value: _settings.geminiKey.isEmpty
                       ? 'No API key'
                       : _settings.geminiModelName,
@@ -110,8 +112,8 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 _Row(
-                  icon: Symbols.auto_awesome,
-                  title: 'Claude',
+                  leading: const ProviderLogo(TextProvider.anthropic),
+                  title: 'Anthropic (Claude)',
                   value: _settings.anthropicKey.isEmpty
                       ? 'No API key'
                       : _settings.anthropicModel.isEmpty
@@ -126,12 +128,30 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                _Row(
+                  leading: const ProviderLogo(TextProvider.openai),
+                  title: 'OpenAI (ChatGPT)',
+                  value: _settings.openaiKey.isEmpty
+                      ? 'No API key'
+                      : _settings.openaiModel.isEmpty
+                      ? 'No model chosen'
+                      : _settings.openaiModelName,
+                  page: true,
+                  onTap: () => _push(
+                    context,
+                    _ProviderScreen(
+                      settings: _settings,
+                      provider: TextProvider.openai,
+                    ),
+                  ),
+                ),
                 _Choice<TextProvider>(
                   icon: Symbols.graphic_eq,
                   title: 'Transcribe with',
                   options: const [(TextProvider.gemini, 'Gemini')],
+                  icons: _providerLogos,
                   value: TextProvider.gemini,
-                  note: 'Only Gemini supports audio file uploads.',
+                  note: 'Transcription only supported through Gemini.',
                 ),
                 _Choice<TextProvider>(
                   icon: Symbols.summarize,
@@ -139,9 +159,12 @@ class SettingsScreen extends StatelessWidget {
                   options: const [
                     (TextProvider.gemini, 'Gemini'),
                     (TextProvider.anthropic, 'Claude'),
+                    (TextProvider.openai, 'ChatGPT'),
                   ],
+                  icons: _providerLogos,
                   disabled: {
-                    if (!_settings.claudeReady) TextProvider.anthropic,
+                    for (final p in TextProvider.values)
+                      if (p != TextProvider.gemini && !_settings.ready(p)) p,
                   },
                   value: _settings.textProvider,
                   onChanged: _settings.setTextProvider,
@@ -153,9 +176,9 @@ class SettingsScreen extends StatelessWidget {
                   icon: Symbols.contrast,
                   title: 'Theme',
                   icons: const {
-                    ThemeMode.system: Symbols.brightness_auto,
-                    ThemeMode.light: Symbols.light_mode,
-                    ThemeMode.dark: Symbols.dark_mode,
+                    ThemeMode.system: Icon(Symbols.brightness_auto),
+                    ThemeMode.light: Icon(Symbols.light_mode),
+                    ThemeMode.dark: Icon(Symbols.dark_mode),
                   },
                   options: const [
                     (ThemeMode.system, 'Auto'),
@@ -216,26 +239,57 @@ class _ProviderScreen extends StatefulWidget {
 
 class _ProviderScreenState extends State<_ProviderScreen> {
   Settings get _settings => widget.settings;
-  bool get _gemini => widget.provider == TextProvider.gemini;
+  TextProvider get _provider => widget.provider;
 
   late final _key = TextEditingController(
-    text: _gemini ? _settings.geminiKey : _settings.anthropicKey,
+    text: switch (_provider) {
+      TextProvider.gemini => _settings.geminiKey,
+      TextProvider.anthropic => _settings.anthropicKey,
+      TextProvider.openai => _settings.openaiKey,
+    },
   );
   bool _loading = false;
 
-  String get _modelId =>
-      _gemini ? _settings.geminiModel : _settings.anthropicModel;
-  String get _modelName =>
-      _gemini ? _settings.geminiModelName : _settings.anthropicModelName;
+  String get _modelId => switch (_provider) {
+    TextProvider.gemini => _settings.geminiModel,
+    TextProvider.anthropic => _settings.anthropicModel,
+    TextProvider.openai => _settings.openaiModel,
+  };
+  String get _modelName => switch (_provider) {
+    TextProvider.gemini => _settings.geminiModelName,
+    TextProvider.anthropic => _settings.anthropicModelName,
+    TextProvider.openai => _settings.openaiModelName,
+  };
 
-  String get _name => _gemini ? 'Gemini' : 'Claude';
+  /// The assistant's name, and the company the key comes from.
+  (String, String) get _names => switch (_provider) {
+    TextProvider.gemini => ('Gemini', 'Google'),
+    TextProvider.anthropic => ('Claude', 'Anthropic'),
+    TextProvider.openai => ('ChatGPT', 'OpenAI'),
+  };
 
-  Future<void> _saveKey(String key) =>
-      _gemini ? _settings.setGeminiKey(key) : _settings.setAnthropicKey(key);
+  /// The name the key goes by.
+  String get _keyName => switch (_provider) {
+    TextProvider.gemini => 'Gemini',
+    TextProvider.anthropic => 'Anthropic',
+    TextProvider.openai => 'OpenAI',
+  };
 
-  Future<void> _saveModel(String model, {String name = ''}) => _gemini
-      ? _settings.setGeminiModel(model, name: name)
-      : _settings.setAnthropicModel(model, name: name);
+  Future<void> _saveKey(String key) => switch (_provider) {
+    TextProvider.gemini => _settings.setGeminiKey(key),
+    TextProvider.anthropic => _settings.setAnthropicKey(key),
+    TextProvider.openai => _settings.setOpenAIKey(key),
+  };
+
+  Future<void> _saveModel(String model, {String name = ''}) =>
+      switch (_provider) {
+        TextProvider.gemini => _settings.setGeminiModel(model, name: name),
+        TextProvider.anthropic => _settings.setAnthropicModel(
+          model,
+          name: name,
+        ),
+        TextProvider.openai => _settings.setOpenAIModel(model, name: name),
+      };
 
   @override
   void dispose() {
@@ -249,16 +303,25 @@ class _ProviderScreenState extends State<_ProviderScreen> {
     final key = _key.text.trim();
     var models = const <ModelInfo>[];
     if (key.isEmpty) {
-      _showMessage(
-        'Enter the ${_gemini ? 'Gemini' : 'Anthropic'} API key to list models',
-      );
+      _showMessage('Enter the $_keyName API key to list models');
     } else {
       setState(() => _loading = true);
       final client = http.Client();
       try {
-        models = _gemini
-            ? await GeminiClient(apiKey: key, client: client).listModels()
-            : await AnthropicClient(apiKey: key, client: client).listModels();
+        models = await switch (_provider) {
+          TextProvider.gemini => GeminiClient(
+            apiKey: key,
+            client: client,
+          ).listModels(),
+          TextProvider.anthropic => AnthropicClient(
+            apiKey: key,
+            client: client,
+          ).listModels(),
+          TextProvider.openai => OpenAIClient(
+            apiKey: key,
+            client: client,
+          ).listModels(),
+        };
       } catch (e) {
         _showMessage('Could not load models: $e');
       } finally {
@@ -269,8 +332,11 @@ class _ProviderScreenState extends State<_ProviderScreen> {
     if (!mounted) return;
     final picked = await showSheet<ModelInfo>(
       context,
-      builder: (context) =>
-          _ModelSheet(title: '$_name model', models: models, current: _modelId),
+      builder: (context) => _ModelSheet(
+        title: '${_names.$1} model',
+        models: models,
+        current: _modelId,
+      ),
     );
     if (picked == null || !mounted) return;
     if (picked.id.isNotEmpty) {
@@ -329,33 +395,27 @@ class _ProviderScreenState extends State<_ProviderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final links = _gemini
-        ? const [
-            (
-              Symbols.key,
-              'Get an API key',
-              'https://aistudio.google.com/apikey',
-            ),
-            (
-              Symbols.bar_chart,
-              'Usage and billing',
-              'https://aistudio.google.com/billing',
-            ),
-          ]
-        : const [
-            (
-              Symbols.key,
-              'Get an API key',
-              'https://platform.claude.com/settings/keys',
-            ),
-            (
-              Symbols.bar_chart,
-              'Usage and billing',
-              'https://platform.claude.com/settings/billing',
-            ),
-          ];
+    final (keys, billing) = switch (_provider) {
+      TextProvider.gemini => (
+        'https://aistudio.google.com/apikey',
+        'https://aistudio.google.com/billing',
+      ),
+      TextProvider.anthropic => (
+        'https://platform.claude.com/settings/keys',
+        'https://platform.claude.com/settings/billing',
+      ),
+      TextProvider.openai => (
+        'https://platform.openai.com/api-keys',
+        'https://platform.openai.com/usage',
+      ),
+    };
+    final links = [
+      (Symbols.key, 'Get an API key', keys),
+      (Symbols.bar_chart, 'Usage and billing', billing),
+    ];
+    final (name, company) = _names;
     return Scaffold(
-      appBar: AppBar(title: Text(_name)),
+      appBar: AppBar(title: Text('$company ($name)')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
@@ -389,11 +449,11 @@ class _ProviderScreenState extends State<_ProviderScreen> {
                 onTap: () => _open(url),
               ),
           ]),
-          if (!_gemini)
+          if (_provider != TextProvider.gemini)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Text(
-                'Billed separately from a Claude subscription.',
+                'Billed separately from a $name subscription.',
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -517,7 +577,8 @@ class _Group extends StatelessWidget {
 /// a [page] ends with a chevron.
 class _Row extends StatelessWidget {
   const _Row({
-    required this.icon,
+    this.icon,
+    this.leading,
     required this.title,
     this.value,
     this.detail,
@@ -526,7 +587,10 @@ class _Row extends StatelessWidget {
     required this.onTap,
   });
 
-  final IconData icon;
+  final IconData? icon;
+
+  /// Shown in place of [icon].
+  final Widget? leading;
   final String title;
   final String? value;
 
@@ -540,7 +604,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ListTile(
-      leading: Icon(icon),
+      leading: leading ?? Icon(icon),
       title: Text(title),
       subtitle: value == null
           ? null
@@ -566,6 +630,13 @@ class _Row extends StatelessWidget {
   }
 }
 
+/// Each provider's logo, for the options that choose one.
+const _providerLogos = {
+  TextProvider.gemini: ProviderLogo(TextProvider.gemini),
+  TextProvider.anthropic: ProviderLogo(TextProvider.anthropic),
+  TextProvider.openai: ProviderLogo(TextProvider.openai),
+};
+
 /// A setting chosen from a few [options], one active at a time, leaving
 /// [disabled] ones greyed out. Without [onChanged] the whole choice is
 /// greyed out, with [note] below it.
@@ -587,7 +658,7 @@ class _Choice<T> extends StatelessWidget {
   final T value;
 
   /// The icon shown beside each option that has one.
-  final Map<T, IconData> icons;
+  final Map<T, Widget> icons;
   final Set<T> disabled;
   final ValueChanged<T>? onChanged;
   final String? note;
@@ -615,7 +686,7 @@ class _Choice<T> extends StatelessWidget {
                 ButtonSegment(
                   value: option,
                   label: Text(label),
-                  icon: icons[option] == null ? null : Icon(icons[option]),
+                  icon: icons[option],
                   enabled: !disabled.contains(option),
                 ),
             ],

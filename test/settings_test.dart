@@ -66,6 +66,27 @@ void main() {
     expect(secrets.values, isEmpty);
   });
 
+  test('ChatGPT is chosen only once it has a key and a model', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final secrets = MemorySecretStore();
+    final settings = await Settings.load(prefs, secrets);
+
+    await settings.setTextProvider(TextProvider.openai);
+    expect(settings.ready(TextProvider.openai), isFalse);
+    expect(settings.textProvider, TextProvider.gemini);
+    await settings.setOpenAIKey(' openai-key ');
+    expect(settings.textProvider, TextProvider.gemini);
+    await settings.setOpenAIModel('gpt-5-mini');
+    expect(settings.textProvider, TextProvider.openai);
+    expect(settings.openaiModelName, 'GPT-5 Mini');
+
+    final reloaded = await Settings.load(prefs, secrets);
+    expect(reloaded.openaiKey, 'openai-key');
+    expect(reloaded.textProvider, TextProvider.openai);
+    expect(prefs.getKeys().any((k) => prefs.get(k) == 'openai-key'), isFalse);
+  });
+
   test('transcription prompts match the fixtures', () {
     for (final lang in ['dv', 'ja', 'en']) {
       expect(

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'languages.dart';
 import 'model_names.dart';
+import 'openai.dart';
 
 /// Storage for API keys.
 abstract class SecretStore {
@@ -29,16 +30,19 @@ class KeystoreSecretStore implements SecretStore {
 }
 
 /// The service that translates and summarizes.
-enum TextProvider { gemini, anthropic }
+enum TextProvider { gemini, anthropic, openai }
 
 const defaultGeminiModel = 'gemini-3.8-flash';
 
 const _geminiKeyName = 'geminiApiKey';
 const _anthropicKeyName = 'anthropicApiKey';
+const _openaiKeyName = 'openaiApiKey';
 const _geminiModelPref = 'geminiModel';
 const _anthropicModelPref = 'anthropicModel';
+const _openaiModelPref = 'openaiModel';
 const _geminiModelNamePref = 'geminiModelName';
 const _anthropicModelNamePref = 'anthropicModelName';
+const _openaiModelNamePref = 'openaiModelName';
 const _textProviderPref = 'textProvider';
 const _themePref = 'theme';
 const _transcribeLangPref = 'transcribeLang';
@@ -50,7 +54,13 @@ const _librarySortPref = 'librarySort';
 const _librarySortAscendingPref = 'librarySortAscending';
 
 class Settings extends ChangeNotifier {
-  Settings._(this._prefs, this._secrets, this._geminiKey, this._anthropicKey);
+  Settings._(
+    this._prefs,
+    this._secrets,
+    this._geminiKey,
+    this._anthropicKey,
+    this._openaiKey,
+  );
 
   static Future<Settings> load(
     SharedPreferences prefs,
@@ -61,6 +71,7 @@ class Settings extends ChangeNotifier {
       secrets,
       await secrets.read(_geminiKeyName) ?? '',
       await secrets.read(_anthropicKeyName) ?? '',
+      await secrets.read(_openaiKeyName) ?? '',
     );
   }
 
@@ -68,9 +79,11 @@ class Settings extends ChangeNotifier {
   final SecretStore _secrets;
   String _geminiKey;
   String _anthropicKey;
+  String _openaiKey;
 
   String get geminiKey => _geminiKey;
   String get anthropicKey => _anthropicKey;
+  String get openaiKey => _openaiKey;
 
   /// The transcription model. Falls back to [defaultGeminiModel] when none
   /// has been chosen.
@@ -80,6 +93,8 @@ class Settings extends ChangeNotifier {
   }
 
   String get anthropicModel => _prefs.getString(_anthropicModelPref) ?? '';
+
+  String get openaiModel => _prefs.getString(_openaiModelPref) ?? '';
 
   /// The name the chosen Gemini model shows people, or one made from its id
   /// when it was typed in.
@@ -95,18 +110,30 @@ class Settings extends ChangeNotifier {
     return name.isEmpty ? modelDisplayName(anthropicModel) : name;
   }
 
-  /// Whether Claude has a key and a model.
-  bool get claudeReady => anthropicKey.isNotEmpty && anthropicModel.isNotEmpty;
+  /// The name the chosen ChatGPT model shows people, or one made from its
+  /// id when it was typed in.
+  String get openaiModelName {
+    final name = _prefs.getString(_openaiModelNamePref) ?? '';
+    return name.isEmpty ? openAIModelName(openaiModel) : name;
+  }
+
+  /// Whether [provider] has a key and a model.
+  bool ready(TextProvider provider) => switch (provider) {
+    TextProvider.gemini => geminiKey.isNotEmpty,
+    TextProvider.anthropic =>
+      anthropicKey.isNotEmpty && anthropicModel.isNotEmpty,
+    TextProvider.openai => openaiKey.isNotEmpty && openaiModel.isNotEmpty,
+  };
 
   /// The provider for translations and summaries: the chosen one, or Gemini
-  /// when Claude is chosen but not [claudeReady].
+  /// when the chosen one is not [ready].
   TextProvider get textProvider {
     final name = _prefs.getString(_textProviderPref);
     final chosen = TextProvider.values.firstWhere(
       (p) => p.name == name,
       orElse: () => TextProvider.gemini,
     );
-    return chosen == TextProvider.anthropic && !claudeReady
+    return chosen != TextProvider.gemini && !ready(chosen)
         ? TextProvider.gemini
         : chosen;
   }
@@ -144,6 +171,11 @@ class Settings extends ChangeNotifier {
     await _writeSecret(_anthropicKeyName, _anthropicKey);
   }
 
+  Future<void> setOpenAIKey(String value) async {
+    _openaiKey = value.trim();
+    await _writeSecret(_openaiKeyName, _openaiKey);
+  }
+
   /// Chooses the Gemini model [value], shown as [name] when it has one.
   Future<void> setGeminiModel(String value, {String name = ''}) async {
     await _prefs.setString(_geminiModelNamePref, name);
@@ -154,6 +186,12 @@ class Settings extends ChangeNotifier {
   Future<void> setAnthropicModel(String value, {String name = ''}) async {
     await _prefs.setString(_anthropicModelNamePref, name);
     await _setPref(_anthropicModelPref, value.trim());
+  }
+
+  /// Chooses the ChatGPT model [value], shown as [name] when it has one.
+  Future<void> setOpenAIModel(String value, {String name = ''}) async {
+    await _prefs.setString(_openaiModelNamePref, name);
+    await _setPref(_openaiModelPref, value.trim());
   }
 
   Future<void> setTextProvider(TextProvider value) =>

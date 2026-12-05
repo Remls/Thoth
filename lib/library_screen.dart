@@ -340,8 +340,6 @@ class _LibraryScreenState extends State<LibraryScreen>
                       'New folder',
                       () => _onLibraryAction(LibraryAction.newFolder),
                     ),
-                  ],
-                  [
                     menuEntry(
                       Symbols.sort,
                       'Sort…',

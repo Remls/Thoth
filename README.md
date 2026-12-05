@@ -1,6 +1,6 @@
 # Thoth
 
-An Android app that transcribes recordings with Gemini, then translates and summarizes them with Gemini or Claude. It handles speech that mixes languages, such as Dhivehi, Japanese or Korean with English.
+An Android app that transcribes recordings with Gemini, then translates and summarizes them with Gemini, Claude or ChatGPT. It handles speech that mixes languages, such as Dhivehi, Japanese or Korean with English.
 
 Download the APK from the [latest release](https://github.com/Remls/Thoth/releases/latest). Most phones take the `arm64-v8a` build.
 
@@ -84,11 +84,11 @@ Phones take `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`. Install i
 
 ## Setup
 
-In Settings, under AI models, add a Gemini API key. To translate and summarize with Claude, also add an Anthropic API key and model, then choose Claude.
+In Settings, under AI models, add a Gemini API key. To translate and summarize with Claude or ChatGPT, also add an Anthropic or OpenAI API key and a model, then choose it under "Translate and summarize with".
 
 ## Data
 
-Recordings are uploaded to Google's Gemini API for transcription, and the app deletes the upload when the job ends. Each recording's file name and context note go with it. Transcripts, translations and note photos go to Gemini or Claude for translation and summaries. Looking up a language sends its name to Gemini.
+Recordings are uploaded to Google's Gemini API for transcription, and the app deletes the upload when the job ends. Each recording's file name and context note go with it. Transcripts, translations and note photos go to Gemini, Claude or ChatGPT for translation and summaries. Looking up a language sends its name to Gemini.
 
 The library lives in the app's private storage and is deleted on uninstall. Backup and restore in Settings saves it as one zip, and merges a zip into the library or replaces the library with it.
 

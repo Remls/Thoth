@@ -2,6 +2,7 @@ import 'package:http/http.dart' as http;
 
 import 'anthropic.dart';
 import 'gemini.dart';
+import 'openai.dart';
 import 'settings.dart';
 
 /// A picture sent along with a prompt, introduced by [label].
@@ -59,6 +60,21 @@ class TextGenerator {
           ),
           null,
         );
+      case TextProvider.openai:
+        if (settings.openaiKey.isEmpty) {
+          return (null, 'Add an OpenAI API key in Settings');
+        }
+        if (settings.openaiModel.isEmpty) {
+          return (null, 'Choose a ChatGPT model in Settings');
+        }
+        return (
+          TextGenerator(
+            provider: TextProvider.openai,
+            apiKey: settings.openaiKey,
+            model: settings.openaiModel,
+          ),
+          null,
+        );
     }
   }
 
@@ -93,6 +109,15 @@ class TextGenerator {
           system: prompt,
           input: input,
           images: images,
+          onTokens: onTokens,
+        ),
+      TextProvider.openai =>
+        OpenAIClient(apiKey: apiKey, client: client).generateStream(
+          model: model,
+          system: prompt,
+          input: input,
+          images: images,
+          onThought: onThought,
           onTokens: onTokens,
         ),
     };

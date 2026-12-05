@@ -4,7 +4,7 @@ Project guidance for Claude Code in this repo.
 
 ## What this is
 
-A Flutter app for Android that transcribes recordings with Gemini, then translates and summarizes them with Gemini or Claude.
+A Flutter app for Android that transcribes recordings with Gemini, then translates and summarizes them with Gemini, Claude or ChatGPT (OpenAI's Responses API).
 
 ## Run and test
 

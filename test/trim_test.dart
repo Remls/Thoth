@@ -158,4 +158,24 @@ void main() {
     await timelineLevels(media, file, 4);
     expect(media.calls, hasLength(2));
   });
+
+  test('zoomView zooms around a point and stays inside the recording', () {
+    const whole = (from: 0, to: 6000);
+    expect(zoomView(whole, 6000, scale: 2, focal: 0.5), (from: 1500, to: 4500));
+    expect(zoomView(whole, 6000, scale: 4, focal: 0), (from: 0, to: 1500));
+    expect(zoomView(whole, 6000, scale: 100, focal: 0.5), (
+      from: 2850,
+      to: 3150,
+    ));
+    expect(zoomView(whole, 6000, scale: 0.5, focal: 0.5), whole);
+    const near = (from: 1500, to: 4500);
+    expect(zoomView(near, 6000, scale: 1, focal: 0.5, shift: 0.5), (
+      from: 3000,
+      to: 6000,
+    ));
+    expect(zoomView(near, 6000, scale: 1, focal: 0.5, shift: 2), (
+      from: 3000,
+      to: 6000,
+    ));
+  });
 }

@@ -92,6 +92,51 @@ class _TrimScreenState extends State<TrimScreen> {
 
   int get _total => _range.total;
 
+  /// The part of the recording the timeline shows.
+  late TimelineView _view = (from: 0, to: _total);
+
+  /// Loudness measured finely for a zoomed-in view.
+  ({TimelineView view, List<double> levels})? _detail;
+  Timer? _detailWait;
+  int _detailRound = 0;
+
+  bool get _zoomed => _view.from > 0 || _view.to < _total;
+
+  /// Shows [view] on the timeline, and measures it finely once it stops
+  /// changing.
+  void _setView(TimelineView view) {
+    setState(() => _view = view);
+    _detailWait?.cancel();
+    if (_zoomed) {
+      _detailWait = Timer(const Duration(milliseconds: 300), _loadDetail);
+    }
+  }
+
+  Future<void> _loadDetail() async {
+    final view = _view;
+    final round = ++_detailRound;
+    final kept = _detail;
+    if (kept != null &&
+        kept.view.from <= view.from &&
+        kept.view.to >= view.to &&
+        kept.view.to - kept.view.from <= 2 * (view.to - view.from)) {
+      return;
+    }
+    try {
+      final levels = await windowLevels(
+        widget.media,
+        widget.file,
+        view.from / 10,
+        (view.to - view.from) / 10,
+      );
+      if (mounted && round == _detailRound) {
+        setState(() => _detail = (view: view, levels: levels));
+      }
+    } on Exception {
+      return;
+    }
+  }
+
   List<Cue> get _lines =>
       widget.tracks.isEmpty ? const [] : widget.tracks[_track].lines;
 
@@ -212,6 +257,7 @@ class _TrimScreenState extends State<TrimScreen> {
 
   @override
   void dispose() {
+    _detailWait?.cancel();
     _replay?.cancel();
     unawaited(_positions?.cancel());
     if (widget.loadPlayer) {
@@ -509,7 +555,10 @@ class _TrimScreenState extends State<TrimScreen> {
             padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
             child: _Timeline(
               levels: _levels,
+              detail: _detail,
               range: _range,
+              view: _view,
+              onView: _setView,
               cursor: _cursor,
               live: _live,
               onTap: _playFrom,
@@ -527,26 +576,38 @@ class _TrimScreenState extends State<TrimScreen> {
               children: [
                 SizedBox(
                   width: 56,
-                  child: Text(formatTenths(0), style: timeStyle),
+                  child: Text(formatTenths(_view.from), style: timeStyle),
                 ),
                 Expanded(
-                  child: Center(
-                    child: FilledButton.tonalIcon(
-                      onPressed: _stopAt != null
-                          ? _stop
-                          : () => _playFrom(_cursor),
-                      icon: Icon(
-                        _stopAt != null ? Symbols.stop : Symbols.play_arrow,
-                        fill: 1,
+                  child: Stack(
+                    alignment: .center,
+                    children: [
+                      FilledButton.tonalIcon(
+                        onPressed: _stopAt != null
+                            ? _stop
+                            : () => _playFrom(_cursor),
+                        icon: Icon(
+                          _stopAt != null ? Symbols.stop : Symbols.play_arrow,
+                          fill: 1,
+                        ),
+                        label: Text(formatTenths(_range.end - _range.start)),
                       ),
-                      label: Text(formatTenths(_range.end - _range.start)),
-                    ),
+                      if (_zoomed)
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: IconButton(
+                            tooltip: 'Zoom out',
+                            onPressed: () => _setView((from: 0, to: _total)),
+                            icon: const Icon(Symbols.zoom_out_map),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 SizedBox(
                   width: 56,
                   child: Text(
-                    formatTenths(_total),
+                    formatTenths(_view.to),
                     textAlign: .end,
                     style: timeStyle,
                   ),
@@ -708,13 +769,16 @@ class _TimeField extends StatelessWidget {
 }
 
 /// The recording's loudness, scaled to its loudest point, with the kept
-/// part between two markers and the [cursor] where Play starts. Tapping
-/// calls [onTap]. Dragging from near a marker's handle moves that marker,
-/// and dragging anywhere else moves the cursor.
+/// part between two markers and the [cursor] where Play starts, over the
+/// part [view] shows. Tapping calls [onTap]. Dragging from near a marker's
+/// handle moves that marker, and dragging anywhere else moves the cursor.
+/// Pinching zooms and dragging with two fingers pans, through [onView].
 class _Timeline extends StatefulWidget {
   const _Timeline({
     required this.levels,
+    required this.detail,
     required this.range,
+    required this.view,
     required this.cursor,
     required this.live,
     required this.onTap,
@@ -723,10 +787,16 @@ class _Timeline extends StatefulWidget {
     required this.onCursorStart,
     required this.onCursor,
     required this.onCursorEnd,
+    required this.onView,
   });
 
+  /// The loudness of the whole recording.
   final List<double>? levels;
+
+  /// The loudness of part of it measured more finely, when there is one.
+  final ({TimelineView view, List<double> levels})? detail;
   final TrimRange range;
+  final TimelineView view;
   final int cursor;
 
   /// Where a preview is playing, in tenths.
@@ -737,6 +807,7 @@ class _Timeline extends StatefulWidget {
   final VoidCallback onCursorStart;
   final ValueChanged<int> onCursor;
   final VoidCallback onCursorEnd;
+  final ValueChanged<TimelineView> onView;
 
   @override
   State<_Timeline> createState() => _TimelineState();
@@ -751,10 +822,20 @@ class _TimelineState extends State<_Timeline> {
 
   _Grab? _grab;
 
-  int _tenthsAt(double x, double width) =>
-      (x / width * widget.range.total).round().clamp(0, widget.range.total);
+  /// The view and focal point a two-finger gesture started from.
+  TimelineView? _pinchView;
+  double _pinchX = 0;
 
-  double _x(int tenths, double width) => tenths / widget.range.total * width;
+  TimelineView get _view => widget.view;
+
+  int _tenthsAt(double x, double width) =>
+      (_view.from + x / width * (_view.to - _view.from)).round().clamp(
+        0,
+        widget.range.total,
+      );
+
+  double _x(int tenths, double width) =>
+      (tenths - _view.from) / (_view.to - _view.from) * width;
 
   void _begin(Offset at, double width) {
     final r = widget.range;
@@ -796,6 +877,43 @@ class _TimelineState extends State<_Timeline> {
     _grab = null;
   }
 
+  void _scaleStart(ScaleStartDetails d, double width) {
+    if (d.pointerCount > 1) {
+      _pinchView = _view;
+      _pinchX = d.localFocalPoint.dx;
+    } else {
+      _begin(d.localFocalPoint, width);
+    }
+  }
+
+  void _scaleUpdate(ScaleUpdateDetails d, double width) {
+    if (d.pointerCount > 1) {
+      if (_grab != null) _end();
+      final from = _pinchView;
+      if (from == null) {
+        _pinchView = _view;
+        _pinchX = d.localFocalPoint.dx;
+        return;
+      }
+      widget.onView(
+        zoomView(
+          from,
+          widget.range.total,
+          scale: d.horizontalScale,
+          focal: (_pinchX / width).clamp(0.0, 1.0),
+          shift: (_pinchX - d.localFocalPoint.dx) / width,
+        ),
+      );
+    } else if (_grab != null) {
+      _move(d.localFocalPoint.dx, width);
+    }
+  }
+
+  void _scaleEnd() {
+    _pinchView = null;
+    if (_grab != null) _end();
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -805,16 +923,17 @@ class _TimelineState extends State<_Timeline> {
         return GestureDetector(
           behavior: .opaque,
           onTapUp: (d) => widget.onTap(_tenthsAt(d.localPosition.dx, width)),
-          onHorizontalDragStart: (d) => _begin(d.localPosition, width),
-          onHorizontalDragUpdate: (d) => _move(d.localPosition.dx, width),
-          onHorizontalDragEnd: (_) => _end(),
-          onHorizontalDragCancel: _end,
+          onScaleStart: (d) => _scaleStart(d, width),
+          onScaleUpdate: (d) => _scaleUpdate(d, width),
+          onScaleEnd: (_) => _scaleEnd(),
           child: SizedBox(
             height: _height,
             child: CustomPaint(
               painter: _TimelinePainter(
                 levels: widget.levels,
+                detail: widget.detail,
                 range: widget.range,
+                view: _view,
                 cursor: widget.cursor,
                 live: widget.live,
                 kept: scheme.primary,
@@ -832,7 +951,9 @@ class _TimelineState extends State<_Timeline> {
 class _TimelinePainter extends CustomPainter {
   _TimelinePainter({
     required this.levels,
+    required this.detail,
     required this.range,
+    required this.view,
     required this.cursor,
     required this.live,
     required this.kept,
@@ -841,7 +962,9 @@ class _TimelinePainter extends CustomPainter {
   });
 
   final List<double>? levels;
+  final ({TimelineView view, List<double> levels})? detail;
   final TrimRange range;
+  final TimelineView view;
   final int cursor;
   final int? live;
   final Color kept;
@@ -856,6 +979,27 @@ class _TimelinePainter extends CustomPainter {
   /// How far up from the bottom a marker's handle can be grabbed.
   static const handleZone = 32.0;
 
+  /// The loudest value of [values] from [from] to [to] tenths, where
+  /// [values] covers [covers] evenly.
+  static double _peak(
+    List<double> values,
+    TimelineView covers,
+    double from,
+    double to,
+  ) {
+    final span = covers.to - covers.from;
+    final a = ((from - covers.from) / span * values.length).floor();
+    final b = math.max(
+      a + 1,
+      ((to - covers.from) / span * values.length).ceil(),
+    );
+    var level = 0.0;
+    for (var j = math.max(0, a); j < math.min(b, values.length); j++) {
+      level = math.max(level, values[j]);
+    }
+    return level;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final top = _tab + 2;
@@ -863,21 +1007,27 @@ class _TimelinePainter extends CustomPainter {
     final middle = (top + bottom) / 2;
     final waveHeight = bottom - top;
     final count = (size.width / (_bar + _gap)).floor();
-    final values = levels ?? const <double>[];
-    final loudest = values.fold(0.0, math.max);
+    final whole = levels ?? const <double>[];
+    final loudest = whole.fold(0.0, math.max);
+    final fine = detail;
+    final useFine =
+        fine != null &&
+        fine.view.from <= view.from &&
+        fine.view.to >= view.to &&
+        fine.levels.isNotEmpty;
+    final span = (view.to - view.from).toDouble();
     final paint = Paint();
-    double x(int tenths) => tenths / range.total * size.width;
+    double x(int tenths) => (tenths - view.from) / span * size.width;
     for (var i = 0; i < count; i++) {
       final left = i * (_bar + _gap);
-      var level = 0.0;
-      if (values.isNotEmpty) {
-        final from = (i * values.length / count).floor();
-        final to = math.max(from + 1, ((i + 1) * values.length / count).ceil());
-        for (var j = from; j < math.min(to, values.length); j++) {
-          level = math.max(level, values[j]);
-        }
-      }
-      final scaled = loudest > 0 ? level / loudest : 0.0;
+      final from = view.from + i * span / count;
+      final to = view.from + (i + 1) * span / count;
+      final level = useFine
+          ? _peak(fine.levels, fine.view, from, to)
+          : whole.isEmpty
+          ? 0.0
+          : _peak(whole, (from: 0, to: range.total), from, to);
+      final scaled = loudest > 0 ? math.min(1.0, level / loudest) : 0.0;
       final h = math.max(2.0, scaled * waveHeight);
       final centre = left + _bar / 2;
       final inside = centre >= x(range.start) && centre <= x(range.end);
@@ -897,6 +1047,20 @@ class _TimelinePainter extends CustomPainter {
     final markerPaint = Paint()..color = kept;
     for (final t in [range.start, range.end]) {
       final mx = x(t);
+      final hy = size.height - _handle;
+      if (mx < 0 || mx > size.width) {
+        final edge = mx < 0 ? 0.0 : size.width;
+        final towards = mx < 0 ? 1.0 : -1.0;
+        canvas.drawPath(
+          Path()
+            ..moveTo(edge, hy)
+            ..lineTo(edge + towards * _handle * 1.5, hy - _handle)
+            ..lineTo(edge + towards * _handle * 1.5, hy + _handle)
+            ..close(),
+          markerPaint,
+        );
+        continue;
+      }
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTRB(mx - 1.5, top, mx + 1.5, bottom + 8),
@@ -904,39 +1068,45 @@ class _TimelinePainter extends CustomPainter {
         ),
         markerPaint,
       );
-      canvas.drawCircle(
-        Offset(mx, size.height - _handle),
-        _handle,
-        markerPaint,
-      );
+      canvas.drawCircle(Offset(mx, hy), _handle, markerPaint);
     }
     final cursorPaint = Paint()..color = cursorColor;
     final cx = x(cursor);
-    canvas.drawRect(Rect.fromLTRB(cx - 1, 2, cx + 1, bottom), cursorPaint);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(cx, _tab / 2), width: 14, height: _tab),
-        const Radius.circular(3),
-      ),
-      cursorPaint,
-    );
+    if (cx >= 0 && cx <= size.width) {
+      canvas.drawRect(Rect.fromLTRB(cx - 1, 2, cx + 1, bottom), cursorPaint);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(cx, _tab / 2),
+            width: 14,
+            height: _tab,
+          ),
+          const Radius.circular(3),
+        ),
+        cursorPaint,
+      );
+    }
     final at = live;
     if (at != null) {
       final lx = x(at);
-      canvas.drawLine(
-        Offset(lx, top),
-        Offset(lx, bottom),
-        Paint()
-          ..color = cursorColor.withValues(alpha: 0.5)
-          ..strokeWidth = 1.5,
-      );
+      if (lx >= 0 && lx <= size.width) {
+        canvas.drawLine(
+          Offset(lx, top),
+          Offset(lx, bottom),
+          Paint()
+            ..color = cursorColor.withValues(alpha: 0.5)
+            ..strokeWidth = 1.5,
+        );
+      }
     }
   }
 
   @override
   bool shouldRepaint(_TimelinePainter old) =>
       old.levels != levels ||
+      old.detail != detail ||
       old.range != range ||
+      old.view != view ||
       old.cursor != cursor ||
       old.live != live ||
       old.kept != kept ||

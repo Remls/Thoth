@@ -268,4 +268,36 @@ void main() {
     await drag.up();
     await tester.pump();
   });
+
+  testWidgets('pinching zooms the timeline and Zoom out shows it all', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(find.byTooltip('Zoom out'), findsNothing);
+    final timeline = find.byWidgetPredicate(
+      (w) => w is SizedBox && w.height == 96,
+    );
+    final box = tester.getRect(timeline);
+    final left = await tester.startGesture(
+      box.center - const Offset(20, 0),
+      pointer: 7,
+    );
+    final right = await tester.startGesture(
+      box.center + const Offset(20, 0),
+      pointer: 8,
+    );
+    await left.moveBy(const Offset(-60, 0));
+    await right.moveBy(const Offset(60, 0));
+    await tester.pump();
+    await left.up();
+    await right.up();
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Zoom out'), findsOneWidget);
+    expect(find.text('0:24.0'), findsNWidgets(2));
+
+    await tester.tap(find.byTooltip('Zoom out'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Zoom out'), findsNothing);
+    expect(find.text('0:24.0'), findsNWidgets(3));
+  });
 }

@@ -233,3 +233,44 @@ Future<List<double>> timelineLevels(
   );
   return levels;
 }
+
+/// The part of a recording the trim timeline shows, in tenths.
+typedef TimelineView = ({int from, int to});
+
+/// How many times closer than the whole recording the timeline can zoom.
+const maxZoom = 20;
+
+/// [view] of a recording [total] tenths long, zoomed by [scale] around the
+/// point [focal] of the way across it, then moved later by [shift] of its
+/// width.
+/// It stays inside the recording and no more than [maxZoom] times closer
+/// than the whole.
+TimelineView zoomView(
+  TimelineView view,
+  int total, {
+  required double scale,
+  required double focal,
+  double shift = 0,
+}) {
+  final span = view.to - view.from;
+  final narrowest = math.max(1, (total / maxZoom).ceil());
+  final next = (span / scale).round().clamp(narrowest, total);
+  final anchor = view.from + focal * span;
+  final from = (anchor - (focal - shift) * next).round().clamp(0, total - next);
+  return (from: from, to: from + next);
+}
+
+/// The loudness of [file] from [start] for [length] seconds, measured
+/// finely enough for about 600 bars across.
+Future<List<double>> windowLevels(
+  MediaTools media,
+  File file,
+  double start,
+  double length,
+) => media.levels(
+  file,
+  start: start,
+  length: length,
+  fps: (600 / length).ceil().clamp(1, 100),
+  sampleRate: _timelineRate,
+);

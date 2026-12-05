@@ -300,9 +300,8 @@ class _LanguageEditorState extends State<LanguageEditor> {
               'Notes for the model (optional)',
               null,
               helper:
-                  'Given to Gemini as critical points when transcribing, one '
-                  'per line. Use it to warn about languages it confuses this '
-                  'one with.',
+                  'Given to the model when transcribing, translating or '
+                  'summarising in this language.',
             ),
           ),
         ],

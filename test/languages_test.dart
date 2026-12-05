@@ -182,4 +182,39 @@ void main() {
     expect(pickerLanguage(list, 'en', exclude: {'en', 'dv'}), 'ja');
     expect(pickerLanguage(list, null), 'dv');
   });
+
+  testWidgets('a context field links to the language notes once typed in', (
+    tester,
+  ) async {
+    final list = LanguageList(root);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ContextField(
+            initialText: '',
+            onChanged: (_) {},
+            notesLink: LanguageNotesLink(
+              languages: list,
+              lookup: LanguageLookup(
+                catalog: Future.value(LanguageCatalog([])),
+                askGemini: (_) => throw const LookupException('offline'),
+              ),
+              language: list['ja']!,
+              noun: 'translation',
+            ),
+          ),
+        ),
+      ),
+    );
+    final link = find.textContaining('every Japanese translation');
+    expect(link, findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'A term');
+    await tester.pump();
+    expect(link, findsOneWidget);
+
+    await tester.tapOnText(find.textRange.ofSubstring('language settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Notes for the model (optional)'), findsOneWidget);
+  });
 }

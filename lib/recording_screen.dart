@@ -565,9 +565,10 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   }
 
   /// A field for [recording]'s translation instructions, which go with one
-  /// translation and are not saved.
+  /// translation into [lang] and are not saved.
   Widget _instructionsField({
     Key? key,
+    required String? lang,
     required String initialText,
     required ValueChanged<String> onChanged,
   }) => ContextField(
@@ -576,7 +577,20 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     onChanged: onChanged,
     label: 'Instructions (optional)',
     hint: 'Terms and how to translate them',
+    notesLink: _notesLink(lang, 'translation'),
   );
+
+  /// A link to [lang]'s notes for every [noun] in it, or null when [lang]
+  /// is not on the language list.
+  LanguageNotesLink? _notesLink(String? lang, String noun) =>
+      lang == null || !_session.languages.contains(lang)
+      ? null
+      : LanguageNotesLink(
+          languages: _session.languages,
+          lookup: _session.languageLookup,
+          language: _session.languages.resolve(lang),
+          noun: noun,
+        );
 
   /// Starts a translation from the panel with its instructions, then clears
   /// them.
@@ -711,6 +725,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
           ? null
           : tab == _Tab.translation
           ? _instructionsField(
+              lang: _shownLang(tab),
               initialText: '',
               onChanged: (text) => instructions = text,
             )
@@ -730,6 +745,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                   ContextField(
                     initialText: note,
                     onChanged: (text) => note = text,
+                    notesLink: _notesLink(lang, 'transcript'),
                   ),
                 ],
               ),
@@ -1026,6 +1042,10 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                   key: ValueKey('${recording.relPath}:context'),
                   initialText: _contextFor(recording),
                   onChanged: (text) => _context = text,
+                  notesLink: _notesLink(
+                    _transcribeLangFor(recording),
+                    'transcript',
+                  ),
                 ),
               ],
             ),
@@ -1102,6 +1122,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                           '${recording.relPath}:instructions:'
                           '$_instructionsRound',
                         ),
+                        lang: target.code,
                         initialText: _instructionsFor(recording),
                         onChanged: (text) => _instructions = text,
                       ),
@@ -1311,6 +1332,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                 if (!summary) ...[
                   const SizedBox(height: 16),
                   _instructionsField(
+                    lang: lang,
                     initialText: instructions,
                     onChanged: (text) => instructions = text,
                   ),

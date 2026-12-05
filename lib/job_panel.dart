@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -129,6 +130,7 @@ class ContextField extends StatefulWidget {
     required this.onChanged,
     this.label = 'Context (optional)',
     this.hint = 'Names, topics or terms that come up',
+    this.notesLink,
   });
 
   final String initialText;
@@ -136,17 +138,27 @@ class ContextField extends StatefulWidget {
   final String label;
   final String hint;
 
+  /// Shown under the field once it has text.
+  final LanguageNotesLink? notesLink;
+
   @override
   State<ContextField> createState() => _ContextFieldState();
 }
 
 class _ContextFieldState extends State<ContextField> {
   late final _controller = TextEditingController(text: widget.initialText);
+  late bool _typed = widget.initialText.trim().isNotEmpty;
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onChanged(String text) {
+    final typed = text.trim().isNotEmpty;
+    if (typed != _typed) setState(() => _typed = typed);
+    widget.onChanged(text);
   }
 
   @override
@@ -155,7 +167,7 @@ class _ContextFieldState extends State<ContextField> {
       constraints: const BoxConstraints(maxWidth: 480),
       child: TextField(
         controller: _controller,
-        onChanged: widget.onChanged,
+        onChanged: _onChanged,
         maxLength: contextLimit,
         minLines: 2,
         maxLines: 5,
@@ -163,9 +175,75 @@ class _ContextFieldState extends State<ContextField> {
         decoration: InputDecoration(
           labelText: widget.label,
           hintText: widget.hint,
+          helper: _typed ? widget.notesLink : null,
+          helperMaxLines: 3,
           alignLabelWithHint: true,
           border: const OutlineInputBorder(),
         ),
+      ),
+    );
+  }
+}
+
+/// A line saying that text for every [noun] in [language] belongs in its
+/// notes for the model, with a link that opens its editor.
+class LanguageNotesLink extends StatefulWidget {
+  const LanguageNotesLink({
+    super.key,
+    required this.languages,
+    required this.lookup,
+    required this.language,
+    required this.noun,
+  });
+
+  final LanguageList languages;
+  final LanguageLookup lookup;
+  final Language language;
+  final String noun;
+
+  @override
+  State<LanguageNotesLink> createState() => _LanguageNotesLinkState();
+}
+
+class _LanguageNotesLinkState extends State<LanguageNotesLink> {
+  late final _tap = TapGestureRecognizer()..onTap = _open;
+
+  @override
+  void dispose() {
+    _tap.dispose();
+    super.dispose();
+  }
+
+  void _open() => showLanguageEditor(
+    context,
+    widget.languages,
+    widget.lookup,
+    existing: widget.language,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final name = widget.language.name;
+    return Text.rich(
+      TextSpan(
+        text:
+            'To use this for every $name ${widget.noun}, set notes for '
+            'the model in ',
+        children: [
+          TextSpan(
+            text: 'language settings',
+            recognizer: _tap,
+            style: TextStyle(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const TextSpan(text: ' instead.'),
+        ],
+      ),
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
       ),
     );
   }

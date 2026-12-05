@@ -341,8 +341,8 @@ class JobPanel extends StatelessWidget {
               child: Align(
                 alignment: outputRtl ? .topRight : .topLeft,
                 child: Text(
-                  showOutput?.call(job.output.toString()) ??
-                      job.output.toString(),
+                  showOutput?.call(outputTail(job.output.toString())) ??
+                      outputTail(job.output.toString()),
                   textDirection: outputRtl ? .rtl : .ltr,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -364,6 +364,19 @@ class JobPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How many characters of a running job's output its panel shows.
+const _tailLength = 4000;
+
+/// The end of [output] that a running job's panel shows: about the last
+/// [_tailLength] characters, starting at a line break so no line is cut.
+String outputTail(String output) {
+  if (output.length <= _tailLength) return output;
+  final from = output.indexOf('\n', output.length - _tailLength);
+  return from < 0
+      ? output.substring(output.length - _tailLength)
+      : output.substring(from + 1);
 }
 
 /// Asks before replacing generated content. Resolves to true on confirm.

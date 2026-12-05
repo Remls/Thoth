@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 enum JobState { running, done, failed, cancelled }
+
+/// How often listeners hear of a job's new output while it streams.
+const _outputEvery = Duration(milliseconds: 200);
 
 /// A failure whose message is shown to the user as is.
 class JobFailure implements Exception {
@@ -34,6 +39,7 @@ abstract class Job extends ChangeNotifier {
   void Function()? onCancel;
 
   final _clients = <http.Client>[];
+  Timer? _outputTimer;
   bool _cancelled = false;
 
   /// A client that [cancel] closes, aborting its requests.
@@ -67,9 +73,14 @@ abstract class Job extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Adds [chunk] to [output]. Listeners hear of new output at most every
+  /// [_outputEvery], so a fast stream does not rebuild them on every chunk.
   void appendOutput(String chunk) {
     output.write(chunk);
-    notifyListeners();
+    _outputTimer ??= Timer(_outputEvery, () {
+      _outputTimer = null;
+      notifyListeners();
+    });
   }
 
   Future<void> run() async {
@@ -98,6 +109,8 @@ abstract class Job extends ChangeNotifier {
   Future<void> perform();
 
   void _finish(JobState result, [String? message]) {
+    _outputTimer?.cancel();
+    _outputTimer = null;
     state = result;
     error = message;
     status = switch (result) {

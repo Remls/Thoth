@@ -20,6 +20,7 @@ import 'session.dart';
 import 'settings_screen.dart';
 import 'share_receiver.dart';
 import 'share_sheet.dart';
+import 'share_video.dart';
 import 'sort_sheet.dart';
 import 'srt.dart';
 import 'trash_screen.dart';
@@ -326,7 +327,25 @@ class _LibraryScreenState extends State<LibraryScreen>
                   label: const Text('Import'),
                 ),
           appBar: AppBar(
-            title: const Text('Thoth'),
+            title: Row(
+              children: [
+                IconTheme(
+                  data: IconThemeData(
+                    size: 28,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  child: const ThothMarkIcon(),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  'Thoth',
+                  style: brandNameStyle(
+                    Theme.of(context).colorScheme.onSurface,
+                    24,
+                  ),
+                ),
+              ],
+            ),
             actions: [
               IconButton(
                 tooltip: 'Search all recordings',

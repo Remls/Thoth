@@ -128,7 +128,6 @@ enum FramePart { background, circle, subtitle }
 /// crediting it with the subtitles when [subtitled]. Drawn on a square of
 /// any size, laid out as [videoFrameSize] pixels, in the dark scheme
 /// [colors].
-
 class AudioFramePainter extends CustomPainter {
   const AudioFramePainter({
     required this.colors,

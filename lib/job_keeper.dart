@@ -7,8 +7,9 @@ import 'session.dart';
 
 /// The system service that keeps the app working while it is not on screen.
 abstract class BackgroundKeeper {
-  /// Starts or updates the ongoing notification with [text].
-  Future<void> keepAlive(String text);
+  /// Starts or updates the ongoing notification with a line per job in
+  /// [lines].
+  Future<void> keepAlive(List<String> lines);
 
   /// Ends the ongoing notification.
   Future<void> release();
@@ -23,8 +24,8 @@ class AndroidBackgroundKeeper implements BackgroundKeeper {
   static const _channel = MethodChannel('thoth/jobs');
 
   @override
-  Future<void> keepAlive(String text) =>
-      _channel.invokeMethod('keepAlive', {'text': text});
+  Future<void> keepAlive(List<String> lines) =>
+      _channel.invokeMethod('keepAlive', {'lines': lines});
 
   @override
   Future<void> release() => _channel.invokeMethod('release');
@@ -45,7 +46,7 @@ const _labels = {
   JobKind.video: 'Video',
 };
 
-/// Holds the background service for as long as any job runs, mirrors the
+/// Holds the background service for as long as any job runs, mirrors each
 /// job's status into its notification, and announces jobs that end while the
 /// app is not on screen.
 class JobKeeper {
@@ -69,20 +70,21 @@ class JobKeeper {
   void debugFinished(JobKind kind, String target, Job job) =>
       _finished(kind, target, job);
 
-  String get _text {
-    if (_running.length > 1) return '${_running.length} jobs running';
-    final MapEntry(key: job, value: (kind, _)) = _running.entries.single;
-    return job.status.isEmpty
-        ? _labels[kind]!
-        : '${_labels[kind]}: ${job.status}';
-  }
+  List<String> get _lines => [
+    for (final MapEntry(key: job, value: (kind, target)) in _running.entries)
+      [
+        '${_labels[kind]}, ${p.basenameWithoutExtension(target)}',
+        if (job.status.isNotEmpty) job.status,
+      ].join(': '),
+  ];
 
   void _refresh() {
     if (_running.isEmpty) return;
-    final text = _text;
-    if (text == _shown) return;
-    _shown = text;
-    _keeper.keepAlive(text);
+    final lines = _lines;
+    final shown = lines.join('\n');
+    if (shown == _shown) return;
+    _shown = shown;
+    _keeper.keepAlive(lines);
   }
 
   void _started(JobKind kind, String target, Job job) {

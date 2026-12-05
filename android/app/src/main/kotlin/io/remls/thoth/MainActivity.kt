@@ -87,7 +87,10 @@ class MainActivity : AudioServiceActivity() {
                         askToNotify()
                         startForegroundService(
                             Intent(this, JobService::class.java)
-                                .putExtra(JobService.EXTRA_TEXT, call.argument<String>("text")),
+                                .putStringArrayListExtra(
+                                    JobService.EXTRA_LINES,
+                                    ArrayList(call.argument<List<String>>("lines")!!),
+                                ),
                         )
                         result.success(null)
                     }

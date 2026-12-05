@@ -7,7 +7,8 @@ class _FakeKeeper implements BackgroundKeeper {
   final calls = <String>[];
 
   @override
-  Future<void> keepAlive(String text) async => calls.add('keep: $text');
+  Future<void> keepAlive(List<String> lines) async =>
+      calls.add('keep: ${lines.join(' | ')}');
 
   @override
   Future<void> release() async => calls.add('release');
@@ -54,9 +55,9 @@ void main() {
     finish(JobKind.transcribe, 'set/talk.mp3', job);
 
     expect(keeper.calls, [
-      'keep: Transcription',
-      'keep: Transcription: Uploading 4.0 MB',
-      'keep: Transcription: Transcribing',
+      'keep: Transcription, talk',
+      'keep: Transcription, talk: Uploading 4.0 MB',
+      'keep: Transcription, talk: Transcribing',
       'release',
     ]);
   });
@@ -73,10 +74,10 @@ void main() {
     finish(JobKind.summary, 'b.mp3', b);
 
     expect(keeper.calls, [
-      'keep: Translation',
-      'keep: 2 jobs running',
-      'keep: Summary',
-      'keep: Summary: Summarizing',
+      'keep: Translation, a',
+      'keep: Translation, a | Summary, b',
+      'keep: Summary, b',
+      'keep: Summary, b: Summarizing',
       'release',
     ]);
   });

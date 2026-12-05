@@ -12,17 +12,17 @@ import android.os.IBinder
 import android.os.PowerManager
 
 // Keeps the app's process and CPU awake while a job runs, behind an ongoing
-// notification that shows the job's status.
+// notification that shows each job's status.
 class JobService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val text = intent?.getStringExtra(EXTRA_TEXT) ?: "Working"
+        val lines = intent?.getStringArrayListExtra(EXTRA_LINES).orEmpty()
         startForeground(
             NOTIFICATION_ID,
-            statusNotification(this, text),
+            statusNotification(this, lines),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
         if (wakeLock == null) {
@@ -44,7 +44,7 @@ class JobService : Service() {
     }
 
     companion object {
-        const val EXTRA_TEXT = "text"
+        const val EXTRA_LINES = "lines"
         const val STATUS_CHANNEL = "jobs"
         const val RESULT_CHANNEL = "results"
         private const val NOTIFICATION_ID = 1
@@ -67,15 +67,21 @@ class JobService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
 
-        fun statusNotification(context: Context, text: String): Notification =
-            Notification.Builder(context, STATUS_CHANNEL)
+        fun statusNotification(context: Context, lines: List<String>): Notification {
+            val builder = Notification.Builder(context, STATUS_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_thoth)
                 .setContentTitle("Thoth is working")
-                .setContentText(text)
+                .setContentText(lines.singleOrNull() ?: "${lines.size} jobs running")
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openApp(context))
-                .build()
+            if (lines.size > 1) {
+                builder.setStyle(
+                    Notification.InboxStyle().also { style -> lines.forEach(style::addLine) },
+                )
+            }
+            return builder.build()
+        }
 
         fun resultNotification(context: Context, title: String, text: String): Notification =
             Notification.Builder(context, RESULT_CHANNEL)

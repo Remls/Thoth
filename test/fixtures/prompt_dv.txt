@@ -13,7 +13,10 @@ Output rules:
 
 Output format:
 - Return an SRT subtitle file ONLY, with no commentary, code fences, or notes.
-- Each cue should be a natural utterance (typically 3-10 seconds).
+- Write cues to be read as subtitles: one or two short lines, at most about 80 characters (about 30 for Japanese, Chinese or Korean).
+- Keep each cue to one sentence, or part of one. Never put several sentences in one cue.
+- Split a long sentence at a natural pause or clause break into consecutive cues.
+- Each cue should last about 1 to 7 seconds.
 - If multiple speakers are present, prefix each cue's text with a label like "Speaker 1:".
 
 Timestamp format (STRICT — common failure mode):

@@ -2,13 +2,15 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// One item in a [MenuButton]: an icon, a label and what it does. A
-/// [destructive] item is in the error color, a [selected] one is tinted.
+/// [destructive] item is in the error color, a [selected] one is tinted,
+/// and one with a [dot] has a small dot on its icon.
 typedef MenuEntry = ({
   IconData? icon,
   String label,
   VoidCallback onPressed,
   bool destructive,
   bool selected,
+  bool dot,
 });
 
 /// A [MenuEntry] with the usual defaults.
@@ -18,12 +20,14 @@ MenuEntry menuEntry(
   VoidCallback onPressed, {
   bool destructive = false,
   bool selected = false,
+  bool dot = false,
 }) => (
   icon: icon,
   label: label,
   onPressed: onPressed,
   destructive: destructive,
   selected: selected,
+  dot: dot,
 );
 
 /// A button that opens a menu of [groups], with dividers between them. Shows
@@ -36,6 +40,7 @@ class MenuButton extends StatelessWidget {
     this.child,
     this.onOpen,
     this.onClose,
+    this.dot = false,
   });
 
   final String tooltip;
@@ -43,6 +48,9 @@ class MenuButton extends StatelessWidget {
   final Widget? child;
   final VoidCallback? onOpen;
   final VoidCallback? onClose;
+
+  /// Whether the ⋮ icon has a small dot.
+  final bool dot;
 
   @override
   Widget build(BuildContext context) {
@@ -67,13 +75,16 @@ class MenuButton extends StatelessWidget {
               child: MenuItemButton(
                 leadingIcon: entry.icon == null
                     ? null
-                    : Icon(
-                        entry.icon,
-                        color: entry.destructive
-                            ? scheme.error
-                            : entry.selected
-                            ? scheme.onSecondaryContainer
-                            : null,
+                    : Badge(
+                        isLabelVisible: entry.dot,
+                        child: Icon(
+                          entry.icon,
+                          color: entry.destructive
+                              ? scheme.error
+                              : entry.selected
+                              ? scheme.onSecondaryContainer
+                              : null,
+                        ),
                       ),
                 trailingIcon: entry.selected ? const Icon(Symbols.check) : null,
                 style: MenuItemButton.styleFrom(
@@ -105,7 +116,10 @@ class MenuButton extends StatelessWidget {
           return IconButton(
             tooltip: tooltip,
             onPressed: toggle,
-            icon: const Icon(Symbols.more_vert),
+            icon: Badge(
+              isLabelVisible: dot,
+              child: const Icon(Symbols.more_vert),
+            ),
           );
         }
         return Tooltip(

@@ -4,7 +4,25 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:thoth/settings.dart';
 import 'package:thoth/updates.dart';
+
+class _Secrets implements SecretStore {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> delete(String key) async => values.remove(key);
+}
+
+AppRelease _release(String version) =>
+    AppRelease(version: version, notes: '', page: '', assets: const []);
 
 void main() {
   test('latestRelease reads the version, notes and files', () async {
@@ -127,5 +145,67 @@ void main() {
       ), cache),
       throwsA(isA<UpdateException>()),
     );
+  });
+
+  test(
+    'the watcher checks once a day and announces each version once',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = await Settings.load(
+        await SharedPreferences.getInstance(),
+        _Secrets(),
+      );
+      var now = DateTime(2026, 12, 5, 9);
+      var latest = '2.2.0';
+      var fetches = 0;
+      final announced = <String>[];
+      final watcher = UpdateWatcher(
+        settings: settings,
+        installed: '2.1.0',
+        fetch: () async {
+          fetches++;
+          return _release(latest);
+        },
+        announce: (release) async => announced.add(release.version),
+        now: () => now,
+      );
+
+      expect(watcher.available, isNull);
+      await Future.wait([watcher.checkIfDue(), watcher.checkIfDue()]);
+      expect(fetches, 1);
+      expect(watcher.available, '2.2.0');
+      expect(announced, ['2.2.0']);
+
+      now = now.add(const Duration(hours: 5));
+      await watcher.checkIfDue();
+      expect(fetches, 1);
+
+      now = now.add(const Duration(days: 1));
+      await watcher.checkIfDue();
+      expect(fetches, 2);
+      expect(announced, ['2.2.0']);
+
+      latest = '2.3.0';
+      await watcher.check();
+      expect(announced, ['2.2.0']);
+      now = now.add(const Duration(days: 1));
+      await watcher.checkIfDue();
+      expect(announced, ['2.2.0', '2.3.0']);
+    },
+  );
+
+  test('the watcher remembers a newer version across launches', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final settings = await Settings.load(prefs, _Secrets());
+    await settings.setUpdateLatest('2.2.0');
+
+    UpdateWatcher watcher(String installed) => UpdateWatcher(
+      settings: settings,
+      installed: installed,
+      fetch: () async => _release('2.2.0'),
+    );
+    expect(watcher('2.1.0').available, '2.2.0');
+    expect(watcher('2.2.0').available, isNull);
   });
 }

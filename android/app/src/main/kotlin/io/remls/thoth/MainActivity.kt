@@ -39,6 +39,9 @@ class MainActivity : AudioServiceActivity() {
 
     private var askedToNotify = false
 
+    // The title and text of an update notification waiting for permission to post.
+    private var pendingUpdate: Pair<String, String>? = null
+
     // Whether leaving the app shrinks the video into a floating window, and the video's size.
     private var pipChannel: MethodChannel? = null
     private var pipActive = false
@@ -54,6 +57,10 @@ class MainActivity : AudioServiceActivity() {
     }
     private var nextResultId = 100
 
+    // Where a notification asked the app to open, waiting for Dart to take it.
+    private var pendingOpen: String? = null
+    private var updatesChannel: MethodChannel? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/share").also {
@@ -66,9 +73,25 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
         }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/updates")
-            .setMethodCallHandler { call, result ->
+        updatesChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/updates")
+        updatesChannel!!.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "takeOpen" -> {
+                        result.success(pendingOpen)
+                        pendingOpen = null
+                    }
+                    "notify" -> {
+                        val update = call.argument<String>("title")!! to call.argument<String>("text")!!
+                        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            notifyUpdate(update)
+                        } else {
+                            pendingUpdate = update
+                            askToNotify()
+                        }
+                        result.success(null)
+                    }
                     "abis" -> result.success(Build.SUPPORTED_ABIS.toList())
                     "install" -> {
                         val apk = File(call.argument<String>("path")!!)
@@ -230,6 +253,40 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_NOTIFY) return
+        val update = pendingUpdate ?: return
+        pendingUpdate = null
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) notifyUpdate(update)
+    }
+
+    // Posts the notification that a release is out, opening the About page when tapped.
+    private fun notifyUpdate(update: Pair<String, String>) {
+        val open = PendingIntent.getActivity(
+            this,
+            1,
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_OPEN, "about"),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        getSystemService(NotificationManager::class.java).notify(
+            UPDATE_NOTIFICATION_ID,
+            android.app.Notification.Builder(this, JobService.UPDATE_CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_thoth)
+                .setContentTitle(update.first)
+                .setContentText(update.second)
+                .setAutoCancel(true)
+                .setContentIntent(open)
+                .build(),
+        )
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_SAVE) return
@@ -270,6 +327,12 @@ class MainActivity : AudioServiceActivity() {
 
     private fun receive(intent: Intent?) {
         if (intent == null || intent.getBooleanExtra(EXTRA_HANDLED, false)) return
+        intent.getStringExtra(EXTRA_OPEN)?.let { open ->
+            intent.putExtra(EXTRA_HANDLED, true)
+            pendingOpen = open
+            updatesChannel?.invokeMethod("open", null)
+            return
+        }
         val uris = sharedUris(intent)
         if (uris.isEmpty()) return
         intent.putExtra(EXTRA_HANDLED, true)
@@ -309,5 +372,7 @@ class MainActivity : AudioServiceActivity() {
         const val REQUEST_NOTIFY = 2
         const val ACTION_PIP = "io.remls.thoth.PIP_ACTION"
         const val EXTRA_PIP_ACTION = "action"
+        const val EXTRA_OPEN = "io.remls.thoth.OPEN"
+        const val UPDATE_NOTIFICATION_ID = 3
     }
 }

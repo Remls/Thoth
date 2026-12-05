@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,7 +19,9 @@ import 'pip.dart';
 import 'playback.dart';
 import 'session.dart';
 import 'settings.dart';
+import 'settings_screen.dart';
 import 'theme.dart';
+import 'updates.dart';
 import 'video_export.dart';
 import 'video_playback.dart';
 
@@ -53,6 +56,23 @@ Future<void> main() async {
           videoExts.contains(p.extension(file.path).toLowerCase()),
     ),
   );
+  const updater = AndroidUpdateInstaller();
+  appUpdates = UpdateWatcher(
+    settings: settings,
+    installed: await installedVersion,
+    fetch: () async {
+      final client = http.Client();
+      try {
+        return await latestRelease(client);
+      } finally {
+        client.close();
+      }
+    },
+    announce: (release) => updater.notify(
+      'Thoth ${release.version} is available',
+      "Tap to see what's new",
+    ),
+  );
   JobKeeper(
     const AndroidBackgroundKeeper(),
     isOnScreen: () =>
@@ -64,6 +84,17 @@ Future<void> main() async {
   runApp(
     ThothApp(session: session, pip: PipController(const AndroidPipWindow())),
   );
+  void openAbout() => appNavigator.currentState?.push(
+    MaterialPageRoute<void>(builder: (_) => AboutScreen(settings: settings)),
+  );
+  Future<void> resumed() async {
+    if (await updater.takeOpen()) openAbout();
+    await appUpdates.checkIfDue();
+  }
+
+  updater.listen(openAbout);
+  AppLifecycleListener(onResume: resumed);
+  WidgetsBinding.instance.addPostFrameCallback((_) => resumed());
 }
 
 /// The app's snackbar host, for messages from outside any screen.

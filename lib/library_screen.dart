@@ -23,6 +23,7 @@ import 'share_sheet.dart';
 import 'sort_sheet.dart';
 import 'srt.dart';
 import 'trash_screen.dart';
+import 'updates.dart';
 import 'menu.dart';
 
 /// The app's first screen: every folder and recording in the library.
@@ -301,6 +302,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         _session,
         _session.durations,
         _session.settings,
+        appUpdates,
       ]),
       builder: (context, _) {
         final (sort, ascending) = librarySortOf(_session.settings);
@@ -333,6 +335,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               ),
               MenuButton(
                 tooltip: 'More options',
+                dot: appUpdates.available != null,
                 groups: [
                   [
                     menuEntry(
@@ -356,6 +359,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                       Symbols.settings,
                       'Settings',
                       () => _onLibraryAction(LibraryAction.settings),
+                      dot: appUpdates.available != null,
                     ),
                   ],
                 ],

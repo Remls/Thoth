@@ -47,6 +47,7 @@ class JobService : Service() {
         const val EXTRA_LINES = "lines"
         const val STATUS_CHANNEL = "jobs"
         const val RESULT_CHANNEL = "results"
+        const val UPDATE_CHANNEL = "updates"
         private const val NOTIFICATION_ID = 1
         private const val MAX_AWAKE_MS = 6L * 60 * 60 * 1000
 
@@ -57,6 +58,9 @@ class JobService : Service() {
             )
             manager.createNotificationChannel(
                 NotificationChannel(RESULT_CHANNEL, "Finished jobs", NotificationManager.IMPORTANCE_DEFAULT),
+            )
+            manager.createNotificationChannel(
+                NotificationChannel(UPDATE_CHANNEL, "App updates", NotificationManager.IMPORTANCE_DEFAULT),
             )
         }
 

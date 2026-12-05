@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
+
+import 'settings.dart';
 
 const _latestRelease =
     'https://api.github.com/repos/Remls/Thoth/releases/latest';
@@ -84,13 +87,23 @@ bool isNewerVersion(String latest, String current) {
   return false;
 }
 
-/// The system's way of installing a downloaded update.
+/// The system's side of updating: installing a download, and the
+/// notification that announces a release.
 abstract class UpdateInstaller {
   /// The CPU types the phone runs, preferred first.
   Future<List<String>> abis();
 
   /// Hands [apk] to the system installer.
   Future<void> install(File apk);
+
+  /// Posts a notification that opens the About page when tapped.
+  Future<void> notify(String title, String text);
+
+  /// Whether a tap on that notification is waiting to open the About page.
+  Future<bool> takeOpen();
+
+  /// Calls [onOpen] when that notification is tapped while the app runs.
+  void listen(VoidCallback onOpen);
 }
 
 class AndroidUpdateInstaller implements UpdateInstaller {
@@ -105,6 +118,89 @@ class AndroidUpdateInstaller implements UpdateInstaller {
   @override
   Future<void> install(File apk) =>
       _channel.invokeMethod('install', {'path': apk.path});
+
+  @override
+  Future<void> notify(String title, String text) =>
+      _channel.invokeMethod('notify', {'title': title, 'text': text});
+
+  @override
+  Future<bool> takeOpen() async =>
+      await _channel.invokeMethod<String>('takeOpen') != null;
+
+  @override
+  void listen(VoidCallback onOpen) =>
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == 'open') onOpen();
+      });
+}
+
+/// The app's [UpdateWatcher], set up when the app starts.
+late final UpdateWatcher appUpdates;
+
+/// Keeps track of whether a release newer than the [installed] version is
+/// out, checking [fetch] at most once a day on its own and announcing each
+/// new version once.
+class UpdateWatcher extends ChangeNotifier {
+  UpdateWatcher({
+    required this.settings,
+    required this.installed,
+    required this.fetch,
+    this.announce,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
+
+  final Settings settings;
+  final String installed;
+  final Future<AppRelease> Function() fetch;
+
+  /// Tells the user about a newer release found by a check of its own.
+  final Future<void> Function(AppRelease release)? announce;
+  final DateTime Function() _now;
+
+  /// The latest release a check found while the app has been running.
+  AppRelease? release;
+
+  /// The version of a newer release known to be out, or null.
+  String? get available {
+    final latest = release?.version ?? settings.updateLatest;
+    return latest != null && isNewerVersion(latest, installed) ? latest : null;
+  }
+
+  /// Looks for the latest release. A [quiet] check announces a newer one
+  /// unless it was announced before.
+  Future<AppRelease> check({bool quiet = false}) async {
+    final latest = await fetch();
+    release = latest;
+    await settings.setUpdateChecked(_now());
+    await settings.setUpdateLatest(latest.version);
+    if (quiet &&
+        isNewerVersion(latest.version, installed) &&
+        settings.updateNotified != latest.version) {
+      await announce?.call(latest);
+      await settings.setUpdateNotified(latest.version);
+    }
+    notifyListeners();
+    return latest;
+  }
+
+  Future<void>? _due;
+
+  /// Checks quietly when the last check was a day ago or more. A failed
+  /// check is left for the next time. Calls while one runs share it.
+  Future<void> checkIfDue() =>
+      _due ??= _checkIfDue().whenComplete(() => _due = null);
+
+  Future<void> _checkIfDue() async {
+    final last = settings.updateChecked;
+    if (last != null && _now().difference(last) < const Duration(days: 1)) {
+      return;
+    }
+    try {
+      await check(quiet: true);
+    } on Exception {
+      return;
+    }
+  }
 }
 
 /// The APK in [release] built for the first CPU type in [abis] it has a

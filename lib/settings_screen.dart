@@ -218,14 +218,15 @@ class SettingsScreen extends StatelessWidget {
                 FutureBuilder(
                   future: installedVersion,
                   builder: (context, version) => _Row(
-                    icon: Symbols.info,
+                    leading: Badge(
+                      isLabelVisible: appUpdates.available != null,
+                      child: const Icon(Symbols.info),
+                    ),
                     title: 'About',
                     value: version.hasData ? 'Version ${version.data}' : null,
                     page: true,
-                    onTap: () => _push(
-                      context,
-                      _AboutScreen(settings: session.settings),
-                    ),
+                    onTap: () =>
+                        _push(context, AboutScreen(settings: session.settings)),
                   ),
                 ),
               ]),
@@ -539,18 +540,19 @@ class _ModelSheetState extends State<_ModelSheet> {
 
 /// The app's version, a check for a newer release, its licenses, and who
 /// made it.
-class _AboutScreen extends StatefulWidget {
-  const _AboutScreen({required this.settings});
+class AboutScreen extends StatefulWidget {
+  const AboutScreen({super.key, required this.settings});
 
   final Settings settings;
 
   @override
-  State<_AboutScreen> createState() => _AboutScreenState();
+  State<AboutScreen> createState() => _AboutScreenState();
 }
 
-class _AboutScreenState extends State<_AboutScreen> {
+class _AboutScreenState extends State<AboutScreen> {
   bool _checking = false;
-  AppRelease? _latest;
+
+  AppRelease? get _latest => appUpdates.release;
   String? _failure;
   String? _version;
 
@@ -560,6 +562,7 @@ class _AboutScreenState extends State<_AboutScreen> {
     installedVersion.then((v) {
       if (mounted) setState(() => _version = v);
     });
+    if (appUpdates.available != null && _latest == null) _check();
   }
 
   Future<void> _check() async {
@@ -567,15 +570,11 @@ class _AboutScreenState extends State<_AboutScreen> {
       _checking = true;
       _failure = null;
     });
-    final client = http.Client();
     try {
-      final latest = await latestRelease(client);
-      await widget.settings.setUpdateChecked(DateTime.now());
-      if (mounted) setState(() => _latest = latest);
+      await appUpdates.check();
     } catch (e) {
       if (mounted) setState(() => _failure = 'Could not check: $e');
     } finally {
-      client.close();
       if (mounted) setState(() => _checking = false);
     }
   }

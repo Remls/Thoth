@@ -53,6 +53,8 @@ const _subtitleSizePref = 'subtitleSize';
 const _librarySortPref = 'librarySort';
 const _librarySortAscendingPref = 'librarySortAscending';
 const _updateCheckedPref = 'updateChecked';
+const _updateLatestPref = 'updateLatest';
+const _updateNotifiedPref = 'updateNotified';
 
 class Settings extends ChangeNotifier {
   Settings._(
@@ -205,6 +207,18 @@ class Settings extends ChangeNotifier {
     await _prefs.setInt(_updateCheckedPref, value.millisecondsSinceEpoch);
     notifyListeners();
   }
+
+  /// The version of the latest release the last check found, or null.
+  String? get updateLatest => _prefs.getString(_updateLatestPref);
+
+  Future<void> setUpdateLatest(String version) =>
+      _setPref(_updateLatestPref, version);
+
+  /// The version a notification last announced, or null.
+  String? get updateNotified => _prefs.getString(_updateNotifiedPref);
+
+  Future<void> setUpdateNotified(String version) =>
+      _setPref(_updateNotifiedPref, version);
 
   Future<void> setTextProvider(TextProvider value) =>
       _setPref(_textProviderPref, value.name);

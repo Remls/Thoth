@@ -881,7 +881,17 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                           border: InputBorder.none,
                         ),
                       )
-                    : Text(recording.name),
+                    : InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => _onRecordingAction(
+                          recording,
+                          RecordingAction.rename,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(recording.name),
+                        ),
+                      ),
                 actions: _searching
                     ? [
                         if (_query.trim().isNotEmpty)

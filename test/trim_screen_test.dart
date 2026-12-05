@@ -177,4 +177,29 @@ void main() {
     expect(player.playing, isTrue);
     expect(player.position.inMilliseconds, greaterThan(12000));
   });
+
+  testWidgets('a button jumps back to the playhead line', (tester) async {
+    final many = [for (var i = 0; i < 200; i++) line(i * 2, i * 2 + 2, 'L$i')];
+    await open(
+      tester,
+      tracks: [
+        (
+          name: 'Transcript',
+          lines: many,
+          language: const Language.unknown('en'),
+        ),
+      ],
+    );
+    expect(find.text('Jump to playhead'), findsNothing);
+
+    await tester.drag(find.text('L3'), const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(find.text('L0'), findsNothing);
+    expect(find.text('Jump to playhead'), findsOneWidget);
+
+    await tester.tap(find.text('Jump to playhead'));
+    await tester.pumpAndSettle();
+    expect(find.text('L0'), findsOneWidget);
+    expect(find.text('Jump to playhead'), findsNothing);
+  });
 }

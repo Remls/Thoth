@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import 'languages.dart';
 import 'media_tools.dart';
@@ -65,6 +66,9 @@ class _TrimScreenState extends State<TrimScreen> {
   StreamSubscription<Duration>? _positions;
   bool _loaded = false;
 
+  final _lineScroll = ItemScrollController();
+  final _visibleLines = ItemPositionsListener.create();
+
   /// Where Play starts, in tenths, always inside the range.
   late int _cursor = _range.start;
 
@@ -85,6 +89,39 @@ class _TrimScreenState extends State<TrimScreen> {
 
   List<Cue> get _lines =>
       widget.tracks.isEmpty ? const [] : widget.tracks[_track].lines;
+
+  /// The line playing at [tenths], or the first one after it, or the last
+  /// line when [tenths] is past them all.
+  int _lineAt(int tenths) {
+    final lines = _lines;
+    for (final (i, cue) in lines.indexed) {
+      if (cue.end * 10 > tenths) return i;
+    }
+    return lines.length - 1;
+  }
+
+  /// Whether the playhead's line is off screen above the visible lines
+  /// (true) or below them (false). Null when it is on screen.
+  bool? _playheadIsAbove() {
+    if (_lines.isEmpty) return null;
+    final line = _lineAt(_live ?? _cursor);
+    final visible = [
+      for (final p in _visibleLines.itemPositions.value)
+        if (p.itemTrailingEdge > 0 && p.itemLeadingEdge < 1) p.index,
+    ];
+    if (visible.isEmpty || visible.contains(line)) return null;
+    return line < visible.reduce(math.min);
+  }
+
+  void _jumpToPlayhead() {
+    if (!_lineScroll.isAttached) return;
+    _lineScroll.scrollTo(
+      index: _lineAt(_live ?? _cursor),
+      alignment: 0.35,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+    );
+  }
 
   Future<void> _pickTrack() async {
     final picked = await showSheet<int>(
@@ -416,19 +453,53 @@ class _TrimScreenState extends State<TrimScreen> {
               ),
             ),
             Expanded(
-              child: Directionality(
-                textDirection: widget.tracks[_track].language.rtl ? .rtl : .ltr,
-                child: ListView.builder(
-                  padding: const EdgeInsets.all(8),
-                  itemCount: _lines.length,
-                  itemBuilder: (context, i) => _LineRow(
-                    cue: _lines[i],
-                    cover: lineCover(_lines[i], _range),
-                    anchor: _anchor == i,
-                    language: widget.tracks[_track].language,
-                    onTap: () => _tapLine(i),
+              child: Stack(
+                children: [
+                  Directionality(
+                    textDirection: widget.tracks[_track].language.rtl
+                        ? .rtl
+                        : .ltr,
+                    child: ScrollablePositionedList.builder(
+                      key: ValueKey(_track),
+                      itemScrollController: _lineScroll,
+                      itemPositionsListener: _visibleLines,
+                      initialScrollIndex: math.max(0, _lineAt(_range.start)),
+                      padding: const EdgeInsets.all(8),
+                      itemCount: _lines.length,
+                      itemBuilder: (context, i) => _LineRow(
+                        cue: _lines[i],
+                        cover: lineCover(_lines[i], _range),
+                        anchor: _anchor == i,
+                        language: widget.tracks[_track].language,
+                        onTap: () => _tapLine(i),
+                      ),
+                    ),
                   ),
-                ),
+                  ValueListenableBuilder(
+                    valueListenable: _visibleLines.itemPositions,
+                    builder: (context, _, _) {
+                      final above = _playheadIsAbove();
+                      if (above == null) return const SizedBox.shrink();
+                      return Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 16 + MediaQuery.paddingOf(context).bottom,
+                        child: Center(
+                          child: FilledButton.icon(
+                            onPressed: _jumpToPlayhead,
+                            icon: Icon(
+                              above
+                                  ? Symbols.arrow_upward
+                                  : Symbols.arrow_downward,
+                              size: 18,
+                            ),
+                            label: const Text('Jump to playhead'),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ),
             ),
           ],

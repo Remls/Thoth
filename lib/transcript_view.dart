@@ -352,7 +352,7 @@ class _TranscriptViewState extends State<TranscriptView> {
               right: 0,
               bottom: 16,
               child: Center(
-                child: FilledButton.tonalIcon(
+                child: FilledButton.icon(
                   onPressed: _jumpToCurrent,
                   icon: Icon(
                     above ? Symbols.arrow_upward : Symbols.arrow_downward,

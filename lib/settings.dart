@@ -52,6 +52,7 @@ const _readingsPref = 'readings';
 const _subtitleSizePref = 'subtitleSize';
 const _librarySortPref = 'librarySort';
 const _librarySortAscendingPref = 'librarySortAscending';
+const _updateCheckedPref = 'updateChecked';
 
 class Settings extends ChangeNotifier {
   Settings._(
@@ -192,6 +193,17 @@ class Settings extends ChangeNotifier {
   Future<void> setOpenAIModel(String value, {String name = ''}) async {
     await _prefs.setString(_openaiModelNamePref, name);
     await _setPref(_openaiModelPref, value.trim());
+  }
+
+  /// When the app last looked for a newer release, or null before it has.
+  DateTime? get updateChecked {
+    final ms = _prefs.getInt(_updateCheckedPref);
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  Future<void> setUpdateChecked(DateTime value) async {
+    await _prefs.setInt(_updateCheckedPref, value.millisecondsSinceEpoch);
+    notifyListeners();
   }
 
   Future<void> setTextProvider(TextProvider value) =>

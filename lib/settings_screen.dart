@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_symbols_icons/symbols.dart';
@@ -17,6 +18,7 @@ import 'settings.dart';
 import 'sheet.dart';
 import 'text_generator.dart';
 import 'theme.dart';
+import 'updates.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.session});
@@ -208,13 +210,17 @@ class SettingsScreen extends StatelessWidget {
                   page: true,
                   onTap: () => _push(context, _BackupScreen(session: session)),
                 ),
-                _Row(
-                  icon: Symbols.description,
-                  title: 'Open-source licenses',
-                  page: true,
-                  onTap: () => showLicensePage(
-                    context: context,
-                    applicationName: 'Thoth',
+                FutureBuilder(
+                  future: installedVersion,
+                  builder: (context, version) => _Row(
+                    icon: Symbols.info,
+                    title: 'About',
+                    value: version.hasData ? 'Version ${version.data}' : null,
+                    page: true,
+                    onTap: () => _push(
+                      context,
+                      _AboutScreen(settings: session.settings),
+                    ),
                   ),
                 ),
               ]),
@@ -522,6 +528,184 @@ class _ModelSheetState extends State<_ModelSheet> {
           )),
         ),
       ],
+    );
+  }
+}
+
+/// The app's version, a check for a newer release, its licenses, and who
+/// made it.
+class _AboutScreen extends StatefulWidget {
+  const _AboutScreen({required this.settings});
+
+  final Settings settings;
+
+  @override
+  State<_AboutScreen> createState() => _AboutScreenState();
+}
+
+class _AboutScreenState extends State<_AboutScreen> {
+  bool _checking = false;
+  AppRelease? _latest;
+  String? _failure;
+  String? _version;
+
+  @override
+  void initState() {
+    super.initState();
+    installedVersion.then((v) {
+      if (mounted) setState(() => _version = v);
+    });
+  }
+
+  Future<void> _check() async {
+    setState(() {
+      _checking = true;
+      _failure = null;
+    });
+    final client = http.Client();
+    try {
+      final latest = await latestRelease(client);
+      await widget.settings.setUpdateChecked(DateTime.now());
+      if (mounted) setState(() => _latest = latest);
+    } catch (e) {
+      if (mounted) setState(() => _failure = 'Could not check: $e');
+    } finally {
+      client.close();
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  String? get _checkStatus {
+    if (_checking) return 'Checking…';
+    if (_failure != null) return _failure;
+    final latest = _latest;
+    final version = _version;
+    if (latest != null && version != null) {
+      return isNewerVersion(latest.version, version)
+          ? 'Version ${latest.version} is available'
+          : 'You have the latest version';
+    }
+    final checked = widget.settings.updateChecked;
+    return checked == null ? null : 'Last checked ${_when(checked)}';
+  }
+
+  bool get _updateFound {
+    final latest = _latest;
+    final version = _version;
+    return !_checking &&
+        latest != null &&
+        version != null &&
+        isNewerVersion(latest.version, version);
+  }
+
+  /// [time] as today or yesterday with the hour, or as a date before then.
+  static String _when(DateTime time) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final now = DateTime.now();
+    final day = DateTime(time.year, time.month, time.day);
+    final days = DateTime(now.year, now.month, now.day).difference(day).inDays;
+    final clock = '${two(time.hour)}:${two(time.minute)}';
+    return switch (days) {
+      0 => 'today, $clock',
+      1 => 'yesterday, $clock',
+      _ => '${time.year}-${two(time.month)}-${two(time.day)}',
+    };
+  }
+
+  Future<void> _open(String url) async {
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+    } on PlatformException {
+      opened = false;
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open $url'), persist: false),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final link = TextStyle(
+      color: theme.colorScheme.primary,
+      fontWeight: FontWeight.w600,
+    );
+    TextSpan linked(String text, String url) => TextSpan(
+      text: text,
+      style: link,
+      recognizer: TapGestureRecognizer()..onTap = () => _open(url),
+    );
+    return Scaffold(
+      appBar: AppBar(title: const Text('About')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          const _Heading('About the app'),
+          _Group([
+            _Row(
+              icon: Symbols.info,
+              title: 'Version',
+              value: _version,
+              onTap: () {},
+            ),
+            _Row(
+              icon: Symbols.system_update,
+              title: 'Check for updates',
+              value: _checkStatus,
+              trailing: _checking
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : _updateFound
+                  ? FilledButton(
+                      onPressed: () => _open(_latest!.page),
+                      child: const Text('Update'),
+                    )
+                  : null,
+              onTap: _checking ? () {} : _check,
+            ),
+            _Row(
+              icon: Symbols.description,
+              title: 'Open-source licenses',
+              page: true,
+              onTap: () =>
+                  showLicensePage(context: context, applicationName: 'Thoth'),
+            ),
+          ]),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(text: 'Created by '),
+                  linked('Remls', 'https://remls.io'),
+                  const TextSpan(text: '.\nThis project is open source on '),
+                  linked('GitHub', 'https://github.com/Remls/Thoth'),
+                  const TextSpan(
+                    text:
+                        '.\nThis tool is free to use, and will always remain '
+                        'that way.\nIf you found it useful, consider supporting '
+                        'me on ',
+                  ),
+                  linked('Ko-fi', 'https://ko-fi.com/remls'),
+                  const TextSpan(text: '.'),
+                ],
+              ),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                height: 1.6,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -14,7 +14,7 @@ enum RecordingAction { share, split, combine, rename, move, trash }
 
 /// The actions on a recording, in menu order, with the groups they fall in.
 const recordingActionGroups = [
-  [(RecordingAction.share, Symbols.share, 'Share')],
+  [(RecordingAction.share, Symbols.ios_share, 'Export and share')],
   [
     (RecordingAction.split, Symbols.call_split, 'Split into chunks'),
     (RecordingAction.combine, Symbols.merge, 'Combine with others'),

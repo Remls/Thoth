@@ -7,6 +7,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import 'hold_speed.dart';
 import 'languages.dart';
 import 'pip.dart';
 import 'playback.dart';
@@ -273,6 +274,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
 
   /// How far a drag has moved the video down while the screen is landscape.
   late final _drop = AnimationController.unbounded(vsync: this);
+  late final _hold = HoldSpeed(widget.session.player);
 
   /// Whether a drag down is moving the route itself, in portrait.
   bool _routeDrag = false;
@@ -334,6 +336,9 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     _hideTimer?.cancel();
     skipIntervalTimer?.cancel();
     _playingSub?.cancel();
+    _hold
+      ..end()
+      ..dispose();
     widget.picture.fullscreen = false;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations(const []);
@@ -546,6 +551,9 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                                 onVerticalDragStart: _dragStart,
                                 onVerticalDragUpdate: _dragUpdate,
                                 onVerticalDragEnd: _dragEnd,
+                                onLongPressStart: (_) => _hold.start(),
+                                onLongPressEnd: (_) => _hold.end(),
+                                onLongPressCancel: _hold.end,
                                 child: FullscreenFrame(
                                   t: t,
                                   from: _route!.from,
@@ -555,7 +563,13 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                                       .controller
                                       .value
                                       .aspectRatio,
-                                  video: VideoPlayer(widget.picture.controller),
+                                  video: Stack(
+                                    fit: .expand,
+                                    children: [
+                                      VideoPlayer(widget.picture.controller),
+                                      HoldSpeedBadge(_hold),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),

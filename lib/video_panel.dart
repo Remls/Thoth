@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import 'fullscreen_video.dart';
+import 'hold_speed.dart';
 import 'pip.dart';
 import 'session.dart';
 
@@ -70,11 +71,15 @@ class _VideoPanelState extends State<VideoPanel>
     duration: fullscreenTransition,
   );
   OverlayEntry? _preview;
+  late final _hold = HoldSpeed(widget.session.player);
 
   @override
   void dispose() {
     _preview?.remove();
     _opening.dispose();
+    _hold
+      ..end()
+      ..dispose();
     super.dispose();
   }
 
@@ -155,6 +160,9 @@ class _VideoPanelState extends State<VideoPanel>
           onVerticalDragStart: _dragStart,
           onVerticalDragUpdate: _dragUpdate,
           onVerticalDragEnd: _dragEnd,
+          onLongPressStart: (_) => _hold.start(),
+          onLongPressEnd: (_) => _hold.end(),
+          onLongPressCancel: _hold.end,
           child: ColoredBox(
             color: Colors.black,
             child: ConstrainedBox(
@@ -171,6 +179,7 @@ class _VideoPanelState extends State<VideoPanel>
                       fit: .expand,
                       children: [
                         VideoPlayer(controller),
+                        HoldSpeedBadge(_hold),
                         if (picture.fullscreen || _preview != null)
                           const ColoredBox(color: Colors.black),
                       ],

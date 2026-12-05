@@ -11,6 +11,7 @@ import 'job.dart';
 import 'languages.dart';
 import 'library.dart';
 import 'media_tools.dart';
+import 'progress_text.dart';
 import 'ruby.dart';
 import 'ruby_text.dart';
 import 'srt.dart';
@@ -811,7 +812,7 @@ class AudioVideoJob extends Job with MakesVideo {
         return shownPicture!;
       }
 
-      var percent = -1;
+      final throttle = Throttle();
       var next = total > 0 ? picture(0) : null;
       for (var i = 0; i < total && !cancelled; i++) {
         final current = await next!;
@@ -841,10 +842,12 @@ class AudioVideoJob extends Job with MakesVideo {
             language: null,
           );
         }
-        final done = i * 100 ~/ total;
-        if (done != percent) {
-          percent = done;
-          setStatus('$making ($done%)', progress: i / total);
+        if (throttle.ready || i + 1 == total) {
+          setStatus(
+            '$making (${formatClock((i + 1) / videoFps)} of '
+            '${formatClock(duration)})',
+            progress: i / total,
+          );
         }
       }
     }
@@ -1042,7 +1045,7 @@ class VideoSubtitlesJob extends Job with MakesVideo {
     final spans = penSpans(cues);
 
     var making = 'Making the video';
-    var percent = -1;
+    final throttle = Throttle();
 
     /// Reports how far the video has got at [seconds] in, with [subtitle]
     /// showing, every [every]th of [count] pictures.
@@ -1055,10 +1058,11 @@ class VideoSubtitlesJob extends Job with MakesVideo {
           language: language,
         );
       }
-      final done = i * 100 ~/ count;
-      if (done != percent) {
-        percent = done;
-        setStatus('$making ($done%)', progress: i / count);
+      if (throttle.ready || i + 1 == count) {
+        setStatus(
+          '$making (${formatClock(seconds)} of ${formatClock(duration)})',
+          progress: i / count,
+        );
       }
     }
 

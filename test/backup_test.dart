@@ -42,7 +42,7 @@ void main() {
     RestoreMode mode = RestoreMode.merge,
     bool unwrap = true,
   ]) {
-    return restoreBackup(zipPath, target.path, mode, (_) {}, unwrap: unwrap);
+    return restoreBackup(zipPath, target.path, mode, (_, _) {}, unwrap: unwrap);
   }
 
   List<String> zipEntries() {
@@ -86,9 +86,14 @@ void main() {
     touch(source, '.trash/1-0/old.mp3', 'trashed');
     touch(source, '.DS_Store', 'junk');
 
-    final fractions = <double>[];
-    createBackup(source.path, zipPath, fractions.add);
-    expect(fractions.last, 1);
+    final reports = <(int, int)>[];
+    createBackup(
+      source.path,
+      zipPath,
+      (done, total) => reports.add((done, total)),
+    );
+    expect(reports.last.$1, reports.last.$2);
+    expect(reports.last.$2, greaterThan(big.length));
     expect(File(zipPath).lengthSync(), greaterThan(big.length));
 
     final result = restore();
@@ -111,7 +116,7 @@ void main() {
   test('merge keeps files the library already has', () {
     touch(source, 'set/a.mp3', 'backup audio');
     touch(source, 'set/.a/summary.md', 'backup summary');
-    createBackup(source.path, zipPath, (_) {});
+    createBackup(source.path, zipPath, (_, _) {});
     touch(target, 'set/a.mp3', 'current audio');
     touch(target, 'other.mp3', 'untouched');
 
@@ -125,7 +130,7 @@ void main() {
 
   test('replace moves the current library to the trash first', () {
     touch(source, 'set/a.mp3', 'backup audio');
-    createBackup(source.path, zipPath, (_) {});
+    createBackup(source.path, zipPath, (_, _) {});
     touch(target, 'set/a.mp3', 'current audio');
     touch(target, 'old/b.mp3');
     touch(target, 'loose.mp3');
@@ -185,7 +190,7 @@ void main() {
     touch(source, 'set/.summary-flat.md', 'not included');
 
     expect(recordingArchiveFiles(library, recording).length, 4);
-    createRecordingZip(source.path, recording.path, zipPath, (_) {});
+    createRecordingZip(source.path, recording.path, zipPath, (_, _) {});
     expect(zipEntries(), [
       '.talk/notes.json',
       '.talk/notes/n1.jpg',
@@ -209,7 +214,7 @@ void main() {
     touch(source, 'set/.DS_Store', 'junk');
     touch(source, 'elsewhere.mp3', 'not included');
 
-    createFolderZip(folder.path, zipPath, (_) {});
+    createFolderZip(folder.path, zipPath, (_, _) {});
     final entries = zipEntries();
     expect(entries, [
       'set/.a/transcript.srt',
@@ -237,7 +242,7 @@ void main() {
       source.path,
       recording.path,
       zipPath,
-      (_) {},
+      (_, _) {},
       languages: list,
     );
     expect(zipEntries(), ['.languages.json', '.talk/lang', 'talk.mp3']);
@@ -262,7 +267,7 @@ void main() {
     touch(source, 'set/.a/playback.m4a', 'copy');
     touch(source, 'set/.a/playback.mkv', 'copy');
     touch(source, 'set/playback.mkv', 'a recording with that name');
-    createBackup(source.path, zipPath, (_) {});
+    createBackup(source.path, zipPath, (_, _) {});
     expect(zipEntries(), [
       'set/.a/transcript.srt',
       'set/a.wma',
@@ -328,14 +333,14 @@ void main() {
     touch(source, 'a.mp3', 'audio');
     final src = source.path;
     final zip = zipPath;
-    final fractions = <double>[];
+    final reports = <(int, int)>[];
     await runWithProgress(
       (report) => createBackup(src, zip, report),
-      fractions.add,
+      (done, total) => reports.add((done, total)),
     );
     await pumpEventQueue();
     expect(File(zipPath).existsSync(), isTrue);
-    expect(fractions.last, 1);
+    expect(reports.last, (5, 5));
   });
 
   test('backupFileName carries the date', () {

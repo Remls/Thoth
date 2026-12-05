@@ -2,10 +2,12 @@ import 'package:flutter/gestures.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'backup.dart';
 import 'job.dart';
 import 'language_editor.dart';
 import 'language_lookup.dart';
 import 'languages.dart';
+import 'progress_text.dart';
 import 'prompts.dart';
 import 'sheet.dart';
 
@@ -494,13 +496,14 @@ Future<bool> confirmRegenerate(
 }
 
 /// Runs [task] behind a progress dialog titled [title] that cannot be
-/// dismissed.
+/// dismissed. [task] reports how far it has got as a fraction and a line of
+/// text.
 Future<T> runWithProgressDialog<T>(
   BuildContext context,
   String title,
-  Future<T> Function(void Function(double fraction) report) task,
+  Future<T> Function(void Function(double fraction, String text) report) task,
 ) async {
-  final progress = ValueNotifier<double>(0);
+  final progress = ValueNotifier<(double, String)>((0, ''));
   showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -514,9 +517,9 @@ Future<T> runWithProgressDialog<T>(
             mainAxisSize: .min,
             crossAxisAlignment: .start,
             children: [
-              LinearProgressIndicator(value: value),
+              LinearProgressIndicator(value: value.$1),
               const SizedBox(height: 12),
-              Text('${(value * 100).round()}%'),
+              Text(value.$2),
             ],
           ),
         ),
@@ -525,11 +528,17 @@ Future<T> runWithProgressDialog<T>(
   );
   final navigator = Navigator.of(context, rootNavigator: true);
   try {
-    return await task((fraction) => progress.value = fraction);
+    return await task((fraction, text) => progress.value = (fraction, text));
   } finally {
     navigator.pop();
   }
 }
+
+/// Passes byte counts to a progress dialog's [report] as a fraction and
+/// the amounts.
+ByteProgress bytesTo(void Function(double fraction, String text) report) =>
+    (done, total) =>
+        report(total == 0 ? 1 : done / total, formatBytesOf(done, total));
 
 /// Shows [job]'s status in a dialog with a Cancel button until it ends.
 Future<void> showJobProgress(

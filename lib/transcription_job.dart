@@ -10,6 +10,7 @@ import 'job.dart';
 import 'languages.dart';
 import 'library.dart';
 import 'media_tools.dart';
+import 'progress_text.dart';
 import 'prompts.dart';
 import 'rechunk.dart';
 import 'ruby.dart';
@@ -59,7 +60,7 @@ Future<({File file, List<Silence>? silences})> _uploadAudio(
     throw const JobFailure('this recording has no sound to transcribe');
   }
   final total = await media.duration(recording);
-  var lastPercent = -1;
+  final throttle = Throttle();
   prepared.parent.createSync(recursive: true);
   job.onCancel = media.cancel;
   final List<Silence> silences;
@@ -70,11 +71,13 @@ Future<({File file, List<Silence>? silences})> _uploadAudio(
       onTime: total == null || total <= 0
           ? null
           : (seconds) {
-              final done = (seconds / total).clamp(0.0, 1.0);
-              final percent = (done * 100).floor();
-              if (percent == lastPercent) return;
-              lastPercent = percent;
-              job.setStatus('Preparing the audio ($percent%)', progress: done);
+              if (!throttle.ready) return;
+              final at = seconds.clamp(0.0, total);
+              job.setStatus(
+                'Preparing the audio '
+                '(${formatClock(at)} of ${formatClock(total)})',
+                progress: at / total,
+              );
             },
     );
   } finally {
@@ -363,18 +366,19 @@ Future<String> _transcribePart(
   );
   GeminiFile? remote;
   try {
-    final megabytes = (await file.length() / 1e6).toStringAsFixed(1);
+    final size = await file.length();
     job.resetOutput();
-    status('Uploading $megabytes MB');
-    var lastPercent = -1;
+    status('Uploading ${formatBytesOf(0, size)}');
+    final throttle = Throttle();
     remote = await gemini.upload(
       file,
       mimeType,
       onProgress: (fraction) {
-        final percent = (fraction * 100).floor();
-        if (percent == lastPercent) return;
-        lastPercent = percent;
-        status('Uploading $megabytes MB ($percent%)', done: fraction);
+        if (!throttle.ready) return;
+        status(
+          'Uploading ${formatBytesOf((fraction * size).round(), size)}',
+          done: fraction,
+        );
       },
     );
     status('Waiting for Gemini to process the file');

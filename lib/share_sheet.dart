@@ -18,6 +18,7 @@ import 'share_parts.dart';
 import 'share_preview.dart';
 import 'share_video.dart';
 import 'sheet.dart';
+import 'srt.dart';
 import 'playback.dart';
 import 'theme.dart';
 import 'trim.dart';
@@ -51,7 +52,7 @@ Future<Directory> _shareOutDir() async {
 Future<void> _shareZip(
   BuildContext context,
   String fileName,
-  Future<void> Function(String zipPath, void Function(double) report) build,
+  Future<void> Function(String zipPath, ByteProgress report) build,
 ) async {
   final zip = File(p.join((await _shareOutDir()).path, fileName));
   if (!context.mounted) return;
@@ -59,7 +60,7 @@ Future<void> _shareZip(
     await runWithProgressDialog(
       context,
       'Making $fileName',
-      (report) => build(zip.path, report),
+      (report) => build(zip.path, bytesTo(report)),
     );
   } on Exception catch (e) {
     if (context.mounted) _showMessage(context, 'Could not make the zip: $e');
@@ -214,18 +215,21 @@ Future<void> _shareTrimmed(
   );
   if (!context.mounted) return;
   try {
-    await runWithProgressDialog(
-      context,
-      'Trimming',
-      (report) => FfmpegMediaTools().trim(
+    await runWithProgressDialog(context, 'Trimming', (report) {
+      final length = trim.clip.length;
+      void at(double done) => report(
+        done,
+        '${formatClock(done * length)} of ${formatClock(length)}',
+      );
+      return FfmpegMediaTools().trim(
         recording.file,
         out,
         clip: trim.clip,
         picture: picture,
-        onProgress: report,
-        onRetry: () => report(0),
-      ),
-    );
+        onProgress: at,
+        onRetry: () => at(0),
+      );
+    });
   } on Exception catch (e) {
     if (context.mounted) _showMessage(context, 'Could not trim it: $e');
     return;

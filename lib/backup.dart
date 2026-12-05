@@ -54,12 +54,15 @@ class BackupException implements Exception {
   String toString() => message;
 }
 
+/// Bytes handled so far of a task's total.
+typedef ByteProgress = void Function(int done, int total);
+
 /// Reports [done] of [total] through [onProgress], once per whole percent.
 class _Progress {
   _Progress(this.total, this.onProgress);
 
   final int total;
-  final void Function(double fraction) onProgress;
+  final ByteProgress onProgress;
   int _done = 0;
   int _lastPercent = -1;
 
@@ -68,8 +71,10 @@ class _Progress {
     final percent = total == 0 ? 100 : (_done * 100 ~/ total).clamp(0, 100);
     if (percent == _lastPercent) return;
     _lastPercent = percent;
-    onProgress(percent / 100);
+    onProgress(_done, total);
   }
+
+  void finish() => onProgress(total, total);
 }
 
 /// Writes [filePaths] into a zip at [zipPath]. Entry names are the paths
@@ -79,7 +84,7 @@ void createArchive(
   String basePath,
   List<String> filePaths,
   String zipPath,
-  void Function(double fraction) onProgress, {
+  ByteProgress onProgress, {
   String? languages,
 }) {
   final files = [for (final path in filePaths) File(path)]
@@ -106,7 +111,7 @@ void createArchive(
   } finally {
     encoder.closeSync();
   }
-  onProgress(1);
+  progress.finish();
 }
 
 /// The file names of playback copies inside a sidecar folder.
@@ -137,11 +142,7 @@ List<String> _filesUnder(Directory dir) {
 }
 
 /// Writes every library file except the trash into a zip at [zipPath].
-void createBackup(
-  String rootPath,
-  String zipPath,
-  void Function(double fraction) onProgress,
-) {
+void createBackup(String rootPath, String zipPath, ByteProgress onProgress) {
   final root = Directory(rootPath)..createSync(recursive: true);
   final files = [
     for (final path in _filesUnder(root))
@@ -164,7 +165,7 @@ void createRecordingZip(
   String rootPath,
   String recordingPath,
   String zipPath,
-  void Function(double fraction) onProgress, {
+  ByteProgress onProgress, {
   String? languages,
 }) {
   final recording = File(recordingPath);
@@ -182,7 +183,7 @@ void createRecordingZip(
 void createFolderZip(
   String folderPath,
   String zipPath,
-  void Function(double fraction) onProgress, {
+  ByteProgress onProgress, {
   String? languages,
 }) {
   final folder = Directory(folderPath);
@@ -287,7 +288,7 @@ RestoreResult restoreBackup(
   String zipPath,
   String rootPath,
   RestoreMode mode,
-  void Function(double fraction) onProgress, {
+  ByteProgress onProgress, {
   required bool unwrap,
 }) {
   return _withEntries(zipPath, (entries) {
@@ -335,7 +336,7 @@ RestoreResult restoreBackup(
       }
       progress.add(entry.size);
     }
-    onProgress(1);
+    progress.finish();
     return RestoreResult(
       added: added,
       skipped: skipped,
@@ -347,16 +348,18 @@ RestoreResult restoreBackup(
 
 /// Runs [task] on another isolate, delivering its progress to [onProgress].
 Future<T> runWithProgress<T>(
-  T Function(void Function(double fraction) report) task,
-  void Function(double fraction) onProgress,
+  T Function(ByteProgress report) task,
+  ByteProgress onProgress,
 ) async {
   final port = ReceivePort();
   port.listen((message) {
-    if (message is double) onProgress(message);
+    if (message case (int done, int total)) onProgress(done, total);
   });
   final send = port.sendPort;
   try {
-    return await Isolate.run(() => task(send.send));
+    return await Isolate.run(
+      () => task((done, total) => send.send((done, total))),
+    );
   } finally {
     port.close();
   }
@@ -365,7 +368,7 @@ Future<T> runWithProgress<T>(
 Future<void> createBackupInBackground(
   String rootPath,
   String zipPath,
-  void Function(double fraction) onProgress,
+  ByteProgress onProgress,
 ) {
   return runWithProgress(
     (report) => createBackup(rootPath, zipPath, report),
@@ -377,7 +380,7 @@ Future<void> createRecordingZipInBackground(
   String rootPath,
   String recordingPath,
   String zipPath,
-  void Function(double fraction) onProgress, {
+  ByteProgress onProgress, {
   String? languages,
 }) {
   return runWithProgress(
@@ -395,7 +398,7 @@ Future<void> createRecordingZipInBackground(
 Future<void> createFolderZipInBackground(
   String folderPath,
   String zipPath,
-  void Function(double fraction) onProgress, {
+  ByteProgress onProgress, {
   String? languages,
 }) {
   return runWithProgress(
@@ -409,7 +412,7 @@ Future<RestoreResult> restoreBackupInBackground(
   String zipPath,
   String rootPath,
   RestoreMode mode,
-  void Function(double fraction) onProgress, {
+  ByteProgress onProgress, {
   required bool unwrap,
 }) {
   return runWithProgress(

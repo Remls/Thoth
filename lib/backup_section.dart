@@ -115,7 +115,7 @@ Future<void> restoreZip(
         zipPath,
         session.library.root.path,
         mode,
-        report,
+        bytesTo(report),
         unwrap: unwrap,
       ),
     );
@@ -156,7 +156,7 @@ class BackupSection extends StatelessWidget {
         (report) => createBackupInBackground(
           session.library.root.path,
           zip.path,
-          report,
+          bytesTo(report),
         ),
       );
       final saved = await saveFileAs(zip, name, 'application/zip');

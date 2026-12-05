@@ -51,9 +51,14 @@ List<InlineSpan> markdownSpans(String text) {
 /// Renders the markdown subset the summaries use: headings, bullet lists,
 /// paragraphs, and bold, italic and code spans.
 class MarkdownView extends StatelessWidget {
-  const MarkdownView(this.markdown, {super.key});
+  const MarkdownView(
+    this.markdown, {
+    super.key,
+    this.padding = const EdgeInsets.fromLTRB(16, 16, 16, 32),
+  });
 
   final String markdown;
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
@@ -128,10 +133,7 @@ class MarkdownView extends StatelessWidget {
     flushParagraph();
 
     return SelectionArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        children: blocks,
-      ),
+      child: ListView(padding: padding, children: blocks),
     );
   }
 }

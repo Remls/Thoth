@@ -1,18 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'anthropic.dart';
-import 'openai.dart';
-import 'provider_logo.dart';
 import 'backup_section.dart';
 import 'gemini.dart';
 import 'job_panel.dart';
 import 'languages.dart';
 import 'languages_screen.dart';
+import 'markdown_view.dart';
+import 'openai.dart';
+import 'progress_text.dart';
+import 'provider_logo.dart';
 import 'session.dart';
 import 'settings.dart';
 import 'sheet.dart';
@@ -598,6 +603,122 @@ class _AboutScreenState extends State<_AboutScreen> {
         isNewerVersion(latest.version, version);
   }
 
+  /// Shows [release]'s notes, then downloads the build for this phone and
+  /// hands it to the system installer.
+  Future<void> _update(AppRelease release) async {
+    const installer = AndroidUpdateInstaller();
+    final asset = apkFor(release, await installer.abis());
+    if (!mounted) return;
+    if (asset == null) {
+      _message('This release has no build for this phone');
+      return;
+    }
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Thoth ${release.version}'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
+            children: [
+              if (release.notes.trim().isNotEmpty)
+                Flexible(
+                  child: MarkdownView(
+                    release.notes.trim(),
+                    padding: EdgeInsets.zero,
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Text(
+                'Download size ${formatBytes(asset.size)}',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Download and install'),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    final client = http.Client();
+    final progress = ValueNotifier<(int, int)>((0, asset.size));
+    var cancelled = false;
+    final navigator = Navigator.of(context);
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            title: const Text('Downloading update'),
+            content: ValueListenableBuilder(
+              valueListenable: progress,
+              builder: (context, value, _) => Column(
+                mainAxisSize: .min,
+                crossAxisAlignment: .start,
+                children: [
+                  LinearProgressIndicator(
+                    value: value.$2 > 0 ? value.$1 / value.$2 : null,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(formatBytesOf(value.$1, value.$2)),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  cancelled = true;
+                  client.close();
+                },
+                child: const Text('Cancel'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    try {
+      final throttle = Throttle();
+      final apk = await downloadUpdate(
+        client,
+        asset,
+        await getTemporaryDirectory(),
+        onProgress: (done, total) {
+          if (throttle.ready || done == total) progress.value = (done, total);
+        },
+      );
+      navigator.pop();
+      await installer.install(apk);
+    } catch (e) {
+      navigator.pop();
+      if (!cancelled) _message('Could not download the update: $e');
+    } finally {
+      client.close();
+      progress.dispose();
+    }
+  }
+
+  void _message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(text), persist: false));
+  }
+
   /// [time] as today or yesterday with the hour, or as a date before then.
   static String _when(DateTime time) {
     String two(int n) => n.toString().padLeft(2, '0');
@@ -665,7 +786,7 @@ class _AboutScreenState extends State<_AboutScreen> {
                     )
                   : _updateFound
                   ? FilledButton(
-                      onPressed: () => _open(_latest!.page),
+                      onPressed: () => _update(_latest!),
                       child: const Text('Update'),
                     )
                   : null,

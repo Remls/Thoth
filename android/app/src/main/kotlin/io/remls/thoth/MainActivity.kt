@@ -17,6 +17,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.util.Rational
+import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
 import com.ryanheise.audioservice.R as AudioServiceR
 import io.flutter.embedding.engine.FlutterEngine
@@ -65,6 +66,26 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/updates")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "abis" -> result.success(Build.SUPPORTED_ABIS.toList())
+                    "install" -> {
+                        val apk = File(call.argument<String>("path")!!)
+                        val uri = FileProvider.getUriForFile(this, "$packageName.updates", apk)
+                        startActivity(
+                            Intent(Intent.ACTION_VIEW)
+                                .setDataAndType(uri, "application/vnd.android.package-archive")
+                                .addFlags(
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                        Intent.FLAG_ACTIVITY_NEW_TASK,
+                                ),
+                        )
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/files")
             .setMethodCallHandler { call, result ->
                 if (call.method == "saveAs") {

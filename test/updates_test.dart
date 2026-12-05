@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -55,5 +56,76 @@ void main() {
     expect(isNewerVersion('2.1', '2.1.0'), isFalse);
     expect(isNewerVersion('2.0.9', '2.1.0'), isFalse);
     expect(isNewerVersion('2.1.0+17', '2.1.0'), isFalse);
+  });
+
+  test('apkFor picks the build for the first CPU type it has', () {
+    const release = AppRelease(
+      version: '2.2.0',
+      notes: '',
+      page: '',
+      assets: [
+        (name: 'Thoth-2.2.0-armeabi-v7a.apk', url: 'v7a', size: 1),
+        (name: 'Thoth-2.2.0-arm64-v8a.apk', url: 'arm64', size: 1),
+      ],
+    );
+    expect(apkFor(release, ['arm64-v8a', 'armeabi-v7a'])?.url, 'arm64');
+    expect(apkFor(release, ['x86_64', 'armeabi-v7a'])?.url, 'v7a');
+    expect(apkFor(release, ['x86_64']), isNull);
+  });
+
+  test('downloadUpdate saves the file and reports progress', () async {
+    final cache = Directory.systemTemp.createTempSync('updates_test');
+    addTearDown(() => cache.deleteSync(recursive: true));
+    File('${cache.path}/updates/old.apk')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('old');
+    final client = MockClient.streaming((req, _) async {
+      return http.StreamedResponse(
+        Stream.fromIterable([
+          [1, 2],
+          [3],
+        ]),
+        200,
+        contentLength: 3,
+      );
+    });
+    final reports = <(int, int)>[];
+
+    final apk = await downloadUpdate(
+      client,
+      (
+        name: 'Thoth-2.2.0-arm64-v8a.apk',
+        url: 'https://example.test/a',
+        size: 3,
+      ),
+      cache,
+      onProgress: (done, total) => reports.add((done, total)),
+    );
+
+    expect(apk.readAsBytesSync(), [1, 2, 3]);
+    expect(reports, [(2, 3), (3, 3)]);
+    expect(File('${cache.path}/updates/old.apk').existsSync(), isFalse);
+  });
+
+  test('downloadUpdate fails when the download stops early', () async {
+    final cache = Directory.systemTemp.createTempSync('updates_test');
+    addTearDown(() => cache.deleteSync(recursive: true));
+    final client = MockClient.streaming((req, _) async {
+      return http.StreamedResponse(
+        Stream.fromIterable([
+          [1],
+        ]),
+        200,
+        contentLength: 3,
+      );
+    });
+    expect(
+      downloadUpdate(client, (
+        name: 'x.apk',
+        url: 'https://example.test/a',
+        size: 3,
+      ), cache),
+      throwsA(isA<UpdateException>()),
+    );
   });
 }

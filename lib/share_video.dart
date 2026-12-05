@@ -354,11 +354,12 @@ double subtitleReach(String text, Size size, Language? language) {
 }
 
 /// [text] laid out as subtitles at the bottom of a frame of [size]: one
-/// dark box a line, in [language]'s text size and each line's direction.
+/// dark box a line, in [language]'s text size and each line's direction,
+/// sized from the frame's shorter side.
 class _SubtitleBlock {
   _SubtitleBlock(Size size, String text, this.language)
-    : fontSize = size.height * 0.045,
-      margin = size.height / 30,
+    : fontSize = size.shortestSide * 0.045,
+      margin = size.shortestSide / 30,
       width = size.width,
       height = size.height {
     final scaler = TextScaler.linear(language?.textScale ?? 1);

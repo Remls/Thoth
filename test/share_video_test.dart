@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show Brightness;
+import 'package:material_ui/material_ui.dart' show Brightness, Size;
 import 'package:path/path.dart' as p;
 import 'package:thoth/job.dart';
 import 'package:thoth/languages.dart';
@@ -62,6 +62,13 @@ void main() {
       fps: 24,
     );
     expect(levels, hasLength(24 * 60));
+  });
+
+  test('subtitles are sized from the shorter side of the frame', () {
+    const text = 'A line of subtitles';
+    final wide = subtitleReach(text, const Size(1920, 1080), null);
+    final tall = subtitleReach(text, const Size(1080, 1920), null);
+    expect(tall, closeTo(wide, 1));
   });
 
   test('smoothed levels rise quickly and fall slowly', () {

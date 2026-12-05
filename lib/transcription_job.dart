@@ -389,6 +389,8 @@ Future<String> _transcribePart(
       model: model,
       prompt: prompt,
       file: remote,
+      onThought: job.setThought,
+      onTokens: job.addTokens,
     )) {
       job.appendOutput(chunk);
     }

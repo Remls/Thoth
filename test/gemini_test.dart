@@ -326,4 +326,96 @@ void main() {
       ],
     );
   });
+
+  test('generateStream reports thought headings and the tokens used', () async {
+    late Map<String, dynamic> body;
+    final gemini = _client((req) async {
+      body = jsonDecode(req.body) as Map<String, dynamic>;
+      return http.Response.bytes(
+        utf8.encode(
+          _sse([
+            _textEvent([
+              {
+                'text': '**Listening closely**\n\nThe audio has',
+                'thought': true,
+              },
+            ]),
+            _textEvent([
+              {'text': ' two voices.', 'thought': true},
+            ]),
+            _textEvent([
+              {'text': '**Lining up times**\n\nNext', 'thought': true},
+            ]),
+            {
+              ..._textEvent([
+                {'text': 'text'},
+              ]),
+              'usageMetadata': {'totalTokenCount': 1234},
+            },
+          ]),
+        ),
+        200,
+      );
+    });
+
+    final headings = <String>[];
+    final tokens = <int>[];
+    final chunks = await gemini
+        .generateStream(
+          model: 'm',
+          prompt: 'p',
+          onThought: headings.add,
+          onTokens: tokens.add,
+        )
+        .toList();
+
+    expect(chunks, ['text']);
+    expect(headings, ['Listening closely', 'Lining up times']);
+    expect(tokens, [1234]);
+    expect(body['generationConfig'], {
+      'thinkingConfig': {'includeThoughts': true},
+    });
+  });
+
+  test(
+    'generateStream asks again without thoughts when they are refused',
+    () async {
+      final bodies = <Map<String, dynamic>>[];
+      final gemini = _client((req) async {
+        bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
+        if (bodies.length == 1) {
+          return _jsonResponse({
+            'error': {'message': 'Thinking is not supported by this model.'},
+          }, 400);
+        }
+        return http.Response.bytes(
+          utf8.encode(
+            _sse([
+              _textEvent([
+                {'text': 'text'},
+              ]),
+            ]),
+          ),
+          200,
+        );
+      });
+
+      final chunks = await gemini
+          .generateStream(model: 'm', prompt: 'p', onThought: (_) {})
+          .toList();
+
+      expect(chunks, ['text']);
+      expect(bodies, hasLength(2));
+      expect(bodies.last.containsKey('generationConfig'), isFalse);
+    },
+  );
+
+  test('thoughtHeading takes the bold opening of a summary', () {
+    expect(
+      thoughtHeading('**Checking speakers**\n\nMore'),
+      'Checking speakers',
+    );
+    expect(thoughtHeading('no heading here'), isNull);
+    expect(thoughtHeading('****'), isNull);
+  });
 }

@@ -147,6 +147,8 @@ Future<String> _generate(
     prompt: prompt,
     input: input,
     images: images,
+    onThought: live ? job.setThought : null,
+    onTokens: job.addTokens,
   );
   await for (final chunk in chunks) {
     live ? job.appendOutput(chunk) : apart.write(chunk);

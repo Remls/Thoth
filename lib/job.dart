@@ -35,6 +35,19 @@ abstract class Job extends ChangeNotifier {
   /// The model text streamed so far in the current phase.
   final output = StringBuffer();
 
+  /// The heading of the latest summary of the model's thinking, while it
+  /// thinks before writing, else null.
+  String? thought;
+
+  /// Tokens used by the model calls that have ended.
+  int tokens = 0;
+
+  /// When [run] started, or null before it.
+  DateTime? startedAt;
+
+  /// How long [run] took, once it has ended.
+  Duration? took;
+
   /// Stops work that is not an HTTP request when the job is cancelled.
   void Function()? onCancel;
 
@@ -65,8 +78,18 @@ abstract class Job extends ChangeNotifier {
   void setStatus(String value, {double? progress}) {
     status = value;
     this.progress = progress;
+    thought = null;
     notifyListeners();
   }
+
+  /// Shows [heading] as what the model is thinking about.
+  void setThought(String heading) {
+    if (heading == thought || output.isNotEmpty) return;
+    thought = heading;
+    notifyListeners();
+  }
+
+  void addTokens(int count) => tokens += count;
 
   void resetOutput() {
     output.clear();
@@ -77,6 +100,7 @@ abstract class Job extends ChangeNotifier {
   /// [_outputEvery], so a fast stream does not rebuild them on every chunk.
   void appendOutput(String chunk) {
     output.write(chunk);
+    thought = null;
     _outputTimer ??= Timer(_outputEvery, () {
       _outputTimer = null;
       notifyListeners();
@@ -84,6 +108,7 @@ abstract class Job extends ChangeNotifier {
   }
 
   Future<void> run() async {
+    startedAt = DateTime.now();
     try {
       await perform();
       _finish(JobState.done);
@@ -113,6 +138,8 @@ abstract class Job extends ChangeNotifier {
     _outputTimer = null;
     state = result;
     error = message;
+    thought = null;
+    took = startedAt == null ? null : DateTime.now().difference(startedAt!);
     status = switch (result) {
       JobState.done => 'Done',
       JobState.cancelled => 'Cancelled',

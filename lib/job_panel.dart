@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ import 'languages.dart';
 import 'progress_text.dart';
 import 'prompts.dart';
 import 'sheet.dart';
+import 'srt.dart';
 
 /// Asks for a language from [languages], leaving out [exclude], with
 /// [current] ticked and those in [running] marked as having a job running,
@@ -411,7 +414,7 @@ class JobPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: .stretch,
         children: [
-          Text(job.status, style: theme.textTheme.titleSmall),
+          JobStatusLine(job),
           const SizedBox(height: 12),
           LinearProgressIndicator(value: job.progress),
           const SizedBox(height: 12),
@@ -539,6 +542,79 @@ Future<T> runWithProgressDialog<T>(
 ByteProgress bytesTo(void Function(double fraction, String text) report) =>
     (done, total) =>
         report(total == 0 ? 1 : done / total, formatBytesOf(done, total));
+
+/// [job]'s status with how long it has run, and below it what the model is
+/// thinking about while it thinks.
+class JobStatusLine extends StatefulWidget {
+  const JobStatusLine(this.job, {super.key});
+
+  final Job job;
+
+  @override
+  State<JobStatusLine> createState() => _JobStatusLineState();
+}
+
+class _JobStatusLineState extends State<JobStatusLine> {
+  late final Timer _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final job = widget.job;
+    final started = job.startedAt;
+    final thought = job.thought;
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: [
+        Row(
+          crossAxisAlignment: .baseline,
+          textBaseline: .alphabetic,
+          children: [
+            Expanded(
+              child: Text(job.status, style: theme.textTheme.titleSmall),
+            ),
+            if (started != null) ...[
+              const SizedBox(width: 12),
+              Text(
+                formatClock(
+                  DateTime.now().difference(started).inSeconds.toDouble(),
+                ),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: muted,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ],
+        ),
+        if (thought != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            thought,
+            maxLines: 1,
+            overflow: .ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          ),
+        ],
+      ],
+    );
+  }
+}
 
 /// Shows [job]'s status in a dialog with a Cancel button until it ends.
 Future<void> showJobProgress(

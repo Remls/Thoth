@@ -301,7 +301,7 @@ class _LanguageEditorState extends State<LanguageEditor> {
               null,
               helper:
                   'Given to the model when transcribing, translating or '
-                  'summarising in this language.',
+                  'summarizing in this language.',
             ),
           ),
         ],

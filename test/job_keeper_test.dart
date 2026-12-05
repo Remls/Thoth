@@ -32,6 +32,7 @@ void main() {
   late _FakeKeeper keeper;
   late bool onScreen;
   late JobKeeper jobs;
+  late List<String> messages;
 
   void start(JobKind kind, String target, Job job) =>
       jobs.debugStarted(kind, target, job);
@@ -41,7 +42,12 @@ void main() {
   setUp(() {
     keeper = _FakeKeeper();
     onScreen = true;
-    jobs = JobKeeper(keeper, isOnScreen: () => onScreen);
+    messages = [];
+    jobs = JobKeeper(
+      keeper,
+      isOnScreen: () => onScreen,
+      showMessage: messages.add,
+    );
   });
 
   test('holds the service while a job runs and mirrors its status', () {
@@ -106,5 +112,43 @@ void main() {
       'announce: Transcription finished | talk',
       'announce: Combine failed | set: boom',
     ]);
+  });
+
+  test('shows what the model is thinking about in the notification', () {
+    final job = _FakeJob();
+    start(JobKind.transcribe, 'set/talk.mp3', job);
+    job.setStatus('Transcribing');
+    job.setThought('Listening closely');
+    job.appendOutput('text');
+    job.setStatus('Saving');
+
+    expect(keeper.calls, [
+      'keep: Transcription, talk',
+      'keep: Transcription, talk: Transcribing',
+      'keep: Transcription, talk: Listening closely',
+      'keep: Transcription, talk: Saving',
+    ]);
+  });
+
+  test('reports the time and tokens a model job took', () {
+    final seen = _FakeJob()
+      ..tokens = 12345
+      ..took = const Duration(minutes: 2, seconds: 14)
+      ..end(JobState.done);
+    start(JobKind.transcribe, 'set/talk.mp3', seen);
+    finish(JobKind.transcribe, 'set/talk.mp3', seen);
+    expect(messages, ['Transcribed talk in 2:14, 12.3k tokens']);
+
+    onScreen = false;
+    final away = _FakeJob()
+      ..tokens = 900
+      ..took = const Duration(seconds: 41)
+      ..end(JobState.done);
+    start(JobKind.translate, 'set/talk.mp3', away);
+    finish(JobKind.translate, 'set/talk.mp3', away);
+    expect(
+      keeper.calls.last,
+      'announce: Translation finished | talk, 0:41, 900 tokens',
+    );
   });
 }

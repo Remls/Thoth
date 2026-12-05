@@ -145,4 +145,40 @@ void main() {
       'invalid x-api-key',
     );
   });
+
+  test('generateStream reports the tokens the call used', () async {
+    final anthropic = _client((req) async {
+      if (req.method == 'GET') return _json({'max_tokens': 8000});
+      return _sse([
+        {
+          'type': 'message_start',
+          'message': {
+            'usage': {
+              'input_tokens': 100,
+              'cache_read_input_tokens': 20,
+              'output_tokens': 1,
+            },
+          },
+        },
+        _text('Hi'),
+        {
+          'type': 'message_delta',
+          'delta': {'stop_reason': 'end_turn'},
+          'usage': {'output_tokens': 50},
+        },
+      ]);
+    });
+
+    final tokens = <int>[];
+    await anthropic
+        .generateStream(
+          model: 'm',
+          system: 's',
+          input: 'i',
+          onTokens: tokens.add,
+        )
+        .drain<void>();
+
+    expect(tokens, [170]);
+  });
 }

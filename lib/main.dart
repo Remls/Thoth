@@ -57,11 +57,17 @@ Future<void> main() async {
     const AndroidBackgroundKeeper(),
     isOnScreen: () =>
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    showMessage: (text) => appMessenger.currentState?.showSnackBar(
+      SnackBar(content: Text(text), persist: false),
+    ),
   ).attach(session);
   runApp(
     ThothApp(session: session, pip: PipController(const AndroidPipWindow())),
   );
 }
+
+/// The app's snackbar host, for messages from outside any screen.
+final appMessenger = GlobalKey<ScaffoldMessengerState>();
 
 class ThothApp extends StatelessWidget {
   const ThothApp({super.key, required this.session, required this.pip});
@@ -88,6 +94,7 @@ class ThothApp extends StatelessWidget {
               ),
               themeMode: session.settings.themeMode,
               navigatorKey: appNavigator,
+              scaffoldMessengerKey: appMessenger,
               navigatorObservers: [pipRouteObserver],
               home: LibraryScreen(session: session, pip: pip),
             );

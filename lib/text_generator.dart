@@ -67,11 +67,15 @@ class TextGenerator {
   final String model;
 
   /// Streams the response to [input] under the instructions in [prompt].
+  /// [onThought] and [onTokens] are as [GeminiClient.generateStream] has
+  /// them. Claude sends no thoughts.
   Stream<String> generate(
     http.Client client, {
     required String prompt,
     required String input,
     List<PromptImage> images = const [],
+    void Function(String heading)? onThought,
+    void Function(int tokens)? onTokens,
   }) {
     return switch (provider) {
       TextProvider.gemini =>
@@ -80,6 +84,8 @@ class TextGenerator {
           prompt: prompt,
           input: input,
           images: images,
+          onThought: onThought,
+          onTokens: onTokens,
         ),
       TextProvider.anthropic =>
         AnthropicClient(apiKey: apiKey, client: client).generateStream(
@@ -87,6 +93,7 @@ class TextGenerator {
           system: prompt,
           input: input,
           images: images,
+          onTokens: onTokens,
         ),
     };
   }

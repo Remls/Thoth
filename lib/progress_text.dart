@@ -41,3 +41,12 @@ class Throttle {
     return true;
   }
 }
+
+/// [n] in short form: as it is below a thousand, else in thousands (k) or
+/// millions (M) to one decimal place, without a trailing ".0".
+String formatCompact(int n) {
+  if (n.abs() < 1000) return '$n';
+  final (scale, unit) = n.abs() < 999950 ? (1e3, 'k') : (1e6, 'M');
+  final value = (n / scale).toStringAsFixed(1);
+  return '${value.endsWith('.0') ? value.substring(0, value.length - 2) : value}$unit';
+}

@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import 'job.dart';
+import 'progress_text.dart';
 import 'session.dart';
+import 'srt.dart';
 
 /// The system service that keeps the app working while it is not on screen.
 abstract class BackgroundKeeper {
@@ -46,14 +48,24 @@ const _labels = {
   JobKind.video: 'Video',
 };
 
+/// What a finished model job did, for its message.
+const _done = {
+  JobKind.transcribe: 'Transcribed',
+  JobKind.translate: 'Translated',
+  JobKind.summary: 'Summarized',
+  JobKind.folderFlat: 'Summarized',
+  JobKind.folderHierarchical: 'Summarized',
+};
+
 /// Holds the background service for as long as any job runs, mirrors each
-/// job's status into its notification, and announces jobs that end while the
-/// app is not on screen.
+/// job's status into its notification, and announces jobs that end: through
+/// [_showMessage] while the app is on screen, else with a notification.
 class JobKeeper {
-  JobKeeper(this._keeper, {required this._isOnScreen});
+  JobKeeper(this._keeper, {required this._isOnScreen, this._showMessage});
 
   final BackgroundKeeper _keeper;
   final bool Function() _isOnScreen;
+  final void Function(String text)? _showMessage;
   final _running = <Job, (JobKind, String)>{};
   String? _shown;
 
@@ -74,7 +86,7 @@ class JobKeeper {
     for (final MapEntry(key: job, value: (kind, target)) in _running.entries)
       [
         '${_labels[kind]}, ${p.basenameWithoutExtension(target)}',
-        if (job.status.isNotEmpty) job.status,
+        if ((job.thought ?? job.status).isNotEmpty) job.thought ?? job.status,
       ].join(': '),
   ];
 
@@ -102,13 +114,29 @@ class JobKeeper {
     } else {
       _refresh();
     }
-    if (_isOnScreen() || job.state == JobState.cancelled) return;
+    if (job.state == JobState.cancelled) return;
     final name = p.basenameWithoutExtension(target);
+    final verb = _done[kind];
+    final took = job.took;
+    final detail = [
+      if (took != null) formatClock(took.inSeconds.toDouble()),
+      if (job.tokens > 0) '${formatCompact(job.tokens)} tokens',
+    ].join(', ');
+    if (_isOnScreen()) {
+      if (job.state == JobState.done && verb != null && detail.isNotEmpty) {
+        _showMessage?.call('$verb $name in $detail');
+      }
+      return;
+    }
     _keeper.announce(
       job.state == JobState.done
           ? '${_labels[kind]} finished'
           : '${_labels[kind]} failed',
-      job.state == JobState.done ? name : '$name: ${job.error}',
+      job.state != JobState.done
+          ? '$name: ${job.error}'
+          : verb != null && detail.isNotEmpty
+          ? '$name, $detail'
+          : name,
     );
   }
 }

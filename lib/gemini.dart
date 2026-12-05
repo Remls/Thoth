@@ -79,6 +79,13 @@ int compareGeminiModels(ModelInfo a, ModelInfo b) {
   return a.id.compareTo(b.id);
 }
 
+/// The bold heading a summary of the model's thinking opens with, or null
+/// when [text] has none.
+String? thoughtHeading(String text) {
+  final heading = RegExp(r'\*\*(.+?)\*\*').firstMatch(text)?.group(1)?.trim();
+  return heading == null || heading.isEmpty ? null : heading;
+}
+
 class GeminiClient {
   GeminiClient({
     required this.apiKey,
@@ -174,15 +181,19 @@ class GeminiClient {
     );
   }
 
-  /// The text of a streamed generation, chunk by chunk.
+  /// The text of a streamed generation, chunk by chunk. While the model
+  /// thinks, [onThought] gets the heading of each summary of its thinking.
+  /// [onTokens] gets the tokens the call used once the model reports them.
   Stream<String> generateStream({
     required String model,
     required String prompt,
     String? input,
     GeminiFile? file,
     List<PromptImage> images = const [],
+    void Function(String heading)? onThought,
+    void Function(int tokens)? onTokens,
   }) async* {
-    final req =
+    http.Request request({required bool thoughts}) =>
         http.Request(
             'POST',
             Uri.parse(
@@ -191,6 +202,10 @@ class GeminiClient {
           )
           ..headers.addAll({..._auth, 'Content-Type': 'application/json'})
           ..body = jsonEncode({
+            if (thoughts)
+              'generationConfig': {
+                'thinkingConfig': {'includeThoughts': true},
+              },
             'contents': [
               {
                 'role': 'user',
@@ -217,10 +232,16 @@ class GeminiClient {
               },
             ],
           });
-    final res = await client.send(req);
+    var res = await client.send(request(thoughts: onThought != null));
+    if (res.statusCode == 400 && onThought != null) {
+      final rejected = await http.Response.fromStream(res);
+      if (!rejected.body.toLowerCase().contains('think')) _check(rejected);
+      res = await client.send(request(thoughts: false));
+    }
     if (res.statusCode != 200) {
       _check(await http.Response.fromStream(res));
     }
+    var tokens = 0;
     final lines = res.stream
         .transform(utf8.decoder)
         .transform(const LineSplitter());
@@ -237,15 +258,23 @@ class GeminiClient {
       if (blocked != null) {
         throw GeminiException('request blocked ($blocked)');
       }
+      final usage = (event['usageMetadata'] as Map?)?['totalTokenCount'];
+      if (usage is int) tokens = usage;
       final candidates = event['candidates'] as List?;
       if (candidates == null || candidates.isEmpty) continue;
       final candidate = candidates.first as Map;
       final parts = (candidate['content'] as Map?)?['parts'];
       if (parts is List) {
         for (final part in parts) {
-          if (part is! Map || part['thought'] == true) continue;
+          if (part is! Map) continue;
           final text = part['text'];
-          if (text is String && text.isNotEmpty) yield text;
+          if (text is! String || text.isEmpty) continue;
+          if (part['thought'] == true) {
+            final heading = thoughtHeading(text);
+            if (heading != null) onThought?.call(heading);
+          } else {
+            yield text;
+          }
         }
       }
       final reason = candidate['finishReason'];
@@ -256,6 +285,7 @@ class GeminiClient {
             : 'the response stopped early ($reason)',
       );
     }
+    if (tokens > 0) onTokens?.call(tokens);
   }
 
   /// The models that generate content, with ids without the "models/"

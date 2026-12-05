@@ -64,11 +64,13 @@ class AnthropicClient {
   }
 
   /// The text of a streamed response to [input] under the [system] prompt.
+  /// [onTokens] gets the tokens the call used once the stream ends.
   Stream<String> generateStream({
     required String model,
     required String system,
     required String input,
     List<PromptImage> images = const [],
+    void Function(int tokens)? onTokens,
   }) async* {
     final limit = await maxOutputTokens(model);
     final req = http.Request('POST', Uri.parse('$baseUrl/v1/messages'))
@@ -107,17 +109,30 @@ class AnthropicClient {
     final lines = res.stream
         .transform(utf8.decoder)
         .transform(const LineSplitter());
+    final usage = <String, int>{};
+    void count(Object? counts) {
+      if (counts is! Map) return;
+      for (final MapEntry(:key, :value) in counts.entries) {
+        if (key is String && key.endsWith('_tokens') && value is int) {
+          usage[key] = value;
+        }
+      }
+    }
+
     await for (final line in lines) {
       if (!line.startsWith('data:')) continue;
       final payload = line.substring(5).trim();
       if (payload.isEmpty) continue;
       final event = jsonDecode(payload) as Map<String, dynamic>;
       switch (event['type']) {
+        case 'message_start':
+          count((event['message'] as Map?)?['usage']);
         case 'content_block_delta':
           final delta = event['delta'] as Map?;
           final text = delta?['text'];
           if (delta?['type'] == 'text_delta' && text is String) yield text;
         case 'message_delta':
+          count(event['usage']);
           final reason = (event['delta'] as Map?)?['stop_reason'];
           if (reason == 'refusal') {
             throw const AnthropicException('Claude declined this request');
@@ -132,6 +147,8 @@ class AnthropicClient {
           throw AnthropicException('${error?['message'] ?? 'stream failed'}');
       }
     }
+    final tokens = usage.values.fold(0, (sum, n) => sum + n);
+    if (tokens > 0) onTokens?.call(tokens);
   }
 
   Map<String, dynamic> _json(http.Response res) {

@@ -16,4 +16,13 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 60));
     expect(throttle.ready, isTrue);
   });
+
+  test('formatCompact shortens thousands and millions', () {
+    expect(formatCompact(900), '900');
+    expect(formatCompact(1000), '1k');
+    expect(formatCompact(10572), '10.6k');
+    expect(formatCompact(999949), '999.9k');
+    expect(formatCompact(999950), '1M');
+    expect(formatCompact(1250000), '1.3M');
+  });
 }

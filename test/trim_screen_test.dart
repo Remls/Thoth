@@ -95,9 +95,53 @@ void main() {
 
   testWidgets('typing a time updates the length', (tester) async {
     await open(tester);
-    await tester.enterText(find.widgetWithText(TextField, 'Start'), '0:05.3');
+    await tester.enterText(find.widgetWithText(TextField, 'Start'), '053');
+    await tester.pump();
+    expect(field(tester, 'Start'), '0:05.3');
+    expect(find.text('0:18.7'), findsNothing);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
     expect(find.text('0:18.7'), findsOneWidget);
+  });
+
+  testWidgets('a time with seconds over 59 is not applied', (tester) async {
+    await open(tester);
+    await tester.enterText(find.widgetWithText(TextField, 'End'), '1750');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(find.text('Seconds over 59'), findsOneWidget);
+    expect(field(tester, 'End'), '1:75.0');
+    expect(find.text('0:24.0'), findsWidgets);
+
+    final plus = tester.widget<IconButton>(
+      find.widgetWithIcon(IconButton, Symbols.add).last,
+    );
+    expect(plus.onPressed, isNull);
+
+    await tester.enterText(find.widgetWithText(TextField, 'End'), '0175');
+    await tester.pump();
+    expect(find.text('Seconds over 59'), findsNothing);
+  });
+
+  testWidgets('a nudge while typing steps from the typed time', (tester) async {
+    await open(tester);
+    await tester.enterText(find.widgetWithText(TextField, 'Start'), '53');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Start forward a tenth'));
+    await tester.pump();
+    expect(field(tester, 'Start'), '0:05.4');
+    expect(find.text('0:18.6'), findsWidgets);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(field(tester, 'Start'), '0:05.4');
+  });
+
+  testWidgets('an emptied time field goes back to its time', (tester) async {
+    await open(tester);
+    await tester.enterText(find.widgetWithText(TextField, 'End'), '');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(field(tester, 'End'), '0:24.0');
   });
 
   testWidgets('nudges play around the marker once they stop', (tester) async {

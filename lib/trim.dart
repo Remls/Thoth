@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
+
 import 'media_tools.dart';
 import 'srt.dart';
 
@@ -45,6 +47,16 @@ class TrimRange {
 
   /// This range with its end at [tenths], kept a tenth after its start.
   TrimRange withEnd(int tenths) => TrimRange(start, tenths, total);
+
+  /// This range with a typed start at [tenths]. A start at or past the end
+  /// moves the end to the recording's end.
+  TrimRange typedStart(int tenths) =>
+      tenths < end ? withStart(tenths) : TrimRange(tenths, total, total);
+
+  /// This range with a typed end at [tenths]. An end at or before the start
+  /// moves the start to the recording's start.
+  TrimRange typedEnd(int tenths) =>
+      tenths > start ? withEnd(tenths) : TrimRange(0, tenths, total);
 
   Clip get clip => (start: start / 10, length: (end - start) / 10);
 
@@ -122,18 +134,63 @@ String formatTenths(int tenths) {
   return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$ss' : '$m:$ss';
 }
 
-final _timeText = RegExp(r'^(?:(?:(\d+):)?(\d+):)?(\d+)(?:\.(\d)\d*)?$');
+/// [digits] laid out as a time, filling from the right like a timer: the
+/// last digit is tenths, the two before it seconds, the two before those
+/// minutes, and any more hours. Groups keep what was typed, so seconds can
+/// read 75.
+String timeFromDigits(String digits) {
+  final d = digits.padLeft(4, '0');
+  final tenth = d.substring(d.length - 1);
+  final seconds = d.substring(d.length - 3, d.length - 1);
+  final rest = d.substring(0, d.length - 3);
+  if (rest.length <= 2) return '${int.parse(rest)}:$seconds.$tenth';
+  final hours = rest.substring(0, rest.length - 2);
+  return '${int.parse(hours)}:${rest.substring(rest.length - 2)}:'
+      '$seconds.$tenth';
+}
 
-/// A time typed as s, m:ss or h:mm:ss with an optional tenth, in tenths,
-/// or null when it is not one.
-int? parseTenths(String text) {
-  final m = _timeText.firstMatch(text.trim());
-  if (m == null) return null;
-  final h = int.parse(m[1] ?? '0');
-  final min = int.parse(m[2] ?? '0');
-  final s = int.parse(m[3]!);
-  if (m[2] != null && s >= 60 || m[1] != null && min >= 60) return null;
-  return ((h * 60 + min) * 60 + s) * 10 + int.parse(m[4] ?? '0');
+/// What is wrong with the time [timeFromDigits] laid out in [text], or
+/// null when it is a time.
+String? timeError(String text) {
+  final parts = text.split(RegExp('[:.]')).map(int.parse).toList();
+  if (parts[parts.length - 2] > 59) return 'Seconds over 59';
+  if (parts.length > 3 && parts[parts.length - 3] > 59) {
+    return 'Minutes over 59';
+  }
+  return null;
+}
+
+/// The time [timeFromDigits] laid out in [text], in tenths.
+int tenthsFromTime(String text) {
+  final parts = text.split(RegExp('[:.]')).map(int.parse).toList();
+  final tenth = parts.removeLast();
+  var seconds = 0;
+  for (final part in parts) {
+    seconds = seconds * 60 + part;
+  }
+  return seconds * 10 + tenth;
+}
+
+/// Keeps a time field to digits that fill from the right, as
+/// [timeFromDigits] lays them out, with the caret at the end. Deleting the
+/// last digit leaves the field empty.
+class TimeDigitsFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final typed = newValue.text.replaceAll(RegExp(r'\D'), '');
+    final digits = typed.replaceFirst(RegExp('^0+'), '');
+    final deleting = newValue.text.length < oldValue.text.length;
+    final text = typed.isEmpty || digits.isEmpty && deleting
+        ? ''
+        : timeFromDigits(digits);
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
 }
 
 /// The sample rate the trim timeline measures loudness at.

@@ -155,12 +155,8 @@ class _TrimScreenState extends State<TrimScreen> {
   void initState() {
     super.initState();
     _showTimes();
-    _startFocus.addListener(() {
-      if (!_startFocus.hasFocus) _showTimes();
-    });
-    _endFocus.addListener(() {
-      if (!_endFocus.hasFocus) _showTimes();
-    });
+    _startFocus.addListener(() => _focusChanged(start: true));
+    _endFocus.addListener(() => _focusChanged(start: false));
     _positions = widget.player.positionStream.listen(_onPosition);
     _loaded = !widget.loadPlayer;
     unawaited(_loadLevels());
@@ -239,9 +235,18 @@ class _TrimScreenState extends State<TrimScreen> {
     }
   }
 
+  /// What is wrong with the time typed into each field, kept until the
+  /// field changes.
+  String? _startError;
+  String? _endError;
+
   void _showTimes() {
-    if (!_startFocus.hasFocus) _startField.text = formatTenths(_range.start);
-    if (!_endFocus.hasFocus) _endField.text = formatTenths(_range.end);
+    if (!_startFocus.hasFocus && _startError == null) {
+      _startField.text = formatTenths(_range.start);
+    }
+    if (!_endFocus.hasFocus && _endError == null) {
+      _endField.text = formatTenths(_range.end);
+    }
   }
 
   int _inRange(int tenths) => tenths.clamp(_range.start, _range.end - 1);
@@ -271,19 +276,61 @@ class _TrimScreenState extends State<TrimScreen> {
     }
   }
 
-  void _typed(String text, {required bool start}) {
-    final tenths = parseTenths(text);
-    if (tenths == null) return;
-    _set(start ? _range.withStart(tenths) : _range.withEnd(tenths));
-    _replayAfter(start ? _Moved.start : _Moved.end, settle: true);
+  /// Selects a time field's text when it gains focus, so the first digit
+  /// typed replaces it, and applies what was typed when it loses focus. An
+  /// emptied field goes back to the time it had.
+  void _focusChanged({required bool start}) {
+    final field = start ? _startField : _endField;
+    if ((start ? _startFocus : _endFocus).hasFocus) {
+      field.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: field.text.length,
+      );
+      return;
+    }
+    if (field.text.isEmpty) {
+      _showTimes();
+      return;
+    }
+    final error = timeError(field.text);
+    if (error != null) {
+      setState(() => start ? _startError = error : _endError = error);
+      return;
+    }
+    final tenths = tenthsFromTime(field.text);
+    final current = start ? _range.start : _range.end;
+    if (tenths == current) {
+      _showTimes();
+      return;
+    }
+    final before = _range;
+    _set(start ? _range.typedStart(tenths) : _range.typedEnd(tenths));
+    _replayAfter(
+      before.start != _range.start && before.end != _range.end
+          ? _Moved.both
+          : start
+          ? _Moved.start
+          : _Moved.end,
+    );
   }
 
+  /// Moves a marker by [by] tenths: from the time typed into its field
+  /// while that is being edited, else from where the marker is.
   void _nudge(int by, {required bool start}) {
-    _set(
-      start
-          ? _range.withStart(_range.start + by)
-          : _range.withEnd(_range.end + by),
-    );
+    final field = start ? _startField : _endField;
+    final editing = (start ? _startFocus : _endFocus).hasFocus;
+    final typed = editing && field.text.isNotEmpty
+        ? tenthsFromTime(field.text)
+        : null;
+    final from = typed ?? (start ? _range.start : _range.end);
+    _set(start ? _range.withStart(from + by) : _range.withEnd(from + by));
+    if (editing) {
+      final text = formatTenths(start ? _range.start : _range.end);
+      field.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    }
     _replayAfter(start ? _Moved.start : _Moved.end, settle: true);
   }
 
@@ -426,13 +473,19 @@ class _TrimScreenState extends State<TrimScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: Row(
+              crossAxisAlignment: .start,
               children: [
                 Expanded(
                   child: _TimeField(
                     label: 'Start',
                     controller: _startField,
                     focus: _startFocus,
-                    onChanged: (t) => _typed(t, start: true),
+                    error: _startError,
+                    onChanged: () {
+                      if (_startError != null) {
+                        setState(() => _startError = null);
+                      }
+                    },
                     onNudge: (by) => _nudge(by, start: true),
                   ),
                 ),
@@ -442,7 +495,10 @@ class _TrimScreenState extends State<TrimScreen> {
                     label: 'End',
                     controller: _endField,
                     focus: _endFocus,
-                    onChanged: (t) => _typed(t, start: false),
+                    error: _endError,
+                    onChanged: () {
+                      if (_endError != null) setState(() => _endError = null);
+                    },
                     onNudge: (by) => _nudge(by, start: false),
                   ),
                 ),
@@ -578,11 +634,16 @@ class _TrimScreenState extends State<TrimScreen> {
   }
 }
 
+/// How far digits sit above the middle of their line, as a share of the
+/// text size.
+const _digitRise = 0.156;
+
 class _TimeField extends StatelessWidget {
   const _TimeField({
     required this.label,
     required this.controller,
     required this.focus,
+    required this.error,
     required this.onChanged,
     required this.onNudge,
   });
@@ -590,32 +651,56 @@ class _TimeField extends StatelessWidget {
   final String label;
   final TextEditingController controller;
   final FocusNode focus;
-  final ValueChanged<String> onChanged;
+
+  /// What is wrong with the time typed, shown under the field.
+  final String? error;
+  final VoidCallback onChanged;
   final ValueChanged<int> onNudge;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final textSize = MediaQuery.textScalerOf(context)
+        .scale(theme.textTheme.bodyLarge?.fontSize ?? 16);
+    final lift = 2 * _digitRise * textSize;
+    final color = error == null
+        ? scheme.onSurfaceVariant
+        : scheme.onSurface.withValues(alpha: 0.38);
     return TextField(
       controller: controller,
       focusNode: focus,
-      onChanged: onChanged,
+      onChanged: (_) => onChanged(),
       onSubmitted: (_) => focus.unfocus(),
-      keyboardType: TextInputType.datetime,
+      onTap: () => controller.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: controller.text.length,
+      ),
+      keyboardType: TextInputType.number,
+      inputFormatters: [TimeDigitsFormatter()],
       textAlign: .center,
       style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
       decoration: InputDecoration(
         labelText: label,
+        hintText: formatTenths(0),
+        errorText: error,
         border: const OutlineInputBorder(),
         contentPadding: const EdgeInsets.symmetric(vertical: 16),
         prefixIcon: IconButton(
           tooltip: '$label back a tenth',
-          onPressed: () => onNudge(-1),
-          icon: const Icon(Symbols.remove),
+          onPressed: error == null ? () => onNudge(-1) : null,
+          icon: Padding(
+            padding: EdgeInsets.only(bottom: lift),
+            child: Icon(Symbols.remove, color: color),
+          ),
         ),
         suffixIcon: IconButton(
           tooltip: '$label forward a tenth',
-          onPressed: () => onNudge(1),
-          icon: const Icon(Symbols.add),
+          onPressed: error == null ? () => onNudge(1) : null,
+          icon: Padding(
+            padding: EdgeInsets.only(bottom: lift),
+            child: Icon(Symbols.add, color: color),
+          ),
         ),
       ),
     );

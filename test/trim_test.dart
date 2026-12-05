@@ -100,15 +100,50 @@ void main() {
     });
   });
 
-  test('formatTenths and parseTenths', () {
+  test('formatTenths lays out tenths as a time', () {
     expect(formatTenths(43), '0:04.3');
     expect(formatTenths(9504), '15:50.4');
     expect(formatTenths(36010), '1:00:01.0');
-    expect(parseTenths('4.3'), 43);
-    expect(parseTenths('1:05'), 650);
-    expect(parseTenths(' 1:00:01.27 '), 36012);
-    expect(parseTenths('1:75'), isNull);
-    expect(parseTenths('a'), isNull);
+  });
+
+  test('typed digits fill a time from the right', () {
+    expect(timeFromDigits('5'), '0:00.5');
+    expect(timeFromDigits('1234'), '1:23.4');
+    expect(timeFromDigits('12345'), '12:34.5');
+    expect(timeFromDigits('1234567'), '12:34:56.7');
+    expect(tenthsFromTime('1:23.4'), 834);
+    expect(tenthsFromTime('1:00:01.0'), 36010);
+    expect(timeError('1:59.9'), isNull);
+    expect(timeError('1:75.0'), 'Seconds over 59');
+    expect(timeError('75:00.0'), isNull);
+    expect(timeError('1:75:00.0'), 'Minutes over 59');
+  });
+
+  test('a typed time moves the other marker out of its way', () {
+    final range = TrimRange(0, 600, 3000);
+    expect(range.typedStart(100), TrimRange(100, 600, 3000));
+    expect(range.typedStart(1200), TrimRange(1200, 3000, 3000));
+    expect(range.typedStart(5000), TrimRange(2999, 3000, 3000));
+    final later = TrimRange(1200, 1800, 3000);
+    expect(later.typedEnd(1500), TrimRange(1200, 1500, 3000));
+    expect(later.typedEnd(600), TrimRange(0, 600, 3000));
+    expect(later.typedEnd(9000), TrimRange(1200, 3000, 3000));
+  });
+
+  test('the time formatter keeps digits and the caret at the end', () {
+    final formatter = TimeDigitsFormatter();
+    TextEditingValue edit(String from, String to) => formatter.formatEditUpdate(
+      TextEditingValue(text: from),
+      TextEditingValue(text: to),
+    );
+    expect(edit('1:23.4', '5').text, '0:00.5');
+    expect(edit('0:00.5', '0:00.53').text, '0:05.3');
+    expect(edit('1:23.4', '1:23.').text, '0:12.3');
+    expect(edit('0:00.5', '0:00.').text, '');
+    expect(edit('', '0').text, '0:00.0');
+    expect(edit('1:23.4', '').text, '');
+    expect(edit('', 'a').text, '');
+    expect(edit('0:00.5', '0:00.53').selection.baseOffset, 6);
   });
 
   test('timeline levels are measured once until the file changes', () async {

@@ -126,7 +126,8 @@ const fullscreenTransition = Duration(milliseconds: 250);
 
 /// [video] at [t] of the way from [from] to filling the screen, over black
 /// that fades in with it. A wide video on an upright screen instead zooms
-/// in from the top of [from], before the screen turns sideways. [drop]
+/// in with the bottom of [from] held in place, before the screen turns
+/// sideways. [drop]
 /// moves it down and shrinks it over the black, for a drag that closes
 /// fullscreen.
 class FullscreenFrame extends StatelessWidget {
@@ -152,11 +153,11 @@ class FullscreenFrame extends StatelessWidget {
         final screen = constraints.biggest;
         final width = min(screen.width, screen.height * aspectRatio);
         final full = aspectRatio > 1 && screen.height > screen.width
-            ? Rect.fromLTWH(
+            ? Rect.fromLTRB(
                 from.center.dx - from.width * 0.65,
-                from.top,
-                from.width * 1.3,
-                from.height * 1.3,
+                from.bottom - from.height * 1.3,
+                from.center.dx + from.width * 0.65,
+                from.bottom,
               )
             : Rect.fromCenter(
                 center: screen.center(Offset.zero),

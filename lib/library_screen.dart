@@ -307,6 +307,13 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
           null => null,
         },
+        floatingActionButton: _sections.isEmpty
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () => _onLibraryAction(LibraryAction.import),
+                icon: const Icon(Symbols.add),
+                label: const Text('Import'),
+              ),
         appBar: AppBar(
           title: const Text('Thoth'),
           actions: [
@@ -314,11 +321,6 @@ class _LibraryScreenState extends State<LibraryScreen>
               tooltip: 'Search all recordings',
               icon: const Icon(Symbols.search),
               onPressed: () => _onLibraryAction(LibraryAction.search),
-            ),
-            IconButton(
-              tooltip: 'Import files',
-              icon: const Icon(Symbols.add),
-              onPressed: () => _onLibraryAction(LibraryAction.import),
             ),
             MenuButton(
               tooltip: 'More options',

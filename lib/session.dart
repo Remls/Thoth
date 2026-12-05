@@ -564,6 +564,7 @@ class Session extends ChangeNotifier {
     bool readings = false,
     Watermark watermark = Watermark.full,
     TrimRange? trim,
+    SubtitleSize subtitleSize = SubtitleSize.medium,
   }) {
     final job = AudioVideoJob(
       library: library,
@@ -576,6 +577,7 @@ class Session extends ChangeNotifier {
       readings: readings,
       watermark: watermark,
       trim: trim,
+      subtitleSize: subtitleSize,
     );
     _start(JobKind.video, recording.relPath, job);
     return job;
@@ -592,6 +594,7 @@ class Session extends ChangeNotifier {
     bool readings = false,
     Watermark watermark = Watermark.full,
     TrimRange? trim,
+    SubtitleSize subtitleSize = SubtitleSize.medium,
   }) {
     final job = VideoSubtitlesJob(
       library: library,
@@ -604,6 +607,7 @@ class Session extends ChangeNotifier {
       readings: readings,
       watermark: watermark,
       trim: trim,
+      subtitleSize: subtitleSize,
     );
     _start(JobKind.video, recording.relPath, job);
     return job;

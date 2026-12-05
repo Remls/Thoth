@@ -45,6 +45,7 @@ const _transcribeLangPref = 'transcribeLang';
 const _translateLangPref = 'translateLang';
 const _wallpaperColorsPref = 'wallpaperColors';
 const _readingsPref = 'readings';
+const _subtitleSizePref = 'subtitleSize';
 
 class Settings extends ChangeNotifier {
   Settings._(this._prefs, this._secrets, this._geminiKey, this._anthropicKey);
@@ -163,6 +164,13 @@ class Settings extends ChangeNotifier {
     await _prefs.setBool(_wallpaperColorsPref, value);
     notifyListeners();
   }
+
+  /// The name of the subtitle size last chosen for a shared video, or null
+  /// before one is chosen.
+  String? get subtitleSize => _prefs.getString(_subtitleSizePref);
+
+  Future<void> setSubtitleSize(String name) =>
+      _setPref(_subtitleSizePref, name);
 
   Future<void> setReadings(bool value) async {
     await _prefs.setBool(_readingsPref, value);

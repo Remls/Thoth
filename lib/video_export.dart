@@ -372,6 +372,7 @@ class _RecordingMomentState extends State<_RecordingMoment> {
         foregroundPainter: SubtitlePainter(
           text: moment?.subtitle,
           language: moment?.language,
+          scale: widget.export.job.subtitleSize.scale,
         ),
         child: ColoredBox(
           color: Colors.black,

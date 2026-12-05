@@ -35,6 +35,7 @@ class SharePreview extends StatefulWidget {
     required this.readings,
     this.watermark = Watermark.full,
     this.trim,
+    this.subtitleSize = SubtitleSize.medium,
   });
 
   final Session session;
@@ -45,6 +46,7 @@ class SharePreview extends StatefulWidget {
   final bool readings;
   final Watermark watermark;
   final TrimRange? trim;
+  final SubtitleSize subtitleSize;
 
   @override
   State<SharePreview> createState() => _SharePreviewState();
@@ -270,6 +272,7 @@ class _SharePreviewState extends State<SharePreview>
               colors: darkVariant(theme.colorScheme),
               watermark: widget.watermark,
               subtitled: widget.subtitles != null,
+              subtitleScale: widget.subtitleSize.scale,
               spans: _spans,
               seconds: _loopStart + _offset,
               level: _level,
@@ -292,6 +295,7 @@ class _SharePreviewState extends State<SharePreview>
           foregroundPainter: SubtitlePainter(
             text: subtitle,
             language: _subtitleLanguage,
+            scale: widget.subtitleSize.scale,
           ),
           child: Stack(
             fit: .expand,

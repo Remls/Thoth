@@ -71,6 +71,19 @@ void main() {
     expect(tall, closeTo(wide, 1));
   });
 
+  test('larger subtitle sizes reach further up the frame', () {
+    const text = 'A line of subtitles';
+    const frame = Size(1920, 1080);
+    final reaches = [
+      for (final size in SubtitleSize.values)
+        subtitleReach(text, frame, null, scale: size.scale),
+    ];
+    expect(reaches[0], lessThan(reaches[1]));
+    expect(reaches[1], lessThan(reaches[2]));
+    expect(SubtitleSize.named('large'), SubtitleSize.large);
+    expect(SubtitleSize.named(null), SubtitleSize.medium);
+  });
+
   test('smoothed levels rise quickly and fall slowly', () {
     final smooth = smoothLevels([1, 0, 0]);
     expect(smooth[0], closeTo(0.6, 1e-9));
@@ -229,6 +242,30 @@ void main() {
     expect(media.frameSizes, hasLength(30));
     expect(media.frameSizes.toSet(), {64 * 8 * 4});
     expect(video.readAsStringSync(), 'video 30');
+  });
+
+  testWidgets('a larger subtitle size makes a taller band', (tester) async {
+    final rec = touch('a.mp4', 'abc');
+    touch('.a/transcript.srt', '1\n00:00:01,000 --> 00:00:02,000\nhi\n');
+    final media = FakeMediaTools();
+    media.size = (width: 640, height: 360);
+    final job = VideoSubtitlesJob(
+      library: library,
+      recording: library.describe(rec),
+      languages: LanguageList(root),
+      media: media,
+      video: File(p.join(root.path, 'out.mp4')),
+      subtitles: const SubtitleTrack.transcript(),
+      colors: darkVariant(appColorScheme(Brightness.dark)),
+      watermark: Watermark.none,
+      subtitleSize: SubtitleSize.large,
+    );
+    await tester.runAsync(job.run);
+
+    expect(job.state, JobState.done, reason: job.error);
+    final band = int.parse(media.calls.last.split(' ')[3]);
+    final medium = subtitleReach('hi', const Size(640, 360), null).ceil();
+    expect(band, greaterThan(medium + 3));
   });
 
   for (final (watermark, extra) in [

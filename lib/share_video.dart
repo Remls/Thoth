@@ -24,14 +24,30 @@ const videoFrameSize = 720.0;
 /// video).
 enum Watermark { none, icon, full }
 
+/// How large a shared video's subtitles are, as a share of the default.
+enum SubtitleSize {
+  small(0.8),
+  medium(1),
+  large(1.25);
+
+  const SubtitleSize(this.scale);
+
+  final double scale;
+
+  /// The size called [name], or [medium] when there is none.
+  static SubtitleSize named(String? name) =>
+      values.where((s) => s.name == name).firstOrNull ?? medium;
+}
+
 /// How the recording itself is shared: [asVideo] for an audio recording
 /// made into a video, with [subtitles] burned in when set, with their
-/// furigana when [readings], branded as [watermark] says, cut to [trim]
-/// when set.
+/// furigana when [readings] and at [subtitleSize], branded as [watermark]
+/// says, cut to [trim] when set.
 typedef RecordingShareOptions = ({
   bool asVideo,
   SubtitleTrack? subtitles,
   bool readings,
+  SubtitleSize subtitleSize,
   Watermark watermark,
   TrimRange? trim,
 });
@@ -120,6 +136,7 @@ class AudioFramePainter extends CustomPainter {
     this.language,
     this.watermark = Watermark.full,
     this.subtitled = false,
+    this.subtitleScale = 1,
     this.spans = const [],
     this.seconds = 0,
     this.moon,
@@ -132,6 +149,9 @@ class AudioFramePainter extends CustomPainter {
 
   final ColorScheme colors;
   final bool subtitled;
+
+  /// How large [subtitle] is, as a share of the default.
+  final double subtitleScale;
 
   /// The layers drawn, on a transparent canvas when the background is not
   /// one of them.
@@ -173,7 +193,13 @@ class AudioFramePainter extends CustomPainter {
     canvas.restore();
     final hasSubtitle = subtitle != null && subtitle.trim().isNotEmpty;
     if (hasSubtitle && parts.contains(FramePart.subtitle)) {
-      paintSubtitle(canvas, size, text: subtitle.trim(), language: language);
+      paintSubtitle(
+        canvas,
+        size,
+        text: subtitle.trim(),
+        language: language,
+        scale: subtitleScale,
+      );
     }
   }
 
@@ -300,6 +326,7 @@ class AudioFramePainter extends CustomPainter {
       old.moon != moon ||
       old.level != level ||
       old.parts != parts ||
+      old.subtitleScale != subtitleScale ||
       old.subtitled != subtitled ||
       old.subtitle != subtitle ||
       old.language != language;
@@ -314,9 +341,11 @@ void paintSubtitle(
   Size size, {
   required String text,
   Language? language,
+  double scale = 1,
 }) {
   final key = (
     text,
+    scale,
     size.width,
     size.height,
     language?.rtl ?? false,
@@ -325,7 +354,7 @@ void paintSubtitle(
   var picture = _subtitlePictures.remove(key);
   if (picture == null) {
     final recorder = ui.PictureRecorder();
-    _drawSubtitle(Canvas(recorder), size, text, language);
+    _drawSubtitle(Canvas(recorder), size, text, language, scale);
     picture = recorder.endRecording();
   }
   _subtitlePictures[key] = picture;
@@ -341,13 +370,18 @@ final _brandPictures = <(Color, Color, bool), ui.Picture>{};
 /// Subtitles drawn lately, reused while the same line shows from frame to
 /// frame, the latest last.
 final _subtitlePictures =
-    <(String, double, double, bool, double), ui.Picture>{};
+    <(String, double, double, double, bool, double), ui.Picture>{};
 
 /// How far up from the bottom of a frame of [size] the subtitles of [text]
 /// reach, in [language]'s text size, laid out as [paintSubtitle] draws
 /// them.
-double subtitleReach(String text, Size size, Language? language) {
-  final block = _SubtitleBlock(size, text, language);
+double subtitleReach(
+  String text,
+  Size size,
+  Language? language, {
+  double scale = 1,
+}) {
+  final block = _SubtitleBlock(size, text, language, scale: scale);
   final reach = block.reach;
   block.dispose();
   return reach;
@@ -357,8 +391,8 @@ double subtitleReach(String text, Size size, Language? language) {
 /// dark box a line, in [language]'s text size and each line's direction,
 /// sized from the frame's shorter side.
 class _SubtitleBlock {
-  _SubtitleBlock(Size size, String text, this.language)
-    : fontSize = size.shortestSide * 0.045,
+  _SubtitleBlock(Size size, String text, this.language, {double scale = 1})
+    : fontSize = size.shortestSide * 0.045 * scale,
       margin = size.shortestSide / 30,
       width = size.width,
       height = size.height {
@@ -427,8 +461,14 @@ class _SubtitleBlock {
   }
 }
 
-void _drawSubtitle(Canvas canvas, Size size, String text, Language? language) {
-  final block = _SubtitleBlock(size, text, language);
+void _drawSubtitle(
+  Canvas canvas,
+  Size size,
+  String text,
+  Language? language,
+  double scale,
+) {
+  final block = _SubtitleBlock(size, text, language, scale: scale);
   block.paint(canvas);
   block.dispose();
 }
@@ -520,21 +560,24 @@ class _SubtitleLine {
 
 /// Subtitles drawn over a frame, for laying over a video.
 class SubtitlePainter extends CustomPainter {
-  const SubtitlePainter({required this.text, this.language});
+  const SubtitlePainter({required this.text, this.language, this.scale = 1});
 
   final String? text;
   final Language? language;
+
+  /// How large the subtitles are, as a share of the default.
+  final double scale;
 
   @override
   void paint(Canvas canvas, Size size) {
     final text = this.text?.trim();
     if (text == null || text.isEmpty) return;
-    paintSubtitle(canvas, size, text: text, language: language);
+    paintSubtitle(canvas, size, text: text, language: language, scale: scale);
   }
 
   @override
   bool shouldRepaint(SubtitlePainter old) =>
-      old.text != text || old.language != language;
+      old.text != text || old.language != language || old.scale != scale;
 }
 
 /// The lines of [track] for [recording], with furigana when [readings], cut
@@ -565,6 +608,9 @@ typedef VideoMoment = ({
 /// A job that makes a video, publishing the latest [moment] as it goes.
 mixin MakesVideo on Job {
   final moment = ValueNotifier<VideoMoment?>(null);
+
+  /// How large the video's subtitles are.
+  SubtitleSize get subtitleSize;
 }
 
 /// Frames a second in a video made from an audio recording.
@@ -639,6 +685,7 @@ class AudioVideoJob extends Job with MakesVideo {
     this.readings = false,
     this.watermark = Watermark.full,
     this.trim,
+    this.subtitleSize = SubtitleSize.medium,
   });
 
   final Library library;
@@ -659,6 +706,9 @@ class AudioVideoJob extends Job with MakesVideo {
 
   /// The part of the recording to keep, or null for all of it.
   final TrimRange? trim;
+
+  @override
+  final SubtitleSize subtitleSize;
 
   @override
   Future<void> perform() async {
@@ -698,7 +748,10 @@ class AudioVideoJob extends Job with MakesVideo {
     for (final cue in cues) {
       final text = subtitleText(cue).trim();
       if (text.isEmpty) continue;
-      reach = math.max(reach, subtitleReach(text, frame, language));
+      reach = math.max(
+        reach,
+        subtitleReach(text, frame, language, scale: subtitleSize.scale),
+      );
     }
     final band = reach == 0
         ? 0
@@ -780,6 +833,7 @@ class AudioVideoJob extends Job with MakesVideo {
                 level: level,
                 subtitle: subtitleAt(cues, seconds),
                 language: language,
+                subtitleScale: subtitleSize.scale,
               ),
             ),
             source: 0,
@@ -818,6 +872,7 @@ class AudioVideoJob extends Job with MakesVideo {
             height: side.toInt(),
             band: band,
             language: language,
+            scale: subtitleSize.scale,
           );
         }
         yield picture!;
@@ -871,6 +926,7 @@ Future<Uint8List> renderSubtitleBand(
   required int height,
   required int band,
   Language? language,
+  double scale = 1,
 }) async {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
@@ -881,6 +937,7 @@ Future<Uint8List> renderSubtitleBand(
       Size(width.toDouble(), height.toDouble()),
       text: text.trim(),
       language: language,
+      scale: scale,
     );
   }
   final picture = recorder.endRecording();
@@ -914,6 +971,7 @@ class VideoSubtitlesJob extends Job with MakesVideo {
     this.readings = false,
     this.watermark = Watermark.full,
     this.trim,
+    this.subtitleSize = SubtitleSize.medium,
   });
 
   final Library library;
@@ -933,6 +991,9 @@ class VideoSubtitlesJob extends Job with MakesVideo {
 
   /// The part of the recording to keep, or null for all of it.
   final TrimRange? trim;
+
+  @override
+  final SubtitleSize subtitleSize;
 
   @override
   Future<void> perform() async {
@@ -962,7 +1023,10 @@ class VideoSubtitlesJob extends Job with MakesVideo {
     for (final cue in cues) {
       final text = subtitleText(cue).trim();
       if (text.isEmpty) continue;
-      reach = math.max(reach, subtitleReach(text, frame, language));
+      reach = math.max(
+        reach,
+        subtitleReach(text, frame, language, scale: subtitleSize.scale),
+      );
     }
     final band = reach == 0 ? 0 : math.min(height, _even(reach.ceil() + 3));
     final total = (duration * _overlayFps).ceil();
@@ -1058,6 +1122,7 @@ class VideoSubtitlesJob extends Job with MakesVideo {
             height: height,
             band: band,
             language: language,
+            scale: subtitleSize.scale,
           );
         }
         yield frame!;

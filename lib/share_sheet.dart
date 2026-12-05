@@ -89,6 +89,7 @@ Future<void> showShareSheet(
           :final asVideo,
           :final subtitles,
           :final readings,
+          :final subtitleSize,
           :final watermark,
           :final trim,
         )
@@ -101,6 +102,7 @@ Future<void> showShareSheet(
         recording,
         subtitles,
         readings: readings,
+        subtitleSize: subtitleSize,
         watermark: watermark,
         trim: trim,
       );
@@ -160,6 +162,7 @@ Future<void> _shareAsVideo(
   Recording recording,
   SubtitleTrack? subtitles, {
   required bool readings,
+  required SubtitleSize subtitleSize,
   required Watermark watermark,
   TrimRange? trim,
 }) async {
@@ -175,6 +178,7 @@ Future<void> _shareAsVideo(
       readings: readings,
       watermark: watermark,
       trim: trim,
+      subtitleSize: subtitleSize,
     );
   } else {
     job = session.startAudioVideo(
@@ -185,6 +189,7 @@ Future<void> _shareAsVideo(
       readings: readings,
       watermark: watermark,
       trim: trim,
+      subtitleSize: subtitleSize,
     );
   }
   await showVideoExport(
@@ -261,6 +266,10 @@ class _ShareSheetState extends State<_ShareSheet> {
   bool? _readings;
 
   Watermark _watermark = Watermark.full;
+
+  late SubtitleSize _subtitleSize = SubtitleSize.named(
+    widget.session.settings.subtitleSize,
+  );
 
   /// The part of the recording to share, or null for all of it.
   TrimRange? _trim;
@@ -495,6 +504,7 @@ class _ShareSheetState extends State<_ShareSheet> {
           readings: readings,
           watermark: _watermark,
           trim: _trim,
+          subtitleSize: _subtitleSize,
         ),
       ),
       children: [
@@ -576,6 +586,46 @@ class _ShareSheetState extends State<_ShareSheet> {
               borderRadius: BorderRadius.circular(16),
             ),
           ),
+        if (subtitles != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Column(
+              crossAxisAlignment: .stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Symbols.format_size,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 16),
+                    Text('Subtitle size', style: theme.textTheme.bodyLarge),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SegmentedButton<SubtitleSize>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final (option, label, size) in [
+                      (SubtitleSize.small, 'Small', 14.0),
+                      (SubtitleSize.medium, 'Medium', 18.0),
+                      (SubtitleSize.large, 'Large', 22.0),
+                    ])
+                      ButtonSegment(
+                        value: option,
+                        label: Text(label),
+                        icon: Icon(Symbols.match_case, size: size),
+                      ),
+                  ],
+                  selected: {_subtitleSize},
+                  onSelectionChanged: (s) {
+                    setState(() => _subtitleSize = s.single);
+                    widget.session.settings.setSubtitleSize(s.single.name);
+                  },
+                ),
+              ],
+            ),
+          ),
         if (_asVideo || recording.isVideo)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -630,6 +680,7 @@ class _ShareSheetState extends State<_ShareSheet> {
               asVideo: _asVideo,
               subtitles: subtitles,
               readings: readings,
+              subtitleSize: _subtitleSize,
               watermark: _watermark,
               trim: _trim,
             )),

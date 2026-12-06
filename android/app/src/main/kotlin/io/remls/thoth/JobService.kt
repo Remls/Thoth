@@ -71,21 +71,16 @@ class JobService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
 
-        fun statusNotification(context: Context, lines: List<String>): Notification {
-            val builder = Notification.Builder(context, STATUS_CHANNEL)
+        fun statusNotification(context: Context, lines: List<String>): Notification =
+            Notification.Builder(context, STATUS_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_thoth)
                 .setContentTitle("Thoth is working")
                 .setContentText(lines.singleOrNull() ?: "${lines.size} jobs running")
+                .setStyle(Notification.BigTextStyle().bigText(lines.joinToString("\n")))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openApp(context))
-            if (lines.size > 1) {
-                builder.setStyle(
-                    Notification.InboxStyle().also { style -> lines.forEach(style::addLine) },
-                )
-            }
-            return builder.build()
-        }
+                .build()
 
         fun resultNotification(context: Context, title: String, text: String): Notification =
             Notification.Builder(context, RESULT_CHANNEL)

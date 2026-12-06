@@ -52,6 +52,8 @@ http.Response _geminiText(String text) {
   );
 }
 
+const _translated = '1\n00:00:01,000 --> 00:00:02,000\ntranslated';
+
 void main() {
   late Directory root;
   late Library library;
@@ -159,7 +161,9 @@ void main() {
       languages: LanguageList(root),
       clientFactory: () => MockClient((req) async {
         sent = _parts(req);
-        return _geminiText('```srt\ntranslated\n```');
+        return _geminiText(
+          '```srt\n1\n00:00:01,000 --> 00:00:02,000\ntranslated\n```',
+        );
       }),
     );
     await job.run();
@@ -172,7 +176,33 @@ void main() {
       ),
       _srt,
     ));
-    expect(read('.a/translation.srt'), 'translated\n');
+    expect(
+      read('.a/translation.srt'),
+      '1\n00:00:01,000 --> 00:00:02,000\ntranslated\n',
+    );
+  });
+
+  test('a translation without subtitles fails and keeps the old one', () async {
+    final rec = touch('a.mp3');
+    touch('.a/transcript.srt', _srt);
+    touch('.a/lang', 'ja\n');
+    touch('.a/translation.srt', 'old\n');
+    final job = TranslationJob(
+      library: library,
+      recording: rec,
+      generator: _gemini,
+      languages: LanguageList(root),
+      clientFactory: () =>
+          MockClient((req) async => _geminiText('I will not translate this.')),
+    );
+    await job.run();
+
+    expect(job.state, JobState.failed);
+    expect(
+      job.error,
+      'the model replied without subtitles: "I will not translate this."',
+    );
+    expect(read('.a/translation.srt'), 'old\n');
   });
 
   test('a Japanese translation keeps its readings apart', () async {
@@ -230,7 +260,7 @@ void main() {
       languages: LanguageList(root),
       clientFactory: () => MockClient((req) async {
         sent = _parts(req);
-        return _geminiText('translated');
+        return _geminiText(_translated);
       }),
     );
     await job.run();
@@ -260,7 +290,7 @@ void main() {
       to: 'dv',
       clientFactory: () => MockClient((req) async {
         sent = _parts(req);
-        return _geminiText('translated');
+        return _geminiText(_translated);
       }),
     );
     await job.run();
@@ -299,7 +329,7 @@ void main() {
       viaEnglish: true,
       clientFactory: () => MockClient((req) async {
         sent.add(_parts(req));
-        return _geminiText(sent.length == 1 ? english : 'translated');
+        return _geminiText(sent.length == 1 ? english : _translated);
       }),
     );
     await job.run();
@@ -326,7 +356,7 @@ void main() {
       ),
     ]);
     expect(read('.a/translation.srt'), english);
-    expect(read('.a/translation.dv.srt'), 'translated\n');
+    expect(read('.a/translation.dv.srt'), '$_translated\n');
   });
 
   test('instructions go with each pass of a translation', () async {
@@ -386,7 +416,7 @@ void main() {
       to: 'dv',
       clientFactory: () => MockClient((req) async {
         sent = _parts(req);
-        return _geminiText('translated');
+        return _geminiText(_translated);
       }),
     );
     await job.run();

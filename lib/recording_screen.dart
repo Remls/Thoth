@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -801,8 +802,10 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     };
     return ActionStrip(
       scrolledUnder: _scrolledUnder.contains(tab),
-      info: lines == null ? null : '$lines ${lines == 1 ? 'line' : 'lines'}',
-      hint: lines == null ? null : 'Long-press a line to edit',
+      info: lines == null || lines == 0
+          ? null
+          : '$lines ${lines == 1 ? 'line' : 'lines'}',
+      hint: lines == null || lines == 0 ? null : 'Long-press a line to edit',
       actions: [
         if (tab != _Tab.transcript) _languageMenu(recording, tab),
         if (readings.isNotEmpty)
@@ -1093,7 +1096,12 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
               ),
             Expanded(
               child: _session.cues.isEmpty
-                  ? const _Message('No cues parsed')
+                  ? _NoCues(
+                      _session.library.sidecarFile(
+                        recording.file,
+                        Sidecar.transcriptSrt,
+                      ),
+                    )
                   : _transcriptView(recording),
             ),
           ],
@@ -1172,7 +1180,12 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
             _strip(recording, tab),
             Expanded(
               child: _session.translatedCues.isEmpty
-                  ? const _Message('No cues parsed')
+                  ? _NoCues(
+                      _session.library.translationFile(
+                        recording.file,
+                        _session.translationLang,
+                      ),
+                    )
                   : _translationView(recording),
             ),
           ],
@@ -1461,6 +1474,41 @@ class _Message extends StatelessWidget {
               ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       ),
+    );
+  }
+}
+
+/// What a transcript or translation [file] without cues shows: the text it
+/// has instead.
+class _NoCues extends StatelessWidget {
+  const _NoCues(this.file);
+
+  final File file;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = file.existsSync() ? file.readAsStringSync().trim() : '';
+    if (text.isEmpty) return const _Message('No cues parsed');
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Text(
+          'No subtitles in this file. It reads:',
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: SelectableText(text, style: theme.textTheme.bodyMedium),
+        ),
+      ],
     );
   }
 }

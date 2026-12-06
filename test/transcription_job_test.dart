@@ -171,6 +171,18 @@ void main() {
     expect(library.sidecarDir(recording.file).existsSync(), isFalse);
   });
 
+  test('fails with the reply when it has no subtitles', () async {
+    final j = job((req) => _sse("Sorry, I can't   transcribe this."));
+    await j.run();
+
+    expect(j.state, JobState.failed);
+    expect(
+      j.error,
+      'the model replied without subtitles: "Sorry, I can\'t transcribe this."',
+    );
+    expect(library.sidecarDir(recording.file).existsSync(), isFalse);
+  });
+
   test('reports an API failure', () async {
     final j = job(
       (req) => _json({
@@ -491,6 +503,34 @@ void main() {
         ]);
       },
     );
+
+    test('a part without subtitles fails the job and names the part', () async {
+      final file = File(p.join(root.path, 'folder', 'talk.mp3'))
+        ..writeAsStringSync('x' * 1500);
+      recording = library.describe(file);
+      final media = FakeMediaTools()
+        ..bitratesByName['talk.mp3'] = 24000
+        ..silencesByName['talk.mp3'] = const [(start: 1190, end: 1194)];
+      var count = 0;
+      final j = job((req) {
+        count++;
+        return _sse(
+          count == 2
+              ? 'I cannot help with that.'
+              : '1\n00:00:01,000 --> 00:00:02,000\nline\n',
+        );
+      }, media: media);
+      await j.run();
+      await pumpEventQueue();
+
+      expect(j.state, JobState.failed);
+      expect(
+        j.error,
+        'Part 2 of 3: the model replied without subtitles: '
+        '"I cannot help with that."',
+      );
+      expect(count, 2);
+    });
 
     test('long audio is transcribed in parts and joined', () async {
       final file = File(p.join(root.path, 'folder', 'talk.mp3'))

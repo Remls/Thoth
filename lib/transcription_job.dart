@@ -430,7 +430,15 @@ Future<String> _transcribePart(
     )) {
       job.appendOutput(chunk);
     }
-    return cleanModelSrt(job.output.toString());
+    final reply = job.output.toString();
+    final srt = cleanModelSrt(reply);
+    if (srt.isNotEmpty && parseSrt(srt).isEmpty) {
+      throw noSubtitlesIn(
+        reply,
+        where: part == null ? null : 'Part ${part.$1} of ${part.$2}',
+      );
+    }
+    return srt;
   } finally {
     if (remote != null) unawaited(_deleteRemote(job, apiKey, remote.name));
   }

@@ -206,6 +206,7 @@ Future<void> translateRecording(
     live: live,
   );
   final withReadings = stripCodeFence(out);
+  if (parseSrt(withReadings).isEmpty) throw noSubtitlesIn(out);
   library
       .translationFile(recording, to)
       .writeAsStringSync('${stripRuby(withReadings)}\n');

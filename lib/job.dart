@@ -18,6 +18,15 @@ class JobFailure implements Exception {
   String toString() => message;
 }
 
+/// The failure for a model [reply] that has no subtitles in it, quoting its
+/// start. [where] names the part of the job it came from, when set.
+JobFailure noSubtitlesIn(String reply, {String? where}) {
+  final text = reply.trim().replaceAll(RegExp(r'\s+'), ' ');
+  final quoted = text.length > 300 ? '${text.substring(0, 300)}…' : text;
+  final prefix = where == null ? '' : '$where: ';
+  return JobFailure('${prefix}the model replied without subtitles: "$quoted"');
+}
+
 /// A cancellable unit of API work with a status line and streamed output.
 abstract class Job extends ChangeNotifier {
   Job({http.Client Function()? clientFactory})

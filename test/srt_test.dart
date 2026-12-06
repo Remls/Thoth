@@ -151,4 +151,85 @@ void main() {
       '3\n00:20:00,750 --> 00:20:01,250\nc\nd',
     );
   });
+
+  group('splitLongCues', () {
+    test('leaves short cues alone', () {
+      final cues = [
+        Cue(0, 2, [const CueItem('1', 'Short line.')]),
+      ];
+      expect(splitLongCues(cues).single, same(cues.single));
+    });
+
+    test('cuts at the sentence end nearest the middle', () {
+      final out = splitLongCues([
+        Cue(10, 20, [
+          const CueItem(
+            '1',
+            'This is the first part. And this is the rest, ok',
+          ),
+        ]),
+      ], maxWidth: 30);
+      expect(out.map((c) => c.items.single.text), [
+        'This is the first part.',
+        'And this is the rest, ok',
+      ]);
+      expect(out.map((c) => c.items.single.speaker), ['1', '1']);
+      expect(out.first.start, 10);
+      expect(out.first.end, closeTo(10 + 10 * 23 / 47, 1e-9));
+      expect(out.last.start, out.first.end);
+      expect(out.last.end, 20);
+    });
+
+    test('prefers a clause break to a space, and a space to the middle', () {
+      String cut(String text, double max) => splitLongCues([
+        Cue(0, 1, [CueItem(null, text)]),
+      ], maxWidth: max).map((c) => c.items.single.text).join('|');
+
+      expect(
+        cut('one two three, four five six', 20),
+        'one two three,|four five six',
+      );
+      expect(
+        cut('one two three four five six', 20),
+        'one two three|four five six',
+      );
+      expect(cut('あいうえおかきくけこ', 14), 'あいうえお|かきくけこ');
+      expect(
+        cut('ތިޔަ ވާހަކަ، އަހަރެން ބަލާނަން', 20),
+        'ތިޔަ ވާހަކަ،|އަހަރެން ބަލާނަން',
+      );
+    });
+
+    test('keeps cutting until every piece fits', () {
+      final out = splitLongCues([
+        Cue(0, 8, [const CueItem(null, 'aa bb cc dd ee ff gg hh')]),
+      ], maxWidth: 6);
+      expect(out.map((c) => c.items.single.text), [
+        'aa bb',
+        'cc dd',
+        'ee ff',
+        'gg hh',
+      ]);
+      expect(out.map((c) => c.start), [0, 2, 4, 6]);
+    });
+
+    test('puts each speaker turn of a long cue on its own', () {
+      final short = Cue(0, 4, [
+        const CueItem('1', 'Hi'),
+        const CueItem('2', 'Hello'),
+      ]);
+      expect(splitLongCues([short], maxWidth: 7).single, same(short));
+      final out = splitLongCues([short], maxWidth: 6);
+      expect(out.map((c) => c.items.single.speaker), ['1', '2']);
+      expect(out.first.end, closeTo(4 * 2 / 7, 1e-9));
+    });
+    test('counts wide characters as wider and keeps readings whole', () {
+      String cut(String text, double max) => splitLongCues([
+        Cue(0, 1, [CueItem(null, text)]),
+      ], maxWidth: max).map((c) => c.items.single.text).join('|');
+
+      expect(cut('東京《とうきょう》へ行きました', 14), '｜東京《とうきょう》へ行|きました');
+      expect(cut('今日は東京都庁', 14), '今日は|東京都庁');
+    });
+  });
 }

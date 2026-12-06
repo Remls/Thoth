@@ -81,8 +81,9 @@ List<SubtitleTrack> subtitleTracks(Library library, File recording) => [
     SubtitleTrack.translation(lang),
 ];
 
-/// The cues of [track] for [recording], with furigana in ruby notation when
-/// [readings] and it has them.
+/// The cues of [track] for [recording] as subtitles, long ones cut by
+/// [splitLongCues], with furigana in ruby notation when [readings] and it
+/// has them.
 List<Cue> subtitleCues(
   Library library,
   File recording,
@@ -91,13 +92,13 @@ List<Cue> subtitleCues(
 }) {
   final marked = readings ? readingsFile(library, recording, track) : null;
   if (marked != null && marked.existsSync()) {
-    return parseSrt(marked.readAsStringSync());
+    return splitLongCues(parseSrt(marked.readAsStringSync()));
   }
   final file = track.isTranscript
       ? library.sidecarFile(recording, Sidecar.transcriptSrt)
       : library.translationFile(recording, track.lang!);
   if (!file.existsSync()) return const [];
-  return parseSrt(stripRuby(file.readAsStringSync()));
+  return splitLongCues(parseSrt(stripRuby(file.readAsStringSync())));
 }
 
 /// [track] with furigana for [recording], which exists only when it has

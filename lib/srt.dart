@@ -1,3 +1,5 @@
+import 'ruby.dart';
+
 class CueItem {
   const CueItem(this.speaker, this.text);
 
@@ -233,4 +235,131 @@ String cleanModelSrt(String raw) {
   return splitInlineSpeakers(
     fixBackwardTimestamps(normalizeSrtTimestamps(stripCodeFence(raw))),
   );
+}
+
+final _sentenceEnd = RegExp(r'[.!?。！？؟]+["”’)」』]*\s*');
+final _clauseEnd = RegExp(r'[,;:，、；：،]+\s*');
+final _space = RegExp(r'\s+');
+final _wide = RegExp(r'[ᄀ-ᇿ⺀-鿿가-힯豈-﫿＀-｠￠-￦]');
+final _kanji = RegExp(r'[㐀-䶿一-鿿豈-﫿々〆ヶ]');
+
+/// The widest a subtitle should be, in [_width] units: 80 characters of
+/// Latin text, or 30 of Chinese, Japanese or Korean.
+const subtitleMaxWidth = 80.0;
+
+/// How wide [text] reads, with each wide character as 8/3 of a narrow one.
+double _width(String text) {
+  var width = 0.0;
+  for (final rune in text.runes) {
+    width += _wide.hasMatch(String.fromCharCode(rune)) ? 8 / 3 : 1;
+  }
+  return width;
+}
+
+/// [cues] with every cue wider than [maxWidth] cut into pieces of at most
+/// that width where possible, one speaker turn or less each. Readings in
+/// ruby notation are kept whole and not counted. Each piece gets a share of
+/// its cue's time in proportion to its width.
+List<Cue> splitLongCues(List<Cue> cues, {double maxWidth = subtitleMaxWidth}) {
+  double widthOf(String text) => _width(stripRuby(text).trim());
+  final out = <Cue>[];
+  for (final cue in cues) {
+    final width = cue.items.fold(0.0, (sum, i) => sum + widthOf(i.text));
+    if (width <= maxWidth) {
+      out.add(cue);
+      continue;
+    }
+    final pieces = [
+      for (final item in cue.items)
+        for (final text in _splitText(item.text.trim(), maxWidth))
+          CueItem(item.speaker, text),
+    ];
+    final widths = [for (final p in pieces) widthOf(p.text)];
+    final total = widths.fold(0.0, (sum, w) => sum + w);
+    final span = cue.end - cue.start;
+    var at = cue.start;
+    var done = 0.0;
+    for (final (i, piece) in pieces.indexed) {
+      done += widths[i];
+      final end = i == pieces.length - 1 || total == 0
+          ? cue.end
+          : cue.start + span * done / total;
+      out.add(Cue(at, end, [piece]));
+      at = end;
+    }
+  }
+  return out;
+}
+
+/// [text] cut into pieces of at most [maxWidth] where possible, each cut at
+/// the sentence end, clause break or space nearest the middle, in that order
+/// of preference, and nearest the middle when there is none. Never cuts
+/// through a reading's base or between two kanji.
+List<String> _splitText(String text, double maxWidth) {
+  final segments = parseRuby(text);
+  final plain = segments.map((s) => s.base).join();
+  if (_width(plain) <= maxWidth) return [text];
+  final inBase = List.filled(plain.length + 1, false);
+  var offset = 0;
+  for (final s in segments) {
+    if (s.reading != null) {
+      for (var p = offset + 1; p < offset + s.base.length; p++) {
+        inBase[p] = true;
+      }
+    }
+    offset += s.base.length;
+  }
+  bool allowed(int p) =>
+      p > 0 &&
+      p < plain.length &&
+      !inBase[p] &&
+      !(_kanji.hasMatch(plain[p - 1]) && _kanji.hasMatch(plain[p]));
+  final before = [0.0];
+  for (var p = 0; p < plain.length; p++) {
+    before.add(before.last + _width(plain[p]));
+  }
+  final middle = before.last / 2;
+  double distance(int p) => (before[p] - middle).abs();
+  int? cut;
+  for (final pattern in [_sentenceEnd, _clauseEnd, _space]) {
+    for (final m in pattern.allMatches(plain)) {
+      if (!allowed(m.end) || distance(m.end) > before.last / 4) continue;
+      if (cut == null || distance(m.end) < distance(cut)) cut = m.end;
+    }
+    if (cut != null) break;
+  }
+  if (cut == null) {
+    for (var p = 1; p < plain.length; p++) {
+      if (allowed(p) && (cut == null || distance(p) < distance(cut))) cut = p;
+    }
+  }
+  if (cut == null) return [text];
+  final first = _rubyText(segments, 0, cut).trim();
+  final rest = _rubyText(segments, cut, plain.length).trim();
+  if (first.isEmpty || rest.isEmpty) return [text];
+  return [..._splitText(first, maxWidth), ..._splitText(rest, maxWidth)];
+}
+
+/// The part of [segments] from [from] to [to] in their plain text, in ruby
+/// notation. Neither end falls inside a reading's base.
+String _rubyText(List<RubySegment> segments, int from, int to) {
+  final out = StringBuffer();
+  var offset = 0;
+  for (final s in segments) {
+    final end = offset + s.base.length;
+    if (end > from && offset < to) {
+      if (s.reading != null) {
+        out.write('｜${s.base}《${s.reading}》');
+      } else {
+        out.write(
+          s.base.substring(
+            (from - offset).clamp(0, s.base.length),
+            (to - offset).clamp(0, s.base.length),
+          ),
+        );
+      }
+    }
+    offset = end;
+  }
+  return out.toString();
 }

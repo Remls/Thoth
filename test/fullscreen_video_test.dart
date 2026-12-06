@@ -60,13 +60,21 @@ void main() {
       CueItem('2', 'second'),
     ]);
     expect(subtitleLines(mixed), ['– first', '– second']);
-    expect(subtitleLines(mixed, speakerOf: (item) => '1'), ['first', 'second']);
     final one = Cue(0, 4, const [CueItem('1', 'a'), CueItem('1', 'b')]);
     expect(subtitleLines(one), ['a', 'b']);
-    expect(subtitleLines(one, speakerOf: (item) => item == 1 ? '3' : null), [
-      '– a',
-      '– b',
+  });
+
+  test('speaker overrides decide which lines start with a dash', () {
+    List<String> lines(Cue cue, Map<String, String> overrides) => subtitleLines(
+      subtitleCuesShown([cue], speakerOverrides: overrides).single,
+    );
+    final mixed = Cue(0, 4, const [
+      CueItem('1', 'first'),
+      CueItem('2', 'second'),
     ]);
+    expect(lines(mixed, {'0:1': '1'}), ['first', 'second']);
+    final one = Cue(0, 4, const [CueItem('1', 'a'), CueItem('1', 'b')]);
+    expect(lines(one, {'0:1': '3'}), ['– a', '– b']);
   });
 
   testWidgets('wrapped lines are evened out', (tester) async {
@@ -95,18 +103,17 @@ void main() {
       CueItem('1', ' ｜東京《とうきょう》に行く'),
       CueItem('2', '昨日《きのう》は雨'),
     ]);
-    expect(subtitleLines(cue, readings: readings), ['｜東京《とうきょう》に行く', '今日は雨']);
-    expect(subtitleLines(cue, readings: Cue(0, 4, const [CueItem('1', 'x')])), [
-      '東京に行く',
-      '今日は雨',
-    ]);
+    List<String> lines(Cue marked) =>
+        subtitleLines(subtitleCuesShown([cue], readings: [marked]).single);
+    expect(lines(readings), ['｜東京《とうきょう》に行く', '今日は雨']);
+    expect(lines(Cue(0, 4, const [CueItem('1', 'x')])), ['東京に行く', '今日は雨']);
   });
 
   testWidgets('the subtitle layer leaves the screen its full size', (
     tester,
   ) async {
     const fill = Key('fill');
-    Future<void> show(List<Cue> cues, int index) => tester.pumpWidget(
+    Future<void> show(List<Cue> cues, double seconds) => tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Stack(
@@ -116,7 +123,7 @@ void main() {
               ),
               SubtitleLayer(
                 cues: cues,
-                index: ValueNotifier(index),
+                seconds: ValueNotifier(seconds),
                 language: shipped('en'),
                 raised: false,
               ),
@@ -126,12 +133,12 @@ void main() {
       ),
     );
 
-    await show(const [], -1);
+    await show(const [], 0);
     expect(tester.getSize(find.byKey(fill)), const Size(800, 600));
 
     await show([
       Cue(0, 4, const [CueItem('1', 'a line')]),
-    ], 0);
+    ], 1);
     expect(tester.getSize(find.byKey(fill)), const Size(800, 600));
     expect(find.text('a line'), findsOneWidget);
   });

@@ -99,6 +99,9 @@ class Session extends ChangeNotifier {
   final activeIndex = ValueNotifier<int>(-1);
   final translationActiveIndex = ValueNotifier<int>(-1);
 
+  /// The playback position in seconds.
+  final seconds = ValueNotifier<double>(0);
+
   Recording? recording;
   List<Cue> cues = const [];
 
@@ -683,6 +686,7 @@ class Session extends ChangeNotifier {
 
   void _updateActive(Duration position) {
     final seconds = position.inMilliseconds / 1000;
+    this.seconds.value = seconds;
     activeIndex.value = activeCueIndex(cues, seconds);
     translationActiveIndex.value = activeCueIndex(translatedCues, seconds);
   }
@@ -705,6 +709,7 @@ class Session extends ChangeNotifier {
     player.dispose();
     activeIndex.dispose();
     translationActiveIndex.dispose();
+    seconds.dispose();
     super.dispose();
   }
 }

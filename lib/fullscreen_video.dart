@@ -57,32 +57,41 @@ List<SubtitleChoice> subtitleChoices({
   ],
 ];
 
-/// The text lines of [cue], without speaker labels, taken from [readings]
-/// where it has the same line with readings added. When the lines come from
-/// more than one speaker, each starts with a dash. [speakerOf] gives the
-/// speaker of each line by its index.
-List<String> subtitleLines(
-  Cue cue, {
-  Cue? readings,
-  String? Function(int item)? speakerOf,
-}) {
-  final marked = readings?.items.length == cue.items.length
-      ? readings!.items
-      : null;
+/// The text lines of [cue], without speaker labels. When the lines come
+/// from more than one speaker, each starts with a dash.
+List<String> subtitleLines(Cue cue) {
   final shown = [
-    for (final (i, item) in cue.items.indexed)
-      if (item.text.trim().isNotEmpty) i,
+    for (final item in cue.items)
+      if (item.text.trim().isNotEmpty) item,
   ];
-  final speakers = {
-    for (final i in shown) speakerOf?.call(i) ?? cue.items[i].speaker,
-  };
-  final dash = speakers.length > 1 ? '– ' : '';
-  return [
-    for (final i in shown)
-      dash +
-          (withReadings(cue.items[i].text.trim(), marked?[i].text.trim()) ??
-              cue.items[i].text.trim()),
-  ];
+  final dash = shown.map((i) => i.speaker).toSet().length > 1 ? '– ' : '';
+  return [for (final item in shown) dash + item.text.trim()];
+}
+
+/// [cues] as subtitles: each line with its readings from [readings] where
+/// they match it, and its speaker from [speakerOverrides], keyed by
+/// "cueIndex:itemIndex", then cut by [splitLongCues].
+List<Cue> subtitleCuesShown(
+  List<Cue> cues, {
+  List<Cue>? readings,
+  Map<String, String> speakerOverrides = const {},
+}) {
+  String? readingAt(int i, int j, Cue cue) {
+    if (readings == null || i >= readings.length) return null;
+    final items = readings[i].items;
+    return items.length == cue.items.length ? items[j].text.trim() : null;
+  }
+
+  return splitLongCues([
+    for (final (i, cue) in cues.indexed)
+      Cue(cue.start, cue.end, [
+        for (final (j, item) in cue.items.indexed)
+          CueItem(
+            speakerOverrides['$i:$j'] ?? item.speaker,
+            withReadings(item.text.trim(), readingAt(i, j, cue)) ?? item.text,
+          ),
+      ]),
+  ]);
 }
 
 /// The narrowest width up to [maxWidth] that lays [span] out in as few
@@ -612,9 +621,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
               : _session.furiganaCues.isEmpty
               ? null
               : _session.furiganaCues,
-          index: translated
-              ? _session.translationActiveIndex
-              : _session.activeIndex,
+          seconds: _session.seconds,
           language: _session.languages.resolve(
             translated || recording == null
                 ? _session.translationLang
@@ -770,7 +777,7 @@ class SubtitleLayer extends StatelessWidget {
   const SubtitleLayer({
     super.key,
     required this.cues,
-    required this.index,
+    required this.seconds,
     required this.language,
     required this.raised,
     this.readings,
@@ -782,7 +789,9 @@ class SubtitleLayer extends StatelessWidget {
 
   /// [cues] with readings above their kanji, shown where they match.
   final List<Cue>? readings;
-  final ValueListenable<int> index;
+
+  /// The playback position in seconds.
+  final ValueListenable<double> seconds;
   final Language language;
   final bool raised;
 
@@ -797,6 +806,11 @@ class SubtitleLayer extends StatelessWidget {
     final screen = MediaQuery.sizeOf(context);
     final videoHeight = min(screen.height, screen.width / aspectRatio);
     final videoShorterSide = min(videoHeight, videoHeight * aspectRatio);
+    final shown = subtitleCuesShown(
+      cues,
+      readings: readings,
+      speakerOverrides: speakerOverrides,
+    );
     return AnimatedPositioned(
       duration: _fade,
       left: 24,
@@ -804,19 +818,18 @@ class SubtitleLayer extends StatelessWidget {
       bottom: raised ? 112 : 24,
       child: SafeArea(
         top: false,
-        child: ValueListenableBuilder<int>(
-          valueListenable: index,
-          builder: (context, i, _) => i < 0 || i >= cues.length
-              ? const SizedBox.shrink()
-              : _SubtitleText(
-                  lines: subtitleLines(
-                    cues[i],
-                    readings: i < (readings?.length ?? 0) ? readings![i] : null,
-                    speakerOf: (item) => speakerOverrides['$i:$item'],
-                  ),
-                  language: language,
-                  fontSize: (videoShorterSide * 0.045).clamp(14, 30),
-                ),
+        child: ValueListenableBuilder<double>(
+          valueListenable: seconds,
+          builder: (context, at, _) {
+            final i = activeCueIndex(shown, at);
+            return i < 0
+                ? const SizedBox.shrink()
+                : _SubtitleText(
+                    lines: subtitleLines(shown[i]),
+                    language: language,
+                    fontSize: (videoShorterSide * 0.045).clamp(14, 30),
+                  );
+          },
         ),
       ),
     );

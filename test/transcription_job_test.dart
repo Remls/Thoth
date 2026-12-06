@@ -235,7 +235,7 @@ void main() {
       return library.describe(file);
     }
 
-    test('prepares a high-bitrate file and deletes the copy after', () async {
+    test('prepares a high-bitrate file and keeps the copy', () async {
       recording = add('talk.mp3', 'sound');
       final media = FakeMediaTools();
       final j = job((req) => _sse(srtReply(req)), media: media);
@@ -248,16 +248,45 @@ void main() {
         'streams talk.mp3',
         'duration talk.mp3',
         'prepare talk.mp3',
-        'duration .upload.tmp.opus',
+        'duration transcription.opus',
       ]);
       expect(uploads, ['prepared sound']);
       expect(
         library
-            .sidecarDir(recording.file)
-            .listSync()
-            .map((e) => p.basename(e.path)),
-        isNot(contains('.upload.tmp.opus')),
+            .sidecarFile(recording.file, Sidecar.transcriptionAudio)
+            .readAsStringSync(),
+        'prepared sound',
       );
+    });
+
+    test('uses the kept copy again while the recording is unchanged', () async {
+      recording = add('talk.mp3', 'sound');
+      final media = FakeMediaTools()
+        ..silencesByName['talk.mp3'] = [(start: 1.0, end: 2.0)];
+      await job((req) => _sse(srtReply(req)), media: media).run();
+      media.calls.clear();
+      uploads.clear();
+
+      final again = job((req) => _sse(srtReply(req)), media: media);
+      await again.run();
+
+      expect(again.state, JobState.done, reason: again.error);
+      expect(media.calls, ['duration transcription.opus']);
+      expect(uploads, ['prepared sound']);
+    });
+
+    test('prepares again once the recording changes', () async {
+      recording = add('talk.mp3', 'sound');
+      final media = FakeMediaTools();
+      await job((req) => _sse(srtReply(req)), media: media).run();
+      recording.file
+        ..writeAsStringSync('new sound')
+        ..setLastModifiedSync(DateTime(2030));
+      uploads.clear();
+
+      await job((req) => _sse(srtReply(req)), media: media).run();
+
+      expect(uploads, ['prepared new sound']);
     });
 
     test('uploads a low-bitrate file as it is', () async {
@@ -283,7 +312,7 @@ void main() {
         'streams talk.m4a',
         'duration talk.m4a',
         'prepare talk.m4a',
-        'duration .upload.tmp.opus',
+        'duration transcription.opus',
       ]);
     });
 
@@ -299,7 +328,7 @@ void main() {
         'streams talk.mp4',
         'duration talk.mp4',
         'prepare talk.mp4',
-        'duration .upload.tmp.opus',
+        'duration transcription.opus',
       ]);
       expect(uploads, ['prepared film']);
     });
@@ -454,7 +483,7 @@ void main() {
         await j.run();
 
         expect(j.state, JobState.done, reason: j.error);
-        expect(media.calls, isNot(contains('silences .upload.tmp.opus')));
+        expect(media.calls, isNot(contains('silences transcription.opus')));
         expect(media.calls.where((c) => c.startsWith('split')), [
           'split 0.0 600.0',
           'split 600.0 592.0',

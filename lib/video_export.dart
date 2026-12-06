@@ -38,6 +38,9 @@ class VideoExport {
 /// Folders of videos still being made or not yet dealt with.
 final _live = <String>{};
 
+/// The folders of videos still being made or not yet dealt with.
+Set<String> get liveVideoFolders => Set.of(_live);
+
 /// A file to make a video of [name] into, in a folder of its own. Folders
 /// of earlier videos that are done with are deleted.
 Future<File> videoExportFile(String name) async {

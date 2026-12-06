@@ -15,6 +15,7 @@ import 'prompts.dart';
 import 'rechunk.dart';
 import 'ruby.dart';
 import 'srt.dart';
+import 'temporary_files.dart';
 
 /// The audio formats Gemini takes as they are.
 const _mimeTypes = {
@@ -33,12 +34,13 @@ const uploadAsIsBitrate = 32000;
 
 /// The file to upload for [recording]: the recording itself when Gemini
 /// takes its format and its bitrate is at most [uploadAsIsBitrate], else
-/// its sound written to [prepared] by [media], with the silences found
-/// while writing it.
+/// its sound prepared by [media], with the silences found while preparing
+/// it. The prepared sound is kept in [recording]'s sidecar folder and used
+/// again while the recording is unchanged.
 Future<({File file, List<Silence>? silences})> _uploadAudio(
   Job job,
+  Library library,
   File recording,
-  File prepared,
   MediaTools? media,
 ) async {
   final takenAsIs = _mimeTypes.containsKey(
@@ -47,6 +49,11 @@ Future<({File file, List<Silence>? silences})> _uploadAudio(
   if (media == null) {
     if (takenAsIs) return (file: recording, silences: null);
     throw const JobFailure('this file needs audio extraction');
+  }
+  final prepared = library.sidecarFile(recording, Sidecar.transcriptionAudio);
+  final info = library.sidecarFile(recording, Sidecar.transcriptionAudioInfo);
+  if (_keptSilences(info, prepared, recording) case final silences?) {
+    return (file: prepared, silences: silences);
   }
   if (takenAsIs) {
     final bitrate = await media.bitrate(recording);
@@ -62,12 +69,15 @@ Future<({File file, List<Silence>? silences})> _uploadAudio(
   final total = await media.duration(recording);
   final throttle = Throttle();
   prepared.parent.createSync(recursive: true);
+  final partial = File(
+    p.join(prepared.parent.path, '.partial-${p.basename(prepared.path)}'),
+  );
   job.onCancel = media.cancel;
   final List<Silence> silences;
   try {
     silences = await media.prepareForTranscription(
       recording,
-      prepared,
+      partial,
       onTime: total == null || total <= 0
           ? null
           : (seconds) {
@@ -80,10 +90,42 @@ Future<({File file, List<Silence>? silences})> _uploadAudio(
               );
             },
     );
+    partial.renameSync(prepared.path);
   } finally {
     job.onCancel = null;
+    if (partial.existsSync()) partial.deleteSync();
   }
+  info.writeAsStringSync(
+    jsonEncode({
+      'source': _sourceStamp(recording),
+      'silences': [
+        for (final s in silences) [s.start, s.end],
+      ],
+    }),
+  );
   return (file: prepared, silences: silences);
+}
+
+/// [recording]'s size and modified time.
+String _sourceStamp(File recording) {
+  final stat = recording.statSync();
+  return '${stat.size} ${stat.modified.millisecondsSinceEpoch}';
+}
+
+/// The silences saved in [info] when [prepared] was made from [recording]
+/// as it is now, or null.
+List<Silence>? _keptSilences(File info, File prepared, File recording) {
+  if (!info.existsSync() || !prepared.existsSync()) return null;
+  try {
+    final kept = jsonDecode(info.readAsStringSync()) as Map;
+    if (kept['source'] != _sourceStamp(recording)) return null;
+    return [
+      for (final s in (kept['silences'] as List).cast<List>())
+        (start: (s[0] as num).toDouble(), end: (s[1] as num).toDouble()),
+    ];
+  } on Object {
+    return null;
+  }
 }
 
 /// The start of each part, in seconds, that [total] seconds of audio is
@@ -146,10 +188,7 @@ class _SavedParts {
   final String language;
   final List<double> starts;
 
-  String get _source {
-    final stat = recording.statSync();
-    return '${stat.size} ${stat.modified.millisecondsSinceEpoch}';
-  }
+  String get _source => _sourceStamp(recording);
 
   List<String> load() {
     if (!file.existsSync()) return [];
@@ -233,11 +272,10 @@ Future<void> transcribeRecording(
   ],
 }) async {
   final dir = library.sidecarDir(recording);
-  final prepared = File(p.join(dir.path, '.upload.tmp.opus'));
   File? piece;
   final gemini = GeminiClient(apiKey: apiKey, client: job.openClient());
   try {
-    final upload = await _uploadAudio(job, recording, prepared, media);
+    final upload = await _uploadAudio(job, library, recording, media);
     final audio = upload.file;
     final ext = p.extension(audio.path).toLowerCase();
     final mimeType = _mimeTypes[ext]!;
@@ -250,7 +288,7 @@ Future<void> transcribeRecording(
     final prompt = buildTranscriptionPrompt(language);
     final saved = starts.length > 1
         ? _SavedParts(
-            File(p.join(dir.path, '.transcript.parts.tmp.json')),
+            File(p.join(dir.path, transcriptPartsFile)),
             recording,
             language.code,
             starts,
@@ -335,9 +373,7 @@ Future<void> transcribeRecording(
         .writeAsStringSync('${language.code}\n');
     saved?.clear();
   } finally {
-    for (final f in [prepared, ?piece]) {
-      if (f.existsSync()) f.deleteSync();
-    }
+    if (piece != null && piece.existsSync()) piece.deleteSync();
     if (dir.existsSync() && dir.listSync().isEmpty) dir.deleteSync();
   }
 }

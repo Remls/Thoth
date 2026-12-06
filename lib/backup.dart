@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'languages.dart';
 import 'library.dart';
 import 'srt.dart';
+import 'temporary_files.dart';
 import 'trash.dart';
 
 const _trashDir = '.trash';
@@ -114,29 +115,12 @@ void createArchive(
   progress.finish();
 }
 
-/// The file names of playback copies inside a sidecar folder.
-final _playbackCopies = {
-  Sidecar.playbackVideo.fileName,
-  Sidecar.playbackSound.fileName,
-};
-
-/// Whether [path] is a playback copy, one being made, or a transcription's
-/// working file, in a sidecar folder.
-bool _isPlaybackCopy(String path) {
-  final name = p.basename(path);
-  return p.basename(p.dirname(path)).startsWith('.') &&
-      (_playbackCopies.contains(name) ||
-          name.startsWith('.partial-') ||
-          name.startsWith('.') && name.contains('.tmp'));
-}
-
-/// Every file under [dir], minus the ignored names and playback copies.
+/// Every file under [dir], minus the ignored names and working files.
 List<String> _filesUnder(Directory dir) {
   if (!dir.existsSync()) return [];
   return [
     for (final f in dir.listSync(recursive: true).whereType<File>())
-      if (!_ignoredNames.contains(p.basename(f.path)) &&
-          !_isPlaybackCopy(f.path))
+      if (!_ignoredNames.contains(p.basename(f.path)) && !isWorkingFile(f.path))
         f.path,
   ];
 }

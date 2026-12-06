@@ -22,8 +22,11 @@ import 'session.dart';
 import 'settings.dart';
 import 'sheet.dart';
 import 'text_generator.dart';
+import 'temporary_files.dart';
 import 'theme.dart';
+import 'trash_screen.dart';
 import 'updates.dart';
+import 'video_export.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.session});
@@ -207,14 +210,13 @@ class SettingsScreen extends StatelessWidget {
                       : null,
                 ),
               ]),
+              const _Heading('Storage'),
+              _StorageGroup(
+                session: session,
+                onBackup: () => _push(context, _BackupScreen(session: session)),
+              ),
               const SizedBox(height: 24),
               _Group([
-                _Row(
-                  icon: Symbols.settings_backup_restore,
-                  title: 'Backup and restore',
-                  page: true,
-                  onTap: () => _push(context, _BackupScreen(session: session)),
-                ),
                 FutureBuilder(
                   future: installedVersion,
                   builder: (context, version) => _Row(
@@ -902,7 +904,7 @@ class _Row extends StatelessWidget {
   final String? detail;
   final bool page;
   final Widget? trailing;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -931,6 +933,122 @@ class _Row extends StatelessWidget {
       trailing: trailing ?? (page ? const Icon(Symbols.chevron_right) : null),
       onTap: onTap,
     );
+  }
+}
+
+/// The trash, temporary files and backups, with the space the first two
+/// take.
+class _StorageGroup extends StatefulWidget {
+  const _StorageGroup({required this.session, required this.onBackup});
+
+  final Session session;
+  final VoidCallback onBackup;
+
+  @override
+  State<_StorageGroup> createState() => _StorageGroupState();
+}
+
+class _StorageGroupState extends State<_StorageGroup> {
+  Future<int>? _trash;
+  Future<({List<String> paths, int bytes})>? _temporary;
+
+  String get _root => widget.session.library.root.path;
+
+  @override
+  void initState() {
+    super.initState();
+    _measure();
+  }
+
+  void _measure() {
+    _trash = folderSize('$_root/.trash');
+    _temporary = getTemporaryDirectory().then(
+      (cache) => scanTemporaryFiles(_root, cache.path, keep: liveVideoFolders),
+    );
+  }
+
+  Future<void> _openTrash() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => TrashScreen(library: widget.session.library),
+      ),
+    );
+    if (mounted) setState(_measure);
+  }
+
+  Future<void> _clear(({List<String> paths, int bytes}) found) async {
+    final clear = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear temporary files?'),
+        content: Text(
+          'This frees ${formatBytes(found.bytes)}, and includes:\n'
+          '\u2022 Copies made so some recordings can play in the app\n'
+          '\u2022 Preprocessed audio files sent to the transcriber\n'
+          '\u2022 Exported videos and files kept after sharing\n'
+          '\u2022 Files left behind by a force-quit or crash while a job '
+          'was running',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+    if (!(clear ?? false) || !mounted) return;
+    await deleteTemporaryFiles(found.paths);
+    if (mounted) setState(_measure);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _Group([
+      FutureBuilder(
+        future: _trash,
+        builder: (context, size) => _Row(
+          icon: Symbols.delete,
+          title: 'Trash',
+          value: size.hasData ? formatBytes(size.data!) : null,
+          page: true,
+          onTap: _openTrash,
+        ),
+      ),
+      ListenableBuilder(
+        listenable: widget.session,
+        builder: (context, _) => FutureBuilder(
+          future: _temporary,
+          builder: (context, found) {
+            final busy = widget.session.anyJobRunning;
+            final data = found.data;
+            return _Row(
+              icon: Symbols.cleaning_services,
+              title: 'Clear temporary files',
+              value: busy
+                  ? 'Wait for running jobs to finish'
+                  : data == null
+                  ? null
+                  : formatBytes(data.bytes),
+              onTap: busy || data == null || data.paths.isEmpty
+                  ? null
+                  : () => _clear(data),
+            );
+          },
+        ),
+      ),
+      _Row(
+        icon: Symbols.settings_backup_restore,
+        title: 'Backup and restore',
+        page: true,
+        onTap: widget.onBackup,
+      ),
+    ]);
   }
 }
 

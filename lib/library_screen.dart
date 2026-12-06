@@ -23,7 +23,6 @@ import 'share_sheet.dart';
 import 'share_video.dart';
 import 'sort_sheet.dart';
 import 'srt.dart';
-import 'trash_screen.dart';
 import 'updates.dart';
 import 'menu.dart';
 
@@ -215,13 +214,14 @@ class _LibraryScreenState extends State<LibraryScreen>
     );
   }
 
-  void _openSettings() {
-    Navigator.push(
+  Future<void> _openSettings() async {
+    await Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (_) => SettingsScreen(session: _session),
       ),
     );
+    _rescan();
   }
 
   Future<void> _onLibraryAction(LibraryAction action) async {
@@ -232,15 +232,8 @@ class _LibraryScreenState extends State<LibraryScreen>
         await _importPicked();
       case LibraryAction.newFolder:
         await actions.createFolder(context, _session);
-      case LibraryAction.trash:
-        await Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) => TrashScreen(library: _session.library),
-          ),
-        );
       case LibraryAction.settings:
-        _openSettings();
+        await _openSettings();
     }
     _rescan();
   }
@@ -369,11 +362,6 @@ class _LibraryScreenState extends State<LibraryScreen>
                     ),
                   ],
                   [
-                    menuEntry(
-                      Symbols.delete,
-                      'Trash',
-                      () => _onLibraryAction(LibraryAction.trash),
-                    ),
                     menuEntry(
                       Symbols.settings,
                       'Settings',

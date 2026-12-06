@@ -469,10 +469,10 @@ void main() {
       'streams clip.mp4',
       'duration clip.mp4',
       'prepare clip.mp4',
-      'duration .upload.tmp.opus',
+      'duration transcription.opus',
     ]);
     expect(String.fromCharCodes(uploaded.single), 'prepared frames');
-    expect(read('.clip/.upload.tmp.opus'), isNull);
+    expect(read('.clip/transcription.opus'), 'prepared frames');
     expect(read('.clip/transcript.srt'), contains('hello'));
     expect(read('clip.mp4'), 'frames');
   });

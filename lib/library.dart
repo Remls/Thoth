@@ -41,7 +41,9 @@ enum Sidecar {
   notes('notes.json'),
   context('context.txt'),
   playbackVideo('playback.mkv'),
-  playbackSound('playback.m4a');
+  playbackSound('playback.m4a'),
+  transcriptionAudio('transcription.opus'),
+  transcriptionAudioInfo('transcription.json');
 
   const Sidecar(this.fileName);
 

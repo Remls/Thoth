@@ -99,7 +99,10 @@ const defaultLanguages = [
         'ޒ ޓ ޔ ޕ ޖ ޗ ޘ ޙ ޚ ޛ ޜ ޝ ޞ ޟ ޠ ޡ ޢ ޣ ޤ ޥ.\n'
         'Do NOT output Sinhala script (e.g. ක ග ට ද න ම ය ර ල ව ස හ ඈ ඉ උ එ ඔ '
         '— these are WRONG). If you produce Sinhala characters anywhere, you '
-        'have made an error.',
+        'have made an error.\n'
+        'Write each sentence in the register it was spoken in: formal speech '
+        'as formal, colloquial speech as colloquial, with the same endings and '
+        'forms the speaker used.',
   ),
   Language(
     code: 'ja',

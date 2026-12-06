@@ -18,6 +18,18 @@ int recordingsInLanguage(Library library, String code) {
   return count;
 }
 
+/// [all] with the languages that cannot be removed first, each part in
+/// order of name.
+List<Language> sortedLanguages(List<Language> all) => [...all]
+  ..sort((a, b) {
+    final fixed =
+        (fixedLangs.contains(a.code) ? 0 : 1) -
+        (fixedLangs.contains(b.code) ? 0 : 1);
+    return fixed != 0
+        ? fixed
+        : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  });
+
 /// Lists the languages recordings can be transcribed in, to add, edit and
 /// remove them.
 class LanguagesScreen extends StatelessWidget {
@@ -31,6 +43,25 @@ class LanguagesScreen extends StatelessWidget {
   final LanguageList languages;
   final LanguageLookup lookup;
   final Library library;
+
+  Future<void> _explainFixed(BuildContext context, Language language) =>
+      showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('${language.name} cannot be removed'),
+          content: Text(
+            language.code == englishLang
+                ? 'It is the default language for translations and summaries.'
+                : 'It is the default language for transcription.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
 
   Future<void> _remove(BuildContext context, Language language) async {
     final used = recordingsInLanguage(library, language.code);
@@ -62,6 +93,32 @@ class LanguagesScreen extends StatelessWidget {
     if (remove ?? false) languages.remove(language.code);
   }
 
+  Future<void> _resetNotes(BuildContext context, Language language) async {
+    final shipped = defaultNotes(language.code) ?? '';
+    final reset = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Reset ${language.name} notes?'),
+        content: Text(
+          shipped.isEmpty
+              ? 'Your notes will be removed.'
+              : 'Your notes will be replaced with the default.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (reset ?? false) languages.put(language.withNotes(shipped));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -75,29 +132,46 @@ class LanguagesScreen extends StatelessWidget {
         listenable: languages,
         builder: (context, _) {
           final unknown = unknownLanguages(library, languages);
+          final disabled = Theme.of(context).colorScheme.onSurface
+              .withValues(alpha: 0.38);
           return ListView(
             padding: const EdgeInsets.only(bottom: 88),
             children: [
-              for (final language in languages.all)
+              for (final language in sortedLanguages(languages.all))
                 ListTile(
+                  leading: _CodeBadge(language),
                   title: Text(language.name),
-                  subtitle: Text(
-                    '${language.code}, ${language.script}'
-                    '${language.rtl ? ', right to left' : ''}',
-                  ),
+                  subtitle: Text(language.script),
                   onTap: () => showLanguageEditor(
                     context,
                     languages,
                     lookup,
                     existing: language,
                   ),
-                  trailing: fixedLangs.contains(language.code)
-                      ? null
-                      : IconButton(
+                  trailing: Row(
+                    mainAxisSize: .min,
+                    children: [
+                      if (hasCustomNotes(language))
+                        IconButton(
+                          tooltip: 'Reset notes',
+                          icon: const Icon(Symbols.restore_page),
+                          onPressed: () => _resetNotes(context, language),
+                        ),
+                      if (fixedLangs.contains(language.code))
+                        IconButton(
+                          tooltip: 'Remove',
+                          color: disabled,
+                          icon: const Icon(Symbols.delete),
+                          onPressed: () => _explainFixed(context, language),
+                        )
+                      else
+                        IconButton(
                           tooltip: 'Remove',
                           icon: const Icon(Symbols.delete),
                           onPressed: () => _remove(context, language),
                         ),
+                    ],
+                  ),
                 ),
               if (unknown.isNotEmpty) ...[
                 Padding(
@@ -123,6 +197,48 @@ class LanguagesScreen extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// [language]'s code, marked when it reads right to left.
+class _CodeBadge extends StatelessWidget {
+  const _CodeBadge(this.language);
+
+  final Language language;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    return SizedBox(
+      width: 48,
+      height: 40,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                language.code,
+                style: theme.textTheme.titleLarge?.copyWith(color: color),
+              ),
+            ),
+          ),
+          if (language.rtl)
+            Positioned(
+              right: 0,
+              bottom: -4,
+              child: Icon(
+                Symbols.format_textdirection_r_to_l,
+                size: 16,
+                color: color,
+                semanticLabel: 'Right to left',
+              ),
+            ),
+        ],
       ),
     );
   }

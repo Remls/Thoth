@@ -95,6 +95,12 @@ class _LanguageEditorState extends State<LanguageEditor> {
     super.dispose();
   }
 
+  /// The notes an existing language ships with, or null.
+  String? get _defaultNotes => switch (widget.existing) {
+    final existing? => defaultNotes(existing.code),
+    null => null,
+  };
+
   String? get _nameError =>
       _name.text.trim().isEmpty ? 'Enter the language name' : null;
 
@@ -273,9 +279,18 @@ class _LanguageEditorState extends State<LanguageEditor> {
           Text('Direction', style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 8),
           SegmentedButton<bool>(
+            showSelectedIcon: false,
             segments: const [
-              ButtonSegment(value: false, label: Text('Left to right')),
-              ButtonSegment(value: true, label: Text('Right to left')),
+              ButtonSegment(
+                value: false,
+                label: Text('Left to right'),
+                icon: Icon(Symbols.format_textdirection_l_to_r),
+              ),
+              ButtonSegment(
+                value: true,
+                label: Text('Right to left'),
+                icon: Icon(Symbols.format_textdirection_r_to_l),
+              ),
             ],
             selected: {_rtl},
             onSelectionChanged: (s) => setState(() => _rtl = s.single),
@@ -284,9 +299,17 @@ class _LanguageEditorState extends State<LanguageEditor> {
           Text('Text size', style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 8),
           SegmentedButton<double>(
+            showSelectedIcon: false,
             segments: [
               for (final (scale, label) in sizes)
-                ButtonSegment(value: scale, label: Text(label)),
+                ButtonSegment(
+                  value: scale,
+                  label: Text(label),
+                  icon: Icon(
+                    Symbols.match_case,
+                    size: (14 + (scale - 1) / 0.15 * 4).clamp(12, 26),
+                  ),
+                ),
             ],
             selected: {_textScale},
             onSelectionChanged: (s) => setState(() => _textScale = s.single),
@@ -303,7 +326,20 @@ class _LanguageEditorState extends State<LanguageEditor> {
                   'Given to the model when transcribing, translating or '
                   'summarizing in this language.',
             ),
+            onChanged: (_) => setState(() {}),
           ),
+          if (_defaultNotes case final shipped?
+              when shipped.trim() != _notes.text.trim()) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton.icon(
+                onPressed: () => setState(() => _notes.text = shipped),
+                icon: const Icon(Symbols.restore_page),
+                label: const Text('Reset to default'),
+              ),
+            ),
+          ],
         ],
       ),
     );

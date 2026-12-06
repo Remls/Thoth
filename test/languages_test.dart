@@ -2,11 +2,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:thoth/job_panel.dart';
+import 'package:thoth/language_editor.dart';
 import 'package:thoth/language_lookup.dart';
 import 'package:thoth/languages.dart';
+import 'package:thoth/languages_screen.dart';
+import 'package:thoth/library.dart';
 import 'package:thoth/prompts.dart';
 
 import 'languages_fixture.dart';
@@ -216,5 +220,108 @@ void main() {
     await tester.tapOnText(find.textRange.ofSubstring('language settings'));
     await tester.pumpAndSettle();
     expect(find.text('Notes for the model (optional)'), findsOneWidget);
+  });
+
+  testWidgets('shipped languages with changed notes can be reset', (
+    tester,
+  ) async {
+    final list = LanguageList(root)
+      ..put(shipped('dv').withNotes('Custom'))
+      ..put(shipped('ja').withNotes('Custom'))
+      ..put(_tamil.withNotes('Custom'));
+    final library = Library(Directory(p.join(root.path, 'lib'))..createSync());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LanguagesScreen(
+          languages: list,
+          lookup: LanguageLookup(
+            catalog: Future.value(LanguageCatalog([])),
+            askGemini: (_) => throw const LookupException('offline'),
+          ),
+          library: library,
+        ),
+      ),
+    );
+    final reset = find.byIcon(Symbols.restore_page);
+    expect(reset, findsNWidgets(2));
+
+    await tester.tap(reset.first);
+    await tester.pumpAndSettle();
+    expect(find.text('Reset Dhivehi notes?'), findsOneWidget);
+    expect(
+      find.text('Your notes will be replaced with the default.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+    expect(list['dv']!.notes, shipped('dv').notes);
+    expect(list['dv']!.name, 'Dhivehi');
+    expect(reset, findsOneWidget);
+
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    expect(find.text('Your notes will be removed.'), findsOneWidget);
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+    expect(list['ja']!.notes, '');
+    expect(list['ta']!.notes, 'Custom');
+    expect(reset, findsNothing);
+  });
+
+  test('the screen lists fixed languages first, then by name', () {
+    final list = LanguageList(root)..put(_tamil);
+    expect(
+      [for (final l in sortedLanguages(list.all)) l.code],
+      ['dv', 'en', 'hi', 'ja', 'ko', 'ta'],
+    );
+  });
+
+  testWidgets('removing a fixed language explains why it cannot be', (
+    tester,
+  ) async {
+    final list = LanguageList(root);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LanguagesScreen(
+          languages: list,
+          lookup: LanguageLookup(
+            catalog: Future.value(LanguageCatalog([])),
+            askGemini: (_) => throw const LookupException('offline'),
+          ),
+          library: Library(Directory(p.join(root.path, 'lib'))..createSync()),
+        ),
+      ),
+    );
+    await tester.tap(find.byIcon(Symbols.delete).at(1));
+    await tester.pumpAndSettle();
+    expect(find.text('English cannot be removed'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(list.contains('en'), isTrue);
+  });
+
+  testWidgets('the editor puts back the default notes', (tester) async {
+    final list = LanguageList(root)..put(shipped('dv').withNotes('Custom'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LanguageEditor(
+          languages: list,
+          lookup: LanguageLookup(
+            catalog: Future.value(LanguageCatalog([])),
+            askGemini: (_) => throw const LookupException('offline'),
+          ),
+          existing: list['dv'],
+        ),
+      ),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Reset to default'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Reset to default'));
+    await tester.pump();
+    expect(find.text('Reset to default'), findsNothing);
+    expect(find.text(shipped('dv').notes), findsOneWidget);
   });
 }

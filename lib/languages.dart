@@ -44,6 +44,16 @@ class Language {
   /// Points for the transcription prompt, one per line.
   final String notes;
 
+  /// This language with [notes] in place of its own.
+  Language withNotes(String notes) => Language(
+    code: code,
+    name: name,
+    script: script,
+    rtl: rtl,
+    textScale: textScale,
+    notes: notes,
+  );
+
   Map<String, Object?> toJson() => {
     'code': code,
     'name': name,
@@ -113,6 +123,21 @@ const defaultLanguages = [
   Language(code: 'hi', name: 'Hindi', script: 'Devanagari'),
   Language(code: 'en', name: 'English', script: 'Latin'),
 ];
+
+/// The notes [code] ships with, or null for a language the app does not
+/// ship.
+String? defaultNotes(String code) {
+  for (final l in defaultLanguages) {
+    if (l.code == code) return l.notes;
+  }
+  return null;
+}
+
+/// Whether [language] ships with notes other than the ones it has.
+bool hasCustomNotes(Language language) {
+  final shipped = defaultNotes(language.code);
+  return shipped != null && shipped.trim() != language.notes.trim();
+}
 
 /// The languages recordings can be transcribed in, kept in a file at the
 /// library root. Holds [defaultLanguages] until first changed.

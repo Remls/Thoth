@@ -340,7 +340,7 @@ class _ShareSheetState extends State<_ShareSheet> {
     const chevron = Icon(Symbols.chevron_right);
     if (kind == null) {
       return SheetBody(
-        title: 'Share ${widget.recording.name}',
+        title: 'Export and share ${widget.recording.name}',
         children: [
           for (final k in availableShareKinds(
             widget.session.library,
@@ -502,7 +502,7 @@ class _ShareSheetState extends State<_ShareSheet> {
         track == null ? 'None' : _trackName(track);
 
     return SheetBody(
-      title: 'Share recording',
+      title: 'Export recording',
       onBack: () => setState(() => _kind = null),
       header: Center(
         child: SharePreview(

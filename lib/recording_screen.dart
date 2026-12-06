@@ -821,7 +821,42 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
           onPressed: () => _regenerate(recording, tab),
           icon: const Icon(Symbols.refresh),
         ),
+        IconButton(
+          tooltip: 'Delete',
+          onPressed: _session.recordingBusy(recording.relPath)
+              ? null
+              : () => _delete(tab),
+          icon: const Icon(Symbols.delete),
+        ),
       ],
+    );
+  }
+
+  Future<void> _delete(_Tab tab) async {
+    final what = tab == _Tab.transcript
+        ? 'transcript'
+        : '${_session.languages.resolve(_shownLang(tab)).name} ${tab.noun}';
+    final delete = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Delete the $what?'),
+        content: const Text('This cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (!(delete ?? false) || !mounted) return;
+    _session.deleteOutput(
+      tab.kind,
+      lang: tab == _Tab.transcript ? null : _shownLang(tab),
     );
   }
 

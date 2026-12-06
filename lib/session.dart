@@ -381,6 +381,39 @@ class Session extends ChangeNotifier {
         if (job.state == JobState.running) lang,
   };
 
+  /// Deletes what [kind] made for the open recording: the transcript with
+  /// its readings and speaker fixes, or the translation or summary in
+  /// [lang].
+  void deleteOutput(JobKind kind, {String? lang}) {
+    final open = recording;
+    if (open == null) return;
+    final file = open.file;
+    final files = switch (kind) {
+      JobKind.transcribe => [
+        for (final key in [
+          Sidecar.transcriptSrt,
+          Sidecar.transcriptTxt,
+          Sidecar.furigana,
+          Sidecar.overrides,
+        ])
+          library.sidecarFile(file, key),
+      ],
+      JobKind.translate => [
+        library.translationFile(file, lang!),
+        library.translationFuriganaFile(file, lang),
+      ],
+      JobKind.summary => [library.summaryFile(file, lang!)],
+      _ => const <File>[],
+    };
+    for (final f in files) {
+      if (f.existsSync()) f.deleteSync();
+    }
+    _jobs.remove((kind, open.relPath, lang));
+    recording = library.describe(file);
+    _loadSidecars();
+    notifyListeners();
+  }
+
   bool isRunning(JobKind kind, String target) =>
       jobFor(kind, target)?.state == JobState.running;
 

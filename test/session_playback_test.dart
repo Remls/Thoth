@@ -138,4 +138,53 @@ void main() {
       }
     }, () => MockClient((_) => Completer<http.Response>().future));
   });
+
+  test(
+    'deleting a transcript, translation or summary removes its files',
+    () async {
+      final r = recording('talk.mp3');
+      final dir = library.sidecarDir(r.file)..createSync();
+      const srt = '1\n00:00:01,000 --> 00:00:02,000\nhello\n';
+      for (final name in [
+        'transcript.srt',
+        'transcript.txt',
+        'furigana.srt',
+        'speaker-overrides.json',
+        'speakers.json',
+        'lang',
+        'translation.srt',
+        'translation.ja.srt',
+        'furigana.ja.srt',
+        'summary.ja.md',
+      ]) {
+        File(p.join(dir.path, name)).writeAsStringSync(
+          name == 'lang'
+              ? 'ja\n'
+              : name.endsWith('.json')
+              ? '{}'
+              : srt,
+        );
+      }
+      await session.open(library.describe(r.file));
+      session.showTranslation('ja');
+
+      session.deleteOutput(JobKind.translate, lang: 'ja');
+      expect(session.recording!.translations, ['en']);
+      expect(session.translatedCues, isEmpty);
+      expect(File(p.join(dir.path, 'furigana.ja.srt')).existsSync(), isFalse);
+
+      session.deleteOutput(JobKind.summary, lang: 'ja');
+      expect(session.recording!.summaries, isEmpty);
+
+      session.deleteOutput(JobKind.transcribe);
+      expect(session.recording!.hasTranscript, isFalse);
+      expect(session.cues, isEmpty);
+      expect([for (final f in dir.listSync()) p.basename(f.path)]..sort(), [
+        'lang',
+        'speakers.json',
+        'translation.srt',
+      ]);
+      expect(session.recording!.lang, 'ja');
+    },
+  );
 }

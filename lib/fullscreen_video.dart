@@ -796,6 +796,7 @@ class SubtitleLayer extends StatelessWidget {
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
     final videoHeight = min(screen.height, screen.width / aspectRatio);
+    final videoShorterSide = min(videoHeight, videoHeight * aspectRatio);
     return AnimatedPositioned(
       duration: _fade,
       left: 24,
@@ -814,7 +815,7 @@ class SubtitleLayer extends StatelessWidget {
                     speakerOf: (item) => speakerOverrides['$i:$item'],
                   ),
                   language: language,
-                  fontSize: (videoHeight * 0.045).clamp(14, 30),
+                  fontSize: (videoShorterSide * 0.045).clamp(14, 30),
                 ),
         ),
       ),

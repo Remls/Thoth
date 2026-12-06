@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'anthropic.dart';
 import 'backup_section.dart';
+import 'confirm_dialog.dart';
 import 'gemini.dart';
 import 'job_panel.dart';
 import 'languages.dart';
@@ -978,31 +979,20 @@ class _StorageGroupState extends State<_StorageGroup> {
   }
 
   Future<void> _clear(({List<String> paths, int bytes}) found) async {
-    final clear = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Clear temporary files?'),
-        content: Text(
+    final clear = await confirmAction(
+      context,
+      title: 'Clear temporary files?',
+      body:
           'This frees ${formatBytes(found.bytes)}, and includes:\n'
           '\u2022 Copies made so some recordings can play in the app\n'
           '\u2022 Preprocessed audio files sent to the transcriber\n'
           '\u2022 Exported videos and files kept after sharing\n'
           '\u2022 Files left behind by a force-quit or crash while a job '
           'was running',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Clear'),
-          ),
-        ],
-      ),
+      action: 'Clear',
+      destructive: true,
     );
-    if (!(clear ?? false) || !mounted) return;
+    if (!clear || !mounted) return;
     await deleteTemporaryFiles(found.paths);
     if (mounted) setState(_measure);
   }

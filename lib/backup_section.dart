@@ -35,6 +35,9 @@ Future<RestoreMode?> _askMode(BuildContext context) {
           child: const Text('Cancel'),
         ),
         TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
+          ),
           onPressed: () => Navigator.pop(context, RestoreMode.replace),
           child: const Text('Replace'),
         ),

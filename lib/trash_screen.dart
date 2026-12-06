@@ -1,6 +1,7 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'confirm_dialog.dart';
 import 'library.dart';
 import 'trash.dart';
 import 'menu.dart';
@@ -74,26 +75,13 @@ class _TrashScreenState extends State<TrashScreen> {
     _reload();
   }
 
-  Future<bool> _confirm(String title, String action) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: const Text('This cannot be undone.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(action),
-          ),
-        ],
-      ),
-    );
-    return confirmed == true;
-  }
+  Future<bool> _confirm(String title, String action) => confirmAction(
+    context,
+    title: title,
+    body: 'This cannot be undone.',
+    action: action,
+    destructive: true,
+  );
 
   Future<void> _delete(TrashItem item) async {
     if (!await _confirm('Delete ${item.name} permanently?', 'Delete')) return;

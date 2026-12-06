@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'confirm_dialog.dart';
 import 'fullscreen_video.dart';
 import 'furigana_icon.dart';
 import 'library_list.dart';
@@ -836,24 +837,14 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     final what = tab == _Tab.transcript
         ? 'transcript'
         : '${_session.languages.resolve(_shownLang(tab)).name} ${tab.noun}';
-    final delete = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete the $what?'),
-        content: const Text('This cannot be undone.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final delete = await confirmAction(
+      context,
+      title: 'Delete the $what?',
+      body: 'This cannot be undone.',
+      action: 'Delete',
+      destructive: true,
     );
-    if (!(delete ?? false) || !mounted) return;
+    if (!delete || !mounted) return;
     _session.deleteOutput(
       tab.kind,
       lang: tab == _Tab.transcript ? null : _shownLang(tab),

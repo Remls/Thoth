@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'confirm_dialog.dart';
 import 'notes.dart';
 import 'session.dart';
 import 'srt.dart';
@@ -150,7 +151,21 @@ Future<void> editNote(
           actions: [
             if (existing != null)
               TextButton(
-                onPressed: () => Navigator.pop(context, _Result.delete),
+                style: TextButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                ),
+                onPressed: () async {
+                  final delete = await confirmAction(
+                    context,
+                    title: 'Delete this note?',
+                    body: 'This cannot be undone.',
+                    action: 'Delete',
+                    destructive: true,
+                  );
+                  if (delete && context.mounted) {
+                    Navigator.pop(context, _Result.delete);
+                  }
+                },
                 child: const Text('Delete'),
               ),
             TextButton(

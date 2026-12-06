@@ -1,6 +1,7 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'confirm_dialog.dart';
 import 'language_editor.dart';
 import 'language_lookup.dart';
 import 'languages.dart';
@@ -65,58 +66,47 @@ class LanguagesScreen extends StatelessWidget {
 
   Future<void> _remove(BuildContext context, Language language) async {
     final used = recordingsInLanguage(library, language.code);
-    final remove = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          used > 0 ? '${language.name} is in use' : 'Remove ${language.name}?',
-        ),
-        content: Text(
-          used > 0
-              ? '$used ${used == 1 ? 'recording is' : 'recordings are'} '
-                    'in ${language.name}, so it cannot be removed.'
-              : 'It will no longer be offered for transcription.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(used > 0 ? 'OK' : 'Cancel'),
+    if (used > 0) {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('${language.name} is in use'),
+          content: Text(
+            '$used ${used == 1 ? 'recording is' : 'recordings are'} '
+            'in ${language.name}, so it cannot be removed.',
           ),
-          if (used == 0)
+          actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Remove'),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK'),
             ),
-        ],
-      ),
+          ],
+        ),
+      );
+      return;
+    }
+    final remove = await confirmAction(
+      context,
+      title: 'Remove ${language.name}?',
+      body: 'It will no longer be offered for transcription.',
+      action: 'Remove',
+      destructive: true,
     );
-    if (remove ?? false) languages.remove(language.code);
+    if (remove) languages.remove(language.code);
   }
 
   Future<void> _resetNotes(BuildContext context, Language language) async {
     final shipped = defaultNotes(language.code) ?? '';
-    final reset = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Reset ${language.name} notes?'),
-        content: Text(
-          shipped.isEmpty
-              ? 'Your notes will be removed.'
-              : 'Your notes will be replaced with the default.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Reset'),
-          ),
-        ],
-      ),
+    final reset = await confirmAction(
+      context,
+      title: 'Reset ${language.name} notes?',
+      body: shipped.isEmpty
+          ? 'Your notes will be removed.'
+          : 'Your notes will be replaced with the default.',
+      action: 'Reset',
+      destructive: true,
     );
-    if (reset ?? false) languages.put(language.withNotes(shipped));
+    if (reset) languages.put(language.withNotes(shipped));
   }
 
   @override

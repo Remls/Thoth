@@ -1,6 +1,7 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'confirm_dialog.dart';
 import 'languages.dart';
 import 'library.dart';
 import 'note_editor.dart';
@@ -393,10 +394,13 @@ Future<bool> deleteLines(
   final count = lines.length;
   final translations = session.recording!.translations.length;
   final matching = count == 1 ? 'line is' : 'lines are';
-  final ok = await _confirm(
+  final title = count == 1 ? 'Delete line' : 'Delete $count lines';
+  final ok = await confirmAction(
     context,
-    count == 1 ? 'Delete line' : 'Delete $count lines',
-    switch (translations) {
+    title: '$title?',
+    action: 'Delete',
+    destructive: true,
+    body: switch (translations) {
       0 => 'This cannot be undone.',
       1 =>
         'The matching translation $matching deleted too. '
@@ -573,26 +577,8 @@ Future<String?> _pickSpeaker(
   );
 }
 
-Future<bool> _confirm(BuildContext context, String title, String body) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: Text(body),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(title),
-        ),
-      ],
-    ),
-  );
-  return confirmed == true;
-}
+Future<bool> _confirm(BuildContext context, String title, String body) =>
+    confirmAction(context, title: title, body: body, action: title);
 
 Future<void> _swap(BuildContext context, Session session) async {
   final a = await _pickSpeaker(context, session, title: 'Swap which speaker?');

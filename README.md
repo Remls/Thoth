@@ -24,9 +24,9 @@ Download the APK from the [latest release](https://github.com/Remls/Thoth/releas
 
 - Transcripts with speaker labels, synced to playback
   - Optional custom context sent to transcriber model for more accurate transcription
-- Translations and summaries in any language, and summaries of whole folders
+- Translations and summaries in any language\*, and summaries of whole folders
+  - Several languages per recording
   - Add new languages in Settings > Languages
-  - ⚠️ Transcript/translation quality for your language depends entirely on the model used
 - Automatic splitting and combination of transcripts for long recordings
   - See [demo video](https://youtu.be/nphvimXPy2I) of 45+ minute documentary handled with no additional tweaking
 - Built with support for right-to-left languages
@@ -39,6 +39,9 @@ Download the APK from the [latest release](https://github.com/Remls/Thoth/releas
 - Import, sharing, and backup to one zip
 - Shareable videos with the subtitles burned in
 - Gemini, Claude or ChatGPT, with your own API keys
+
+
+\* Transcript/translation quality for your language depends entirely on the model used. If you have an English translation, it is used as a pivot/bridge language for other translations for better results.
 
 ## Requirements
 

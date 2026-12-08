@@ -96,6 +96,7 @@ class JobService : Service() {
                 .setSmallIcon(R.drawable.ic_stat_thoth)
                 .setContentTitle(title)
                 .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
                 .setAutoCancel(true)
                 .setContentIntent(openApp(context))
                 .build()

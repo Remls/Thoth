@@ -88,11 +88,20 @@ void main() {
     ]);
   });
 
-  test('announces results only while the app is off screen', () {
+  test('announces failures on screen and finished jobs only off it', () {
     final seen = _FakeJob()..end(JobState.done);
     start(JobKind.summary, 'a.mp3', seen);
     finish(JobKind.summary, 'a.mp3', seen);
-    expect(keeper.calls.where((c) => c.startsWith('announce')), isEmpty);
+    final seenFailing = _FakeJob()..end(JobState.failed, 'no key');
+    start(JobKind.summary, 'b.mp3', seenFailing);
+    finish(JobKind.summary, 'b.mp3', seenFailing);
+    final seenCancelled = _FakeJob()..end(JobState.cancelled);
+    start(JobKind.summary, 'c.mp3', seenCancelled);
+    finish(JobKind.summary, 'c.mp3', seenCancelled);
+    expect(keeper.calls.where((c) => c.startsWith('announce')), [
+      'announce: Summary failed | b: no key',
+    ]);
+    keeper.calls.clear();
 
     onScreen = false;
     final done = _FakeJob();
@@ -149,6 +158,16 @@ void main() {
     expect(
       keeper.calls.last,
       'announce: Translation finished | talk, 0:41, 900 tokens',
+    );
+  });
+
+  test('cuts a long failure reason short', () {
+    final job = _FakeJob()..end(JobState.failed, '${'x' * 400} end');
+    start(JobKind.transcribe, 'talk.mp3', job);
+    finish(JobKind.transcribe, 'talk.mp3', job);
+    expect(
+      keeper.calls.last,
+      'announce: Transcription failed | talk: ${'x' * maxFailureReason}…',
     );
   });
 }

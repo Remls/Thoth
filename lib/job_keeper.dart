@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -59,8 +60,9 @@ const _done = {
 };
 
 /// Holds the background service for as long as any job runs, mirrors each
-/// job's status into its notification, and announces jobs that end: through
-/// [_showMessage] while the app is on screen, else with a notification.
+/// job's status into its notification, and announces jobs that end. A
+/// failure always gets a notification. A finished job gets one while the
+/// app is off screen, else a message through [_showMessage].
 class JobKeeper {
   JobKeeper(this._keeper, {required this._isOnScreen, this._showMessage});
 
@@ -117,6 +119,13 @@ class JobKeeper {
     }
     if (job.state == JobState.cancelled) return;
     final name = p.basenameWithoutExtension(target);
+    if (job.state != JobState.done) {
+      _keeper.announce(
+        '${_labels[kind]} failed',
+        '$name: ${_capped(job.error ?? '')}',
+      );
+      return;
+    }
     final verb = _done[kind];
     final took = job.took;
     final detail = [
@@ -124,20 +133,23 @@ class JobKeeper {
       if (job.tokens > 0) '${formatCompact(job.tokens)} tokens',
     ].join(', ');
     if (_isOnScreen()) {
-      if (job.state == JobState.done && verb != null && detail.isNotEmpty) {
+      if (verb != null && detail.isNotEmpty) {
         _showMessage?.call('$verb $name in $detail');
       }
       return;
     }
     _keeper.announce(
-      job.state == JobState.done
-          ? '${_labels[kind]} finished'
-          : '${_labels[kind]} failed',
-      job.state != JobState.done
-          ? '$name: ${job.error}'
-          : verb != null && detail.isNotEmpty
-          ? '$name, $detail'
-          : name,
+      '${_labels[kind]} finished',
+      verb != null && detail.isNotEmpty ? '$name, $detail' : name,
     );
   }
+}
+
+/// The longest failure reason a notification shows, in characters.
+const maxFailureReason = 300;
+
+String _capped(String text) {
+  final chars = text.characters;
+  if (chars.length <= maxFailureReason) return text;
+  return '${chars.take(maxFailureReason).toString().trimRight()}…';
 }

@@ -65,6 +65,34 @@ void main() {
     expect(playback.label!.album, isNull);
   });
 
+  test('suggests track names for unnamed speakers', () async {
+    final rec = recording('call.m4a');
+    library.sidecarFile(rec.file, Sidecar.transcriptSrt)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(
+        '1\n00:00:00,000 --> 00:00:10,000\nSpeaker 1: hi\n\n'
+        '2\n00:00:10,000 --> 00:00:20,000\nSpeaker 2: hello\n',
+      );
+    updateMeta(
+      library,
+      rec.file,
+      (m) => m.copyWith(
+        tracks: const [
+          Track(name: '1-alice', speech: [(start: 0, end: 10)]),
+          Track(name: '2-bob', speech: [(start: 10, end: 20)]),
+        ],
+      ),
+    );
+    await session.open(rec);
+    expect(session.suggestedNames, {'1': 'alice', '2': 'bob'});
+
+    session.edit((e) => e.setSpeakerName('2', 'Host'));
+    expect(session.suggestedNames, {'1': 'alice'});
+    session.edit((e) => e.setSpeakerNames(session.suggestedNames));
+    expect(session.speakerNames, {'1': 'alice', '2': 'Host'});
+    expect(session.suggestedNames, isEmpty);
+  });
+
   test('a file that cannot be played sets the load error', () async {
     playback.failWith = 'Unsupported file';
     await session.open(recording('bad.mp3'));

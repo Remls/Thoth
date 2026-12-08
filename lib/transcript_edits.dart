@@ -125,13 +125,20 @@ class TranscriptEditor {
   }
 
   /// Names [speaker] for this recording. An empty name removes it.
-  void setSpeakerName(String speaker, String rawName) {
+  void setSpeakerName(String speaker, String rawName) =>
+      setSpeakerNames({speaker: rawName});
+
+  /// Names each speaker in [rawNames] for this recording in one write. An
+  /// empty name removes it.
+  void setSpeakerNames(Map<String, String> rawNames) {
     final names = {...readMeta(library, recording).speakerNames};
-    final name = rawName.trim();
-    if (name.isEmpty) {
-      names.remove(speaker);
-    } else {
-      names[speaker] = name;
+    for (final MapEntry(key: speaker, value: rawName) in rawNames.entries) {
+      final name = rawName.trim();
+      if (name.isEmpty) {
+        names.remove(speaker);
+      } else {
+        names[speaker] = name;
+      }
     }
     updateMeta(library, recording, (m) => m.copyWith(speakerNames: names));
   }

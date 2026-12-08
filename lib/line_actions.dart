@@ -499,6 +499,17 @@ Future<void> renameSpeaker(
             decoration: const InputDecoration(labelText: 'Name'),
             onSubmitted: (value) => Navigator.pop(context, value),
           ),
+          if (session.suggestedNames[speaker] case final suggested?) ...[
+            const SizedBox(height: 12),
+            ActionChip(
+              avatar: const Icon(Symbols.graphic_eq),
+              label: Text(suggested),
+              onPressed: () => controller.value = TextEditingValue(
+                text: suggested,
+                selection: .collapsed(offset: suggested.length),
+              ),
+            ),
+          ],
         ],
       ),
       actions: [
@@ -519,6 +530,13 @@ Future<void> renameSpeaker(
   );
   if (name == null || !context.mounted) return;
   _edit(context, session, (e) => e.setSpeakerName(speaker, name));
+}
+
+/// Names every unnamed speaker of the open recording after the track they
+/// talk over.
+void useTrackNames(BuildContext context, Session session) {
+  final names = session.suggestedNames;
+  _edit(context, session, (e) => e.setSpeakerNames(names));
 }
 
 /// One sheet row per speaker of the open recording, leaving out [exclude],
@@ -662,7 +680,11 @@ Future<void> showSpeakersSheet(BuildContext context, Session session) {
               SheetOption(
                 leading: SpeakerAvatar(session: session, speaker: speaker),
                 title: _speakerLabel(session, speaker),
-                subtitle: '$lines ${lines == 1 ? 'line' : 'lines'}',
+                subtitle: [
+                  '$lines ${lines == 1 ? 'line' : 'lines'}',
+                  if (session.suggestedNames[speaker] case final name?)
+                    'sounds like $name',
+                ].join(', '),
                 trailing: const Icon(Symbols.edit),
                 onTap: () => renameSpeaker(context, session, speaker),
               ),
@@ -673,6 +695,12 @@ Future<void> showSpeakersSheet(BuildContext context, Session session) {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
+                    if (session.suggestedNames.isNotEmpty)
+                      FilledButton.tonalIcon(
+                        onPressed: () => useTrackNames(context, session),
+                        icon: const Icon(Symbols.graphic_eq),
+                        label: const Text('Use track names'),
+                      ),
                     if (several) ...[
                       FilledButton.tonalIcon(
                         onPressed: () => _swap(context, session),

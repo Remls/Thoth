@@ -86,6 +86,15 @@ void main() {
     expect(sidecar(Sidecar.metadata).existsSync(), isFalse);
   });
 
+  test('several speaker names are stored in one write', () {
+    editor.setSpeakerName('3', 'Third');
+    editor.setSpeakerNames({'1': ' Host ', '2': 'Guest', '3': ''});
+    expect(readMeta(library, recording).speakerNames, {
+      '1': 'Host',
+      '2': 'Guest',
+    });
+  });
+
   test('a line can be given to another speaker and back', () {
     editor.setLineSpeaker(0, 1, '1');
     editor.setLineSpeaker(1, 0, '3');

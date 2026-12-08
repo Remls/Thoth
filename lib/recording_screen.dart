@@ -782,10 +782,15 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     );
   }
 
-  /// The strip above a tab's content, with the actions that belong to it.
-  /// The strip above [tab]'s content. With [menuOnly], it holds just the
-  /// language menu, for a translation or summary that is not there yet.
-  Widget _strip(Recording recording, _Tab tab, {bool menuOnly = false}) {
+  /// The strip above [tab]'s content, with the actions that belong to it
+  /// and the [below] bars. With [menuOnly], it holds just the language menu,
+  /// for a translation or summary that is not there yet.
+  Widget _strip(
+    Recording recording,
+    _Tab tab, {
+    bool menuOnly = false,
+    List<Widget> below = const [],
+  }) {
     if (menuOnly) {
       return ActionStrip(actions: [_languageMenu(recording, tab)]);
     }
@@ -802,6 +807,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     };
     return ActionStrip(
       scrolledUnder: _scrolledUnder.contains(tab),
+      below: below,
       info: lines == null || lines == 0
           ? null
           : '$lines ${lines == 1 ? 'line' : 'lines'}',
@@ -1083,17 +1089,27 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
         }
         return Column(
           children: [
-            _strip(recording, tab),
-            if (!_session.languages.contains(recording.lang))
-              _UnknownLanguageBar(
-                language: language,
-                onAdd: () => showLanguageEditor(
-                  context,
-                  _session.languages,
-                  _session.languageLookup,
-                  code: recording.lang,
-                ),
-              ),
+            _strip(
+              recording,
+              tab,
+              below: [
+                if (_session.suggestedNames.isNotEmpty)
+                  _TrackNamesBar(
+                    names: _session.suggestedNames,
+                    onUse: () => useTrackNames(context, _session),
+                  ),
+                if (!_session.languages.contains(recording.lang))
+                  _UnknownLanguageBar(
+                    language: language,
+                    onAdd: () => showLanguageEditor(
+                      context,
+                      _session.languages,
+                      _session.languageLookup,
+                      code: recording.lang,
+                    ),
+                  ),
+              ],
+            ),
             Expanded(
               child: _session.cues.isEmpty
                   ? _NoCues(
@@ -1547,6 +1563,52 @@ class _UnknownLanguageBar extends StatelessWidget {
                 ),
               ),
               TextButton(onPressed: onAdd, child: const Text('Add')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TrackNamesBar extends StatelessWidget {
+  const _TrackNamesBar({required this.names, required this.onUse});
+
+  /// Speaker to suggested name.
+  final Map<String, String> names;
+  final VoidCallback onUse;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ordered = names.keys.toList()
+      ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
+    return Material(
+      color: theme.colorScheme.secondaryContainer,
+      child: InkWell(
+        onTap: onUse,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+          child: Row(
+            children: [
+              Icon(
+                Symbols.graphic_eq,
+                size: 18,
+                color: theme.colorScheme.onSecondaryContainer,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Track names found: '
+                  '${[for (final s in ordered) names[s]].join(', ')}',
+                  maxLines: 1,
+                  overflow: .ellipsis,
+                  style: TextStyle(
+                    color: theme.colorScheme.onSecondaryContainer,
+                  ),
+                ),
+              ),
+              TextButton(onPressed: onUse, child: const Text('Use')),
             ],
           ),
         ),

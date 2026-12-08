@@ -17,6 +17,7 @@ import 'recording_meta.dart';
 import 'media_tools.dart';
 import 'share_video.dart';
 import 'notes.dart';
+import 'speaker_match.dart';
 import 'playback.dart';
 import 'playback_source.dart';
 import 'rechunk.dart';
@@ -127,6 +128,13 @@ class Session extends ChangeNotifier {
   List<Note> notes = const [];
   Map<String, String> speakerNames = const {};
   Map<String, String> speakerOverrides = const {};
+
+  /// The separate recordings the open recording was mixed from.
+  List<Track> tracks = const [];
+
+  /// For each unnamed speaker in the open recording's transcript, the name
+  /// of the track they talk over, as [unnamedSuggestions] finds it.
+  Map<String, String> suggestedNames = const {};
   String? loadError;
 
   /// Whether the open recording is being converted so it can play.
@@ -271,6 +279,8 @@ class Session extends ChangeNotifier {
     speakerNames = meta.speakerNames;
     speakerOverrides = meta.speakerOverrides;
     notes = meta.notes;
+    tracks = meta.tracks;
+    suggestedNames = unnamedSuggestions(cues, meta);
     _updateActive(player.position);
   }
 

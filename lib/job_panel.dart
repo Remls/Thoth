@@ -706,12 +706,16 @@ class ActionStrip extends StatelessWidget {
     this.info,
     this.hint,
     required this.actions,
+    this.below = const [],
     this.scrolledUnder = false,
   });
 
   final String? info;
   final String? hint;
   final List<Widget> actions;
+
+  /// Bars shown under the row of actions, inside the strip's lower edge.
+  final List<Widget> below;
 
   /// Whether content below has scrolled up under the strip, which then
   /// shows its lower edge.
@@ -736,33 +740,40 @@ class ActionStrip extends StatelessWidget {
           ),
         ),
       ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Padding(
-          padding: const EdgeInsets.only(left: 16, right: 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: .start,
-                  mainAxisSize: .min,
-                  children: [
-                    if (info != null)
-                      Text(info!, style: theme.textTheme.labelMedium),
-                    if (hint != null)
-                      Text(
-                        hint!,
-                        style: muted,
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                      ),
-                  ],
-                ),
+      child: Column(
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
+        children: [
+          Material(
+            type: MaterialType.transparency,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 16, right: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: .start,
+                      mainAxisSize: .min,
+                      children: [
+                        if (info != null)
+                          Text(info!, style: theme.textTheme.labelMedium),
+                        if (hint != null)
+                          Text(
+                            hint!,
+                            style: muted,
+                            maxLines: 1,
+                            overflow: .ellipsis,
+                          ),
+                      ],
+                    ),
+                  ),
+                  ...actions,
+                ],
               ),
-              ...actions,
-            ],
+            ),
           ),
-        ),
+          ...below,
+        ],
       ),
     );
   }

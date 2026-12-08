@@ -6,9 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import 'folder_screen.dart';
+import 'job.dart';
 import 'library.dart';
 import 'craig.dart';
 import 'craig_icon.dart';
+import 'craig_import.dart';
 import 'craig_import_dialog.dart';
 import 'library_actions.dart' as actions;
 import 'library_list.dart';
@@ -169,9 +171,59 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   Future<void> _importCraig({String text = ''}) async {
-    final imported = await importCraigLink(context, _session, text: text);
+    final job = await importCraigLink(
+      context,
+      _session,
+      text: text,
+      onStarted: (job) => setState(
+        () => _expanded.add(
+          job.folder.path == _session.library.root.path
+              ? looseSectionTitle
+              : p.basename(job.folder.path),
+        ),
+      ),
+    );
+    if (job == null) return;
+    if (job.state != JobState.running) {
+      await _importEnded(job, watched: true);
+      return;
+    }
+    void ended() {
+      if (job.state == JobState.running) return;
+      job.removeListener(ended);
+      _importEnded(job, watched: false);
+    }
+
+    job.addListener(ended);
+  }
+
+  /// Shows the recording [job] imported, or why it has none. Opens the
+  /// recording when the user [watched] the import to its end, else offers
+  /// to.
+  Future<void> _importEnded(CraigImportJob job, {required bool watched}) async {
     _rescan();
-    await _openProduced(imported);
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final imported = job.result;
+    if (job.state == JobState.done && imported != null) {
+      if (watched) return _openProduced(imported);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(craigImportEnding(job)),
+          action: SnackBarAction(
+            label: 'Open',
+            onPressed: () {
+              if (imported.existsSync()) _openProduced(imported);
+            },
+          ),
+          persist: false,
+        ),
+      );
+      return;
+    }
+    messenger.showSnackBar(
+      SnackBar(content: Text(craigImportEnding(job)), persist: false),
+    );
   }
 
   Future<void> _importPicked() async {
@@ -325,6 +377,18 @@ class _LibraryScreenState extends State<LibraryScreen>
       ]),
       builder: (context, _) {
         final (sort, ascending) = librarySortOf(_session.settings);
+        final imports = _session.craigImports;
+        final root = _session.library.root;
+        final sections = withFolders(
+          sortSections(
+            _sections,
+            sort,
+            ascending: ascending,
+            durationOf: _session.durations.of,
+          ),
+          {for (final job in imports) job.folder},
+          root,
+        );
         return Scaffold(
           bottomNavigationBar: switch (_session.recording) {
             final recording? => MiniPlayer(
@@ -337,7 +401,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             ),
             null => null,
           },
-          floatingActionButton: _sections.isEmpty
+          floatingActionButton: sections.isEmpty
               ? null
               : FloatingActionButton.extended(
                   onPressed: () => _onLibraryAction(LibraryAction.import),
@@ -404,19 +468,19 @@ class _LibraryScreenState extends State<LibraryScreen>
               ),
             ],
           ),
-          body: _sections.isEmpty
+          body: sections.isEmpty
               ? EmptyLibrary(
                   onImport: () => _onLibraryAction(LibraryAction.import),
                   onImportCraig: () =>
                       _onLibraryAction(LibraryAction.importCraig),
                 )
               : LibraryList(
-                  sections: sortSections(
-                    _sections,
-                    sort,
-                    ascending: ascending,
-                    durationOf: _session.durations.of,
-                  ),
+                  sections: sections,
+                  importsIn: (section) => [
+                    for (final job in imports)
+                      if (job.folder.path == (section.folder ?? root).path) job,
+                  ],
+                  onImportTap: (job) => showCraigImportProgress(context, job),
                   folderTotal: switch (sort) {
                     LibrarySort.name => null,
                     LibrarySort.size => (s) => formatBytes(s.size),

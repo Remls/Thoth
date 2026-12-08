@@ -1,6 +1,11 @@
+import 'dart:io';
+
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
+import 'craig_icon.dart';
+import 'craig_import.dart';
 import 'library.dart';
 import 'srt.dart';
 import 'menu.dart';
@@ -27,6 +32,29 @@ const recordingActionGroups = [
   ],
 ];
 
+/// [sections] with an empty section added for each of [folders] that has
+/// none. [root] stands for the section of loose files.
+List<LibrarySection> withFolders(
+  List<LibrarySection> sections,
+  Iterable<Directory> folders,
+  Directory root,
+) {
+  final out = [...sections];
+  for (final folder in folders) {
+    final isRoot = folder.path == root.path;
+    final has = out.any(
+      (s) => isRoot ? s.folder == null : s.folder?.path == folder.path,
+    );
+    if (has) continue;
+    out.add(
+      isRoot
+          ? const LibrarySection(looseSectionTitle, [])
+          : LibrarySection(p.basename(folder.path), const [], folder: folder),
+    );
+  }
+  return out;
+}
+
 /// The library's folders as expandable sections, each listing its
 /// recordings.
 class LibraryList extends StatefulWidget {
@@ -41,6 +69,8 @@ class LibraryList extends StatefulWidget {
     required this.onFolderAction,
     required this.onRecordingAction,
     this.folderTotal,
+    this.importsIn,
+    this.onImportTap,
   });
 
   final List<LibrarySection> sections;
@@ -66,6 +96,10 @@ class LibraryList extends StatefulWidget {
   final void Function(Recording recording, RecordingAction action)
   onRecordingAction;
 
+  /// The Craig imports running into a section's folder.
+  final List<CraigImportJob> Function(LibrarySection section)? importsIn;
+  final ValueChanged<CraigImportJob>? onImportTap;
+
   @override
   State<LibraryList> createState() => _LibraryListState();
 }
@@ -90,15 +124,21 @@ class _LibraryListState extends State<LibraryList> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 88),
       children: [
-        for (final section in widget.sections) ...[
+        for (final (section, imports) in [
+          for (final section in widget.sections)
+            (section, widget.importsIn?.call(section) ?? const []),
+        ]) ...[
           _FolderRow(
             section: section,
             total: widget.folderTotal?.call(section),
             open: widget.expanded.contains(section.title),
-            busy: section.recordings.any(widget.isBusy),
+            busy: imports.isNotEmpty || section.recordings.any(widget.isBusy),
             onToggle: () => _toggle(section.title),
             onAction: (action) => widget.onFolderAction(section, action),
           ),
+          if (widget.expanded.contains(section.title))
+            for (final job in imports)
+              _ImportRow(job: job, onTap: () => widget.onImportTap?.call(job)),
           if (widget.expanded.contains(section.title))
             for (final r in section.recordings)
               _RecordingRow(
@@ -394,6 +434,72 @@ class _RecordingRow extends StatelessWidget {
                 recording.hasTranslation,
               ),
               status(Symbols.summarize, 'Summary', recording.hasSummary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A Craig import still running, in the place its recording will take:
+/// its name, with what it is doing below.
+class _ImportRow extends StatelessWidget {
+  const _ImportRow({required this.job, required this.onTap});
+
+  final CraigImportJob job;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(_iconLeft, 8, _rightPad, 8),
+        child: ListenableBuilder(
+          listenable: job,
+          builder: (context, _) => Row(
+            children: [
+              SizedBox(
+                width: _iconBox,
+                child: IconTheme.merge(
+                  data: IconThemeData(size: 16, color: muted),
+                  child: const CraigIcon(),
+                ),
+              ),
+              const SizedBox(width: _nameGap),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: .start,
+                  children: [
+                    Text(
+                      job.outputStem,
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: theme.textTheme.bodyMedium?.merge(_level),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      job.status,
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: theme.textTheme.labelSmall
+                          ?.copyWith(color: muted)
+                          .merge(_level),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(
+                  value: job.progress,
+                  strokeWidth: 2,
+                ),
+              ),
             ],
           ),
         ),

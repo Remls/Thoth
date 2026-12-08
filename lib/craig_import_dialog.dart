@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
 import 'craig.dart';
 import 'craig_icon.dart';
+import 'craig_import.dart';
 import 'job.dart';
 import 'job_panel.dart';
 import 'library_actions.dart';
@@ -51,24 +51,29 @@ class _CraigLinkDialogState extends State<_CraigLinkDialog> {
   CraigInfo? _info;
   String? _problem;
   bool _checking = false;
+  Timer? _wait;
+
+  static const _settle = Duration(milliseconds: 500);
 
   @override
   void initState() {
     super.initState();
     _link.addListener(_onLinkChanged);
-    _onLinkChanged();
+    _onLinkChanged(now: true);
   }
 
   @override
   void dispose() {
+    _wait?.cancel();
     _link.dispose();
     _name.dispose();
     super.dispose();
   }
 
-  Future<void> _onLinkChanged() async {
+  void _onLinkChanged({bool now = false}) {
     final link = findCraigLink(_link.text);
     if (link == null) {
+      _wait?.cancel();
       setState(() {
         _checked = null;
         _info = null;
@@ -80,12 +85,21 @@ class _CraigLinkDialogState extends State<_CraigLinkDialog> {
       return;
     }
     if (link == _checked) return;
+    _wait?.cancel();
     setState(() {
       _checked = link;
       _info = null;
       _problem = null;
       _checking = true;
     });
+    if (now) {
+      _check(link);
+    } else {
+      _wait = Timer(_settle, () => _check(link));
+    }
+  }
+
+  Future<void> _check(CraigLink link) async {
     try {
       final info = await widget.craig.info(link);
       if (!mounted || _checked != link) return;
@@ -184,13 +198,15 @@ class _CraigLinkDialogState extends State<_CraigLinkDialog> {
   }
 }
 
-/// Asks for a Craig link, starting with [text], and a folder, then imports
-/// the recording with a progress dialog. Resolves to the imported
-/// recording, or null.
-Future<File?> importCraigLink(
+/// Asks for a Craig link, starting with [text], and a folder, then starts
+/// importing the recording, calls [onStarted] with the job, and shows its
+/// progress. Resolves to the job once the dialog closes, still running if
+/// the user hid it, or to null when nothing started.
+Future<CraigImportJob?> importCraigLink(
   BuildContext context,
   Session session, {
   String text = '',
+  ValueChanged<CraigImportJob>? onStarted,
 }) async {
   final client = session.httpClient();
   final ({CraigLink link, String name})? asked;
@@ -211,25 +227,34 @@ Future<File?> importCraigLink(
   );
   if (choice == null || !context.mounted) return null;
 
-  final job = session.startCraigImport(
-    asked.link,
-    choice.folder ?? library.root,
-    asked.name,
-  );
-  await showJobProgress(context, job, title: 'Importing from Craig');
-  if (!context.mounted) return null;
-  final messenger = ScaffoldMessenger.of(context);
-  switch (job.state) {
-    case JobState.done:
-      return job.result;
-    case JobState.failed:
-      messenger.showSnackBar(
-        SnackBar(content: Text('Import failed: ${job.error}'), persist: false),
-      );
-    default:
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Import cancelled'), persist: false),
-      );
+  final folder = choice.folder ?? library.root;
+  final problem = session.craigImportProblem(folder, asked.name);
+  if (problem != null) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(problem), persist: false));
+    return null;
   }
-  return null;
+  final job = session.startCraigImport(asked.link, folder, asked.name);
+  onStarted?.call(job);
+  await showCraigImportProgress(context, job);
+  return job;
 }
+
+/// Shows how [job] is getting on until it ends or the user hides it.
+Future<void> showCraigImportProgress(
+  BuildContext context,
+  CraigImportJob job,
+) => showJobProgress(
+  context,
+  job,
+  title: 'Importing from Craig',
+  canHide: true,
+  showElapsed: true,
+);
+
+/// What became of [job], once it has ended.
+String craigImportEnding(CraigImportJob job) => switch (job.state) {
+  JobState.done => 'Imported ${job.outputStem}',
+  JobState.failed => 'Import failed: ${job.error}',
+  _ => 'Import cancelled',
+};

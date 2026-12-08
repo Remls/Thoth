@@ -21,11 +21,13 @@ Map<String, Object?> job(
   String status, {
   String format = 'opus',
   String container = 'zip',
+  Map<String, Object?>? state,
 }) => {
   'id': 'j',
   'type': 'recording',
   'options': {'format': format, 'container': container},
   'status': status,
+  'state': ?state,
   if (status == 'complete') ...{'outputFileName': 'out.zip', 'outputSize': 4},
 };
 
@@ -39,11 +41,25 @@ class FakeCraig {
   final requests = <String>[];
   var _next = 0;
 
+  /// How many API requests to turn away before answering.
+  var refusals = 0;
+
+  /// The Retry-After header sent with each refusal, or null for none.
+  String? retryAfter;
+
   late final client = MockClient((req) async {
     requests.add('${req.method} ${req.url.path}');
     expect(req.url.host, 'craig.horse');
     if (req.url.path.startsWith('/api/')) {
       expect(req.url.queryParameters['key'], link.key);
+      if (refusals > 0) {
+        refusals--;
+        return http.Response(
+          jsonEncode({'code': 'rate_limited'}),
+          429,
+          headers: {'retry-after': ?retryAfter},
+        );
+      }
     }
     switch ((req.method, req.url.path)) {
       case ('GET', '/api/v1/recordings/AbCdEf123456'):
@@ -128,7 +144,17 @@ void main() {
   test('asks for the tracks, waits, then downloads them', () async {
     final craig = FakeCraig([
       null,
-      job('queued'),
+      job('queued', state: {'position': 2}),
+      job(
+        'running',
+        state: {
+          'type': 'encoding',
+          'tracks': {
+            '1': {'progress': 100},
+            '2': {'progress': 0},
+          },
+        },
+      ),
       job('running'),
       job('complete'),
     ]);
@@ -140,8 +166,11 @@ void main() {
     expect(statuses.toSet(), {
       'Reading the recording',
       'Asking Craig for the tracks',
+      'Craig is preparing the tracks (number 2 in line)',
+      'Craig is preparing the tracks (encoding, 1 of 2 tracks done)',
       'Craig is preparing the tracks',
       'Downloading the tracks',
+      'Downloading the tracks (4 of 4 B)',
     });
   });
 
@@ -264,6 +293,56 @@ void main() {
     );
     expect(posts, 1);
     expect(zip.readAsStringSync(), 'ZIP!');
+  });
+
+  test('waits as long as Craig asks, then tries again', () async {
+    final craig = FakeCraig([job('complete')])
+      ..refusals = 1
+      ..retryAfter = '1';
+    final statuses = <String>[];
+    await fetch(craig, statuses: statuses);
+
+    expect(zip.readAsStringSync(), 'ZIP!');
+    expect(statuses, contains('Craig asked to wait (trying again in 1 s)'));
+    expect(craig.requests.take(2), [
+      'GET /api/v1/recordings/AbCdEf123456',
+      'GET /api/v1/recordings/AbCdEf123456',
+    ]);
+  });
+
+  test('a refusal without Retry-After asks for a minute', () async {
+    final craig = FakeCraig([])..refusals = 1;
+    await expectLater(
+      CraigClient(craig.client).info(link),
+      throwsA(
+        isA<CraigBusy>().having(
+          (e) => e.wait,
+          'wait',
+          const Duration(minutes: 1),
+        ),
+      ),
+    );
+  });
+
+  test('stops when cancelled while waiting for Craig', () async {
+    final craig = FakeCraig([job('complete')])
+      ..refusals = 1
+      ..retryAfter = '30';
+    final statuses = <String>[];
+    final watch = Stopwatch()..start();
+    await expectLater(
+      fetchCraigTracks(
+        CraigClient(craig.client),
+        link,
+        zip,
+        poll: Duration.zero,
+        onStatus: (status, _) => statuses.add(status),
+        cancelled: () => statuses.any((s) => s.startsWith('Craig asked')),
+      ),
+      throwsA(isA<CraigCancelled>()),
+    );
+    expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
+    expect(statuses.last, 'Craig asked to wait (trying again in 30 s)');
   });
 
   test('stops when cancelled', () async {

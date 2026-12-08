@@ -1,16 +1,27 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thoth/craig.dart';
+import 'package:thoth/craig_import.dart';
 import 'package:thoth/craig_import_dialog.dart';
+import 'package:thoth/job.dart';
+import 'package:thoth/library.dart';
+
+import 'fake_media_tools.dart';
 
 const url = 'https://craig.horse/rec/AbCdEf123456?key=k';
 
-CraigClient craigAnswering({bool live = false, String? error}) => CraigClient(
-  MockClient((_) async {
+CraigClient craigAnswering({
+  bool live = false,
+  String? error,
+  List<Uri>? asked,
+}) => CraigClient(
+  MockClient((req) async {
+    asked?.add(req.url);
     if (error != null) return http.Response(jsonEncode({'code': error}), 401);
     return http.Response(
       jsonEncode({
@@ -68,6 +79,7 @@ void main() {
     expect(find.text('This is not a Craig recording link'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'See $url');
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
     expect(find.text('2 tracks, 1:28'), findsOneWidget);
     final name = craigRecordingName(
@@ -96,5 +108,55 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('asks Craig once about a link typed a key at a time', (
+    tester,
+  ) async {
+    final asked = <Uri>[];
+    await openDialog(tester, craigAnswering(asked: asked));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    for (final key in ['k', 'ke', 'key']) {
+      await tester.enterText(
+        find.byType(TextField).first,
+        'https://craig.horse/rec/AbCdEf123456?key=$key',
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(asked, isEmpty);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(asked, hasLength(1));
+    expect(asked.single.queryParameters['key'], 'key');
+    expect(find.text('2 tracks, 1:28'), findsOneWidget);
+  });
+
+  test('craigImportEnding says what became of an import', () async {
+    final root = Directory.systemTemp.createTempSync('craig_ending_test');
+    addTearDown(() => root.deleteSync(recursive: true));
+    CraigImportJob importing(String name) => CraigImportJob(
+      library: Library(root),
+      link: (id: 'AbCdEf123456', key: 'k'),
+      folder: root,
+      outputStem: name,
+      media: FakeMediaTools(),
+      clientFactory: () => MockClient(
+        (_) async => http.Response(jsonEncode({'code': 'invalid_key'}), 401),
+      ),
+    );
+
+    final failed = importing('call');
+    await failed.run();
+    expect(failed.state, JobState.failed);
+    expect(craigImportEnding(failed), "Import failed: The link's key is wrong");
+
+    final cancelled = importing('call')..cancel();
+    await cancelled.run();
+    expect(craigImportEnding(cancelled), 'Import cancelled');
+
+    final done = importing('call')..state = JobState.done;
+    expect(craigImportEnding(done), 'Imported call');
   });
 }

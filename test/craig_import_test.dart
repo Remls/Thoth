@@ -102,9 +102,12 @@ void main() {
         }),
       ),
     );
+    final statuses = <String>[];
+    j.addListener(() => statuses.add(j.status));
     await j.run();
 
     expect(j.state, JobState.done, reason: j.error);
+    expect(statuses, contains('Mixing 2 tracks (0:10 of 0:10)'));
     expect(j.result!.path, p.join(folder.path, 'call.m4a'));
     expect(media.calls, contains('mix 1-a.opus+2-b.opus'));
     expect(j.result!.readAsStringSync(), 'b' * 10);

@@ -617,16 +617,20 @@ class _JobStatusLineState extends State<JobStatusLine> {
 }
 
 /// Shows [job]'s status in a dialog with a Cancel button until it ends.
+/// With [canHide], a Hide button and Back close the dialog while the job
+/// runs on. With [showElapsed], it also shows how long the job has run.
 Future<void> showJobProgress(
   BuildContext context,
   Job job, {
   required String title,
+  bool canHide = false,
+  bool showElapsed = false,
 }) {
   return showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (context) => PopScope(
-      canPop: false,
+      canPop: canHide,
       child: ListenableBuilder(
         listenable: job,
         builder: (context, _) {
@@ -644,16 +648,65 @@ Future<void> showJobProgress(
                 LinearProgressIndicator(value: job.progress),
                 const SizedBox(height: 12),
                 Text(job.status),
+                if (showElapsed) ...[const SizedBox(height: 4), _Elapsed(job)],
               ],
             ),
             actions: [
               TextButton(onPressed: job.cancel, child: const Text('Cancel')),
+              if (canHide)
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Hide'),
+                ),
             ],
           );
         },
       ),
     ),
   );
+}
+
+class _Elapsed extends StatefulWidget {
+  const _Elapsed(this.job);
+
+  final Job job;
+
+  @override
+  State<_Elapsed> createState() => _ElapsedState();
+}
+
+class _ElapsedState extends State<_Elapsed> {
+  late final Timer _tick = Timer.periodic(
+    const Duration(seconds: 1),
+    (_) => setState(() {}),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _tick;
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final started = widget.job.startedAt;
+    final seconds = started == null
+        ? 0.0
+        : DateTime.now().difference(started).inSeconds.toDouble();
+    return Text(
+      'Running for ${formatClock(seconds)}',
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
 }
 
 /// A coloured heading above a group of controls or statements.

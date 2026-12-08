@@ -612,6 +612,26 @@ class Session extends ChangeNotifier {
     return job;
   }
 
+  /// Why a Craig recording cannot be imported into [folder] as [stem], or
+  /// null when it can.
+  String? craigImportProblem(Directory folder, String stem) {
+    final String name;
+    try {
+      name = library.checkName(stem);
+    } on LibraryException catch (e) {
+      return e.message;
+    }
+    if (library.stemTaken(folder, name)) {
+      return 'A recording with that name already exists here';
+    }
+    if (craigImports.any(
+      (job) => job.folder.path == folder.path && job.outputStem.trim() == name,
+    )) {
+      return 'A recording with that name is already being imported here';
+    }
+    return null;
+  }
+
   /// Starts importing the Craig recording at [link] into [folder] as
   /// [outputStem].
   CraigImportJob startCraigImport(
@@ -627,9 +647,21 @@ class Session extends ChangeNotifier {
       media: media.fresh(),
       clientFactory: httpClient,
     );
-    _start(JobKind.craigImport, folder.path, job);
+    final planned = p.join(folder.path, '$outputStem.m4a');
+    _start(
+      JobKind.craigImport,
+      p.split(p.relative(planned, from: library.root.path)).join('/'),
+      job,
+    );
     return job;
   }
+
+  /// The Craig imports still running, oldest first.
+  List<CraigImportJob> get craigImports => [
+    for (final MapEntry(key: (kind, _, _), value: job) in _jobs.entries)
+      if (kind == JobKind.craigImport && job.state == JobState.running)
+        job as CraigImportJob,
+  ];
 
   /// Starts making [recording], an audio recording, into a video at
   /// [output] in the dark scheme [colors], with [subtitles] drawn in when

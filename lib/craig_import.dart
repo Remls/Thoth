@@ -10,6 +10,7 @@ import 'job.dart';
 import 'library.dart';
 import 'media_tools.dart';
 import 'recording_meta.dart';
+import 'srt.dart';
 
 final _trackNumber = RegExp(r'^(\d+)-');
 
@@ -61,7 +62,7 @@ class CraigImportJob extends Job {
     required this.outputStem,
     required this.media,
     super.clientFactory,
-    this.poll = const Duration(seconds: 2),
+    this.poll = const Duration(seconds: 5),
   }) {
     onCancel = media.cancel;
   }
@@ -127,7 +128,10 @@ class CraigImportJob extends Job {
         files,
         mixed,
         onTime: (seconds) => setStatus(
-          status,
+          longest > 0
+              ? '$status (${formatClock(min(seconds, longest))} of '
+                    '${formatClock(longest)})'
+              : status,
           progress: longest > 0 ? (seconds / longest).clamp(0, 1) : null,
         ),
       );

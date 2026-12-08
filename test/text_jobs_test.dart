@@ -129,8 +129,10 @@ void main() {
     test('applies overrides and names to the translation', () {
       final rec = touch('a.mp3');
       touch('.a/translation.srt', _srt);
-      touch('.a/speakers.json', '{"3": "Host"}');
-      touch('.a/speaker-overrides.json', '{"0:0": "3"}');
+      touch(
+        '.a/metadata.json',
+        '{"speakerNames": {"3": "Host"}, "speakerOverrides": {"0:0": "3"}}',
+      );
       expect(
         translatedTranscriptText(library, rec),
         'Host: one\nSpeaker 2: two\nplain',
@@ -141,7 +143,7 @@ void main() {
       final rec = touch('a.mp3');
       touch('.a/transcript.srt', _srt);
       expect(translatedTranscriptText(library, rec), isNull);
-      touch('.a/lang', 'en\n');
+      touch('.a/metadata.json', '{"lang": "en"}');
       expect(
         translatedTranscriptText(library, rec),
         'Speaker 1: one\nSpeaker 2: two\nplain',
@@ -152,7 +154,7 @@ void main() {
   test('translation sends the transcript and stores the result', () async {
     final rec = touch('a.mp3');
     touch('.a/transcript.srt', _srt);
-    touch('.a/lang', 'ja\n');
+    touch('.a/metadata.json', '{"lang": "ja"}');
     late (String, String?) sent;
     final job = TranslationJob(
       library: library,
@@ -185,7 +187,7 @@ void main() {
   test('a translation without subtitles fails and keeps the old one', () async {
     final rec = touch('a.mp3');
     touch('.a/transcript.srt', _srt);
-    touch('.a/lang', 'ja\n');
+    touch('.a/metadata.json', '{"lang": "ja"}');
     touch('.a/translation.srt', 'old\n');
     final job = TranslationJob(
       library: library,
@@ -208,7 +210,7 @@ void main() {
   test('a Japanese translation keeps its readings apart', () async {
     final rec = touch('a.mp3');
     touch('.a/transcript.srt', _srt);
-    touch('.a/lang', 'en\n');
+    touch('.a/metadata.json', '{"lang": "en"}');
     late (String, String?) sent;
     final job = TranslationJob(
       library: library,
@@ -250,7 +252,7 @@ void main() {
   test('translation sends the saved context note', () async {
     final rec = touch('a.mp3');
     touch('.a/transcript.srt', _srt);
-    touch('.a/lang', 'ja\n');
+    touch('.a/metadata.json', '{"lang": "ja"}');
     library.writeContext(rec, 'Two speakers.');
     late (String, String?) sent;
     final job = TranslationJob(
@@ -280,7 +282,7 @@ void main() {
     final rec = touch('a.mp3');
     touch('.a/transcript.srt', _srt);
     touch('.a/translation.srt', english);
-    touch('.a/lang', 'ja\n');
+    touch('.a/metadata.json', '{"lang": "ja"}');
     late (String, String?) sent;
     final job = TranslationJob(
       library: library,
@@ -318,7 +320,7 @@ void main() {
     const english = '1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: hello\n';
     final rec = touch('a.mp3');
     touch('.a/transcript.srt', _srt);
-    touch('.a/lang', 'ja\n');
+    touch('.a/metadata.json', '{"lang": "ja"}');
     final sent = <(String, String?)>[];
     final job = TranslationJob(
       library: library,
@@ -362,7 +364,7 @@ void main() {
   test('instructions go with each pass of a translation', () async {
     final rec = touch('a.mp3');
     touch('.a/transcript.srt', _srt);
-    touch('.a/lang', 'ja\n');
+    touch('.a/metadata.json', '{"lang": "ja"}');
     final sent = <String>[];
     final job = TranslationJob(
       library: library,
@@ -406,7 +408,7 @@ void main() {
     final rec = touch('a.mp3');
     touch('.a/transcript.srt', _srt);
     touch('.a/translation.srt', 'stale');
-    touch('.a/lang', 'en\n');
+    touch('.a/metadata.json', '{"lang": "en"}');
     late (String, String?) sent;
     final job = TranslationJob(
       library: library,
@@ -433,7 +435,7 @@ void main() {
   test('a summary in a new language translates first', () async {
     final rec = touch('a.mp3');
     touch('.a/transcript.srt', _srt);
-    touch('.a/lang', 'ja\n');
+    touch('.a/metadata.json', '{"lang": "ja"}');
     final prompts = <String>[];
     final job = SummaryJob(
       library: library,
@@ -465,7 +467,7 @@ void main() {
     () async {
       final rec = touch('a.mp3');
       touch('.a/transcript.srt', _srt);
-      touch('.a/lang', 'ja\n');
+      touch('.a/metadata.json', '{"lang": "ja"}');
       late (String, String?) sent;
       final job = SummaryJob(
         library: library,
@@ -584,7 +586,7 @@ void main() {
       touch('set/.a/transcript.srt', _srt);
       touch('set/b.mp3');
       touch('set/.b/transcript.srt', _srt);
-      touch('set/.b/lang', 'en\n');
+      touch('set/.b/metadata.json', '{"lang": "en"}');
       folder = Directory(p.join(root.path, 'set'));
       prompts = [];
       inputs = [];

@@ -1,9 +1,9 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
 import 'library.dart';
+import 'recording_meta.dart';
 import 'srt.dart';
 
 /// [name] when it is a plain, visible file name, else null.
@@ -21,12 +21,22 @@ class Note {
     this.image,
   });
 
-  factory Note.fromJson(Map<String, dynamic> json) => Note(
-    id: json['id'] as String,
-    time: (json['time'] as num).toDouble(),
-    text: json['text'] as String? ?? '',
-    image: _plainName(json['image'] as String?),
-  );
+  /// The note [json] describes, or null when it lacks a string `id` or a
+  /// numeric `time`.
+  static Note? tryParse(Object? json) {
+    if (json is! Map) return null;
+    final id = json['id'];
+    final time = json['time'];
+    final text = json['text'];
+    final image = json['image'];
+    if (id is! String || time is! num) return null;
+    return Note(
+      id: id,
+      time: time.toDouble(),
+      text: text is String ? text : '',
+      image: _plainName(image is String ? image : null),
+    );
+  }
 
   final String id;
 
@@ -59,36 +69,13 @@ class Note {
 String newNoteId() => DateTime.now().microsecondsSinceEpoch.toRadixString(36);
 
 /// The notes of [recording], ordered by time.
-List<Note> readNotes(Library library, File recording) {
-  final file = library.sidecarFile(recording, Sidecar.notes);
-  if (!file.existsSync()) return [];
-  try {
-    final decoded = jsonDecode(file.readAsStringSync());
-    if (decoded is! List) return [];
-    return [
-      for (final entry in decoded.cast<Map<String, dynamic>>())
-        Note.fromJson(entry),
-    ]..sort((a, b) => a.time.compareTo(b.time));
-  } on FormatException {
-    return [];
-  }
-}
+List<Note> readNotes(Library library, File recording) =>
+    readMeta(library, recording).notes;
 
 /// Stores [notes] for [recording], ordered by time. With no notes, the file
 /// is removed.
-void writeNotes(Library library, File recording, List<Note> notes) {
-  final file = library.sidecarFile(recording, Sidecar.notes);
-  if (notes.isEmpty) {
-    if (file.existsSync()) file.deleteSync();
-    return;
-  }
-  final sorted = [...notes]..sort((a, b) => a.time.compareTo(b.time));
-  file.parent.createSync(recursive: true);
-  file.writeAsStringSync(
-    const JsonEncoder.withIndent('  ')
-        .convert([for (final note in sorted) note.toJson()]),
-  );
-}
+void writeNotes(Library library, File recording, List<Note> notes) =>
+    updateMeta(library, recording, (m) => m.copyWith(notes: notes));
 
 /// The order a transcript is read in with its notes: each entry is a cue's
 /// index (an [int]) or a [Note]. A note comes after the cue it falls in, just

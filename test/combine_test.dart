@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:thoth/combine.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/notes.dart';
+import 'package:thoth/recording_meta.dart';
 import 'package:thoth/trash.dart';
 
 import 'fake_media_tools.dart';
@@ -58,9 +60,12 @@ void main() {
     if (transcript != null) touch('$dir/transcript.srt', _srt(transcript));
     if (translation != null) touch('$dir/translation.srt', _srt(translation));
     if (furigana != null) touch('$dir/furigana.srt', _srt(furigana));
-    if (lang != null) touch('$dir/lang', '$lang\n');
-    if (names != null) touch('$dir/speakers.json', names);
-    if (overrides != null) touch('$dir/speaker-overrides.json', overrides);
+    final meta = {
+      'lang': ?lang,
+      if (names != null) 'speakerNames': jsonDecode(names),
+      if (overrides != null) 'speakerOverrides': jsonDecode(overrides),
+    };
+    if (meta.isNotEmpty) touch('$dir/metadata.json', jsonEncode(meta));
     if (summary) touch('$dir/summary.md', 'summary');
     return CombinePart.load(library, file, seconds.toDouble());
   }
@@ -366,12 +371,11 @@ void main() {
           'Speaker 1: one\nSpeaker 2: two\nSpeaker 1: three\n',
         );
         expect(read('set/.talk/translation.srt'), contains('Speaker 1: tres'));
-        expect(read('set/.talk/lang'), 'ja\n');
-        expect(library.readStringMap(j.result!, Sidecar.speakers), {
-          '1': 'Host',
-        });
+        final meta = readMeta(library, j.result!);
+        expect(meta.lang, 'ja');
+        expect(meta.speakerNames, {'1': 'Host'});
+        expect(meta.speakerOverrides, isEmpty);
         expect(read('set/.talk/summary.md'), isNull);
-        expect(read('set/.talk/speaker-overrides.json'), isNull);
 
         expect(
           Directory(at('set'))

@@ -25,7 +25,6 @@ void main() {
     root = Directory.systemTemp.createTempSync('library_search_test');
     touch('set/a.mp3', 'audio');
     touch('set/.a/transcript.srt', _srt);
-    touch('set/.a/lang', 'dv\n');
     touch(
       'set/.a/translation.srt',
       '1\n00:00:01,000 --> 00:00:04,000\nThe budget\n',
@@ -35,8 +34,9 @@ void main() {
       '1\n00:00:01,000 --> 00:00:04,000\nbudget の話\n',
     );
     touch(
-      'set/.a/notes.json',
-      '[{"id": "n1", "time": 7.5, "text": "check the budget"}]',
+      'set/.a/metadata.json',
+      '{"lang": "dv", "notes": '
+          '[{"id": "n1", "time": 7.5, "text": "check the budget"}]}',
     );
     touch('loose.m4a', 'audio');
     touch(

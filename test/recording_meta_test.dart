@@ -1,0 +1,360 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:thoth/library.dart';
+import 'package:thoth/notes.dart';
+import 'package:thoth/recording_meta.dart';
+
+void main() {
+  late Directory root;
+  late Library library;
+  late File recording;
+
+  File metaFile() => library.sidecarFile(recording, Sidecar.metadata);
+
+  void writeRaw(Object content) {
+    metaFile()
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(content is String ? content : jsonEncode(content));
+  }
+
+  RecordingMeta read() => readMeta(library, recording);
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('recording_meta_test');
+    library = Library(root);
+    recording = File(p.join(root.path, 'a.mp3'))..writeAsStringSync('x');
+  });
+
+  tearDown(() => root.deleteSync(recursive: true));
+
+  void expectDefaults(RecordingMeta meta) {
+    expect(meta.version, metaVersion);
+    expect(meta.lang, isNull);
+    expect(meta.context, '');
+    expect(meta.speakerNames, isEmpty);
+    expect(meta.speakerOverrides, isEmpty);
+    expect(meta.notes, isEmpty);
+    expect(meta.unknown, isEmpty);
+    expect(meta.isEmpty, isTrue);
+  }
+
+  test('a missing file reads as the defaults', () {
+    expectDefaults(read());
+  });
+
+  test('a missing sidecar folder reads as the defaults', () {
+    expect(library.sidecarDir(recording).existsSync(), isFalse);
+    expectDefaults(read());
+  });
+
+  for (final (name, content) in [
+    ('empty', ''),
+    ('not JSON', '{"lang": "ja",'),
+    ('a list', '[1, 2]'),
+    ('a string', '"ja"'),
+    ('null', 'null'),
+  ]) {
+    test('a file that is $name reads as the defaults', () {
+      writeRaw(content);
+      expectDefaults(read());
+    });
+  }
+
+  test('a file that is not UTF-8 reads as the defaults', () {
+    metaFile()
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync([0x7b, 0xff, 0xfe, 0x7d]);
+    expectDefaults(read());
+  });
+
+  test('reads every key', () {
+    writeRaw({
+      'version': 1,
+      'lang': 'ja',
+      'context': '  A talk  ',
+      'speakerNames': {'1': 'Host'},
+      'speakerOverrides': {'3:0': '2'},
+      'notes': [
+        {'id': 'b', 'time': 20, 'text': 'later'},
+        {'id': 'a', 'time': 1.5, 'text': 'first', 'image': 'a.jpg'},
+      ],
+    });
+    final meta = read();
+    expect(meta.lang, 'ja');
+    expect(meta.context, 'A talk');
+    expect(meta.speakerNames, {'1': 'Host'});
+    expect(meta.speakerOverrides, {'3:0': '2'});
+    expect([for (final n in meta.notes) n.id], ['a', 'b']);
+    expect(meta.notes.first.time, 1.5);
+    expect(meta.notes.first.image, 'a.jpg');
+    expect(meta.unknown, isEmpty);
+  });
+
+  test('keys of the wrong type read as their defaults', () {
+    writeRaw({
+      'version': 'one',
+      'lang': 5,
+      'context': ['x'],
+      'speakerNames': 'Host',
+      'speakerOverrides': [1],
+      'notes': {'id': 'a'},
+    });
+    expectDefaults(read());
+  });
+
+  test('drops an invalid language code', () {
+    writeRaw({'lang': 'JA!'});
+    expect(read().lang, isNull);
+  });
+
+  test('drops map entries that are not strings', () {
+    writeRaw({
+      'speakerNames': {'1': 'Host', '2': 3, '3': null, '4': {}},
+    });
+    expect(read().speakerNames, {'1': 'Host'});
+  });
+
+  test('drops notes without a string id and numeric time', () {
+    writeRaw({
+      'notes': [
+        {'id': 'a', 'time': 1},
+        {'id': 2, 'time': 1},
+        {'id': 'c'},
+        {'id': 'd', 'time': '1'},
+        'note',
+        null,
+        {'id': 'e', 'time': 2, 'text': 7, 'image': '../x.jpg'},
+      ],
+    });
+    final notes = read().notes;
+    expect([for (final n in notes) n.id], ['a', 'e']);
+    expect(notes.last.text, '');
+    expect(notes.last.image, isNull);
+  });
+
+  test('keeps unknown keys through a write', () {
+    writeRaw({
+      'lang': 'ja',
+      'future': {'nested': true},
+      'list': [1, 2],
+    });
+    updateMeta(library, recording, (m) => m.copyWith(context: 'A talk'));
+    final json = jsonDecode(metaFile().readAsStringSync()) as Map;
+    expect(json['future'], {'nested': true});
+    expect(json['list'], [1, 2]);
+    expect(json['lang'], 'ja');
+    expect(json['context'], 'A talk');
+  });
+
+  test('keeps a newer version number', () {
+    writeRaw({'version': metaVersion + 1, 'lang': 'ja'});
+    expect(read().version, metaVersion + 1);
+    updateMeta(library, recording, (m) => m.copyWith(context: 'x'));
+    final json = jsonDecode(metaFile().readAsStringSync()) as Map;
+    expect(json['version'], metaVersion + 1);
+  });
+
+  test('writes the version and leaves out empty values', () {
+    updateMeta(library, recording, (m) => m.copyWith(lang: 'ja'));
+    expect(jsonDecode(metaFile().readAsStringSync()), {
+      'version': metaVersion,
+      'lang': 'ja',
+    });
+  });
+
+  test('writes indented JSON and leaves no partial file', () {
+    updateMeta(
+      library,
+      recording,
+      (m) => m.copyWith(speakerNames: {'1': 'Host'}),
+    );
+    expect(metaFile().readAsStringSync(), '''
+{
+  "version": 1,
+  "speakerNames": {
+    "1": "Host"
+  }
+}
+''');
+    expect(
+      [
+        for (final f in library.sidecarDir(recording).listSync())
+          p.basename(f.path),
+      ],
+      ['metadata.json'],
+    );
+  });
+
+  test('round-trips every key', () {
+    final notes = [
+      const Note(id: 'b', time: 9, text: 'two'),
+      const Note(id: 'a', time: 3, text: 'one', image: 'a.jpg'),
+    ];
+    updateMeta(
+      library,
+      recording,
+      (m) => m.copyWith(
+        lang: 'ko',
+        context: ' ctx ',
+        speakerNames: {'1': 'Host'},
+        speakerOverrides: {'0:1': '2'},
+        notes: notes,
+      ),
+    );
+    final meta = read();
+    expect(meta.lang, 'ko');
+    expect(meta.context, 'ctx');
+    expect(meta.speakerNames, {'1': 'Host'});
+    expect(meta.speakerOverrides, {'0:1': '2'});
+    expect([for (final n in meta.notes) n.id], ['a', 'b']);
+    expect(meta.notes.first.image, 'a.jpg');
+  });
+
+  test('an update keeps the keys it does not change', () {
+    updateMeta(library, recording, (m) => m.copyWith(lang: 'ja'));
+    updateMeta(
+      library,
+      recording,
+      (m) => m.copyWith(speakerNames: {'1': 'Host'}),
+    );
+    final meta = read();
+    expect(meta.lang, 'ja');
+    expect(meta.speakerNames, {'1': 'Host'});
+  });
+
+  test('removes the file when nothing is left', () {
+    updateMeta(library, recording, (m) => m.copyWith(context: 'x'));
+    expect(metaFile().existsSync(), isTrue);
+    updateMeta(library, recording, (m) => m.copyWith(context: ''));
+    expect(metaFile().existsSync(), isFalse);
+  });
+
+  test('keeps the file while unknown keys remain', () {
+    writeRaw({'future': 1, 'context': 'x'});
+    updateMeta(library, recording, (m) => m.copyWith(context: ''));
+    expect(jsonDecode(metaFile().readAsStringSync()), {
+      'future': 1,
+      'version': metaVersion,
+    });
+  });
+
+  test('an update over an unparseable file starts from the defaults', () {
+    writeRaw('{broken');
+    updateMeta(library, recording, (m) => m.copyWith(lang: 'ja'));
+    expect(jsonDecode(metaFile().readAsStringSync()), {
+      'version': metaVersion,
+      'lang': 'ja',
+    });
+  });
+
+  test('an update with nothing to store and no file writes nothing', () {
+    updateMeta(library, recording, (m) => m);
+    expect(library.sidecarDir(recording).existsSync(), isFalse);
+  });
+
+  group('migrateSidecars', () {
+    File old(String rel, String content) => File(p.join(root.path, rel))
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(content);
+
+    List<String> filesIn(String rel) => [
+      for (final f in Directory(p.join(root.path, rel)).listSync())
+        p.basename(f.path),
+    ]..sort();
+
+    test('moves every old file into metadata.json', () {
+      old('.a/lang', 'ja\n');
+      old('.a/context.txt', 'A talk\n');
+      old('.a/speakers.json', '{"1": "Host"}');
+      old('.a/speaker-overrides.json', '{"0:0": "2"}');
+      old('.a/notes.json', '[{"id": "n", "time": 3, "text": "hi"}]');
+      old('.a/transcript.srt', 'srt');
+      old('.a/notes/n.jpg', 'picture');
+
+      migrateSidecars(root.path);
+
+      expect(filesIn('.a'), ['metadata.json', 'notes', 'transcript.srt']);
+      final meta = read();
+      expect(meta.lang, 'ja');
+      expect(meta.context, 'A talk');
+      expect(meta.speakerNames, {'1': 'Host'});
+      expect(meta.speakerOverrides, {'0:0': '2'});
+      expect([for (final n in meta.notes) n.text], ['hi']);
+    });
+
+    test('keeps the values metadata.json already has', () {
+      writeRaw({
+        'lang': 'ko',
+        'speakerNames': {'1': 'Guest'},
+        'future': true,
+      });
+      old('.a/lang', 'ja\n');
+      old('.a/speakers.json', '{"1": "Host"}');
+      old('.a/context.txt', 'A talk');
+
+      migrateSidecars(root.path);
+
+      final meta = read();
+      expect(meta.lang, 'ko');
+      expect(meta.speakerNames, {'1': 'Guest'});
+      expect(meta.context, 'A talk');
+      expect(meta.unknown, {'future': true});
+      expect(filesIn('.a'), ['metadata.json']);
+    });
+
+    test('deletes unreadable old files and moves nothing from them', () {
+      old('.a/lang', 'NOT A CODE\n');
+      old('.a/speakers.json', 'not json');
+      old('.a/notes.json', '{"id": "n"}');
+      File(p.join(root.path, '.a/speaker-overrides.json'))
+          .writeAsBytesSync([0x7b, 0xff, 0x7d]);
+      old('.a/context.txt', 'kept');
+
+      migrateSidecars(root.path);
+
+      final meta = read();
+      expect(meta.lang, isNull);
+      expect(meta.speakerNames, isEmpty);
+      expect(meta.speakerOverrides, isEmpty);
+      expect(meta.notes, isEmpty);
+      expect(meta.context, 'kept');
+      expect(filesIn('.a'), ['metadata.json']);
+    });
+
+    test('old files with nothing in them leave no metadata.json', () {
+      old('.a/speakers.json', '{}');
+      old('.a/context.txt', '  \n');
+      migrateSidecars(root.path);
+      expect(Directory(p.join(root.path, '.a')).listSync(), isEmpty);
+    });
+
+    test('reaches folders and the trash', () {
+      old('set/.b/lang', 'ja\n');
+      old('.trash/1/.c/lang', 'ko\n');
+      migrateSidecars(root.path);
+      expect(filesIn('set/.b'), ['metadata.json']);
+      expect(filesIn('.trash/1/.c'), ['metadata.json']);
+    });
+
+    test('leaves files outside sidecar folders alone', () {
+      old('set/lang', 'ja\n');
+      old('set/notes.json', '[]');
+      migrateSidecars(root.path);
+      expect(filesIn('set'), ['lang', 'notes.json']);
+    });
+
+    test('does nothing for a library without old files', () {
+      old('.a/transcript.srt', 'srt');
+      migrateSidecars(root.path);
+      expect(filesIn('.a'), ['transcript.srt']);
+    });
+
+    test('does nothing for a missing library', () {
+      migrateSidecars(p.join(root.path, 'missing'));
+      expect(Directory(p.join(root.path, 'missing')).existsSync(), isFalse);
+    });
+  });
+}

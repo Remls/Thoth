@@ -6,13 +6,14 @@ import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/combine.dart';
-import 'package:thoth/notes.dart';
-import 'package:thoth/srt.dart';
 import 'package:thoth/durations.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/media_tools.dart';
+import 'package:thoth/notes.dart';
 import 'package:thoth/rechunk.dart';
+import 'package:thoth/recording_meta.dart';
+import 'package:thoth/srt.dart';
 import 'package:thoth/transcription_job.dart';
 import 'package:thoth/trash.dart';
 
@@ -269,8 +270,10 @@ void main() {
           'set/.talk/translation.srt',
           srt([(1, 'Speaker 1: A1'), (9, 'Speaker 2: A2')]),
         );
-        touch('set/.talk/speakers.json', '{"1": "Host"}');
-        touch('set/.talk/lang', 'ja\n');
+        touch(
+          'set/.talk/metadata.json',
+          '{"lang": "ja", "speakerNames": {"1": "Host"}}',
+        );
         touch('set/.talk/summary.md', 'old summary');
         touch(
           'set/.talk_2/transcript.srt',
@@ -289,8 +292,10 @@ void main() {
           srt([(0, 'Speaker 2: ビ1'), (10, 'Speaker 2: ビ2')]),
         );
         library.writeContext(a, 'A boat trip.');
-        touch('set/.talk_2/speakers.json', '{"2": "Host"}');
-        touch('set/.talk_2/lang', 'ja\n');
+        touch(
+          'set/.talk_2/metadata.json',
+          '{"lang": "ja", "speakerNames": {"2": "Host"}}',
+        );
         writeNotes(library, a, const [Note(id: 'n1', time: 4, text: 'early')]);
         writeNotes(library, File(at('set/talk_2.mp3')), const [
           Note(id: 'n2', time: 11, text: 'late'),
@@ -323,9 +328,9 @@ void main() {
           read('set/.talk_1/transcript.txt'),
           'Speaker 1: a1\nSpeaker 2: a2\n',
         );
-        expect(read('set/.talk_2/lang'), 'ja\n');
+        expect(library.langOf(File(at('set/talk_2.mp3'))), 'ja');
         for (final chunk in j.chunks) {
-          expect(library.readStringMap(chunk, Sidecar.speakers), {'1': 'Host'});
+          expect(readMeta(library, chunk).speakerNames, {'1': 'Host'});
           expect(library.summaryFile(chunk, 'en').existsSync(), isFalse);
           expect(library.contextOf(chunk), 'A boat trip.');
         }

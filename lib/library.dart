@@ -1,9 +1,9 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
 import 'languages.dart';
+import 'recording_meta.dart';
 
 const audioExts = {
   '.mp3',
@@ -34,16 +34,12 @@ const videoExts = {
 enum Sidecar {
   transcriptSrt('transcript.srt'),
   transcriptTxt('transcript.txt'),
-  lang('lang'),
   furigana('furigana.srt'),
-  speakers('speakers.json'),
-  overrides('speaker-overrides.json'),
-  notes('notes.json'),
-  context('context.txt'),
   playbackVideo('playback.mkv'),
   playbackSound('playback.m4a'),
   transcriptionAudio('transcription.opus'),
-  transcriptionAudioInfo('transcription.json');
+  transcriptionAudioInfo('transcription.json'),
+  metadata('metadata.json');
 
   const Sidecar(this.fileName);
 
@@ -237,46 +233,16 @@ class Library {
     });
   }
 
-  String langOf(File recording) {
-    final f = sidecarFile(recording, Sidecar.lang);
-    if (f.existsSync()) {
-      final code = f.readAsStringSync().trim();
-      if (isValidLangCode(code)) return code;
-    }
-    return defaultLang;
-  }
+  String langOf(File recording) =>
+      readMeta(this, recording).lang ?? defaultLang;
 
   /// The user's note about [recording] for the model, or empty when none.
-  String contextOf(File recording) {
-    final f = sidecarFile(recording, Sidecar.context);
-    return f.existsSync() ? f.readAsStringSync().trim() : '';
-  }
+  String contextOf(File recording) => readMeta(this, recording).context;
 
   /// Saves [text] as the note about [recording], or removes the note when
   /// [text] is blank.
-  void writeContext(File recording, String text) {
-    final f = sidecarFile(recording, Sidecar.context);
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) {
-      if (f.existsSync()) f.deleteSync();
-      return;
-    }
-    f.parent.createSync(recursive: true);
-    f.writeAsStringSync('$trimmed\n');
-  }
-
-  /// A sidecar JSON object of string values, or empty when absent or invalid.
-  Map<String, String> readStringMap(File recording, Sidecar key) {
-    final f = sidecarFile(recording, key);
-    if (!f.existsSync()) return {};
-    try {
-      final d = jsonDecode(f.readAsStringSync());
-      if (d is Map) return d.map((k, v) => MapEntry('$k', '$v'));
-    } on FormatException {
-      // Falls through to empty.
-    }
-    return {};
-  }
+  void writeContext(File recording, String text) =>
+      updateMeta(this, recording, (m) => m.copyWith(context: text));
 
   File? recordingAt(String relPath) {
     final f = File(p.joinAll([root.path, ...relPath.split('/')]));

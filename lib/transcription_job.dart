@@ -9,6 +9,7 @@ import 'gemini.dart';
 import 'job.dart';
 import 'languages.dart';
 import 'library.dart';
+import 'recording_meta.dart';
 import 'media_tools.dart';
 import 'progress_text.dart';
 import 'prompts.dart';
@@ -368,9 +369,7 @@ Future<void> transcribeRecording(
     library
         .sidecarFile(recording, Sidecar.transcriptTxt)
         .writeAsStringSync(srtToPlaintext(srt));
-    library
-        .sidecarFile(recording, Sidecar.lang)
-        .writeAsStringSync('${language.code}\n');
+    updateMeta(library, recording, (m) => m.copyWith(lang: language.code));
     saved?.clear();
   } finally {
     if (piece != null && piece.existsSync()) piece.deleteSync();

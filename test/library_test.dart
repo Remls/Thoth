@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -76,26 +77,12 @@ void main() {
   test('langOf reads the lang sidecar and defaults to dv', () {
     final rec = touch('a.mp3');
     expect(library.langOf(rec), 'dv');
-    touch('.a/lang', 'ja\n');
+    touch('.a/metadata.json', '{"lang": "ja"}');
     expect(library.langOf(rec), 'ja');
-    touch('.a/lang', 'xx\n');
+    touch('.a/metadata.json', '{"lang": "xx"}');
     expect(library.langOf(rec), 'xx');
-    touch('.a/lang', 'X1\n');
+    touch('.a/metadata.json', '{"lang": "X1"}');
     expect(library.langOf(rec), 'dv');
-  });
-
-  test('readStringMap returns an empty map for absent or invalid JSON', () {
-    final rec = touch('a.mp3');
-    expect(library.readStringMap(rec, Sidecar.speakers), isEmpty);
-    touch('.a/speakers.json', '{"1": "Name", "2": 3}');
-    expect(library.readStringMap(rec, Sidecar.speakers), {
-      '1': 'Name',
-      '2': '3',
-    });
-    touch('.a/speakers.json', 'not json');
-    expect(library.readStringMap(rec, Sidecar.speakers), isEmpty);
-    touch('.a/speakers.json', '[1, 2]');
-    expect(library.readStringMap(rec, Sidecar.speakers), isEmpty);
   });
 
   test('recordingAt resolves a relative path to an existing recording', () {
@@ -106,11 +93,11 @@ void main() {
 
   test('the context note is saved trimmed and removed when blank', () {
     final rec = touch('a.mp3');
-    final file = library.sidecarFile(rec, Sidecar.context);
+    final file = library.sidecarFile(rec, Sidecar.metadata);
     expect(library.contextOf(rec), '');
 
     library.writeContext(rec, '  Two speakers.\n');
-    expect(file.readAsStringSync(), 'Two speakers.\n');
+    expect(jsonDecode(file.readAsStringSync())['context'], 'Two speakers.');
     expect(library.contextOf(rec), 'Two speakers.');
 
     library.writeContext(rec, '   ');

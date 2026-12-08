@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import 'languages.dart';
 import 'library.dart';
+import 'recording_meta.dart';
 import 'srt.dart';
 import 'temporary_files.dart';
 import 'trash.dart';
@@ -320,6 +321,7 @@ RestoreResult restoreBackup(
       }
       progress.add(entry.size);
     }
+    migrateSidecars(root.path);
     progress.finish();
     return RestoreResult(
       added: added,

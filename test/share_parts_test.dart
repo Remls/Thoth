@@ -107,8 +107,10 @@ void main() {
   test('text files carry speaker names and manual changes', () {
     touch('lib/set/.My talk/transcript.srt', _srt);
     touch('lib/set/.My talk/translation.ja.srt', _srt);
-    touch('lib/set/.My talk/speakers.json', '{"1": "Host"}');
-    touch('lib/set/.My talk/speaker-overrides.json', '{"1:0": "1"}');
+    touch(
+      'lib/set/.My talk/metadata.json',
+      '{"speakerNames": {"1": "Host"}, "speakerOverrides": {"1:0": "1"}}',
+    );
 
     final transcript = build(ShareKind.transcript, format: ShareFormat.text);
     expect(p.basename(transcript.file!.path), 'My talk.txt');

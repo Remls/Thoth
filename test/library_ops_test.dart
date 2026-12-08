@@ -74,7 +74,7 @@ void main() {
 
     test('picks a free name when the stem is taken', () async {
       touch('talk.mp3');
-      touch('.talk (2)/lang');
+      touch('.talk (2)/metadata.json');
       final source = File(p.join(outside.path, 'cached'))
         ..writeAsStringSync('audio');
       final imported = await library.importFile(source, null, name: 'talk.m4a');
@@ -167,7 +167,7 @@ void main() {
 
     test('holds a whole folder and restores it', () {
       touch('set/rec.mp3');
-      touch('set/.rec/lang');
+      touch('set/.rec/metadata.json');
       touch('set/.summary-flat.md');
       trash.trashFolder(Directory(at('set')));
 
@@ -178,7 +178,7 @@ void main() {
 
       library.createFolder('set');
       expect(trash.restore(item).path, at('set (2)'));
-      expect(exists('set (2)/.rec/lang'), isTrue);
+      expect(exists('set (2)/.rec/metadata.json'), isTrue);
       expect(exists('set (2)/.summary-flat.md'), isTrue);
     });
 

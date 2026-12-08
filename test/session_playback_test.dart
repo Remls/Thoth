@@ -8,9 +8,10 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/library.dart';
+import 'package:thoth/recording_meta.dart';
 import 'package:thoth/session.dart';
-import 'package:thoth/text_jobs.dart';
 import 'package:thoth/settings.dart';
+import 'package:thoth/text_jobs.dart';
 
 import 'fake_media_tools.dart';
 import 'fake_playback.dart';
@@ -149,22 +150,17 @@ void main() {
         'transcript.srt',
         'transcript.txt',
         'furigana.srt',
-        'speaker-overrides.json',
-        'speakers.json',
-        'lang',
         'translation.srt',
         'translation.ja.srt',
         'furigana.ja.srt',
         'summary.ja.md',
       ]) {
-        File(p.join(dir.path, name)).writeAsStringSync(
-          name == 'lang'
-              ? 'ja\n'
-              : name.endsWith('.json')
-              ? '{}'
-              : srt,
-        );
+        File(p.join(dir.path, name)).writeAsStringSync(srt);
       }
+      File(p.join(dir.path, 'metadata.json')).writeAsStringSync(
+        '{"lang": "ja", "speakerNames": {"1": "Host"}, '
+        '"speakerOverrides": {"0:0": "2"}}',
+      );
       await session.open(library.describe(r.file));
       session.showTranslation('ja');
 
@@ -180,10 +176,11 @@ void main() {
       expect(session.recording!.hasTranscript, isFalse);
       expect(session.cues, isEmpty);
       expect([for (final f in dir.listSync()) p.basename(f.path)]..sort(), [
-        'lang',
-        'speakers.json',
+        'metadata.json',
         'translation.srt',
       ]);
+      expect(readMeta(library, r.file).speakerNames, {'1': 'Host'});
+      expect(readMeta(library, r.file).speakerOverrides, isEmpty);
       expect(session.recording!.lang, 'ja');
     },
   );

@@ -13,6 +13,7 @@ import 'job.dart';
 import 'language_lookup.dart';
 import 'languages.dart';
 import 'library.dart';
+import 'recording_meta.dart';
 import 'media_tools.dart';
 import 'share_video.dart';
 import 'notes.dart';
@@ -266,9 +267,10 @@ class Session extends ChangeNotifier {
         : const [];
     final summaryFile = library.summaryFile(file, summaryLang);
     summary = summaryFile.existsSync() ? summaryFile.readAsStringSync() : null;
-    speakerNames = library.readStringMap(file, Sidecar.speakers);
-    speakerOverrides = library.readStringMap(file, Sidecar.overrides);
-    notes = readNotes(library, file);
+    final meta = readMeta(library, file);
+    speakerNames = meta.speakerNames;
+    speakerOverrides = meta.speakerOverrides;
+    notes = meta.notes;
     _updateActive(player.position);
   }
 
@@ -397,7 +399,6 @@ class Session extends ChangeNotifier {
           Sidecar.transcriptSrt,
           Sidecar.transcriptTxt,
           Sidecar.furigana,
-          Sidecar.overrides,
         ])
           library.sidecarFile(file, key),
       ],
@@ -410,6 +411,9 @@ class Session extends ChangeNotifier {
     };
     for (final f in files) {
       if (f.existsSync()) f.deleteSync();
+    }
+    if (kind == JobKind.transcribe) {
+      updateMeta(library, file, (m) => m.copyWith(speakerOverrides: {}));
     }
     _jobs.remove((kind, open.relPath, lang));
     recording = library.describe(file);

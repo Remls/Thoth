@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -79,10 +80,10 @@ void main() {
       'set/.long/transcript.srt',
       '1\n00:00:01,000 --> 00:00:02,000\nދިވެހި\n',
     );
-    touch(source, 'set/.long/speakers.json', '{"1": "Name"}');
+    touch(source, 'set/.long/metadata.json', '{"speakerNames": {"1": "Name"}}');
     touch(source, 'set/.summary-flat.md', 'flat');
     touch(source, 'loose.m4a', 'loose audio');
-    touch(source, '.loose/lang', 'ja\n');
+    touch(source, '.loose/metadata.json', '{"lang": "ja"}');
     touch(source, '.trash/1-0/old.mp3', 'trashed');
     touch(source, '.DS_Store', 'junk');
 
@@ -105,10 +106,13 @@ void main() {
       read(target, 'set/.long/transcript.srt'),
       '1\n00:00:01,000 --> 00:00:02,000\nދިވެހި\n',
     );
-    expect(read(target, 'set/.long/speakers.json'), '{"1": "Name"}');
+    expect(
+      read(target, 'set/.long/metadata.json'),
+      '{"speakerNames": {"1": "Name"}}',
+    );
     expect(read(target, 'set/.summary-flat.md'), 'flat');
     expect(read(target, 'loose.m4a'), 'loose audio');
-    expect(read(target, '.loose/lang'), 'ja\n');
+    expect(read(target, '.loose/metadata.json'), '{"lang": "ja"}');
     expect(Directory(p.join(target.path, '.trash')).existsSync(), isFalse);
     expect(read(target, '.DS_Store'), isNull);
   });
@@ -134,7 +138,7 @@ void main() {
     touch(target, 'set/a.mp3', 'current audio');
     touch(target, 'old/b.mp3');
     touch(target, 'loose.mp3');
-    touch(target, '.loose/lang', 'en\n');
+    touch(target, '.loose/metadata.json', '{"lang": "en"}');
 
     final result = restore(RestoreMode.replace);
     expect(result.added, 1);
@@ -148,7 +152,7 @@ void main() {
   test('a zip of a whole audios folder is unwrapped on request', () {
     writeZip({
       'audios/set/a.mp3': 'audio',
-      'audios/set/.a/lang': 'ko\n',
+      'audios/set/.a/metadata.json': '{"lang": "ko"}',
       'audios/.gitkeep': '',
       '__MACOSX/audios/set/._a.mp3': 'resource fork',
       'audios/set/.DS_Store': 'junk',
@@ -156,18 +160,37 @@ void main() {
     final result = restore();
     expect(result.added, 2);
     expect(read(target, 'set/a.mp3'), 'audio');
-    expect(read(target, 'set/.a/lang'), 'ko\n');
+    expect(read(target, 'set/.a/metadata.json'), '{"lang": "ko"}');
     expect(Directory(p.join(target.path, 'audios')).existsSync(), isFalse);
     expect(Directory(p.join(target.path, '__MACOSX')).existsSync(), isFalse);
   });
 
+  test('files from older versions are moved into metadata.json', () {
+    writeZip({
+      'a.mp3': 'audio',
+      '.a/lang': 'ko\n',
+      '.a/speakers.json': '{"1": "Host"}',
+    });
+    restore();
+    expect(read(target, '.a/lang'), isNull);
+    expect(read(target, '.a/speakers.json'), isNull);
+    expect(jsonDecode(read(target, '.a/metadata.json')!), {
+      'version': 1,
+      'lang': 'ko',
+      'speakerNames': {'1': 'Host'},
+    });
+  });
+
   test('a zip of a whole audios folder can be kept as a folder', () {
-    writeZip({'audios/a.mp3': 'audio', 'audios/.a/lang': 'ko\n'});
+    writeZip({
+      'audios/a.mp3': 'audio',
+      'audios/.a/metadata.json': '{"lang": "ko"}',
+    });
     expect(hasWrapperFolder(zipPath), isTrue);
     final result = restore(RestoreMode.merge, false);
     expect(result.added, 2);
     expect(read(target, 'audios/a.mp3'), 'audio');
-    expect(read(target, 'audios/.a/lang'), 'ko\n');
+    expect(read(target, 'audios/.a/metadata.json'), '{"lang": "ko"}');
   });
 
   test('a zip with files beside the audios folder has no wrapper', () {
@@ -182,17 +205,17 @@ void main() {
     final library = Library(source);
     final recording = touch(source, 'set/talk.mp4', 'video');
     touch(source, 'set/.talk/transcript.srt', 'srt');
-    touch(source, 'set/.talk/notes.json', '[]');
+    touch(source, 'set/.talk/metadata.json', '{"notes": []}');
     touch(source, 'set/.talk/notes/n1.jpg', 'picture');
     touch(source, 'set/.talk/.DS_Store', 'junk');
     touch(source, 'set/other.mp3', 'not included');
-    touch(source, 'set/.other/lang', 'en\n');
+    touch(source, 'set/.other/metadata.json', '{"lang": "en"}');
     touch(source, 'set/.summary-flat.md', 'not included');
 
     expect(recordingArchiveFiles(library, recording).length, 4);
     createRecordingZip(source.path, recording.path, zipPath, (_, _) {});
     expect(zipEntries(), [
-      '.talk/notes.json',
+      '.talk/metadata.json',
       '.talk/notes/n1.jpg',
       '.talk/transcript.srt',
       'talk.mp4',
@@ -236,7 +259,7 @@ void main() {
 
   test('zips carry a language list that is merged, not restored', () {
     final recording = touch(source, 'talk.mp3', 'audio');
-    touch(source, '.talk/lang', 'ta\n');
+    touch(source, '.talk/metadata.json', '{"lang": "ta"}');
     const list = '[{"code": "ta", "name": "Tamil", "script": "Tamil"}]';
     createRecordingZip(
       source.path,
@@ -245,7 +268,11 @@ void main() {
       (_, _) {},
       languages: list,
     );
-    expect(zipEntries(), ['.languages.json', '.talk/lang', 'talk.mp3']);
+    expect(zipEntries(), [
+      '.languages.json',
+      '.talk/metadata.json',
+      'talk.mp3',
+    ]);
 
     touch(target, '.languages.json', 'local list');
     final result = restore();

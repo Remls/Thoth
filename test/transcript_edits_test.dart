@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:thoth/library.dart';
+import 'package:thoth/recording_meta.dart';
 import 'package:thoth/srt.dart';
 import 'package:thoth/transcript_edits.dart';
 
@@ -34,7 +35,7 @@ void main() {
   tearDown(() => root.deleteSync(recursive: true));
 
   Map<String, String> overrides() =>
-      library.readStringMap(recording, Sidecar.overrides);
+      readMeta(library, recording).speakerOverrides;
 
   Map<String, int> counts() => speakerLineCounts(parseSrt(_srt), overrides());
 
@@ -75,14 +76,14 @@ void main() {
   test('speaker names are stored and removed', () {
     editor.setSpeakerName('1', '  Host ');
     editor.setSpeakerName('2', 'Guest');
-    expect(library.readStringMap(recording, Sidecar.speakers), {
+    expect(readMeta(library, recording).speakerNames, {
       '1': 'Host',
       '2': 'Guest',
     });
     editor.setSpeakerName('1', '');
-    expect(library.readStringMap(recording, Sidecar.speakers), {'2': 'Guest'});
+    expect(readMeta(library, recording).speakerNames, {'2': 'Guest'});
     editor.setSpeakerName('2', ' ');
-    expect(sidecar(Sidecar.speakers).existsSync(), isFalse);
+    expect(sidecar(Sidecar.metadata).existsSync(), isFalse);
   });
 
   test('a line can be given to another speaker and back', () {
@@ -128,7 +129,7 @@ void main() {
   test('reset drops every manual change', () {
     editor.mergeSpeakers('2', '1');
     editor.resetSpeakerChanges();
-    expect(sidecar(Sidecar.overrides).existsSync(), isFalse);
+    expect(sidecar(Sidecar.metadata).existsSync(), isFalse);
     expect(counts(), {'1': 2, '2': 1});
   });
 

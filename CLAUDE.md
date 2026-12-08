@@ -53,7 +53,7 @@ State is plain `ChangeNotifier` objects.
 - `Playback` (`playback.dart`) is the player interface. `MediaSessionPlayback` (`media_session.dart`) plays audio files with `JustAudioPlayback` and videos, picture and sound together, with `VideoPlayback` (`video_playback.dart`), and shows them in the system media session through `PlaybackHandler` (`audio_service`).
 - `playbackSource` (`playback_source.dart`) checks a recording's codecs with ffprobe. A file Android cannot play gets a converted copy in its sidecar folder, made once and left out of backups and zips.
 - `Settings` wraps `SharedPreferences` and the Keystore-backed secrets.
-- `Library` (`library.dart`) is the on-disk layout. Sidecar paths go through `sidecarDir()` and `sidecarFile()`, and per-language files through `translationFile()`, `translationFuriganaFile()` and `summaryFile()`. Do not build them by hand.
+- `Library` (`library.dart`) is the on-disk layout. Sidecar paths go through `sidecarDir()` and `sidecarFile()`, and per-language files through `translationFile()`, `translationFuriganaFile()` and `summaryFile()`. Do not build them by hand. `metadata.json` is read and written only through `readMeta()` and `updateMeta()` (`recording_meta.dart`).
 - `LanguageList` (`languages.dart`) is the user's language list, stored in `<library>/.languages.json`. Direction, font size and prompt notes come from it. Do not hardcode language checks elsewhere.
 - Jobs extend `Job` (`job.dart`): a status line, streamed output, cancel.
 - Pickers and action lists are bottom sheets built from `showSheet`, `SheetBody` and `SheetOption` (`sheet.dart`). Overflow menus use `MenuButton` (`menu.dart`).
@@ -67,20 +67,44 @@ audios/
   <folder>/
     <name>.mp3
     .<name>/
-      transcript.srt  transcript.txt  lang  furigana.srt
+      metadata.json
+      transcript.srt  transcript.txt  furigana.srt
       translation.srt  translation.<code>.srt  furigana.<code>.srt
       summary.md  summary.<code>.md
-      speakers.json  speaker-overrides.json
-      notes.json  notes/<id>.jpg  context.txt
+      notes/<id>.jpg
       playback.mkv or playback.m4a
     .summary-flat.md  .summary-hier.md
   .languages.json
   .trash/
 ```
 
-Folders are one level deep. `lang` absent means `dv`. `furigana.srt` is the transcript with readings in Aozora ruby notation (`｜漢字《かんじ》`), written only for Japanese transcripts that have readings. `transcript.srt` stays plain.
+Folders are one level deep. `furigana.srt` is the transcript with readings in Aozora ruby notation (`｜漢字《かんじ》`), written only for Japanese transcripts that have readings. `transcript.srt` stays plain.
 
-Translations and summaries are per language. English stays in `translation.srt` and `summary.md`, and other languages go in `translation.<code>.srt` and `summary.<code>.md`. A Japanese translation keeps its readings in `furigana.ja.srt`. `context.txt` is the user's note about the recording, sent with the transcription, translation and summary prompts along with the file name.
+`metadata.json` holds the recording's small values, two-space indented:
+
+```json
+{
+  "version": 1,
+  "lang": "ja",
+  "context": "A note about the recording",
+  "speakerNames": {"1": "Name"},
+  "speakerOverrides": {"3:0": "2"},
+  "notes": [{"id": "abc", "time": 12.5, "text": "…", "image": "abc.jpg"}]
+}
+```
+
+- `version` is `metaVersion`. A higher number read from the file is kept.
+- `lang` is the transcript's language. Absent means `dv`.
+- `context` is the user's note about the recording, sent with the transcription, translation and summary prompts along with the file name.
+- `speakerNames` maps a speaker number to the name the user gave it.
+- `speakerOverrides` maps `"<cue>:<line>"` to the speaker the user moved that line to.
+- `notes` are the notes in the recording, ordered by time. Pictures sit in `notes/`.
+
+Every key is optional and empty values are left out. The file is deleted when nothing is left. Reads never throw: a missing or unparseable file, or a key of the wrong type, reads as the default, and bad map entries, bad notes and invalid language codes are dropped. Unknown keys are kept through writes. Writes go to `.metadata.tmp.json` and are renamed into place.
+
+Older versions kept these values in `lang`, `context.txt`, `speakers.json`, `speaker-overrides.json` and `notes.json`. `migrateSidecars()` moves them into `metadata.json` at every launch and at the end of every restore, keeping values `metadata.json` already has, then deletes the old files.
+
+Translations and summaries are per language. English stays in `translation.srt` and `summary.md`, and other languages go in `translation.<code>.srt` and `summary.<code>.md`. A Japanese translation keeps its readings in `furigana.ja.srt`.
 
 A translation into a language other than English reads `translation.srt` when the recording is not English and has one, with the transcript after it as a reference (`withOriginal()`). Otherwise it reads the transcript. The empty Translation panel's "English first" button and the New translation dialog's "Translate to English first" checkbox write `translation.srt` in the same job before the target. Summaries that translate first follow the same rule and never add an English pass.
 

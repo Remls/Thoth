@@ -17,6 +17,7 @@ import 'media_session.dart';
 import 'media_tools.dart';
 import 'pip.dart';
 import 'playback.dart';
+import 'recording_meta.dart';
 import 'session.dart';
 import 'settings.dart';
 import 'settings_screen.dart';
@@ -41,6 +42,7 @@ Future<void> main() async {
   );
   final base = await getApplicationDocumentsDirectory();
   final library = Library(Directory(p.join(base.path, 'audios')));
+  migrateSidecars(library.root.path);
   final prefs = await SharedPreferences.getInstance();
   final settings = await Settings.load(prefs, const KeystoreSecretStore());
   final session = Session(

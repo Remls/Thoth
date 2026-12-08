@@ -123,7 +123,7 @@ void main() {
       '1\n00:00:05,000 --> 00:00:10,000\nSpeaker 1: one\nSpeaker 2: two\n',
     );
     expect(sidecar(Sidecar.transcriptTxt), 'Speaker 1: one\nSpeaker 2: two\n');
-    expect(sidecar(Sidecar.lang), 'ja\n');
+    expect(library.langOf(recording.file), 'ja');
     expect(calls.last, 'DELETE /v1beta/files/abc');
   });
 

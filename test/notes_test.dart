@@ -52,15 +52,18 @@ void main() {
     expect(notes.last.image, isNull);
 
     writeNotes(library, recording, const []);
-    expect(library.sidecarFile(recording, Sidecar.notes).existsSync(), isFalse);
+    expect(
+      library.sidecarFile(recording, Sidecar.metadata).existsSync(),
+      isFalse,
+    );
 
-    sidecar('notes.json', 'not json');
+    sidecar('metadata.json', 'not json');
     expect(readNotes(library, recording), isEmpty);
   });
 
   test('a picture name that is not a plain file name is dropped', () {
     Note note(String image) =>
-        Note.fromJson({'id': 'n', 'time': 1, 'text': '', 'image': image});
+        Note.tryParse({'id': 'n', 'time': 1, 'text': '', 'image': image})!;
     expect(note('n.jpg').image, 'n.jpg');
     for (final bad in ['../../x', 'a/b.jpg', '.hidden', '/abs.jpg', '..']) {
       expect(note(bad).image, isNull, reason: bad);
@@ -88,7 +91,7 @@ void main() {
 
   test('the summary input carries notes in place', () {
     sidecar('translation.srt', _srt);
-    sidecar('speakers.json', '{"1": "Host"}');
+    sidecar('metadata.json', '{"speakerNames": {"1": "Host"}}');
     writeNotes(library, recording, const [
       Note(id: 'a', time: 12, text: 'They mean the\nnew office.'),
       Note(id: 'b', time: 75, text: '  '),

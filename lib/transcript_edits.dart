@@ -1,7 +1,7 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'library.dart';
+import 'recording_meta.dart';
 import 'srt.dart';
 
 String _timestamp(double seconds) {
@@ -82,15 +82,15 @@ class TranscriptEditor {
 
   List<Cue> _read(File srt) => parseSrt(srt.readAsStringSync());
 
-  void _writeMap(Sidecar key, Map<String, String> map) {
-    final file = library.sidecarFile(recording, key);
-    if (map.isEmpty) {
-      if (file.existsSync()) file.deleteSync();
-      return;
-    }
-    file.parent.createSync(recursive: true);
-    file.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(map));
-  }
+  Map<String, String> _overrides() => {
+    ...readMeta(library, recording).speakerOverrides,
+  };
+
+  void _writeOverrides(Map<String, String> overrides) => updateMeta(
+    library,
+    recording,
+    (m) => m.copyWith(speakerOverrides: overrides),
+  );
 
   /// Replaces the text of line [item] of cue [cue] in the transcript, or in
   /// the translation into [translation] when given. Editing the transcript
@@ -126,14 +126,14 @@ class TranscriptEditor {
 
   /// Names [speaker] for this recording. An empty name removes it.
   void setSpeakerName(String speaker, String rawName) {
-    final names = library.readStringMap(recording, Sidecar.speakers);
+    final names = {...readMeta(library, recording).speakerNames};
     final name = rawName.trim();
     if (name.isEmpty) {
       names.remove(speaker);
     } else {
       names[speaker] = name;
     }
-    _writeMap(Sidecar.speakers, names);
+    updateMeta(library, recording, (m) => m.copyWith(speakerNames: names));
   }
 
   void _setOverride(
@@ -153,19 +153,19 @@ class TranscriptEditor {
   /// Assigns line [item] of cue [cue] to [speaker].
   void setLineSpeaker(int cue, int item, String speaker) {
     final cues = _cues(Sidecar.transcriptSrt);
-    final overrides = library.readStringMap(recording, Sidecar.overrides);
+    final overrides = _overrides();
     _setOverride(cues, overrides, cue, item, speaker);
-    _writeMap(Sidecar.overrides, overrides);
+    _writeOverrides(overrides);
   }
 
   /// Assigns each of [lines], (cue, item) pairs, to [speaker].
   void setLinesSpeaker(Iterable<(int, int)> lines, String speaker) {
     final cues = _cues(Sidecar.transcriptSrt);
-    final overrides = library.readStringMap(recording, Sidecar.overrides);
+    final overrides = _overrides();
     for (final (cue, item) in lines) {
       _setOverride(cues, overrides, cue, item, speaker);
     }
-    _writeMap(Sidecar.overrides, overrides);
+    _writeOverrides(overrides);
   }
 
   /// Reassigns lines according to [mapping], from current speaker to new
@@ -177,14 +177,14 @@ class TranscriptEditor {
     int fromItem = 0,
   }) {
     final cues = _cues(Sidecar.transcriptSrt);
-    final overrides = library.readStringMap(recording, Sidecar.overrides);
+    final overrides = _overrides();
     for (var c = fromCue; c < cues.length; c++) {
       for (var i = c == fromCue ? fromItem : 0; i < cues[c].items.length; i++) {
         final target = mapping[effectiveSpeaker(cues, overrides, c, i)];
         if (target != null) _setOverride(cues, overrides, c, i, target);
       }
     }
-    _writeMap(Sidecar.overrides, overrides);
+    _writeOverrides(overrides);
   }
 
   /// Gives every line of [a] to [b] and every line of [b] to [a].
@@ -194,7 +194,7 @@ class TranscriptEditor {
   void mergeSpeakers(String from, String into) => remapSpeakers({from: into});
 
   /// Drops every manual speaker change, back to the transcript's own labels.
-  void resetSpeakerChanges() => _writeMap(Sidecar.overrides, {});
+  void resetSpeakerChanges() => _writeOverrides({});
 
   /// Removes [lines], each a (cue, item) pair, from the transcript, every
   /// translation and the readings. A cue left with no lines is removed.
@@ -226,8 +226,8 @@ class TranscriptEditor {
       file.writeAsStringSync(formatSrt(cues));
     }
 
-    final overrides = library.readStringMap(recording, Sidecar.overrides);
-    _writeMap(Sidecar.overrides, {
+    final overrides = _overrides();
+    _writeOverrides({
       for (final MapEntry(:key, :value) in overrides.entries)
         ?moved[key]: value,
     });

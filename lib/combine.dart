@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -8,6 +7,7 @@ import 'languages.dart';
 import 'library.dart';
 import 'media_tools.dart';
 import 'notes.dart';
+import 'recording_meta.dart';
 import 'rechunk.dart';
 import 'srt.dart';
 import 'transcript_edits.dart';
@@ -36,10 +36,11 @@ class CombinePart {
       return srt.existsSync() ? parseSrt(srt.readAsStringSync()) : null;
     }
 
+    final meta = readMeta(library, file);
     return CombinePart(
       file: file,
       duration: duration,
-      lang: library.langOf(file),
+      lang: meta.lang ?? defaultLang,
       transcript: cues(Sidecar.transcriptSrt),
       translations: {
         for (final lang in library.translationLangs(file))
@@ -55,11 +56,11 @@ class CombinePart {
             ),
       },
       furigana: cues(Sidecar.furigana),
-      names: library.readStringMap(file, Sidecar.speakers),
-      overrides: library.readStringMap(file, Sidecar.overrides),
+      names: meta.speakerNames,
+      overrides: meta.speakerOverrides,
       hasSummary: library.summaryLangs(file).isNotEmpty,
-      notes: readNotes(library, file),
-      context: library.contextOf(file),
+      notes: meta.notes,
+      context: meta.context,
     );
   }
 
@@ -537,7 +538,6 @@ class CombineJob extends Job {
       if (transcript != null) {
         write(Sidecar.transcriptSrt, transcript);
         write(Sidecar.transcriptTxt, srtToPlaintext(transcript));
-        write(Sidecar.lang, '${parts.first.lang}\n');
       }
       for (final MapEntry(key: lang, value: srt) in translations.entries) {
         library.translationFile(target, lang).writeAsStringSync(srt);
@@ -546,15 +546,17 @@ class CombineJob extends Job {
           in translationFurigana.entries) {
         library.translationFuriganaFile(target, lang).writeAsStringSync(srt);
       }
-      library.writeContext(target, context);
       if (furigana != null) write(Sidecar.furigana, furigana);
-      if (names.isNotEmpty) {
-        write(
-          Sidecar.speakers,
-          const JsonEncoder.withIndent('  ').convert(names),
-        );
-      }
-      writeNotes(library, target, notes);
+      updateMeta(
+        library,
+        target,
+        (m) => m.copyWith(
+          lang: transcript == null ? null : parts.first.lang,
+          context: context,
+          speakerNames: names,
+          notes: notes,
+        ),
+      );
       claimNoteImages(library, target, notes, pictures);
       result = target;
     } finally {

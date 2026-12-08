@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -8,6 +7,7 @@ import 'job.dart';
 import 'library.dart';
 import 'media_tools.dart';
 import 'notes.dart';
+import 'recording_meta.dart';
 import 'srt.dart';
 import 'transcript_edits.dart';
 import 'trash.dart';
@@ -361,13 +361,6 @@ class RechunkJob extends Job {
       final srt = formatSrt(transcript);
       write(Sidecar.transcriptSrt, srt);
       write(Sidecar.transcriptTxt, srtToPlaintext(srt));
-      write(Sidecar.lang, '${carry.lang}\n');
-      if (carry.names.isNotEmpty) {
-        write(
-          Sidecar.speakers,
-          const JsonEncoder.withIndent('  ').convert(carry.names),
-        );
-      }
     }
     for (final MapEntry(key: lang, value: cues) in carry.translations.entries) {
       final translation = cuesBetween(cues, start, end);
@@ -386,11 +379,19 @@ class RechunkJob extends Job {
             .writeAsStringSync(formatSrt(readings));
       }
     }
-    library.writeContext(chunk, carry.context);
     final furigana = cuesBetween(carry.furigana ?? const [], start, end);
     if (furigana.isNotEmpty) write(Sidecar.furigana, formatSrt(furigana));
     final notes = notesBetween(carry.notes, start, end);
-    writeNotes(library, chunk, notes);
+    updateMeta(
+      library,
+      chunk,
+      (m) => m.copyWith(
+        lang: transcript.isEmpty ? null : carry.lang,
+        context: carry.context,
+        speakerNames: transcript.isEmpty ? null : carry.names,
+        notes: notes,
+      ),
+    );
     claimNoteImages(library, chunk, notes, pictures);
   }
 }

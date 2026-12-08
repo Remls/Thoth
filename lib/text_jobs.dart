@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'job.dart';
 import 'languages.dart';
 import 'library.dart';
+import 'recording_meta.dart';
 import 'media_tools.dart';
 import 'notes.dart';
 import 'prompts.dart';
@@ -26,8 +27,9 @@ String? speakerLines(
 }) {
   if (!srt.existsSync()) return null;
   final cues = parseSrt(srt.readAsStringSync());
-  final overrides = library.readStringMap(recording, Sidecar.overrides);
-  final names = library.readStringMap(recording, Sidecar.speakers);
+  final meta = readMeta(library, recording);
+  final overrides = meta.speakerOverrides;
+  final names = meta.speakerNames;
   final lines = <String>[];
   for (final row in transcriptRows(cues, notes)) {
     if (row is Note) {

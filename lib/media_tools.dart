@@ -55,7 +55,7 @@ List<Silence> parseSilences(String log, {double? end}) {
 /// The loudness under which [FfmpegMediaTools.mix] counts a track as silent.
 const trackSilenceNoise = '-40dB';
 
-/// The filters that clean up speech before transcription.
+/// The filters that clean up speech.
 const speechFilter = 'highpass=f=80,dynaudnorm';
 
 /// The filter graph that mixes as many inputs as there are [silenceFiles],

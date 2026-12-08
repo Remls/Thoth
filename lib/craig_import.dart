@@ -56,8 +56,8 @@ List<File> extractCraigTracks(File zip, Directory into) {
 }
 
 /// Downloads the separate tracks of the Craig recording at [link] and mixes
-/// them into `<outputStem>.opus` in [folder], ready to transcribe as it is, with
-/// each track's speech times.
+/// them into `<outputStem>.opus` in [folder] as speech, with each track's
+/// speech times.
 class CraigImportJob extends Job {
   CraigImportJob({
     required this.library,
@@ -116,6 +116,7 @@ class CraigImportJob extends Job {
 
       setStatus('Unpacking the tracks');
       final files = extractCraigTracks(zip, tracksDir);
+      zip.deleteSync();
       if (files.isEmpty) {
         throw const JobFailure('The download from Craig has no tracks');
       }

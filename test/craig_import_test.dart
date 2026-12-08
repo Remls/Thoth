@@ -103,11 +103,16 @@ void main() {
       ),
     );
     final statuses = <String>[];
-    j.addListener(() => statuses.add(j.status));
+    List<String>? whileMixing;
+    j.addListener(() {
+      statuses.add(j.status);
+      if (j.status.startsWith('Mixing')) whileMixing ??= filesIn(folder);
+    });
     await j.run();
 
     expect(j.state, JobState.done, reason: j.error);
     expect(statuses, contains('Mixing 2 tracks (0:10 of 0:10)'));
+    expect(whileMixing, ['.call.craig.tmp']);
     expect(j.result!.path, p.join(folder.path, 'call.opus'));
     expect(media.calls, contains('mix speech 1-a.opus+2-b.opus'));
     expect(j.result!.readAsStringSync(), 'b' * 10);

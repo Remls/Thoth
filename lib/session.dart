@@ -647,7 +647,7 @@ class Session extends ChangeNotifier {
       media: media.fresh(),
       clientFactory: httpClient,
     );
-    final planned = p.join(folder.path, '$outputStem.m4a');
+    final planned = p.join(folder.path, '$outputStem$craigImportExt');
     _start(
       JobKind.craigImport,
       p.split(p.relative(planned, from: library.root.path)).join('/'),

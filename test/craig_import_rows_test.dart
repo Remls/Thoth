@@ -106,7 +106,7 @@ void main() {
     await pumpEventQueue();
 
     expect(session.craigImports, [job]);
-    expect(session.jobFor(JobKind.craigImport, 'calls/call.m4a'), job);
+    expect(session.jobFor(JobKind.craigImport, 'calls/call.opus'), job);
     expect(session.folderBusy(Directory(p.join(root.path, 'calls'))), isTrue);
 
     answer.complete(http.Response('', 500));

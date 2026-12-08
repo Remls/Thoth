@@ -423,6 +423,16 @@ void main() {
       );
     });
 
+    test('mixFilter for speech cleans up the mix', () {
+      expect(
+        mixFilter(['/t/0.txt'], speech: true),
+        '[0:a]silencedetect=noise=-40dB:d=0.5,'
+        'ametadata=mode=print:file=/t/0.txt[s0];'
+        '[s0]amix=inputs=1:duration=longest:normalize=0,'
+        'alimiter=limit=0.95:level=0,highpass=f=80,dynaudnorm',
+      );
+    });
+
     test('audio up to 15 minutes is one part', () {
       expect(planParts(900, const []), [0]);
     });

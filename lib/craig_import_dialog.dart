@@ -169,7 +169,7 @@ class _CraigLinkDialogState extends State<_CraigLinkDialog> {
               textCapitalization: .sentences,
               decoration: InputDecoration(
                 labelText: 'Name',
-                suffixText: '.m4a',
+                suffixText: craigImportExt,
                 suffixStyle: theme.textTheme.bodyLarge?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),

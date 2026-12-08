@@ -55,9 +55,13 @@ List<Silence> parseSilences(String log, {double? end}) {
 /// The loudness under which [FfmpegMediaTools.mix] counts a track as silent.
 const trackSilenceNoise = '-40dB';
 
+/// The filters that clean up speech before transcription.
+const speechFilter = 'highpass=f=80,dynaudnorm';
+
 /// The filter graph that mixes as many inputs as there are [silenceFiles],
-/// printing each input's silences to its file.
-String mixFilter(List<String> silenceFiles) {
+/// printing each input's silences to its file, then applies [speechFilter]
+/// when [speech] is set.
+String mixFilter(List<String> silenceFiles, {bool speech = false}) {
   final n = silenceFiles.length;
   return [
     for (var i = 0; i < n; i++)
@@ -65,7 +69,8 @@ String mixFilter(List<String> silenceFiles) {
           'ametadata=mode=print:file=${silenceFiles[i]}[s$i]',
     '${[for (var i = 0; i < n; i++) '[s$i]'].join()}'
         'amix=inputs=$n:duration=longest:normalize=0,'
-        'alimiter=limit=0.95:level=0',
+        'alimiter=limit=0.95:level=0'
+        '${speech ? ',$speechFilter' : ''}',
   ].join(';');
 }
 
@@ -155,12 +160,15 @@ abstract class MediaTools {
 
   /// Plays the sound of [inputs] over each other, all from their start, into
   /// [output] as AAC, as long as the longest. Each keeps its own volume, and
-  /// peaks where they add up are limited. [onTime] gets how many seconds are
-  /// written. Returns each input's silences, in the order of [inputs]. A
-  /// silence that lasts to the end of an input ends at infinity.
+  /// peaks where they add up are limited. With [speech], the output goes
+  /// through [speechFilter] into mono 48 kHz Opus at 30 kbps.
+  /// [onTime] gets how many seconds are written. Returns each input's
+  /// silences, in the order of [inputs]. A silence that lasts to the end of
+  /// an input ends at infinity.
   Future<List<List<Silence>>> mix(
     List<File> inputs,
     File output, {
+    bool speech = false,
     void Function(double seconds)? onTime,
   });
 
@@ -304,7 +312,7 @@ class FfmpegMediaTools implements MediaTools {
         '-map',
         '0:a:0',
         '-af',
-        'highpass=f=80,loudnorm,silencedetect=noise=-35dB:d=0.5',
+        '$speechFilter,silencedetect=noise=-35dB:d=0.5',
         '-ac',
         '1',
         '-ar',
@@ -434,6 +442,7 @@ class FfmpegMediaTools implements MediaTools {
   Future<List<List<Silence>>> mix(
     List<File> inputs,
     File output, {
+    bool speech = false,
     void Function(double seconds)? onTime,
   }) async {
     final dir = Directory.systemTemp.createTempSync('mix');
@@ -445,12 +454,25 @@ class FfmpegMediaTools implements MediaTools {
         [
           for (final input in inputs) ...['-i', input.path],
           '-filter_complex',
-          mixFilter([for (final f in files) f.path]),
+          mixFilter([for (final f in files) f.path], speech: speech),
           '-vn',
-          '-c:a',
-          'aac',
-          '-b:a',
-          '128k',
+          if (speech) ...[
+            '-ac',
+            '1',
+            '-ar',
+            '48000',
+            '-c:a',
+            'libopus',
+            '-b:a',
+            '30k',
+            '-vbr',
+            'constrained',
+          ] else ...[
+            '-c:a',
+            'aac',
+            '-b:a',
+            '128k',
+          ],
           output.path,
         ],
         'mixing',

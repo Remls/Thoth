@@ -14,6 +14,9 @@ import 'srt.dart';
 
 final _trackNumber = RegExp(r'^(\d+)-');
 
+/// The extension of a recording imported from Craig.
+const craigImportExt = '.opus';
+
 /// Extracts the sound files at the top of the zip at [zip] into [into], in
 /// order of the track number that starts their names. Other entries are
 /// skipped.
@@ -53,7 +56,8 @@ List<File> extractCraigTracks(File zip, Directory into) {
 }
 
 /// Downloads the separate tracks of the Craig recording at [link] and mixes
-/// them into `<outputStem>.m4a` in [folder], with each track's speech times.
+/// them into `<outputStem>.opus` in [folder], ready to transcribe as it is, with
+/// each track's speech times.
 class CraigImportJob extends Job {
   CraigImportJob({
     required this.library,
@@ -94,7 +98,7 @@ class CraigImportJob extends Job {
 
     final zip = File(p.join(folder.path, '.$stem.craig.tmp.zip'));
     final tracksDir = Directory(p.join(folder.path, '.$stem.craig.tmp'));
-    final mixed = File(p.join(folder.path, '.$stem.craig.tmp.m4a'));
+    final mixed = File(p.join(folder.path, '.$stem.craig.tmp$craigImportExt'));
     try {
       final CraigInfo info;
       try {
@@ -127,6 +131,7 @@ class CraigImportJob extends Job {
       final silences = await media.mix(
         files,
         mixed,
+        speech: true,
         onTime: (seconds) => setStatus(
           longest > 0
               ? '$status (${formatClock(min(seconds, longest))} of '
@@ -136,7 +141,9 @@ class CraigImportJob extends Job {
         ),
       );
 
-      final target = mixed.renameSync(p.join(folder.path, '$stem.m4a'));
+      final target = mixed.renameSync(
+        p.join(folder.path, '$stem$craigImportExt'),
+      );
       updateMeta(
         library,
         target,

@@ -92,9 +92,13 @@ class FakeMediaTools implements MediaTools {
   Future<List<List<Silence>>> mix(
     List<File> inputs,
     File output, {
+    bool speech = false,
     void Function(double seconds)? onTime,
   }) async {
-    _record('mix ${inputs.map((f) => p.basename(f.path)).join('+')}');
+    _record(
+      'mix${speech ? ' speech' : ''} '
+      '${inputs.map((f) => p.basename(f.path)).join('+')}',
+    );
     final texts = [for (final f in inputs) f.readAsStringSync()];
     final longest = texts.reduce((a, b) => b.length > a.length ? b : a);
     onTime?.call(longest.length.toDouble());

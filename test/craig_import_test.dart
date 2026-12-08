@@ -108,8 +108,8 @@ void main() {
 
     expect(j.state, JobState.done, reason: j.error);
     expect(statuses, contains('Mixing 2 tracks (0:10 of 0:10)'));
-    expect(j.result!.path, p.join(folder.path, 'call.m4a'));
-    expect(media.calls, contains('mix 1-a.opus+2-b.opus'));
+    expect(j.result!.path, p.join(folder.path, 'call.opus'));
+    expect(media.calls, contains('mix speech 1-a.opus+2-b.opus'));
     expect(j.result!.readAsStringSync(), 'b' * 10);
     final tracks = readMeta(library, j.result!).tracks;
     expect(
@@ -119,7 +119,7 @@ void main() {
         '2-b': <Span>[],
       },
     );
-    expect(filesIn(folder), ['.call', 'call.m4a']);
+    expect(filesIn(folder), ['.call', 'call.opus']);
   });
 
   test('refuses a name already taken before asking Craig', () async {

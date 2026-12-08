@@ -208,6 +208,28 @@ void main() {
     expect(notesBetween(notes, 0, 10).single.id, 'a');
   });
 
+  test('tracksBetween cuts speech at the stretch and rebases it', () {
+    const tracks = [
+      Track(
+        name: '1-a',
+        speech: [(start: 2, end: 6), (start: 8, end: 14), (start: 20, end: 22)],
+      ),
+      Track(name: '2-b', speech: [(start: 0, end: 1)]),
+    ];
+    final middle = tracksBetween(tracks, 5, 10);
+    expect(
+      {for (final t in middle) t.name: t.speech},
+      {
+        '1-a': [(start: 0.0, end: 1.0), (start: 3.0, end: 5.0)],
+        '2-b': <Span>[],
+      },
+    );
+    expect(tracksBetween(tracks, 10, null).first.speech, [
+      (start: 0.0, end: 4.0),
+      (start: 10.0, end: 12.0),
+    ]);
+  });
+
   group('rechunk', () {
     RechunkJob job(File recording, {double target = 10, double max = 15}) {
       return RechunkJob(
@@ -371,6 +393,29 @@ void main() {
             .where((n) => n.contains('tmp')),
         isEmpty,
       );
+    });
+
+    test('tracks are cut at the chunk points', () async {
+      final rec = touch('long.m4a', 'a' * 20);
+      updateMeta(
+        library,
+        rec,
+        (m) => m.copyWith(
+          tracks: const [
+            Track(name: '1-a', speech: [(start: 8, end: 12)]),
+          ],
+        ),
+      );
+      final j = job(rec);
+      await j.run();
+
+      expect(j.state, JobState.done, reason: j.error);
+      expect(readMeta(library, j.chunks[0]).tracks.single.speech, [
+        (start: 8.0, end: 10.0),
+      ]);
+      expect(readMeta(library, j.chunks[1]).tracks.single.speech, [
+        (start: 0.0, end: 2.0),
+      ]);
     });
 
     test('a family with only some transcripts is refused', () async {

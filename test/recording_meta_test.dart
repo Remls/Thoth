@@ -37,6 +37,7 @@ void main() {
     expect(meta.speakerNames, isEmpty);
     expect(meta.speakerOverrides, isEmpty);
     expect(meta.notes, isEmpty);
+    expect(meta.tracks, isEmpty);
     expect(meta.unknown, isEmpty);
     expect(meta.isEmpty, isTrue);
   }
@@ -101,6 +102,7 @@ void main() {
       'speakerNames': 'Host',
       'speakerOverrides': [1],
       'notes': {'id': 'a'},
+      'tracks': {'name': 'a'},
     });
     expectDefaults(read());
   });
@@ -133,6 +135,66 @@ void main() {
     expect([for (final n in notes) n.id], ['a', 'e']);
     expect(notes.last.text, '');
     expect(notes.last.image, isNull);
+  });
+
+  test('reads tracks, dropping bad ones and bad speech pairs', () {
+    writeRaw({
+      'tracks': [
+        {
+          'name': '1-a',
+          'speech': [
+            [20, 25.5],
+            [0, 5],
+            [7, 7],
+            [9, 8],
+            [1],
+            ['1', 2],
+            [1, 2, 3],
+            null,
+          ],
+        },
+        {'name': '2-b'},
+        {'name': '3-c', 'speech': 'x'},
+        {'name': ''},
+        {'name': 4},
+        'track',
+      ],
+    });
+    final tracks = read().tracks;
+    expect([for (final t in tracks) t.name], ['1-a', '2-b', '3-c']);
+    expect(tracks[0].speech, [
+      (start: 0.0, end: 5.0),
+      (start: 20.0, end: 25.5),
+    ]);
+    expect(tracks[1].speech, isEmpty);
+    expect(tracks[2].speech, isEmpty);
+  });
+
+  test('writes tracks to the hundredth and leaves out empty speech', () {
+    updateMeta(
+      library,
+      recording,
+      (m) => m.copyWith(
+        tracks: const [
+          Track(
+            name: '1-a',
+            speech: [(start: 0, end: 5.004), (start: 20.126, end: 31)],
+          ),
+          Track(name: '2-b'),
+        ],
+      ),
+    );
+    expect(jsonDecode(metaFile().readAsStringSync())['tracks'], [
+      {
+        'name': '1-a',
+        'speech': [
+          [0, 5],
+          [20.13, 31],
+        ],
+      },
+      {'name': '2-b'},
+    ]);
+    expect(read().tracks.first.speech.last, (start: 20.13, end: 31.0));
   });
 
   test('keeps unknown keys through a write', () {

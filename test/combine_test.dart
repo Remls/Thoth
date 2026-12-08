@@ -374,6 +374,71 @@ void main() {
     );
   });
 
+  group('tracks', () {
+    test('speechAround is what lies between the silences', () {
+      expect(
+        speechAround(const [
+          (start: 0, end: 2),
+          (start: 5, end: 7),
+          (start: 9, end: double.infinity),
+        ], 12),
+        [(start: 2.0, end: 5.0), (start: 7.0, end: 9.0)],
+      );
+      expect(speechAround(const [(start: 3, end: 4)], 6), [
+        (start: 0.0, end: 3.0),
+        (start: 4.0, end: 6.0),
+      ]);
+      expect(speechAround(const [], 5), [(start: 0.0, end: 5.0)]);
+      expect(speechAround(const [(start: 1, end: 5.005)], 5.01), [
+        (start: 0.0, end: 1.0),
+      ]);
+    });
+
+    test('joinSpans joins spans that touch or overlap', () {
+      expect(
+        joinSpans(const [
+          (start: 6, end: 8),
+          (start: 0, end: 2),
+          (start: 2, end: 3),
+          (start: 7, end: 9),
+        ]),
+        [(start: 0.0, end: 3.0), (start: 6.0, end: 9.0)],
+      );
+    });
+
+    test('mixedTracks keeps tracks a part already has', () {
+      final a = part('1-a.flac', 10);
+      final b = CombinePart(
+        file: File(at('b.m4a')),
+        duration: 10,
+        lang: 'dv',
+        transcript: null,
+        names: const {},
+        overrides: const {},
+        hasSummary: false,
+        tracks: const [
+          Track(name: '2-x', speech: [(start: 1, end: 2)]),
+          Track(name: '3-y'),
+        ],
+      );
+      final tracks = mixedTracks(
+        [a, b],
+        [
+          const [(start: 4, end: double.infinity)],
+          const [],
+        ],
+      );
+      expect(
+        {for (final t in tracks) t.name: t.speech},
+        {
+          '1-a': [(start: 0.0, end: 4.0)],
+          '2-x': [(start: 1.0, end: 2.0)],
+          '3-y': <Span>[],
+        },
+      );
+    });
+  });
+
   group('CombineJob', () {
     CombineJob job(List<CombinePart> parts, String name) {
       return CombineJob(
@@ -584,6 +649,8 @@ void main() {
       writeNotes(library, a.file, const [Note(id: 'n1', time: 4, text: 'one')]);
       writeNotes(library, b.file, const [Note(id: 'n2', time: 2, text: 'two')]);
       library.writeContext(a.file, 'A call.');
+      media.silencesByName['1-a.flac'] = [(start: 2, end: 6)];
+      media.silencesByName['2-b.flac'] = [(start: 10, end: double.infinity)];
       final parts = [
         CombinePart.load(library, a.file, 8),
         CombinePart.load(library, b.file, 12),
@@ -614,9 +681,55 @@ void main() {
       expect(meta.speakerNames, isEmpty);
       expect(meta.context, 'A call.');
       expect(meta.notes.map((n) => (n.id, n.time)), [('n2', 2.0), ('n1', 4.0)]);
+      expect(
+        {for (final t in meta.tracks) t.name: t.speech},
+        {
+          '1-a': [(start: 0.0, end: 2.0), (start: 6.0, end: 8.0)],
+          '2-b': [(start: 0.0, end: 10.0)],
+        },
+      );
       expect(read('set/1-a.flac'), isNull);
       expect(read('set/2-b.flac'), isNull);
       expect(Trash(library).items(), hasLength(2));
+    });
+
+    test('joining moves each part\'s tracks to where it starts', () async {
+      final a = part('a.m4a', 10);
+      final b = part('b.m4a', 5);
+      updateMeta(
+        library,
+        a.file,
+        (m) => m.copyWith(
+          tracks: const [
+            Track(name: '1-x', speech: [(start: 8, end: 10)]),
+            Track(name: '2-y', speech: [(start: 1, end: 2)]),
+          ],
+        ),
+      );
+      updateMeta(
+        library,
+        b.file,
+        (m) => m.copyWith(
+          tracks: const [
+            Track(name: '1-x', speech: [(start: 0, end: 3)]),
+          ],
+        ),
+      );
+      final j = job([
+        CombinePart.load(library, a.file, 10),
+        CombinePart.load(library, b.file, 5),
+      ], 'ab');
+      await j.run();
+
+      expect(j.state, JobState.done, reason: j.error);
+      final tracks = readMeta(library, j.result!).tracks;
+      expect(
+        {for (final t in tracks) t.name: t.speech},
+        {
+          '1-x': [(start: 8.0, end: 13.0)],
+          '2-y': [(start: 1.0, end: 2.0)],
+        },
+      );
     });
 
     test('mixing refuses a video', () async {

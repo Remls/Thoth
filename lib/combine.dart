@@ -28,6 +28,7 @@ class CombinePart {
     required this.overrides,
     required this.hasSummary,
     this.notes = const [],
+    this.tracks = const [],
     this.context = '',
   });
 
@@ -61,6 +62,7 @@ class CombinePart {
       overrides: meta.speakerOverrides,
       hasSummary: library.summaryLangs(file).isNotEmpty,
       notes: meta.notes,
+      tracks: meta.tracks,
       context: meta.context,
     );
   }
@@ -84,6 +86,9 @@ class CombinePart {
   /// Whether it has a summary in any language.
   final bool hasSummary;
   final List<Note> notes;
+
+  /// The separate recordings this one was mixed from.
+  final List<Track> tracks;
 
   /// The user's note about the recording for the model, or empty.
   final String context;
@@ -360,6 +365,69 @@ List<Note> mergeNotes(List<CombinePart> parts) {
   ];
 }
 
+/// The parts' tracks as one list, each moved to its part's start. Tracks
+/// with the same name are joined.
+List<Track> mergeTracks(List<CombinePart> parts) {
+  final offsets = partOffsets(parts);
+  final speech = <String, List<Span>>{};
+  for (final (n, part) in parts.indexed) {
+    for (final track in part.tracks) {
+      (speech[track.name] ??= []).addAll([
+        for (final s in track.speech)
+          (start: s.start + offsets[n], end: s.end + offsets[n]),
+      ]);
+    }
+  }
+  return [
+    for (final MapEntry(:key, :value) in speech.entries)
+      Track(name: key, speech: joinSpans(value)),
+  ];
+}
+
+/// [spans] ordered by start, with those that touch or overlap joined.
+List<Span> joinSpans(List<Span> spans) {
+  final sorted = [...spans]..sort((a, b) => a.start.compareTo(b.start));
+  final out = <Span>[];
+  for (final s in sorted) {
+    if (out.isNotEmpty && s.start <= out.last.end) {
+      out.last = (start: out.last.start, end: max(out.last.end, s.end));
+    } else {
+      out.add(s);
+    }
+  }
+  return out;
+}
+
+/// The stretches of a track [length] seconds long that fall outside
+/// [silences]. Stretches shorter than a hundredth of a second are left out.
+List<Span> speechAround(List<Silence> silences, double length) {
+  final out = <Span>[];
+  var at = 0.0;
+  void add(double end) {
+    if (end - at >= 0.01) out.add((start: at, end: end));
+  }
+
+  for (final s in silences) {
+    add(min(s.start, length));
+    at = max(at, min(s.end, length));
+  }
+  add(length);
+  return out;
+}
+
+/// The tracks of a recording mixed from [parts], given the [silences]
+/// mixing found in each. A part that has tracks of its own brings those.
+List<Track> mixedTracks(
+  List<CombinePart> parts,
+  List<List<Silence>> silences,
+) => [
+  for (final (n, part) in parts.indexed)
+    if (part.tracks.isNotEmpty)
+      ...part.tracks
+    else
+      Track(name: part.name, speech: speechAround(silences[n], part.duration)),
+];
+
 /// The parts' transcripts (or translations) as one, with timestamps shifted
 /// to each part's start and speakers renumbered through [mapping]. Manual
 /// speaker changes are written into the labels.
@@ -564,11 +632,12 @@ class CombineJob extends Job {
     final pictures = Directory(p.join(folder.path, '.$stem.combine.notes.tmp'));
     try {
       final mixing = mode == CombineMode.mix;
+      final List<Track> tracks;
       if (mixing) {
         final longest = parts.map((part) => part.duration).reduce(max);
         final status = 'Mixing ${parts.length} recordings';
         setStatus(status, progress: 0);
-        await media.mix(
+        final silences = await media.mix(
           [for (final part in parts) part.file],
           joined,
           onTime: (seconds) => setStatus(
@@ -576,9 +645,11 @@ class CombineJob extends Job {
             progress: longest > 0 ? (seconds / longest).clamp(0, 1) : null,
           ),
         );
+        tracks = mixedTracks(parts, silences);
       } else {
         setStatus('Joining ${parts.length} recordings');
         await media.concat([for (final part in parts) part.file], joined);
+        tracks = mergeTracks(parts);
       }
 
       final transcripts = !mixing && hasTranscripts(parts);
@@ -644,6 +715,7 @@ class CombineJob extends Job {
           context: context,
           speakerNames: names,
           notes: notes,
+          tracks: tracks,
         ),
       );
       claimNoteImages(library, target, notes, pictures);

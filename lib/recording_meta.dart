@@ -20,7 +20,8 @@ const metaVersion = 1;
 ///   "context": "A note about the recording for the model",
 ///   "speakerNames": {"1": "Name"},
 ///   "speakerOverrides": {"3:0": "2"},
-///   "notes": [{"id": "abc", "time": 12.5, "text": "…", "image": "abc.jpg"}]
+///   "notes": [{"id": "abc", "time": 12.5, "text": "…", "image": "abc.jpg"}],
+///   "tracks": [{"name": "1-name", "speech": [[0, 5.2], [20, 25.75]]}]
 /// }
 /// ```
 ///
@@ -32,11 +33,17 @@ const metaVersion = 1;
 /// - `speakerOverrides`: `"<cue>:<line>"` to the speaker number the user
 ///   moved that line to.
 /// - `notes`: the notes in the recording, ordered by time.
+/// - `tracks`: the separate recordings this one was mixed from. Each has the
+///   `name` of its file without the extension, and the `speech` between its
+///   silences as `[start, end]` pairs in seconds, ordered by start and
+///   written to the hundredth.
 ///
 /// Every key is optional, and empty values are left out. A missing file, an
 /// unparseable one, or a key of the wrong type reads as the default. A map
 /// entry that is not a string, a note without a string `id` and numeric
-/// `time`, and an invalid `lang` are dropped. Keys this app does not know are
+/// `time`, a track without a nonempty string `name`, a speech pair that is
+/// not two numbers with the end after the start, and an invalid `lang` are
+/// dropped. Keys this app does not know are
 /// kept as they are.
 class RecordingMeta {
   const RecordingMeta({
@@ -46,6 +53,7 @@ class RecordingMeta {
     this.speakerNames = const {},
     this.speakerOverrides = const {},
     this.notes = const [],
+    this.tracks = const [],
     this.unknown = const {},
   });
 
@@ -55,6 +63,7 @@ class RecordingMeta {
     final lang = json['lang'];
     final context = json['context'];
     final notes = json['notes'];
+    final tracks = json['tracks'];
     return RecordingMeta(
       version: version is int ? max(version, metaVersion) : metaVersion,
       lang: lang is String && isValidLangCode(lang) ? lang : null,
@@ -65,6 +74,10 @@ class RecordingMeta {
         if (notes is List)
           for (final entry in notes) ?Note.tryParse(entry),
       ]),
+      tracks: [
+        if (tracks is List)
+          for (final entry in tracks) ?Track.tryParse(entry),
+      ],
       unknown: {
         for (final MapEntry(:key, :value) in json.entries)
           if (key is String && !_known.contains(key)) key: value,
@@ -79,6 +92,7 @@ class RecordingMeta {
     'speakerNames',
     'speakerOverrides',
     'notes',
+    'tracks',
   };
 
   final int version;
@@ -87,6 +101,7 @@ class RecordingMeta {
   final Map<String, String> speakerNames;
   final Map<String, String> speakerOverrides;
   final List<Note> notes;
+  final List<Track> tracks;
 
   /// Keys from the file this app does not read, with their values.
   final Map<String, Object?> unknown;
@@ -98,6 +113,7 @@ class RecordingMeta {
       speakerNames.isEmpty &&
       speakerOverrides.isEmpty &&
       notes.isEmpty &&
+      tracks.isEmpty &&
       unknown.isEmpty;
 
   RecordingMeta copyWith({
@@ -106,6 +122,7 @@ class RecordingMeta {
     Map<String, String>? speakerNames,
     Map<String, String>? speakerOverrides,
     List<Note>? notes,
+    List<Track>? tracks,
   }) => RecordingMeta(
     version: version,
     lang: lang ?? this.lang,
@@ -113,6 +130,7 @@ class RecordingMeta {
     speakerNames: speakerNames ?? this.speakerNames,
     speakerOverrides: speakerOverrides ?? this.speakerOverrides,
     notes: notes == null ? this.notes : _sorted(notes),
+    tracks: tracks ?? this.tracks,
     unknown: unknown,
   );
 
@@ -124,7 +142,56 @@ class RecordingMeta {
     if (speakerNames.isNotEmpty) 'speakerNames': speakerNames,
     if (speakerOverrides.isNotEmpty) 'speakerOverrides': speakerOverrides,
     if (notes.isNotEmpty) 'notes': [for (final note in notes) note.toJson()],
+    if (tracks.isNotEmpty)
+      'tracks': [for (final track in tracks) track.toJson()],
   };
+}
+
+/// A stretch of a recording, in seconds from its start.
+typedef Span = ({double start, double end});
+
+/// One of the separate recordings a mixed recording was made from.
+class Track {
+  const Track({required this.name, this.speech = const []});
+
+  /// The track [json] describes, or null when it lacks a nonempty string
+  /// `name`. Speech pairs that are not two numbers with the end after the
+  /// start are dropped.
+  static Track? tryParse(Object? json) {
+    if (json is! Map) return null;
+    final name = json['name'];
+    final speech = json['speech'];
+    if (name is! String || name.isEmpty) return null;
+    return Track(
+      name: name,
+      speech: [
+        if (speech is List)
+          for (final pair in speech)
+            if (pair case [num start, num end] when end > start)
+              (start: start.toDouble(), end: end.toDouble()),
+      ]..sort((a, b) => a.start.compareTo(b.start)),
+    );
+  }
+
+  /// The track's file name without the extension.
+  final String name;
+
+  /// When the track has sound above its silences, ordered by start.
+  final List<Span> speech;
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    if (speech.isNotEmpty)
+      'speech': [
+        for (final s in speech) [_rounded(s.start), _rounded(s.end)],
+      ],
+  };
+}
+
+/// [seconds] to the hundredth, as an integer when it is whole.
+num _rounded(double seconds) {
+  final r = (seconds * 100).round() / 100;
+  return r == r.roundToDouble() ? r.round() : r;
 }
 
 Map<String, String> _stringMap(Object? json) => {

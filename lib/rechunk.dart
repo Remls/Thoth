@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:path/path.dart' as p;
 
@@ -73,7 +74,7 @@ String? splitProblem(double total, double target, double max) {
 const _listedChunks = 6;
 
 /// What a split carries from the originals into the chunks: the family's
-/// transcripts, translations and notes as if the recordings were already
+/// transcripts, translations, notes and tracks as if the recordings were already
 /// joined end to end.
 class SplitCarry {
   SplitCarry._({
@@ -85,6 +86,7 @@ class SplitCarry {
     required this.missingTranslations,
     required this.context,
     required this.notes,
+    required this.tracks,
     required this.names,
     required this.lang,
     required this.summaries,
@@ -116,6 +118,7 @@ class SplitCarry {
           : const {},
       context: joinedContext(parts),
       notes: mergeNotes(parts),
+      tracks: mergeTracks(parts),
       names: transcribed ? combinedSpeakerNames(parts, mapping) : const {},
       lang: parts.first.lang,
       summaries: parts.where((part) => part.hasSummary).length,
@@ -141,6 +144,7 @@ class SplitCarry {
   /// The recordings' notes about themselves for the model, joined.
   final String context;
   final List<Note> notes;
+  final List<Track> tracks;
   final Map<String, String> names;
   final String lang;
 
@@ -162,6 +166,23 @@ List<Note> notesBetween(List<Note> notes, double start, double? end) => [
   for (final note in notes)
     if (note.time >= start && (end == null || note.time < end))
       note.copyWith(time: note.time - start),
+];
+
+/// [tracks] cut to the stretch from [start] to [end] seconds, with times
+/// counted from [start]. A null [end] runs to the end of each track.
+List<Track> tracksBetween(List<Track> tracks, double start, double? end) => [
+  for (final track in tracks)
+    Track(
+      name: track.name,
+      speech: [
+        for (final s in track.speech)
+          if (s.end > start && (end == null || s.start < end))
+            (
+              start: max(s.start, start) - start,
+              end: (end == null ? s.end : min(s.end, end)) - start,
+            ),
+      ],
+    ),
 ];
 
 String _listed(List<String> items) => items.length < 2
@@ -247,8 +268,8 @@ List<String> describeSplit(
 }
 
 /// Joins a recording's family and cuts it into even chunks named
-/// `<base>_1`, `<base>_2` and so on. Transcripts, translations and notes are
-/// cut at the same points. The originals go to the trash.
+/// `<base>_1`, `<base>_2` and so on. Transcripts, translations, notes and tracks
+/// are cut at the same points. The originals go to the trash.
 class RechunkJob extends Job {
   RechunkJob({
     required this.library,
@@ -390,6 +411,7 @@ class RechunkJob extends Job {
         context: carry.context,
         speakerNames: transcript.isEmpty ? null : carry.names,
         notes: notes,
+        tracks: tracksBetween(carry.tracks, start, end),
       ),
     );
     claimNoteImages(library, chunk, notes, pictures);

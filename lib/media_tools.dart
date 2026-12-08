@@ -28,12 +28,13 @@ typedef Silence = ({double start, double end});
 /// [length] seconds of a recording from [start].
 typedef Clip = ({double start, double length});
 
-final _silenceStart = RegExp(r'silence_start: (-?[\d.]+)');
-final _silenceEnd = RegExp(r'silence_end: ([\d.]+)');
+final _silenceStart = RegExp(r'silence_start[:=] ?(-?[\d.]+)');
+final _silenceEnd = RegExp(r'silence_end[:=] ?([\d.]+)');
 
-/// The silences `silencedetect` reports in [log]. A silence still running at
-/// the end of the file is left out.
-List<Silence> parseSilences(String log) {
+/// The silences `silencedetect` reports in [log], from its log lines or the
+/// frame metadata `ametadata` prints. A silence still running at the end of
+/// the file ends at [end], or is left out when [end] is null.
+List<Silence> parseSilences(String log, {double? end}) {
   final out = <Silence>[];
   double? start;
   for (final line in log.split('\n')) {
@@ -45,7 +46,27 @@ List<Silence> parseSilences(String log) {
       start = null;
     }
   }
+  if (start != null && end != null) {
+    out.add((start: start < 0 ? 0 : start, end: end));
+  }
   return out;
+}
+
+/// The loudness under which [FfmpegMediaTools.mix] counts a track as silent.
+const trackSilenceNoise = '-40dB';
+
+/// The filter graph that mixes as many inputs as there are [silenceFiles],
+/// printing each input's silences to its file.
+String mixFilter(List<String> silenceFiles) {
+  final n = silenceFiles.length;
+  return [
+    for (var i = 0; i < n; i++)
+      '[$i:a]silencedetect=noise=$trackSilenceNoise:d=0.5,'
+          'ametadata=mode=print:file=${silenceFiles[i]}[s$i]',
+    '${[for (var i = 0; i < n; i++) '[s$i]'].join()}'
+        'amix=inputs=$n:duration=longest:normalize=0,'
+        'alimiter=limit=0.95:level=0',
+  ].join(';');
 }
 
 /// [levelsFromPcm] on another isolate.
@@ -135,8 +156,9 @@ abstract class MediaTools {
   /// Plays the sound of [inputs] over each other, all from their start, into
   /// [output] as AAC, as long as the longest. Each keeps its own volume, and
   /// peaks where they add up are limited. [onTime] gets how many seconds are
-  /// written.
-  Future<void> mix(
+  /// written. Returns each input's silences, in the order of [inputs]. A
+  /// silence that lasts to the end of an input ends at infinity.
+  Future<List<List<Silence>>> mix(
     List<File> inputs,
     File output, {
     void Function(double seconds)? onTime,
@@ -409,27 +431,40 @@ class FfmpegMediaTools implements MediaTools {
   }
 
   @override
-  Future<void> mix(
+  Future<List<List<Silence>>> mix(
     List<File> inputs,
     File output, {
     void Function(double seconds)? onTime,
   }) async {
-    await _run(
-      [
-        for (final input in inputs) ...['-i', input.path],
-        '-filter_complex',
-        'amix=inputs=${inputs.length}:duration=longest:normalize=0,'
-            'alimiter=limit=0.95:level=0',
-        '-vn',
-        '-c:a',
-        'aac',
-        '-b:a',
-        '128k',
-        output.path,
-      ],
-      'mixing',
-      onTime: onTime,
-    );
+    final dir = Directory.systemTemp.createTempSync('mix');
+    try {
+      final files = [
+        for (var i = 0; i < inputs.length; i++) File('${dir.path}/$i.txt'),
+      ];
+      await _run(
+        [
+          for (final input in inputs) ...['-i', input.path],
+          '-filter_complex',
+          mixFilter([for (final f in files) f.path]),
+          '-vn',
+          '-c:a',
+          'aac',
+          '-b:a',
+          '128k',
+          output.path,
+        ],
+        'mixing',
+        onTime: onTime,
+      );
+      return [
+        for (final f in files)
+          f.existsSync()
+              ? parseSilences(f.readAsStringSync(), end: double.infinity)
+              : const <Silence>[],
+      ];
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
   }
 
   @override

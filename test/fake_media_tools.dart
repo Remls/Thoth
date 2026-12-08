@@ -59,7 +59,8 @@ class FakeMediaTools implements MediaTools {
     return bitratesByName.containsKey(name) ? bitratesByName[name] : 128000;
   }
 
-  /// What [silences] reports, by file name. Other files have none.
+  /// What [silences], [prepareForTranscription] and [mix] report, by file
+  /// name. Other files have none.
   final silencesByName = <String, List<Silence>>{};
 
   @override
@@ -88,7 +89,7 @@ class FakeMediaTools implements MediaTools {
   }
 
   @override
-  Future<void> mix(
+  Future<List<List<Silence>>> mix(
     List<File> inputs,
     File output, {
     void Function(double seconds)? onTime,
@@ -98,6 +99,9 @@ class FakeMediaTools implements MediaTools {
     final longest = texts.reduce((a, b) => b.length > a.length ? b : a);
     onTime?.call(longest.length.toDouble());
     output.writeAsStringSync(longest);
+    return [
+      for (final f in inputs) silencesByName[p.basename(f.path)] ?? const [],
+    ];
   }
 
   @override

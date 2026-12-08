@@ -388,6 +388,41 @@ void main() {
       );
     });
 
+    test('parseSilences reads printed frame metadata', () {
+      expect(
+        parseSilences(
+          'frame:5    pts:23040   pts_time:0.48\n'
+          'lavfi.silence_start=0\n'
+          'frame:333  pts:1534464 pts_time:31.968\n'
+          'lavfi.silence_end=32.000021\n'
+          'lavfi.silence_duration=32.000021\n',
+        ),
+        [(start: 0.0, end: 32.000021)],
+      );
+    });
+
+    test('parseSilences ends an open silence at the given end', () {
+      expect(
+        parseSilences(
+          'lavfi.silence_start=1\nlavfi.silence_end=2\nlavfi.silence_start=5\n',
+          end: double.infinity,
+        ),
+        [(start: 1.0, end: 2.0), (start: 5.0, end: double.infinity)],
+      );
+    });
+
+    test('mixFilter finds each input\'s silences before mixing', () {
+      expect(
+        mixFilter(['/t/0.txt', '/t/1.txt']),
+        '[0:a]silencedetect=noise=-40dB:d=0.5,'
+        'ametadata=mode=print:file=/t/0.txt[s0];'
+        '[1:a]silencedetect=noise=-40dB:d=0.5,'
+        'ametadata=mode=print:file=/t/1.txt[s1];'
+        '[s0][s1]amix=inputs=2:duration=longest:normalize=0,'
+        'alimiter=limit=0.95:level=0',
+      );
+    });
+
     test('audio up to 15 minutes is one part', () {
       expect(planParts(900, const []), [0]);
     });

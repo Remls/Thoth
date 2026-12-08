@@ -580,14 +580,16 @@ class Session extends ChangeNotifier {
   CombineJob startCombine(
     List<CombinePart> parts,
     SpeakerMapping mapping,
-    String outputStem,
-  ) {
+    String outputStem, {
+    CombineMode mode = CombineMode.append,
+  }) {
     final job = CombineJob(
       library: library,
       parts: parts,
       mapping: mapping,
       outputStem: outputStem,
       media: media.fresh(),
+      mode: mode,
     );
     _start(JobKind.combine, parts.first.file.parent.path, job);
     return job;

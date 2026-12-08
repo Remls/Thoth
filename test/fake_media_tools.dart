@@ -88,6 +88,19 @@ class FakeMediaTools implements MediaTools {
   }
 
   @override
+  Future<void> mix(
+    List<File> inputs,
+    File output, {
+    void Function(double seconds)? onTime,
+  }) async {
+    _record('mix ${inputs.map((f) => p.basename(f.path)).join('+')}');
+    final texts = [for (final f in inputs) f.readAsStringSync()];
+    final longest = texts.reduce((a, b) => b.length > a.length ? b : a);
+    onTime?.call(longest.length.toDouble());
+    output.writeAsStringSync(longest);
+  }
+
+  @override
   Future<void> split(
     File input,
     File output, {

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:path/path.dart' as p;
 
@@ -123,11 +124,35 @@ int compareForCombining(File a, File b) {
   return bySuffix != 0 ? bySuffix : x.compareTo(y);
 }
 
-/// The reasons [parts] cannot be combined. Empty when they can.
-List<String> combineProblems(List<CombinePart> parts) {
+/// How recordings are combined.
+enum CombineMode {
+  /// One after another, with transcripts and translations merged.
+  append,
+
+  /// All from their start at once, as the tracks of one call.
+  mix,
+}
+
+/// The extension of the recording [parts] combine into in [mode].
+String combinedExtension(List<CombinePart> parts, CombineMode mode) =>
+    mode == CombineMode.mix ? '.m4a' : p.extension(parts.first.file.path);
+
+/// The reasons [parts] cannot be combined in [mode]. Empty when they can.
+List<String> combineProblems(
+  List<CombinePart> parts, {
+  CombineMode mode = CombineMode.append,
+}) {
   final problems = <String>[];
   if (parts.length < 2) {
     return ['Choose at least two recordings.'];
+  }
+  if (mode == CombineMode.mix) {
+    return [
+      if (parts.any(
+        (part) => videoExts.contains(p.extension(part.file.path).toLowerCase()),
+      ))
+        'Mixing works with sound-only recordings.',
+    ];
   }
   final extensions = {
     for (final part in parts) p.extension(part.file.path).toLowerCase(),
@@ -375,7 +400,9 @@ List<String> describeCombination(
   SpeakerMapping mapping,
   String outputStem, {
   required String Function(String code) languageName,
+  CombineMode mode = CombineMode.append,
 }) {
+  if (mode == CombineMode.mix) return _describeMix(parts, outputStem);
   final lines = <String>[];
   final ext = p.extension(parts.first.file.path);
   final offsets = partOffsets(parts);
@@ -454,8 +481,46 @@ List<String> describeCombination(
   return lines;
 }
 
+/// What mixing [parts] into [outputStem] will do, one statement per entry.
+List<String> _describeMix(List<CombinePart> parts, String outputStem) {
+  final longest = parts.map((part) => part.duration).reduce(max);
+  final lines = [
+    'Mixes ${parts.length} recordings into "$outputStem.m4a", '
+        '${formatClock(longest)} long. They all start at 0:00 and play at the '
+        'same time.',
+  ];
+  if (parts.any(
+    (part) =>
+        part.transcript != null ||
+        part.translations.isNotEmpty ||
+        part.hasSummary,
+  )) {
+    lines.add(
+      'Transcripts, translations and summaries are not carried over. '
+      'Transcribe the mixed recording afterwards.',
+    );
+  }
+  final noteCount = parts.fold(0, (sum, part) => sum + part.notes.length);
+  if (noteCount > 0) {
+    lines.add(
+      'Your $noteCount ${noteCount == 1 ? 'note is' : 'notes are'} kept at '
+      '${noteCount == 1 ? 'its' : 'their'} own '
+      '${noteCount == 1 ? 'time' : 'times'}.',
+    );
+  }
+  if (parts.any((part) => part.context.isNotEmpty)) {
+    lines.add('The context you wrote for the recordings is joined into one.');
+  }
+  lines.add(
+    'The ${parts.length} originals move to the trash with everything '
+    'attached to them. You can restore them from there.',
+  );
+  return lines;
+}
+
 /// Joins [parts] into one recording named [outputStem], with their
-/// transcripts and translations merged. The originals go to the trash.
+/// transcripts and translations merged, or mixes their sound in
+/// [CombineMode.mix]. The originals go to the trash.
 class CombineJob extends Job {
   CombineJob({
     required this.library,
@@ -463,6 +528,7 @@ class CombineJob extends Job {
     required this.mapping,
     required this.outputStem,
     required this.media,
+    this.mode = CombineMode.append,
   }) {
     onCancel = media.cancel;
   }
@@ -472,13 +538,14 @@ class CombineJob extends Job {
   final SpeakerMapping mapping;
   final String outputStem;
   final MediaTools media;
+  final CombineMode mode;
 
   /// The combined recording, once the job is done.
   File? result;
 
   @override
   Future<void> perform() async {
-    final problems = combineProblems(parts);
+    final problems = combineProblems(parts, mode: mode);
     if (problems.isNotEmpty) throw JobFailure(problems.first);
     final String stem;
     try {
@@ -487,7 +554,7 @@ class CombineJob extends Job {
       throw JobFailure(e.message);
     }
     final folder = parts.first.file.parent;
-    final ext = p.extension(parts.first.file.path);
+    final ext = combinedExtension(parts, mode);
     final ownStems = {for (final part in parts) part.name};
     if (!ownStems.contains(stem) && library.stemTaken(folder, stem)) {
       throw const JobFailure('A recording with that name already exists here');
@@ -496,28 +563,50 @@ class CombineJob extends Job {
     final joined = File(p.join(folder.path, '.$stem.combine.tmp$ext'));
     final pictures = Directory(p.join(folder.path, '.$stem.combine.notes.tmp'));
     try {
-      setStatus('Joining ${parts.length} recordings');
-      await media.concat([for (final part in parts) part.file], joined);
+      final mixing = mode == CombineMode.mix;
+      if (mixing) {
+        final longest = parts.map((part) => part.duration).reduce(max);
+        final status = 'Mixing ${parts.length} recordings';
+        setStatus(status, progress: 0);
+        await media.mix(
+          [for (final part in parts) part.file],
+          joined,
+          onTime: (seconds) => setStatus(
+            status,
+            progress: longest > 0 ? (seconds / longest).clamp(0, 1) : null,
+          ),
+        );
+      } else {
+        setStatus('Joining ${parts.length} recordings');
+        await media.concat([for (final part in parts) part.file], joined);
+      }
 
-      final transcripts = hasTranscripts(parts);
+      final transcripts = !mixing && hasTranscripts(parts);
       final transcript = transcripts
           ? formatSrt(mergeCues(parts, mapping))
           : null;
+      final translationLangs = transcripts
+          ? mergedTranslationLangs(parts)
+          : const <String>[];
       final translations = {
-        for (final lang in mergedTranslationLangs(parts))
+        for (final lang in translationLangs)
           lang: formatSrt(mergeTranslation(parts, mapping, lang)),
       };
       final translationFurigana = {
-        for (final lang in mergedTranslationLangs(parts))
+        for (final lang in translationLangs)
           if (mergeTranslationFurigana(parts, mapping, lang) case final cues?)
             lang: formatSrt(cues),
       };
       final context = joinedContext(parts);
-      final furigana = mergesFurigana(parts)
+      final furigana = transcripts && mergesFurigana(parts)
           ? formatSrt(mergeCues(parts, mapping, from: (p) => p.furigana))
           : null;
-      final names = combinedSpeakerNames(parts, mapping);
-      final notes = mergeNotes(parts);
+      final names = transcripts
+          ? combinedSpeakerNames(parts, mapping)
+          : const <String, String>{};
+      final notes = mixing
+          ? [for (final part in parts) ...part.notes]
+          : mergeNotes(parts);
       for (final part in parts) {
         stageNoteImages(library, part.file, part.notes, pictures);
       }

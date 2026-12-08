@@ -117,6 +117,60 @@ void main() {
     });
   });
 
+  group('combineProblems when mixing', () {
+    const mix = CombineMode.mix;
+
+    test('takes different formats and partial transcripts', () {
+      expect(
+        combineProblems([
+          part('a.flac', 4, transcript: ['x'], lang: 'ja'),
+          part('b.mp3', 6),
+          part('c.m4a', 5, transcript: ['y'], lang: 'en'),
+        ], mode: mix),
+        isEmpty,
+      );
+    });
+
+    test('needs two recordings and refuses videos', () {
+      final a = part('a.flac', 4);
+      expect(combineProblems([a], mode: mix).single, contains('at least two'));
+      expect(
+        combineProblems([a, part('b.mp4', 4)], mode: mix).single,
+        'Mixing works with sound-only recordings.',
+      );
+    });
+  });
+
+  test('the mixed recording is an m4a', () {
+    final parts = [part('a.flac', 4), part('b.flac', 4)];
+    expect(combinedExtension(parts, CombineMode.mix), '.m4a');
+    expect(combinedExtension(parts, CombineMode.append), '.flac');
+  });
+
+  test('describeCombination states what mixing does', () {
+    final parts = [
+      part('1-a.flac', 70, transcript: ['x']),
+      part('2-b.flac', 95),
+    ];
+    expect(
+      describeCombination(
+        parts,
+        const [],
+        'call',
+        languageName: _name,
+        mode: CombineMode.mix,
+      ),
+      [
+        'Mixes 2 recordings into "call.m4a", 1:35 long. They all start at '
+            '0:00 and play at the same time.',
+        'Transcripts, translations and summaries are not carried over. '
+            'Transcribe the mixed recording afterwards.',
+        'The 2 originals move to the trash with everything attached to them. '
+            'You can restore them from there.',
+      ],
+    );
+  });
+
   test('defaultCombinedName uses the family base when there is one', () {
     expect(
       defaultCombinedName([part('talk_1.mp3', 1), part('talk_2.mp3', 1)]),
@@ -514,6 +568,70 @@ void main() {
       expect(j.state, JobState.done, reason: j.error);
       expect(read('ab.mp3'), 'aaabb');
       expect(Directory(at('.ab')).existsSync(), isFalse);
+    });
+
+    test('mixes the sound and keeps notes and context only', () async {
+      final a = part(
+        'set/1-a.flac',
+        8,
+        transcript: ['Speaker 1: one'],
+        translation: ['Speaker 1: uno'],
+        lang: 'ja',
+        names: '{"1": "Host"}',
+        summary: true,
+      );
+      final b = part('set/2-b.flac', 12);
+      writeNotes(library, a.file, const [Note(id: 'n1', time: 4, text: 'one')]);
+      writeNotes(library, b.file, const [Note(id: 'n2', time: 2, text: 'two')]);
+      library.writeContext(a.file, 'A call.');
+      final parts = [
+        CombinePart.load(library, a.file, 8),
+        CombinePart.load(library, b.file, 12),
+      ];
+      final j = CombineJob(
+        library: library,
+        parts: parts,
+        mapping: const [],
+        outputStem: 'call',
+        media: media,
+        mode: CombineMode.mix,
+      );
+      await j.run();
+
+      expect(j.state, JobState.done, reason: j.error);
+      expect(media.calls, contains('mix 1-a.flac+2-b.flac'));
+      expect(j.result!.path, at('set/call.m4a'));
+      expect(read('set/call.m4a'), '2' * 12);
+      expect(
+        [
+          for (final f in library.sidecarDir(j.result!).listSync())
+            p.basename(f.path),
+        ],
+        ['metadata.json'],
+      );
+      final meta = readMeta(library, j.result!);
+      expect(meta.lang, isNull);
+      expect(meta.speakerNames, isEmpty);
+      expect(meta.context, 'A call.');
+      expect(meta.notes.map((n) => (n.id, n.time)), [('n2', 2.0), ('n1', 4.0)]);
+      expect(read('set/1-a.flac'), isNull);
+      expect(read('set/2-b.flac'), isNull);
+      expect(Trash(library).items(), hasLength(2));
+    });
+
+    test('mixing refuses a video', () async {
+      final j = CombineJob(
+        library: library,
+        parts: [part('set/a.flac', 4), part('set/b.mp4', 4)],
+        mapping: const [],
+        outputStem: 'call',
+        media: media,
+        mode: CombineMode.mix,
+      );
+      await j.run();
+      expect(j.state, JobState.failed);
+      expect(j.error, 'Mixing works with sound-only recordings.');
+      expect(read('set/a.flac'), isNotNull);
     });
 
     test('refuses a name another recording has', () async {

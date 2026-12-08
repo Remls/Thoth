@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import 'combine.dart';
+import 'combine_mode_icon.dart';
 import 'job.dart';
 import 'job_panel.dart';
 import 'session.dart';
@@ -44,6 +45,7 @@ class _CombineScreenState extends State<CombineScreen> {
   final _name = TextEditingController();
   bool _nameEdited = false;
   bool _loading = true;
+  CombineMode _mode = CombineMode.append;
 
   /// The user's choices of combined speaker, by part path and part speaker.
   final _choices = <(String, String), String>{};
@@ -107,8 +109,12 @@ class _CombineScreenState extends State<CombineScreen> {
     if (parts.any((part) => part.file.path == open)) await session.close();
     if (!mounted) return;
 
-    final job = session.startCombine(parts, mapping, _name.text);
-    await showJobProgress(context, job, title: 'Combining');
+    final job = session.startCombine(parts, mapping, _name.text, mode: _mode);
+    await showJobProgress(
+      context,
+      job,
+      title: _mode == CombineMode.mix ? 'Mixing' : 'Combining',
+    );
     if (!mounted) return;
     switch (job.state) {
       case JobState.done:
@@ -130,9 +136,12 @@ class _CombineScreenState extends State<CombineScreen> {
       );
     }
     final parts = _parts;
-    final problems = combineProblems(parts);
+    final mixing = _mode == CombineMode.mix;
+    final problems = combineProblems(parts, mode: _mode);
     final ready = problems.isEmpty;
-    final mapping = ready ? _mapping(parts) : const <Map<String, String>>[];
+    final mapping = ready && !mixing
+        ? _mapping(parts)
+        : const <Map<String, String>>[];
     if (!_nameEdited && parts.isNotEmpty) {
       _name.text = defaultCombinedName(parts);
     }
@@ -143,7 +152,29 @@ class _CombineScreenState extends State<CombineScreen> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          const SectionHeading('Recordings, in order'),
+          const SectionHeading('How to combine'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SegmentedButton<CombineMode>(
+              segments: const [
+                ButtonSegment(
+                  value: CombineMode.append,
+                  label: Text('One after another'),
+                  icon: CombineModeIcon(CombineMode.append),
+                ),
+                ButtonSegment(
+                  value: CombineMode.mix,
+                  label: Text('Mixed together'),
+                  icon: CombineModeIcon(CombineMode.mix),
+                ),
+              ],
+              selected: {_mode},
+              showSelectedIcon: false,
+              onSelectionChanged: (modes) =>
+                  setState(() => _mode = modes.single),
+            ),
+          ),
+          SectionHeading(mixing ? 'Recordings' : 'Recordings, in order'),
           ReorderableListView(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -160,10 +191,12 @@ class _CombineScreenState extends State<CombineScreen> {
                   value: _selected.contains(f.path),
                   title: Text(p.basename(f.path)),
                   subtitle: Text(formatClock(_durations[f.path] ?? 0)),
-                  secondary: ReorderableDragStartListener(
-                    index: i,
-                    child: const Icon(Symbols.drag_handle),
-                  ),
+                  secondary: mixing
+                      ? null
+                      : ReorderableDragStartListener(
+                          index: i,
+                          child: const Icon(Symbols.drag_handle),
+                        ),
                   onChanged: (on) => setState(() {
                     on == true
                         ? _selected.add(f.path)
@@ -189,12 +222,14 @@ class _CombineScreenState extends State<CombineScreen> {
                 autocorrect: false,
                 enableSuggestions: false,
                 decoration: InputDecoration(
-                  suffixText: p.extension(parts.first.file.path),
+                  suffixText: combinedExtension(parts, _mode),
                 ),
                 onChanged: (_) => setState(() => _nameEdited = true),
               ),
             ),
-            if (hasTranscripts(parts) && mapping.any((m) => m.isNotEmpty)) ...[
+            if (!mixing &&
+                hasTranscripts(parts) &&
+                mapping.any((m) => m.isNotEmpty)) ...[
               const SectionHeading('Speakers'),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16),
@@ -212,13 +247,14 @@ class _CombineScreenState extends State<CombineScreen> {
               _name.text.trim(),
               languageName: (code) =>
                   widget.session.languages.resolve(code).name,
+              mode: _mode,
             ))
               BulletLine(line),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
               child: FilledButton(
                 onPressed: nameOk ? () => _run(parts, mapping) : null,
-                child: const Text('Combine'),
+                child: Text(mixing ? 'Mix' : 'Combine'),
               ),
             ),
           ],

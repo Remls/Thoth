@@ -132,6 +132,16 @@ abstract class MediaTools {
   /// Joins [inputs] end to end into [output] without re-encoding.
   Future<void> concat(List<File> inputs, File output);
 
+  /// Plays the sound of [inputs] over each other, all from their start, into
+  /// [output] as AAC, as long as the longest. Each keeps its own volume, and
+  /// peaks where they add up are limited. [onTime] gets how many seconds are
+  /// written.
+  Future<void> mix(
+    List<File> inputs,
+    File output, {
+    void Function(double seconds)? onTime,
+  });
+
   /// Copies [length] seconds of [input] from [start] into [output] without
   /// re-encoding. Copies to the end when [length] is null.
   Future<void> split(
@@ -396,6 +406,30 @@ class FfmpegMediaTools implements MediaTools {
     } finally {
       if (list.existsSync()) list.deleteSync();
     }
+  }
+
+  @override
+  Future<void> mix(
+    List<File> inputs,
+    File output, {
+    void Function(double seconds)? onTime,
+  }) async {
+    await _run(
+      [
+        for (final input in inputs) ...['-i', input.path],
+        '-filter_complex',
+        'amix=inputs=${inputs.length}:duration=longest:normalize=0,'
+            'alimiter=limit=0.95:level=0',
+        '-vn',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '128k',
+        output.path,
+      ],
+      'mixing',
+      onTime: onTime,
+    );
   }
 
   @override

@@ -16,6 +16,8 @@ import 'library.dart';
 import 'recording_meta.dart';
 import 'media_tools.dart';
 import 'share_video.dart';
+import 'craig.dart';
+import 'craig_import.dart';
 import 'notes.dart';
 import 'speaker_match.dart';
 import 'playback.dart';
@@ -44,6 +46,7 @@ enum JobKind {
   rechunk,
   combine,
   video,
+  craigImport,
 }
 
 JobKind folderJobKind(FolderSummaryMode mode) {
@@ -60,6 +63,7 @@ class Session extends ChangeNotifier {
     this.settings,
     this.media, {
     Playback? player,
+    this.httpClient = http.Client.new,
   }) : player = player ?? JustAudioPlayback() {
     _positionSub = this.player.positionStream.listen(_onPosition);
     _completedSub = this.player.completed.listen((_) {
@@ -75,6 +79,9 @@ class Session extends ChangeNotifier {
   final SharedPreferences prefs;
   final Settings settings;
   final MediaTools media;
+
+  /// Makes the HTTP clients for talking to Craig.
+  final http.Client Function() httpClient;
   late final languages = LanguageList(library.root)
     ..addListener(notifyListeners);
   late final languageLookup = LanguageLookup(
@@ -602,6 +609,25 @@ class Session extends ChangeNotifier {
       mode: mode,
     );
     _start(JobKind.combine, parts.first.file.parent.path, job);
+    return job;
+  }
+
+  /// Starts importing the Craig recording at [link] into [folder] as
+  /// [outputStem].
+  CraigImportJob startCraigImport(
+    CraigLink link,
+    Directory folder,
+    String outputStem,
+  ) {
+    final job = CraigImportJob(
+      library: library,
+      link: link,
+      folder: folder,
+      outputStem: outputStem,
+      media: media.fresh(),
+      clientFactory: httpClient,
+    );
+    _start(JobKind.craigImport, folder.path, job);
     return job;
   }
 

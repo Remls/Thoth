@@ -63,8 +63,10 @@ class _FuriganaPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final unit = size.width / 24;
+    final side = size.shortestSide;
+    final unit = side / 24;
     canvas.save();
+    canvas.translate((size.width - side) / 2, (size.height - side) / 2);
     canvas.scale(unit);
     const center = Offset(12, 12);
     final stroke = Paint()

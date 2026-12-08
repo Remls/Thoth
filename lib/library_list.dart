@@ -7,7 +7,7 @@ import 'menu.dart';
 import 'progress_text.dart';
 import 'sheet.dart';
 
-enum LibraryAction { search, import, newFolder, settings }
+enum LibraryAction { search, import, importCraig, newFolder, settings }
 
 enum FolderAction { summary, combine, shareZip, rename, trash }
 

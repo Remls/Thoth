@@ -68,16 +68,26 @@ void main() {
     expect(tapped?.relPath, 'second/gamma.mp4');
   });
 
-  testWidgets('an empty library offers to import', (tester) async {
+  testWidgets('an empty library offers to import files or a Craig link', (
+    tester,
+  ) async {
     var imported = false;
+    var craig = false;
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: EmptyLibrary(onImport: () => imported = true)),
+        home: Scaffold(
+          body: EmptyLibrary(
+            onImport: () => imported = true,
+            onImportCraig: () => craig = true,
+          ),
+        ),
       ),
     );
     expect(find.text('No recordings yet'), findsOneWidget);
     await tester.tap(find.text('Import files'));
     expect(imported, isTrue);
+    await tester.tap(find.text('Import a Craig link'));
+    expect(craig, isTrue);
   });
 
   testWidgets('the mini player names the recording and opens it on tap', (

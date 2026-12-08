@@ -7,6 +7,9 @@ import 'package:path/path.dart' as p;
 
 import 'folder_screen.dart';
 import 'library.dart';
+import 'craig.dart';
+import 'craig_icon.dart';
+import 'craig_import_dialog.dart';
 import 'library_actions.dart' as actions;
 import 'library_list.dart';
 import 'library_search.dart';
@@ -64,7 +67,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     _sections = _session.library.scan();
     _probeDurations();
     _session.restore();
-    listenForSharedFiles(_importShared);
+    listenForShares(onFiles: _importShared, onText: _importSharedText);
     _session.addListener(_onSessionChanged);
   }
 
@@ -151,6 +154,26 @@ class _LibraryScreenState extends State<LibraryScreen>
     await _open(_session.library.describe(file));
   }
 
+  /// Imports the Craig recording linked in text another app shared.
+  Future<void> _importSharedText(String text) async {
+    if (findCraigLink(text) == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('The shared text has no Craig recording link'),
+          persist: false,
+        ),
+      );
+      return;
+    }
+    await _importCraig(text: text);
+  }
+
+  Future<void> _importCraig({String text = ''}) async {
+    final imported = await importCraigLink(context, _session, text: text);
+    _rescan();
+    await _openProduced(imported);
+  }
+
   Future<void> _importPicked() async {
     final picked = await FilePicker.pickFiles();
     if (!mounted) return;
@@ -230,6 +253,8 @@ class _LibraryScreenState extends State<LibraryScreen>
         await _search();
       case LibraryAction.import:
         await _importPicked();
+      case LibraryAction.importCraig:
+        await _importCraig();
       case LibraryAction.newFolder:
         await actions.createFolder(context, _session);
       case LibraryAction.settings:
@@ -351,6 +376,12 @@ class _LibraryScreenState extends State<LibraryScreen>
                 groups: [
                   [
                     menuEntry(
+                      null,
+                      'Import Craig link',
+                      () => _onLibraryAction(LibraryAction.importCraig),
+                      leading: const CraigIcon(),
+                    ),
+                    menuEntry(
                       Symbols.create_new_folder,
                       'New folder',
                       () => _onLibraryAction(LibraryAction.newFolder),
@@ -376,6 +407,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           body: _sections.isEmpty
               ? EmptyLibrary(
                   onImport: () => _onLibraryAction(LibraryAction.import),
+                  onImportCraig: () =>
+                      _onLibraryAction(LibraryAction.importCraig),
                 )
               : LibraryList(
                   sections: sortSections(
@@ -417,9 +450,14 @@ class _LibraryScreenState extends State<LibraryScreen>
 
 /// What the library shows with no recordings in it.
 class EmptyLibrary extends StatelessWidget {
-  const EmptyLibrary({super.key, required this.onImport});
+  const EmptyLibrary({
+    super.key,
+    required this.onImport,
+    required this.onImportCraig,
+  });
 
   final VoidCallback onImport;
+  final VoidCallback onImportCraig;
 
   @override
   Widget build(BuildContext context) {
@@ -451,6 +489,12 @@ class EmptyLibrary extends StatelessWidget {
               onPressed: onImport,
               icon: const Icon(Symbols.add),
               label: const Text('Import files'),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: onImportCraig,
+              icon: const CraigIcon(),
+              label: const Text('Import a Craig link'),
             ),
           ],
         ),

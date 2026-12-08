@@ -46,6 +46,7 @@ const _labels = {
   JobKind.rechunk: 'Split',
   JobKind.combine: 'Combine',
   JobKind.video: 'Video',
+  JobKind.craigImport: 'Craig import',
 };
 
 /// What a finished model job did, for its message.

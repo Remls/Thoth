@@ -33,6 +33,9 @@ class MainActivity : AudioServiceActivity() {
     // An empty string stands for a file that could not be read.
     private val pending = mutableListOf<String>()
 
+    // Text shared into the app, waiting for Dart to take it.
+    private var pendingText: String? = null
+
     // The file being saved through the system dialog, and the Dart call waiting on it.
     private var saveSource: File? = null
     private var saveResult: MethodChannel.Result? = null
@@ -65,11 +68,16 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/share").also {
             it.setMethodCallHandler { call, result ->
-                if (call.method == "takePending") {
-                    result.success(pending.toList())
-                    pending.clear()
-                } else {
-                    result.notImplemented()
+                when (call.method) {
+                    "takePending" -> {
+                        result.success(pending.toList())
+                        pending.clear()
+                    }
+                    "takeText" -> {
+                        result.success(pendingText)
+                        pendingText = null
+                    }
+                    else -> result.notImplemented()
                 }
             }
         }
@@ -334,6 +342,13 @@ class MainActivity : AudioServiceActivity() {
             return
         }
         val uris = sharedUris(intent)
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+        if (uris.isEmpty() && intent.action == Intent.ACTION_SEND && text != null) {
+            intent.putExtra(EXTRA_HANDLED, true)
+            pendingText = text
+            channel?.invokeMethod("shared", null)
+            return
+        }
         if (uris.isEmpty()) return
         intent.putExtra(EXTRA_HANDLED, true)
         thread {

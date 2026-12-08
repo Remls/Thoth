@@ -29,8 +29,10 @@ class _CombineModePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final side = size.shortestSide;
     canvas.save();
-    canvas.scale(size.width / 24);
+    canvas.translate((size.width - side) / 2, (size.height - side) / 2);
+    canvas.scale(side / 24);
     final fill = Paint()..color = color;
     canvas.drawRect(const Rect.fromLTRB(2, 2, 4, 22), fill);
     final bars = switch (mode) {

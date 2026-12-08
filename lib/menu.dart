@@ -1,11 +1,13 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// One item in a [MenuButton]: an icon, a label and what it does. A
+/// One item in a [MenuButton]: an icon, or a [leading] widget in its
+/// place, a label and what it does. A
 /// [destructive] item is in the error color, a [selected] one is tinted,
 /// and one with a [dot] has a small dot on its icon.
 typedef MenuEntry = ({
   IconData? icon,
+  Widget? leading,
   String label,
   VoidCallback onPressed,
   bool destructive,
@@ -21,8 +23,10 @@ MenuEntry menuEntry(
   bool destructive = false,
   bool selected = false,
   bool dot = false,
+  Widget? leading,
 }) => (
   icon: icon,
+  leading: leading,
   label: label,
   onPressed: onPressed,
   destructive: destructive,
@@ -73,18 +77,20 @@ class MenuButton extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: MenuItemButton(
-                leadingIcon: entry.icon == null
+                leadingIcon: entry.icon == null && entry.leading == null
                     ? null
                     : Badge(
                         isLabelVisible: entry.dot,
-                        child: Icon(
-                          entry.icon,
-                          color: entry.destructive
-                              ? scheme.error
-                              : entry.selected
-                              ? scheme.onSecondaryContainer
-                              : null,
-                        ),
+                        child:
+                            entry.leading ??
+                            Icon(
+                              entry.icon,
+                              color: entry.destructive
+                                  ? scheme.error
+                                  : entry.selected
+                                  ? scheme.onSecondaryContainer
+                                  : null,
+                            ),
                       ),
                 trailingIcon: entry.selected ? const Icon(Symbols.check) : null,
                 style: MenuItemButton.styleFrom(

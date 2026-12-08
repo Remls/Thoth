@@ -60,6 +60,9 @@ class MainActivity : AudioServiceActivity() {
     }
     private var nextResultId = 100
 
+    // Whether keepAlive has started the job service since the last release.
+    private var jobServiceStarted = false
+
     // Where a notification asked the app to open, waiting for Dart to take it.
     private var pendingOpen: String? = null
     private var updatesChannel: MethodChannel? = null
@@ -144,10 +147,20 @@ class MainActivity : AudioServiceActivity() {
                                     ArrayList(call.argument<List<String>>("lines")!!),
                                 ),
                         )
+                        jobServiceStarted = true
                         result.success(null)
                     }
                     "release" -> {
-                        stopService(Intent(this, JobService::class.java))
+                        if (jobServiceStarted) {
+                            jobServiceStarted = false
+                            try {
+                                startService(
+                                    Intent(this, JobService::class.java)
+                                        .setAction(JobService.ACTION_STOP),
+                                )
+                            } catch (_: IllegalStateException) {
+                            }
+                        }
                         result.success(null)
                     }
                     "announce" -> {

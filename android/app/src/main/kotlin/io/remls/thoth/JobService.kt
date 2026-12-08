@@ -19,6 +19,11 @@ class JobService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         val lines = intent?.getStringArrayListExtra(EXTRA_LINES).orEmpty()
         startForeground(
             NOTIFICATION_ID,
@@ -45,6 +50,10 @@ class JobService : Service() {
 
     companion object {
         const val EXTRA_LINES = "lines"
+
+        // A start command that stops the service once the commands queued
+        // before it have run.
+        const val ACTION_STOP = "io.remls.thoth.STOP_JOBS"
         const val STATUS_CHANNEL = "jobs"
         const val RESULT_CHANNEL = "results"
         const val UPDATE_CHANNEL = "updates"

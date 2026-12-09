@@ -65,6 +65,29 @@ void main() {
     expect(playback.label!.album, isNull);
   });
 
+  test(
+    'the subtitle split choice holds for its language and recording',
+    () async {
+      final ja = session.languages['ja']!;
+      final en = session.languages['en']!;
+      await session.open(recording('a.mp3'));
+      expect(session.subtitleSplitAt(ja), 30);
+
+      session.subtitleSplit = (lang: 'ja', split: false);
+      expect(session.subtitleSplitAt(ja), isNull);
+      expect(session.subtitleSplitAt(en), 80);
+
+      session.subtitleSplit = (lang: 'en', split: false);
+      expect(session.subtitleSplitAt(ja), 30);
+
+      await session.open(recording('b.mp3'));
+      expect(session.subtitleSplit, isNull);
+      session.subtitleSplit = (lang: 'ja', split: false);
+      await session.close();
+      expect(session.subtitleSplit, isNull);
+    },
+  );
+
   test('suggests track names for unnamed speakers', () async {
     final rec = recording('call.m4a');
     library.sidecarFile(rec.file, Sidecar.transcriptSrt)

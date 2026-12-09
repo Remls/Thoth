@@ -20,19 +20,22 @@ Future<T?> showSheet<T>(
   );
 }
 
-/// A sheet's layout: [title] with a back arrow when [onBack] is set, an
-/// optional [header] below it, then [children] in a scrolling list.
+/// A sheet's layout: [title] with a back arrow when [onBack] is set and
+/// [trailing] at its end, an optional [header] below it, then [children] in
+/// a scrolling list.
 class SheetBody extends StatelessWidget {
   const SheetBody({
     super.key,
     this.title,
     this.onBack,
+    this.trailing,
     this.header,
     required this.children,
   });
 
   final String? title;
   final VoidCallback? onBack;
+  final Widget? trailing;
   final Widget? header;
   final List<Widget> children;
 
@@ -69,6 +72,7 @@ class SheetBody extends StatelessWidget {
                     style: theme.textTheme.titleLarge,
                   ),
                 ),
+                ?trailing,
               ],
             ),
           ),

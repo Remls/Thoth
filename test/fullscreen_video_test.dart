@@ -125,6 +125,7 @@ void main() {
                 cues: cues,
                 seconds: ValueNotifier(seconds),
                 language: shipped('en'),
+                splitAt: 80,
                 raised: false,
               ),
             ],

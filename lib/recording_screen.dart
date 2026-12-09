@@ -139,6 +139,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   @override
   void initState() {
     super.initState();
+    _session.subtitleSplit = null;
     _session.addListener(_onSessionChanged);
     _playingSub = _session.player.playingStream.listen((_) => _updatePip());
     widget.pip.onAction = _onPipAction;
@@ -459,6 +460,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   void dispose() {
     pipRouteObserver.unsubscribe(this);
     widget.pip.update(active: false);
+    _session.subtitleSplit = null;
     _session.removeListener(_onSessionChanged);
     _playingSub?.cancel();
     widget.pip.onAction = null;

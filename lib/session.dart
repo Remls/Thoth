@@ -123,6 +123,20 @@ class Session extends ChangeNotifier {
   /// The transcript with readings above its kanji, or empty when it has none.
   List<Cue> furiganaCues = const [];
 
+  /// Whether fullscreen subtitles split long lines, and the language that
+  /// choice was made for. Null follows the language's setting.
+  ({String lang, bool split})? subtitleSplit;
+
+  /// Where fullscreen subtitles in [language] are cut, or null when they are
+  /// not.
+  int? subtitleSplitAt(Language language) {
+    final choice = subtitleSplit;
+    final split = choice != null && choice.lang == language.code
+        ? choice.split
+        : language.splitLines;
+    return split ? language.lineChars : null;
+  }
+
   /// The open recording's translation with readings above its kanji, or
   /// empty when it has none.
   List<Cue> translationFuriganaCues = const [];
@@ -169,6 +183,7 @@ class Session extends ChangeNotifier {
 
   Future<void> open(Recording r, {Duration position = Duration.zero}) async {
     recording = r;
+    subtitleSplit = null;
     final translating = runningLangs(JobKind.translate, r.relPath);
     translationLang = translating.isNotEmpty
         ? translating.first
@@ -300,6 +315,7 @@ class Session extends ChangeNotifier {
   Future<void> close() async {
     await player.stop();
     recording = null;
+    subtitleSplit = null;
     cues = const [];
     translatedCues = const [];
     furiganaCues = const [];

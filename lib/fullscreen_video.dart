@@ -483,42 +483,58 @@ class _FullscreenVideoState extends State<FullscreenVideo>
       _subtitleMode,
       _subtitleMode == .translation ? _session.translationLang : null,
     );
+    final shownLanguage = _subtitleLanguage(_subtitleMode);
     final choice = await showSheet<SubtitleChoice>(
       context,
-      builder: (context) => SheetBody(
-        title: 'Subtitles',
-        header: choices.isEmpty
-            ? Text(
-                'Transcribe this recording to show subtitles.',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => SheetBody(
+          title: 'Subtitles',
+          trailing: choices.isEmpty || _subtitleMode == .off
+              ? null
+              : _SplitSwitch(
+                  value: _session.subtitleSplitAt(shownLanguage) != null,
+                  onChanged: (split) =>
+                      setSheetState(() => _setSplit(shownLanguage, split)),
                 ),
-              )
-            : null,
-        children: [
-          for (final choice in choices)
-            SheetOption(
-              leading: Icon(switch (choice.$1) {
-                .off => Symbols.closed_caption_disabled,
-                .transcript => Symbols.subject,
-                .translation => Symbols.translate,
-              }),
-              title: switch (choice.$1) {
-                .off => 'Off',
-                .transcript =>
-                  'Transcript (${languages.resolve(recording?.lang ?? defaultLang).name})',
-                .translation =>
-                  'Translation (${languages.resolve(choice.$2!).name})',
-              },
-              selected: choice == shown,
-              onTap: () => Navigator.pop(context, choice),
-            ),
-        ],
+          header: choices.isEmpty
+              ? Text(
+                  'Transcribe this recording to show subtitles.',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                )
+              : null,
+          children: [
+            for (final choice in choices)
+              SheetOption(
+                leading: Icon(switch (choice.$1) {
+                  .off => Symbols.closed_caption_disabled,
+                  .transcript => Symbols.subject,
+                  .translation => Symbols.translate,
+                }),
+                title: switch (choice.$1) {
+                  .off => 'Off',
+                  .transcript =>
+                    'Transcript (${languages.resolve(recording?.lang ?? defaultLang).name})',
+                  .translation =>
+                    'Translation (${languages.resolve(choice.$2!).name})',
+                },
+                selected: choice == shown,
+                onTap: () => Navigator.pop(context, choice),
+              ),
+          ],
+        ),
       ),
     );
     if (choice != null && mounted) {
       final (mode, lang) = choice;
       if (lang != null) _session.showTranslation(lang);
+      final split = _session.subtitleSplit;
+      if (mode != .off &&
+          split != null &&
+          split.lang != _subtitleLanguage(mode).code) {
+        _session.subtitleSplit = null;
+      }
       setState(() => _subtitleMode = mode);
     }
     _scheduleHide();
@@ -602,6 +618,24 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     );
   }
 
+  void _setSplit(Language language, bool split) {
+    setState(
+      () => _session.subtitleSplit = (lang: language.code, split: split),
+    );
+  }
+
+  /// The language of the subtitles [mode] shows.
+  Language _subtitleLanguage(SubtitleMode mode) {
+    final recording = _session.recording;
+    final translated =
+        mode == .translation && _session.translatedCues.isNotEmpty;
+    return _session.languages.resolve(
+      translated || recording == null
+          ? _session.translationLang
+          : recording.lang,
+    );
+  }
+
   Widget _subtitles() {
     return ListenableBuilder(
       listenable: Listenable.merge([_session, _session.settings]),
@@ -609,7 +643,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
         final mode = _subtitleMode;
         final translated =
             mode == .translation && _session.translatedCues.isNotEmpty;
-        final recording = _session.recording;
+        final language = _subtitleLanguage(mode);
         return SubtitleLayer(
           cues: switch (mode) {
             .off => const [],
@@ -625,11 +659,8 @@ class _FullscreenVideoState extends State<FullscreenVideo>
               ? null
               : _session.furiganaCues,
           seconds: _session.seconds,
-          language: _session.languages.resolve(
-            translated || recording == null
-                ? _session.translationLang
-                : recording.lang,
-          ),
+          language: language,
+          splitAt: _session.subtitleSplitAt(language),
           raised: _controlsShown,
           aspectRatio: widget.picture.controller.value.aspectRatio,
           speakerOverrides: translated ? const {} : _session.speakerOverrides,
@@ -782,6 +813,7 @@ class SubtitleLayer extends StatelessWidget {
     required this.cues,
     required this.seconds,
     required this.language,
+    required this.splitAt,
     required this.raised,
     this.readings,
     this.aspectRatio = 16 / 9,
@@ -796,6 +828,9 @@ class SubtitleLayer extends StatelessWidget {
   /// The playback position in seconds.
   final ValueListenable<double> seconds;
   final Language language;
+
+  /// The line length long cues are cut at, or null to leave them whole.
+  final int? splitAt;
   final bool raised;
 
   /// The video's width over its height, for sizing the text to the picture.
@@ -813,7 +848,7 @@ class SubtitleLayer extends StatelessWidget {
       cues,
       readings: readings,
       speakerOverrides: speakerOverrides,
-      splitAt: language.splitAt,
+      splitAt: splitAt,
     );
     return AnimatedPositioned(
       duration: _fade,
@@ -834,6 +869,39 @@ class SubtitleLayer extends StatelessWidget {
                     fontSize: (videoShorterSide * 0.045).clamp(14, 30),
                   );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// "Split long lines" with a switch, as one tap target.
+class _SplitSwitch extends StatelessWidget {
+  const _SplitSwitch({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: () => onChanged(!value),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 12),
+        child: Row(
+          mainAxisSize: .min,
+          children: [
+            Text(
+              'Split long lines',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Switch(value: value, onChanged: onChanged),
+          ],
         ),
       ),
     );

@@ -81,24 +81,27 @@ List<SubtitleTrack> subtitleTracks(Library library, File recording) => [
     SubtitleTrack.translation(lang),
 ];
 
-/// The cues of [track] for [recording] as subtitles, long ones cut by
-/// [splitLongCues], with furigana in ruby notation when [readings] and it
-/// has them.
+/// The cues of [track] for [recording] as subtitles, with furigana in ruby
+/// notation when [readings] and it has them, cut by [splitLongCues] at
+/// [splitAt] characters when set.
 List<Cue> subtitleCues(
   Library library,
   File recording,
   SubtitleTrack track, {
   bool readings = false,
+  required int? splitAt,
 }) {
+  List<Cue> split(List<Cue> cues) =>
+      splitAt == null ? cues : splitLongCues(cues, maxChars: splitAt);
   final marked = readings ? readingsFile(library, recording, track) : null;
   if (marked != null && marked.existsSync()) {
-    return splitLongCues(parseSrt(marked.readAsStringSync()));
+    return split(parseSrt(marked.readAsStringSync()));
   }
   final file = track.isTranscript
       ? library.sidecarFile(recording, Sidecar.transcriptSrt)
       : library.translationFile(recording, track.lang!);
   if (!file.existsSync()) return const [];
-  return splitLongCues(parseSrt(stripRuby(file.readAsStringSync())));
+  return split(parseSrt(stripRuby(file.readAsStringSync())));
 }
 
 /// [track] with furigana for [recording], which exists only when it has
@@ -582,16 +585,24 @@ class SubtitlePainter extends CustomPainter {
 }
 
 /// The lines of [track] for [recording], with furigana when [readings], cut
-/// to [trim] and timed from its start when set.
+/// at [splitAt] characters when set, cut to [trim] and timed from its start
+/// when set.
 List<Cue> _cues(
   Library library,
   Recording recording,
   SubtitleTrack? track,
   bool readings,
   TrimRange? trim,
+  int? splitAt,
 ) {
   if (track == null) return const [];
-  final cues = subtitleCues(library, recording.file, track, readings: readings);
+  final cues = subtitleCues(
+    library,
+    recording.file,
+    track,
+    readings: readings,
+    splitAt: splitAt,
+  );
   return trim == null ? cues : trimCues(cues, trim);
 }
 
@@ -736,11 +747,18 @@ class AudioVideoJob extends Job with MakesVideo {
       ),
     );
     if (cancelled) throw const JobFailure('cancelled');
-    final cues = _cues(library, recording, subtitles, readings, trim);
     final track = subtitles;
     final language = track == null
         ? null
         : languages.resolve(track.lang ?? recording.lang);
+    final cues = _cues(
+      library,
+      recording,
+      subtitles,
+      readings,
+      trim,
+      language?.splitAt,
+    );
     final total = (duration * videoFps).ceil();
     final spans = penSpans(cues);
     const side = videoFrameSize;
@@ -1019,8 +1037,15 @@ class VideoSubtitlesJob extends Job with MakesVideo {
     final width = _even(shown.width * scale);
     final height = _even(shown.height * scale);
     final track = subtitles;
-    final cues = _cues(library, recording, subtitles, readings, trim);
     final language = languages.resolve(track?.lang ?? recording.lang);
+    final cues = _cues(
+      library,
+      recording,
+      subtitles,
+      readings,
+      trim,
+      language.splitAt,
+    );
     final frame = Size(width.toDouble(), height.toDouble());
     var reach = 0.0;
     for (final cue in cues) {

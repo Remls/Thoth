@@ -117,6 +117,7 @@ void main() {
         library,
         rec,
         const SubtitleTrack.translation('ja'),
+        splitAt: 80,
       );
       expect(subtitleAt(cues, 0.5), isNull);
       expect(subtitleAt(cues, 1.5), '– 東京へ\n– はい');
@@ -129,7 +130,10 @@ void main() {
     const track = SubtitleTrack.translation('ja');
     touch('.a/translation.ja.srt', '1\n00:00:01,000 --> 00:00:02,000\n東京へ\n');
     expect(
-      subtitleAt(subtitleCues(library, rec, track, readings: true), 1.5),
+      subtitleAt(
+        subtitleCues(library, rec, track, readings: true, splitAt: 80),
+        1.5,
+      ),
       '東京へ',
     );
     touch(
@@ -137,10 +141,16 @@ void main() {
       '1\n00:00:01,000 --> 00:00:02,000\n｜東京《とうきょう》へ\n',
     );
     expect(
-      subtitleAt(subtitleCues(library, rec, track, readings: true), 1.5),
+      subtitleAt(
+        subtitleCues(library, rec, track, readings: true, splitAt: 80),
+        1.5,
+      ),
       '｜東京《とうきょう》へ',
     );
-    expect(subtitleAt(subtitleCues(library, rec, track), 1.5), '東京へ');
+    expect(
+      subtitleAt(subtitleCues(library, rec, track, splitAt: 80), 1.5),
+      '東京へ',
+    );
   });
 
   test('the nib eases at the edges and lifts partway between close lines', () {

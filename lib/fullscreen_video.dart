@@ -70,11 +70,13 @@ List<String> subtitleLines(Cue cue) {
 
 /// [cues] as subtitles: each line with its readings from [readings] where
 /// they match it, and its speaker from [speakerOverrides], keyed by
-/// "cueIndex:itemIndex", then cut by [splitLongCues].
+/// "cueIndex:itemIndex", then cut by [splitLongCues] at [splitAt]
+/// characters when set.
 List<Cue> subtitleCuesShown(
   List<Cue> cues, {
   List<Cue>? readings,
   Map<String, String> speakerOverrides = const {},
+  int? splitAt,
 }) {
   String? readingAt(int i, int j, Cue cue) {
     if (readings == null || i >= readings.length) return null;
@@ -82,7 +84,7 @@ List<Cue> subtitleCuesShown(
     return items.length == cue.items.length ? items[j].text.trim() : null;
   }
 
-  return splitLongCues([
+  final shown = [
     for (final (i, cue) in cues.indexed)
       Cue(cue.start, cue.end, [
         for (final (j, item) in cue.items.indexed)
@@ -91,7 +93,8 @@ List<Cue> subtitleCuesShown(
             withReadings(item.text.trim(), readingAt(i, j, cue)) ?? item.text,
           ),
       ]),
-  ]);
+  ];
+  return splitAt == null ? shown : splitLongCues(shown, maxChars: splitAt);
 }
 
 /// The narrowest width up to [maxWidth] that lays [span] out in as few
@@ -810,6 +813,7 @@ class SubtitleLayer extends StatelessWidget {
       cues,
       readings: readings,
       speakerOverrides: speakerOverrides,
+      splitAt: language.splitAt,
     );
     return AnimatedPositioned(
       duration: _fade,

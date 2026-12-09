@@ -215,6 +215,10 @@ class _LanguageEditorState extends State<LanguageEditor> {
         rtl: _rtl,
         textScale: _textScale,
         notes: _notes.text.trim(),
+        splitLines: widget.existing?.splitLines ?? true,
+        lineChars:
+            widget.existing?.lineChars ??
+            lineCharsFor(widget.existing?.code ?? _code.text.trim()),
       ),
     );
   }

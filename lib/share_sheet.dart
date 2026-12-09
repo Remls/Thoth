@@ -458,7 +458,14 @@ class _ShareSheetState extends State<_ShareSheet> {
             for (final track in tracks)
               (
                 name: _trackName(track),
-                lines: subtitleCues(session.library, recording.file, track),
+                lines: subtitleCues(
+                  session.library,
+                  recording.file,
+                  track,
+                  splitAt: session.languages
+                      .resolve(track.lang ?? recording.lang)
+                      .splitAt,
+                ),
                 language: session.languages.resolve(
                   track.lang ?? recording.lang,
                 ),

@@ -47,12 +47,12 @@ void main() {
                             (
                               name: 'Transcript',
                               lines: lines,
-                              language: const Language.unknown('en'),
+                              language: Language.unknown('en'),
                             ),
                             (
                               name: 'Translation',
                               lines: [line(1, 2, 'uno')],
-                              language: const Language.unknown('es'),
+                              language: Language.unknown('es'),
                             ),
                           ],
                       media: FakeMediaTools(),
@@ -229,11 +229,7 @@ void main() {
     await open(
       tester,
       tracks: [
-        (
-          name: 'Transcript',
-          lines: many,
-          language: const Language.unknown('en'),
-        ),
+        (name: 'Transcript', lines: many, language: Language.unknown('en')),
       ],
     );
     expect(find.text('Jump to playhead'), findsNothing);

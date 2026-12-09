@@ -54,7 +54,7 @@ State is plain `ChangeNotifier` objects.
 - `playbackSource` (`playback_source.dart`) checks a recording's codecs with ffprobe. A file Android cannot play gets a converted copy in its sidecar folder, made once and left out of backups and zips.
 - `Settings` wraps `SharedPreferences` and the Keystore-backed secrets.
 - `Library` (`library.dart`) is the on-disk layout. Sidecar paths go through `sidecarDir()` and `sidecarFile()`, and per-language files through `translationFile()`, `translationFuriganaFile()` and `summaryFile()`. Do not build them by hand. `metadata.json` is read and written only through `readMeta()` and `updateMeta()` (`recording_meta.dart`).
-- `LanguageList` (`languages.dart`) is the user's language list, stored in `<library>/.languages.json`. Direction, font size and prompt notes come from it. Do not hardcode language checks elsewhere.
+- `LanguageList` (`languages.dart`) is the user's language list, stored in `<library>/.languages.json`. Direction, font size, prompt notes and where subtitle lines are cut come from it. Do not hardcode language checks elsewhere.
 - Jobs extend `Job` (`job.dart`): a status line, streamed output, cancel.
 - Pickers and action lists are bottom sheets built from `showSheet`, `SheetBody` and `SheetOption` (`sheet.dart`). Overflow menus use `MenuButton` (`menu.dart`).
 - Pure logic stays out of widgets so it can be tested with temp directories and fakes.

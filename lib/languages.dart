@@ -12,15 +12,19 @@ class Language {
     this.rtl = false,
     this.textScale = 1.0,
     this.notes = '',
+    this.splitLines = true,
+    this.lineChars = defaultLineChars,
   });
 
   /// A recording whose language code is missing from the list.
-  const Language.unknown(this.code)
+  Language.unknown(this.code)
     : name = 'Unknown language ($code)',
       script = '',
       rtl = false,
       textScale = 1.0,
-      notes = '';
+      notes = '',
+      splitLines = true,
+      lineChars = lineCharsFor(code);
 
   factory Language.fromJson(Map<String, Object?> json) {
     return Language(
@@ -30,6 +34,11 @@ class Language {
       rtl: json['rtl'] as bool? ?? false,
       textScale: (json['textScale'] as num?)?.toDouble() ?? 1.0,
       notes: json['notes'] as String? ?? '',
+      splitLines: json['splitLines'] as bool? ?? true,
+      lineChars: switch (json['lineChars']) {
+        final int chars when chars > 0 => chars,
+        _ => lineCharsFor(json['code'] as String),
+      },
     );
   }
 
@@ -44,6 +53,16 @@ class Language {
   /// Points for the transcription prompt, one per line.
   final String notes;
 
+  /// Whether subtitles cut lines longer than [lineChars].
+  final bool splitLines;
+
+  /// The most characters a subtitle line holds before it is cut, not
+  /// counting combining marks.
+  final int lineChars;
+
+  /// The line length subtitles are cut at, or null when they are not cut.
+  int? get splitAt => splitLines ? lineChars : null;
+
   /// This language with [notes] in place of its own.
   Language withNotes(String notes) => Language(
     code: code,
@@ -52,6 +71,8 @@ class Language {
     rtl: rtl,
     textScale: textScale,
     notes: notes,
+    splitLines: splitLines,
+    lineChars: lineChars,
   );
 
   Map<String, Object?> toJson() => {
@@ -61,8 +82,18 @@ class Language {
     'rtl': rtl,
     'textScale': textScale,
     'notes': notes,
+    'splitLines': splitLines,
+    'lineChars': lineChars,
   };
 }
+
+/// The line length subtitles are cut at by default.
+const defaultLineChars = 80;
+
+/// The line length subtitles in [code] are cut at by default: 30 for
+/// Chinese, Japanese and Korean, [defaultLineChars] for the rest.
+int lineCharsFor(String code) =>
+    const {'ja', 'ko', 'zh'}.contains(code) ? 30 : defaultLineChars;
 
 const defaultLang = 'dv';
 
@@ -118,10 +149,12 @@ const defaultLanguages = [
     code: 'ja',
     name: 'Japanese',
     script: 'Japanese (kanji + hiragana/katakana)',
+    lineChars: 30,
   ),
-  Language(code: 'ko', name: 'Korean', script: 'Hangul'),
+  Language(code: 'ko', name: 'Korean', script: 'Hangul', lineChars: 30),
   Language(code: 'hi', name: 'Hindi', script: 'Devanagari'),
   Language(code: 'en', name: 'English', script: 'Latin'),
+  Language(code: 'ar', name: 'Arabic', script: 'Arabic', rtl: true),
 ];
 
 /// The notes [code] ships with, or null for a language the app does not
@@ -144,7 +177,10 @@ bool hasCustomNotes(Language language) {
 class LanguageList extends ChangeNotifier {
   LanguageList(Directory root)
     : _file = File(p.join(root.path, languageListFile)) {
-    _all = _read() ?? List.of(defaultLanguages);
+    final raw = _file.existsSync() ? _file.readAsStringSync() : null;
+    final read = raw == null ? null : _parse(raw);
+    _all = read ?? List.of(defaultLanguages);
+    if (read != null && _lacksSplitFields(raw!)) _save();
   }
 
   final File _file;
@@ -212,8 +248,21 @@ class LanguageList extends ChangeNotifier {
     return changed;
   }
 
-  List<Language>? _read() =>
-      _file.existsSync() ? _parse(_file.readAsStringSync()) : null;
+  /// Whether an entry of the list file [json] was saved before languages
+  /// had subtitle line settings.
+  static bool _lacksSplitFields(String json) {
+    try {
+      final data = jsonDecode(json);
+      return data is List &&
+          data.any(
+            (e) =>
+                e is Map &&
+                (!e.containsKey('splitLines') || !e.containsKey('lineChars')),
+          );
+    } on Object {
+      return false;
+    }
+  }
 
   static String _encode(List<Language> list) =>
       const JsonEncoder.withIndent('  ')

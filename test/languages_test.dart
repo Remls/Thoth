@@ -25,7 +25,10 @@ void main() {
 
   test('the list starts with the shipped languages and keeps changes', () {
     final list = LanguageList(root);
-    expect([for (final l in list.all) l.code], ['dv', 'ja', 'ko', 'hi', 'en']);
+    expect(
+      [for (final l in list.all) l.code],
+      ['dv', 'ja', 'ko', 'hi', 'en', 'ar'],
+    );
     expect(File(p.join(root.path, '.languages.json')).existsSync(), isFalse);
 
     list.put(_tamil);
@@ -43,7 +46,7 @@ void main() {
     final reloaded = LanguageList(root);
     expect(
       [for (final l in reloaded.all) l.code],
-      ['dv', 'ja', 'ko', 'en', 'ta'],
+      ['dv', 'ja', 'ko', 'en', 'ar', 'ta'],
     );
     expect(reloaded['ko']!.textScale, 1.3);
     expect(reloaded['ta']!.name, 'Tamil');
@@ -59,6 +62,53 @@ void main() {
       [for (final l in LanguageList(root).all) l.code],
       ['ta', 'dv', 'en'],
     );
+  });
+
+  test('languages split subtitle lines at their own length', () {
+    Language shippedIn(String code) =>
+        defaultLanguages.firstWhere((l) => l.code == code);
+    expect(shippedIn('dv').splitAt, 80);
+    expect(shippedIn('ja').splitAt, 30);
+    expect(shippedIn('ko').splitAt, 30);
+    expect((shippedIn('ar').rtl, shippedIn('ar').splitAt), (true, 80));
+    expect(Language.unknown('zh').splitAt, 30);
+    expect(Language.unknown('fr').splitAt, 80);
+    expect(
+      Language.fromJson(const {
+        'code': 'fr',
+        'name': 'French',
+        'script': 'Latin',
+        'splitLines': false,
+        'lineChars': 50,
+      }).splitAt,
+      isNull,
+    );
+  });
+
+  test('an old list file gets subtitle line settings when loaded', () {
+    final file = File(p.join(root.path, '.languages.json'))
+      ..writeAsStringSync(
+        '[{"code": "dv", "name": "Dhivehi", "script": "Thaana"},'
+        ' {"code": "ja", "name": "Japanese", "script": "Japanese"},'
+        ' {"code": "en", "name": "English", "script": "Latin"}]',
+      );
+    final list = LanguageList(root);
+    expect(
+      [for (final l in list.all) (l.code, l.splitLines, l.lineChars)],
+      [('dv', true, 80), ('ja', true, 30), ('en', true, 80)],
+    );
+    final saved = jsonDecode(file.readAsStringSync()) as List;
+    expect(
+      [for (final e in saved) ((e as Map)['splitLines'], e['lineChars'])],
+      [(true, 80), (true, 30), (true, 80)],
+    );
+  });
+
+  test('an unreadable list file is left as it is', () {
+    final file = File(p.join(root.path, '.languages.json'))
+      ..writeAsStringSync('not json');
+    expect(LanguageList(root).all.length, defaultLanguages.length);
+    expect(file.readAsStringSync(), 'not json');
   });
 
   test('merging adds missing entries, or takes all on an unchanged list', () {
@@ -272,7 +322,7 @@ void main() {
     final list = LanguageList(root)..put(_tamil);
     expect(
       [for (final l in sortedLanguages(list.all)) l.code],
-      ['dv', 'en', 'hi', 'ja', 'ko', 'ta'],
+      ['dv', 'en', 'ar', 'hi', 'ja', 'ko', 'ta'],
     );
   });
 

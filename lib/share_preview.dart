@@ -116,6 +116,9 @@ class _SharePreviewState extends State<SharePreview>
             widget.recording.file,
             track,
             readings: widget.readings,
+            splitAt: widget.session.languages
+                .resolve(track.lang ?? widget.recording.lang)
+                .splitAt,
           );
     _cues = trim == null ? cues : trimCues(cues, trim);
     _spans = penSpans(_cues);

@@ -240,42 +240,47 @@ String cleanModelSrt(String raw) {
 final _sentenceEnd = RegExp(r'[.!?。！？؟]+["”’)」』]*\s*');
 final _clauseEnd = RegExp(r'[,;:，、；：،]+\s*');
 final _space = RegExp(r'\s+');
-final _wide = RegExp(r'[ᄀ-ᇿ⺀-鿿가-힯豈-﫿＀-｠￠-￦]');
 final _kanji = RegExp(r'[㐀-䶿一-鿿豈-﫿々〆ヶ]');
 
-/// The widest a subtitle should be, in [_width] units: 80 characters of
-/// Latin text, or 30 of Chinese, Japanese or Korean.
-const subtitleMaxWidth = 80.0;
+final _mark = RegExp(r'\p{M}', unicode: true);
 
-/// How wide [text] reads, with each wide character as 8/3 of a narrow one.
-double _width(String text) {
-  var width = 0.0;
-  for (final rune in text.runes) {
-    width += _wide.hasMatch(String.fromCharCode(rune)) ? 8 / 3 : 1;
-  }
-  return width;
+/// Whether the UTF-16 code unit [unit] adds no character of its own: a
+/// combining mark, or the second half of a surrogate pair.
+bool _joins(String unit) {
+  final code = unit.codeUnitAt(0);
+  return (code >= 0xDC00 && code <= 0xDFFF) || _mark.hasMatch(unit);
 }
 
-/// [cues] with every cue wider than [maxWidth] cut into pieces of at most
-/// that width where possible, one speaker turn or less each. Readings in
-/// ruby notation are kept whole and not counted. Each piece gets a share of
-/// its cue's time in proportion to its width.
-List<Cue> splitLongCues(List<Cue> cues, {double maxWidth = subtitleMaxWidth}) {
-  double widthOf(String text) => _width(stripRuby(text).trim());
+/// How many characters [text] has, not counting combining marks.
+int _length(String text) {
+  var length = 0;
+  for (var i = 0; i < text.length; i++) {
+    if (!_joins(text[i])) length++;
+  }
+  return length;
+}
+
+/// [cues] with every cue longer than [maxChars] cut into pieces of at most
+/// that length where possible, one speaker turn or less each. Combining
+/// marks and readings in ruby notation are not counted, and readings are
+/// kept whole. Each piece gets a share of its cue's time in proportion to
+/// its length.
+List<Cue> splitLongCues(List<Cue> cues, {required int maxChars}) {
+  int widthOf(String text) => _length(stripRuby(text).trim());
   final out = <Cue>[];
   for (final cue in cues) {
-    final width = cue.items.fold(0.0, (sum, i) => sum + widthOf(i.text));
-    if (width <= maxWidth) {
+    final width = cue.items.fold(0, (sum, i) => sum + widthOf(i.text));
+    if (width <= maxChars) {
       out.add(cue);
       continue;
     }
     final pieces = [
       for (final item in cue.items)
-        for (final text in _splitText(item.text.trim(), maxWidth))
+        for (final text in _splitText(item.text.trim(), maxChars))
           CueItem(item.speaker, text),
     ];
     final widths = [for (final p in pieces) widthOf(p.text)];
-    final total = widths.fold(0.0, (sum, w) => sum + w);
+    final total = widths.fold(0, (sum, w) => sum + w);
     final span = cue.end - cue.start;
     var at = cue.start;
     var done = 0.0;
@@ -291,14 +296,15 @@ List<Cue> splitLongCues(List<Cue> cues, {double maxWidth = subtitleMaxWidth}) {
   return out;
 }
 
-/// [text] cut into pieces of at most [maxWidth] where possible, each cut at
-/// the sentence end, clause break or space nearest the middle, in that order
-/// of preference, and nearest the middle when there is none. Never cuts
-/// through a reading's base or between two kanji.
-List<String> _splitText(String text, double maxWidth) {
+/// [text] cut into pieces of at most [maxChars] characters where possible,
+/// each cut at the sentence end, clause break or space nearest the middle,
+/// in that order of preference, and nearest the middle when there is none.
+/// Never cuts through a reading's base, between two kanji, or before a
+/// combining mark.
+List<String> _splitText(String text, int maxChars) {
   final segments = parseRuby(text);
   final plain = segments.map((s) => s.base).join();
-  if (_width(plain) <= maxWidth) return [text];
+  if (_length(plain) <= maxChars) return [text];
   final inBase = List.filled(plain.length + 1, false);
   var offset = 0;
   for (final s in segments) {
@@ -313,10 +319,11 @@ List<String> _splitText(String text, double maxWidth) {
       p > 0 &&
       p < plain.length &&
       !inBase[p] &&
+      !_joins(plain[p]) &&
       !(_kanji.hasMatch(plain[p - 1]) && _kanji.hasMatch(plain[p]));
-  final before = [0.0];
+  final before = [0];
   for (var p = 0; p < plain.length; p++) {
-    before.add(before.last + _width(plain[p]));
+    before.add(before.last + (_joins(plain[p]) ? 0 : 1));
   }
   final middle = before.last / 2;
   double distance(int p) => (before[p] - middle).abs();
@@ -337,7 +344,7 @@ List<String> _splitText(String text, double maxWidth) {
   final first = _rubyText(segments, 0, cut).trim();
   final rest = _rubyText(segments, cut, plain.length).trim();
   if (first.isEmpty || rest.isEmpty) return [text];
-  return [..._splitText(first, maxWidth), ..._splitText(rest, maxWidth)];
+  return [..._splitText(first, maxChars), ..._splitText(rest, maxChars)];
 }
 
 /// The part of [segments] from [from] to [to] in their plain text, in ruby

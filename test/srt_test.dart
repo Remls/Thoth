@@ -157,7 +157,7 @@ void main() {
       final cues = [
         Cue(0, 2, [const CueItem('1', 'Short line.')]),
       ];
-      expect(splitLongCues(cues).single, same(cues.single));
+      expect(splitLongCues(cues, maxChars: 80).single, same(cues.single));
     });
 
     test('cuts at the sentence end nearest the middle', () {
@@ -168,7 +168,7 @@ void main() {
             'This is the first part. And this is the rest, ok',
           ),
         ]),
-      ], maxWidth: 30);
+      ], maxChars: 30);
       expect(out.map((c) => c.items.single.text), [
         'This is the first part.',
         'And this is the rest, ok',
@@ -181,9 +181,9 @@ void main() {
     });
 
     test('prefers a clause break to a space, and a space to the middle', () {
-      String cut(String text, double max) => splitLongCues([
+      String cut(String text, int max) => splitLongCues([
         Cue(0, 1, [CueItem(null, text)]),
-      ], maxWidth: max).map((c) => c.items.single.text).join('|');
+      ], maxChars: max).map((c) => c.items.single.text).join('|');
 
       expect(
         cut('one two three, four five six', 20),
@@ -193,9 +193,9 @@ void main() {
         cut('one two three four five six', 20),
         'one two three|four five six',
       );
-      expect(cut('あいうえおかきくけこ', 14), 'あいうえお|かきくけこ');
+      expect(cut('あいうえおかきくけこ', 6), 'あいうえお|かきくけこ');
       expect(
-        cut('ތިޔަ ވާހަކަ، އަހަރެން ބަލާނަން', 20),
+        cut('ތިޔަ ވާހަކަ، އަހަރެން ބަލާނަން', 10),
         'ތިޔަ ވާހަކަ،|އަހަރެން ބަލާނަން',
       );
     });
@@ -203,7 +203,7 @@ void main() {
     test('keeps cutting until every piece fits', () {
       final out = splitLongCues([
         Cue(0, 8, [const CueItem(null, 'aa bb cc dd ee ff gg hh')]),
-      ], maxWidth: 6);
+      ], maxChars: 6);
       expect(out.map((c) => c.items.single.text), [
         'aa bb',
         'cc dd',
@@ -218,18 +218,27 @@ void main() {
         const CueItem('1', 'Hi'),
         const CueItem('2', 'Hello'),
       ]);
-      expect(splitLongCues([short], maxWidth: 7).single, same(short));
-      final out = splitLongCues([short], maxWidth: 6);
+      expect(splitLongCues([short], maxChars: 7).single, same(short));
+      final out = splitLongCues([short], maxChars: 6);
       expect(out.map((c) => c.items.single.speaker), ['1', '2']);
       expect(out.first.end, closeTo(4 * 2 / 7, 1e-9));
     });
-    test('counts wide characters as wider and keeps readings whole', () {
-      String cut(String text, double max) => splitLongCues([
+    test('keeps readings and kanji runs whole', () {
+      String cut(String text, int max) => splitLongCues([
         Cue(0, 1, [CueItem(null, text)]),
-      ], maxWidth: max).map((c) => c.items.single.text).join('|');
+      ], maxChars: max).map((c) => c.items.single.text).join('|');
 
-      expect(cut('東京《とうきょう》へ行きました', 14), '｜東京《とうきょう》へ行|きました');
-      expect(cut('今日は東京都庁', 14), '今日は|東京都庁');
+      expect(cut('東京《とうきょう》へ行きました', 5), '｜東京《とうきょう》へ行|きました');
+      expect(cut('今日は東京都庁', 5), '今日は|東京都庁');
+    });
+
+    test('does not count combining marks or cut before one', () {
+      String cut(String text, int max) => splitLongCues([
+        Cue(0, 1, [CueItem(null, text)]),
+      ], maxChars: max).map((c) => c.items.single.text).join('|');
+
+      expect(cut('ތިޔަވާހަކަ', 5), 'ތިޔަވާހަކަ');
+      expect(cut('ތިޔަވާހަކަ', 3), 'ތިޔަ|ވާހަކަ');
     });
   });
 }

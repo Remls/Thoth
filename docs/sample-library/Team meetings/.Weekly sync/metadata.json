@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "speakerNames": {
+    "1": "Ibrahim",
+    "2": "Mariyam"
+  },
+  "notes": [
+    {
+      "id": "n1",
+      "time": 21.5,
+      "text": "Ask finance for the shipping breakdown."
+    }
+  ]
+}

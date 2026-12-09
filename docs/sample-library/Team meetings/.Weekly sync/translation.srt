@@ -1,0 +1,35 @@
+1
+00:00:00,000 --> 00:00:04,000
+Speaker 1: Hello. Shall we start today's meeting?
+
+2
+00:00:04,000 --> 00:00:09,000
+Speaker 2: Yes. Let's look at the budget first.
+
+3
+00:00:09,000 --> 00:00:16,000
+Speaker 1: Spending went down this month. Shipping costs are lower too.
+
+4
+00:00:16,000 --> 00:00:21,000
+Speaker 2: Very good. Next, when does the project finish?
+
+5
+00:00:24,000 --> 00:00:28,000
+Speaker 1: The launch is on 15 December.
+
+6
+00:00:28,000 --> 00:00:33,000
+Speaker 2: Please send that date to the design team as well.
+
+7
+00:00:33,000 --> 00:00:37,000
+Speaker 1: Okay, I'll send it today.
+
+8
+00:00:37,000 --> 00:00:42,000
+Speaker 2: Next week we meet on Thursday.
+
+9
+00:00:42,000 --> 00:00:45,000
+Speaker 1: Good. Thank you.

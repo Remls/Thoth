@@ -242,9 +242,9 @@ typedef TimelineView = ({int from, int to});
 /// How many times closer than the whole recording the timeline can zoom.
 const maxZoom = 20;
 
-/// [view] of a recording [total] milliseconds long, zoomed by [scale] around the
-/// point [focal] of the way across it, then moved later by [shift] of its
-/// width.
+/// [view] of a recording [total] milliseconds long, zoomed by [scale]
+/// around the point [focal] of the way across it, then moved later by
+/// [shift] of its width.
 /// It stays inside the recording and no more than [maxZoom] times closer
 /// than the whole.
 TimelineView zoomView(

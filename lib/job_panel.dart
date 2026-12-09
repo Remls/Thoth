@@ -758,7 +758,6 @@ class ActionStrip extends StatelessWidget {
     super.key,
     this.leading,
     this.info,
-    this.hint,
     required this.actions,
     this.below = const [],
     this.scrolledUnder = false,
@@ -767,7 +766,6 @@ class ActionStrip extends StatelessWidget {
   /// A button before [info].
   final Widget? leading;
   final String? info;
-  final String? hint;
   final List<Widget> actions;
 
   /// Bars shown under the row of actions, inside the strip's lower edge.
@@ -780,10 +778,8 @@ class ActionStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.textTheme.labelSmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
     final scheme = theme.colorScheme;
+    final info = this.info;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(
@@ -811,21 +807,9 @@ class ActionStrip extends StatelessWidget {
                 children: [
                   ?leading,
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: .start,
-                      mainAxisSize: .min,
-                      children: [
-                        if (info != null)
-                          Text(info!, style: theme.textTheme.labelMedium),
-                        if (hint != null)
-                          Text(
-                            hint!,
-                            style: muted,
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                          ),
-                      ],
-                    ),
+                    child: info == null
+                        ? const SizedBox()
+                        : Text(info, style: theme.textTheme.labelMedium),
                   ),
                   ...actions,
                 ],

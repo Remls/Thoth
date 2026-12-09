@@ -910,9 +910,6 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
       info: lines == null || lines == 0
           ? null
           : '$lines ${lines == 1 ? 'line' : 'lines'}',
-      hint: lines == null || lines == 0
-          ? null
-          : 'Long-press a line for more options',
       actions: [
         if (tab != _Tab.transcript) _languageMenu(recording, tab),
         if (readings.isNotEmpty)

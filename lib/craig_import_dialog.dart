@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'craig.dart';
@@ -99,6 +101,15 @@ class _CraigLinkDialogState extends State<_CraigLinkDialog> {
     }
   }
 
+  Future<void> _paste() async {
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    if (text == null || !mounted) return;
+    _link.removeListener(_onLinkChanged);
+    _link.text = text.trim();
+    _link.addListener(_onLinkChanged);
+    _onLinkChanged(now: true);
+  }
+
   Future<void> _check(CraigLink link) async {
     try {
       final info = await widget.craig.info(link);
@@ -159,7 +170,17 @@ class _CraigLinkDialogState extends State<_CraigLinkDialog> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                       )
-                    : null,
+                    : _link.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Symbols.close),
+                        tooltip: 'Clear',
+                        onPressed: _link.clear,
+                      )
+                    : IconButton(
+                        icon: const Icon(Symbols.content_paste),
+                        tooltip: 'Paste',
+                        onPressed: _paste,
+                      ),
               ),
             ),
             const SizedBox(height: 12),

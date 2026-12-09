@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -66,6 +67,35 @@ void main() {
     );
     return () => result;
   }
+
+  testWidgets('pastes a link and checks it', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async =>
+          call.method == 'Clipboard.getData' ? {'text': ' Join: $url '} : null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await openDialog(tester, craigAnswering());
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Paste'));
+    await tester.pumpAndSettle();
+    expect(find.text('Join: $url'), findsOneWidget);
+    expect(find.textContaining('2 tracks'), findsOneWidget);
+    expect(find.byTooltip('Paste'), findsNothing);
+
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pumpAndSettle();
+    expect(find.text('Join: $url'), findsNothing);
+    expect(find.textContaining('2 tracks'), findsNothing);
+    expect(find.byTooltip('Paste'), findsOneWidget);
+  });
 
   testWidgets('checks the link, names the recording and returns both', (
     tester,

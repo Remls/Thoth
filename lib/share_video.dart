@@ -1107,6 +1107,9 @@ class VideoSubtitlesJob extends Job with MakesVideo {
   /// corner, and [Watermark.full] adds the end card.
   final Watermark watermark;
 
+  /// The spans the corner logo's pen follows, once the subtitles are read.
+  List<Span> logoSpans = const [];
+
   /// The part of the recording to keep, or null for all of it.
   final TrimRange? trim;
 
@@ -1157,7 +1160,7 @@ class VideoSubtitlesJob extends Job with MakesVideo {
           )
         : null;
     final corner = cornerLogoBox(width, height);
-    final spans = penSpans(cues);
+    final spans = logoSpans = penSpans(cues);
 
     var making = 'Making the video';
     final throttle = Throttle();

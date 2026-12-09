@@ -377,13 +377,54 @@ class _RecordingMomentState extends State<_RecordingMoment> {
           language: moment?.language,
           scale: widget.export.job.subtitleSize.scale,
         ),
-        child: ColoredBox(
-          color: Colors.black,
-          child: video == null
-              ? const Center(child: CircularProgressIndicator())
-              : VideoPlayer(video),
+        child: Stack(
+          fit: .expand,
+          children: [
+            ColoredBox(
+              color: Colors.black,
+              child: video == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : VideoPlayer(video),
+            ),
+            ?_logo(moment),
+          ],
         ),
       ),
+    );
+  }
+
+  /// The corner logo the video gets, at [moment], or null when it has none.
+  Widget? _logo(VideoMoment? moment) {
+    final job = widget.export.job;
+    if (job is! VideoSubtitlesJob || job.watermark == Watermark.none) {
+      return null;
+    }
+    final seconds = (moment?.source ?? 0) - (job.trim?.clip.start ?? 0);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final box = cornerLogoBox(
+          constraints.maxWidth.round(),
+          constraints.maxHeight.round(),
+        );
+        return Stack(
+          children: [
+            Positioned(
+              left: box.margin.toDouble(),
+              top: box.margin.toDouble(),
+              child: SizedBox.square(
+                dimension: box.size.toDouble(),
+                child: CustomPaint(
+                  painter: CornerLogoPainter(
+                    colors: job.colors,
+                    spans: job.logoSpans,
+                    seconds: seconds,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

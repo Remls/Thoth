@@ -19,18 +19,6 @@ int recordingsInLanguage(Library library, String code) {
   return count;
 }
 
-/// [all] with the languages that cannot be removed first, each part in
-/// order of name.
-List<Language> sortedLanguages(List<Language> all) => [...all]
-  ..sort((a, b) {
-    final fixed =
-        (fixedLangs.contains(a.code) ? 0 : 1) -
-        (fixedLangs.contains(b.code) ? 0 : 1);
-    return fixed != 0
-        ? fixed
-        : a.name.toLowerCase().compareTo(b.name.toLowerCase());
-  });
-
 /// Lists the languages recordings can be transcribed in, to add, edit and
 /// remove them.
 class LanguagesScreen extends StatelessWidget {
@@ -126,7 +114,10 @@ class LanguagesScreen extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.only(bottom: 88),
             children: [
-              for (final language in sortedLanguages(languages.all))
+              for (final language in sortedLanguages(
+                languages.all,
+                fixedFirst: true,
+              ))
                 ListTile(
                   leading: _CodeBadge(language),
                   title: Text(language.name),

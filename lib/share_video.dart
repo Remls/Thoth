@@ -75,11 +75,15 @@ class SubtitleTrack {
 }
 
 /// The subtitle tracks [recording] has: its transcript, then each
-/// translation.
-List<SubtitleTrack> subtitleTracks(Library library, File recording) => [
+/// translation in the order of [languages].
+List<SubtitleTrack> subtitleTracks(
+  Library library,
+  File recording,
+  LanguageList languages,
+) => [
   if (library.sidecarFile(recording, Sidecar.transcriptSrt).existsSync())
     const SubtitleTrack.transcript(),
-  for (final lang in library.translationLangs(recording))
+  for (final lang in languages.sorted(library.translationLangs(recording)))
     SubtitleTrack.translation(lang),
 ];
 

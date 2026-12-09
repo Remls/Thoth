@@ -477,7 +477,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     final recording = _session.recording;
     final choices = subtitleChoices(
       hasTranscript: _session.cues.isNotEmpty,
-      translations: recording?.translations ?? const [],
+      translations: languages.sorted(recording?.translations ?? const []),
     );
     final shown = (
       _subtitleMode,

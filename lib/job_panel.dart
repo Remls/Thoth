@@ -32,7 +32,7 @@ Future<String?> pickLanguage(
     builder: (context) => SheetBody(
       title: 'Language',
       children: [
-        for (final l in languages.all)
+        for (final l in sortedLanguages(languages.all))
           if (!exclude.contains(l.code))
             SheetOption(
               title: l.name,

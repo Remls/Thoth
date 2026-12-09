@@ -110,14 +110,22 @@ void main() {
 
   test('subtitle tracks list the transcript, then translations', () {
     final rec = touch('a.mp3');
-    expect(subtitleTracks(library, rec), isEmpty);
+    final languages = LanguageList(root);
+    expect(subtitleTracks(library, rec, languages), isEmpty);
     touch('.a/transcript.srt', '1\n00:00:01,000 --> 00:00:02,000\nhi\n');
-    touch('.a/translation.ja.srt', '1\n00:00:01,000 --> 00:00:02,000\nx\n');
+    for (final name in ['ko', 'ar', 'dv']) {
+      touch(
+        '.a/translation.$name.srt',
+        '1\n00:00:01,000 --> 00:00:02,000\nx\n',
+      );
+    }
     touch('.a/translation.srt', '1\n00:00:01,000 --> 00:00:02,000\nx\n');
-    expect(subtitleTracks(library, rec), const [
+    expect(subtitleTracks(library, rec, languages), const [
       SubtitleTrack.transcript(),
+      SubtitleTrack.translation('ar'),
+      SubtitleTrack.translation('dv'),
       SubtitleTrack.translation('en'),
-      SubtitleTrack.translation('ja'),
+      SubtitleTrack.translation('ko'),
     ]);
   });
 

@@ -1330,7 +1330,9 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
       builder: (context) => SheetBody(
         title: '${tab.label} language',
         children: [
-          for (final code in _langsOn(recording, tab))
+          for (final code in _session.languages.sorted(
+            _langsOn(recording, tab),
+          ))
             SheetOption(
               title: _session.languages.resolve(code).name,
               selected: code == shown,

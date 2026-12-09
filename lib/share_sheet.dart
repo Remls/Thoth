@@ -271,6 +271,7 @@ class _ShareSheetState extends State<_ShareSheet> {
   late SubtitleTrack? _subtitles = subtitleTracks(
     widget.session.library,
     widget.recording.file,
+    widget.session.languages,
   ).firstOrNull;
 
   /// Whether the subtitles show furigana, or null for the Readings setting.
@@ -475,7 +476,11 @@ class _ShareSheetState extends State<_ShareSheet> {
         await _previewMedia.duration(recording.file);
     if (seconds == null || !mounted) return;
     final open = session.recording?.file.path == recording.file.path;
-    final tracks = subtitleTracks(session.library, recording.file);
+    final tracks = subtitleTracks(
+      session.library,
+      recording.file,
+      session.languages,
+    );
     final picked = await Navigator.push<TrimRange>(
       context,
       MaterialPageRoute(
@@ -516,7 +521,11 @@ class _ShareSheetState extends State<_ShareSheet> {
     final recording = widget.recording;
     final library = widget.session.library;
     final subtitlesAllowed = recording.isVideo || _asVideo;
-    final tracks = subtitleTracks(library, recording.file);
+    final tracks = subtitleTracks(
+      library,
+      recording.file,
+      widget.session.languages,
+    );
     final theme = Theme.of(context);
     final subtitles = subtitlesAllowed ? _subtitles : null;
     final makesVideo =

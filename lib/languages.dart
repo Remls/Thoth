@@ -112,6 +112,24 @@ const languageListFile = '.languages.json';
 /// Codes that cannot be removed from the list.
 const fixedLangs = {'dv', 'en'};
 
+/// The order languages are listed in: by name.
+int compareLanguages(Language a, Language b) =>
+    a.name.toLowerCase().compareTo(b.name.toLowerCase());
+
+/// [all] in the order of [compareLanguages], with the languages that
+/// cannot be removed ahead of the rest when [fixedFirst].
+List<Language> sortedLanguages(
+  Iterable<Language> all, {
+  bool fixedFirst = false,
+}) => [...all]
+  ..sort((a, b) {
+    final fixed = fixedFirst
+        ? (fixedLangs.contains(a.code) ? 0 : 1) -
+              (fixedLangs.contains(b.code) ? 0 : 1)
+        : 0;
+    return fixed != 0 ? fixed : compareLanguages(a, b);
+  });
+
 final _codePattern = RegExp(r'^[a-z]{2,}$');
 
 bool isValidLangCode(String code) => _codePattern.hasMatch(code);
@@ -217,6 +235,10 @@ class LanguageList extends ChangeNotifier {
   }
 
   bool contains(String code) => this[code] != null;
+
+  /// [codes] in the order of [compareLanguages].
+  List<String> sorted(Iterable<String> codes) =>
+      [...codes]..sort((a, b) => compareLanguages(resolve(a), resolve(b)));
 
   /// The entry for [code], or [Language.unknown] when it is not in the list.
   Language resolve(String code) => this[code] ?? Language.unknown(code);

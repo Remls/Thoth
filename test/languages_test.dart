@@ -315,7 +315,7 @@ void main() {
   test('the screen lists fixed languages first, then by name', () {
     final list = LanguageList(root)..put(_tamil);
     expect(
-      [for (final l in sortedLanguages(list.all)) l.code],
+      [for (final l in sortedLanguages(list.all, fixedFirst: true)) l.code],
       ['dv', 'en', 'ar', 'hi', 'ja', 'ko', 'ta'],
     );
   });
@@ -455,5 +455,17 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect((saved!.splitLines, saved!.lineChars), (false, 42));
+  });
+
+  test('languages sort by name', () {
+    final list = LanguageList(root);
+    expect(list.sorted(['zz', 'ko', 'ar', 'en', 'hi', 'dv']), [
+      'ar',
+      'dv',
+      'en',
+      'hi',
+      'ko',
+      'zz',
+    ]);
   });
 }

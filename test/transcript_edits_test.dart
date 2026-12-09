@@ -193,6 +193,31 @@ void main() {
     expect(overrides(), {'0:0': '3', '1:0': '2'});
   });
 
+  test('retiming a cue moves it in the transcript and translations', () {
+    translation()
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        '1\n00:00:01,500 --> 00:00:04,000\nuno\n\n'
+        '2\n01:02:03,004 --> 01:02:05,000\ndos\n',
+      );
+    editor.setCueTimes(1, 3720.25, 3722.125);
+    List<(double, double)> times(File file) => [
+      for (final cue in parseSrt(file.readAsStringSync())) (cue.start, cue.end),
+    ];
+    expect(times(sidecar(Sidecar.transcriptSrt)), [
+      (1.5, 4.0),
+      (3720.25, 3722.125),
+      (3726.0, 3727.0),
+    ]);
+    expect(times(translation()), [(1.5, 4.0), (3720.25, 3722.125)]);
+    expect(
+      parseSrt(
+        sidecar(Sidecar.transcriptSrt).readAsStringSync(),
+      )[1].items.single.text,
+      'plain line',
+    );
+  });
+
   test('deleting lines works without a translation', () {
     editor.deleteLines([(2, 0)]);
     expect(

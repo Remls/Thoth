@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'confirm_dialog.dart';
 import 'languages.dart';
 import 'library.dart';
+import 'media_tools.dart';
 import 'note_editor.dart';
 import 'ruby.dart';
 import 'session.dart';
@@ -11,6 +12,8 @@ import 'srt.dart';
 import 'sheet.dart';
 import 'transcript_edits.dart';
 import 'transcript_view.dart';
+import 'trim.dart';
+import 'trim_screen.dart';
 
 void _showMessage(BuildContext context, String text) {
   ScaffoldMessenger.of(context)
@@ -57,7 +60,14 @@ class _NewSpeaker extends _LineResult {
   final _Scope scope;
 }
 
-enum _LineAction { select, editText, renameSpeaker, addNote, delete }
+enum _LineAction {
+  select,
+  editText,
+  changeTiming,
+  renameSpeaker,
+  addNote,
+  delete,
+}
 
 /// The actions for line [item] of cue [cue] in the transcript, or in the
 /// translation into [translation] when given. [onSelect] starts selecting
@@ -109,6 +119,8 @@ Future<void> showLineActions(
           onSelect();
         case _LineAction.editText:
           await _editText(context, session, translation, cue, item, line.text);
+        case _LineAction.changeTiming:
+          await _changeTiming(context, session, translation, cue);
         case _LineAction.renameSpeaker:
           await renameSpeaker(context, session, speaker!);
         case _LineAction.addNote:
@@ -117,6 +129,52 @@ Future<void> showLineActions(
           await deleteLines(context, session, [(cue, item)]);
       }
   }
+}
+
+/// Opens the trim screen on cue [cue] of the transcript, or of the
+/// translation into [translation], and times the cue to what is picked.
+Future<void> _changeTiming(
+  BuildContext context,
+  Session session,
+  String? translation,
+  int cue,
+) async {
+  final recording = session.recording!;
+  final seconds =
+      session.durations.of(recording) ??
+      await FfmpegMediaTools().duration(recording.file);
+  if (seconds == null || !context.mounted) return;
+  final cues = translation == null ? session.cues : session.translatedCues;
+  final total = TrimRange.whole(seconds).total;
+  final picked = await Navigator.push<TrimRange>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => TrimScreen(
+        file: recording.file,
+        initial: TrimRange.lines(cues, cue, cue, total),
+        tracks: [
+          (
+            name: translation == null ? 'Transcript' : 'Translation',
+            lines: cues,
+            language: session.languages.resolve(translation ?? recording.lang),
+          ),
+        ],
+        media: FfmpegMediaTools(),
+        player: session.player,
+        picture: recording.isVideo,
+        title: 'Change timing',
+        done: 'Save',
+        canPickWhole: false,
+      ),
+    ),
+  );
+  if (picked == null || !context.mounted) return;
+  final clip = picked.clip;
+  _edit(
+    context,
+    session,
+    (e) => e.setCueTimes(cue, clip.start, clip.start + clip.length),
+  );
 }
 
 /// The line sheet: a preview of the line and its actions, then, for a new
@@ -244,6 +302,11 @@ class _LineSheetState extends State<_LineSheet> {
           ],
         ),
         const SheetDivider(),
+        SheetOption(
+          leading: const Icon(Symbols.timer),
+          title: 'Change timing',
+          onTap: () => act(_LineAction.changeTiming),
+        ),
         if (speaker != null)
           SheetOption(
             leading: const Icon(Symbols.badge),

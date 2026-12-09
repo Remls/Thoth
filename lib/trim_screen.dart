@@ -26,7 +26,9 @@ typedef TrimLines = ({String name, List<Cue> lines, Language language});
 /// end, by dragging two markers over its loudness, or by tapping its first
 /// and last line in one of [tracks], starting with [initialTrack]. Pops
 /// with the [TrimRange] picked. [player] plays the range, after loading
-/// [file] into it when [loadPlayer].
+/// [file] into it when [loadPlayer]. The app bar shows [title], and [done]
+/// on the button that pops, with a button for the whole recording when
+/// [canPickWhole].
 class TrimScreen extends StatefulWidget {
   const TrimScreen({
     super.key,
@@ -38,6 +40,9 @@ class TrimScreen extends StatefulWidget {
     required this.player,
     this.loadPlayer = false,
     this.picture = false,
+    this.title = 'Trim',
+    this.done = 'Done',
+    this.canPickWhole = true,
   });
 
   final File file;
@@ -50,6 +55,10 @@ class TrimScreen extends StatefulWidget {
 
   /// Whether to show the recording's picture, following the playhead.
   final bool picture;
+
+  final String title;
+  final String done;
+  final bool canPickWhole;
 
   @override
   State<TrimScreen> createState() => _TrimScreenState();
@@ -502,16 +511,17 @@ class _TrimScreenState extends State<TrimScreen> {
     );
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Trim'),
+        title: Text(widget.title),
         actions: [
-          IconButton(
-            tooltip: 'Whole recording',
-            onPressed: _range.isWhole ? null : _reset,
-            icon: const Icon(Symbols.restart_alt),
-          ),
+          if (widget.canPickWhole)
+            IconButton(
+              tooltip: 'Whole recording',
+              onPressed: _range.isWhole ? null : _reset,
+              icon: const Icon(Symbols.restart_alt),
+            ),
           TextButton(
             onPressed: () => Navigator.pop(context, _range),
-            child: const Text('Done'),
+            child: Text(widget.done),
           ),
           const SizedBox(width: 8),
         ],

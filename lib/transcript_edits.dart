@@ -203,6 +203,25 @@ class TranscriptEditor {
   /// Drops every manual speaker change, back to the transcript's own labels.
   void resetSpeakerChanges() => _writeOverrides({});
 
+  /// Times cue [cue] from [start] to [end] seconds in the transcript, every
+  /// translation and the readings.
+  void setCueTimes(int cue, double start, double end) {
+    for (final file in [
+      library.sidecarFile(recording, Sidecar.transcriptSrt),
+      library.sidecarFile(recording, Sidecar.furigana),
+      for (final lang in library.translationLangs(recording)) ...[
+        library.translationFile(recording, lang),
+        library.translationFuriganaFile(recording, lang),
+      ],
+    ]) {
+      if (!file.existsSync()) continue;
+      final cues = _read(file);
+      if (cue >= cues.length) continue;
+      cues[cue] = Cue(start, end, cues[cue].items);
+      file.writeAsStringSync(formatSrt(cues));
+    }
+  }
+
   /// Removes [lines], each a (cue, item) pair, from the transcript, every
   /// translation and the readings. A cue left with no lines is removed.
   /// Manual speaker changes move with the lines that remain.

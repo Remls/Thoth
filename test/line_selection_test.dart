@@ -35,4 +35,10 @@ void main() {
     });
     expect(filledLines(cues, {}), isEmpty);
   });
+
+  test('consecutive lines run without a gap', () {
+    expect(linesAreConsecutive(cues, {(1, 1), (2, 0)}), isTrue);
+    expect(linesAreConsecutive(cues, {(0, 0), (1, 1)}), isFalse);
+    expect(linesAreConsecutive(cues, {}), isFalse);
+  });
 }

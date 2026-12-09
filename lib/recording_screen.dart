@@ -26,6 +26,9 @@ import 'player_bar.dart';
 import 'ruby.dart';
 import 'search.dart';
 import 'session.dart';
+import 'media_tools.dart';
+import 'share_sheet.dart';
+import 'trim.dart';
 import 'share_video.dart';
 import 'sheet.dart';
 import 'settings_screen.dart';
@@ -288,6 +291,33 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   PreferredSizeWidget _tabBar(List<_Tab> tabs) =>
       TabBar(tabs: [for (final t in tabs) Tab(text: t.label)]);
 
+  /// Opens Export on the open recording, cut from the start of the first
+  /// selected line to the end of the last, with [tab]'s subtitles.
+  Future<void> _exportSelection(_Tab tab) async {
+    final recording = _session.recording;
+    if (recording == null) return;
+    final lines = _selectedLines();
+    final seconds =
+        _session.durations.of(recording) ??
+        await FfmpegMediaTools().duration(recording.file);
+    if (seconds == null || !mounted) return;
+    final trim = TrimRange.lines(
+      _session.cues,
+      lines.first.$1,
+      lines.last.$1,
+      TrimRange.whole(seconds).total,
+    );
+    await showShareSheet(
+      context,
+      _session,
+      recording,
+      subtitles: tab == _Tab.translation
+          ? SubtitleTrack.translation(_session.translationLang)
+          : const SubtitleTrack.transcript(),
+      trim: trim.isWhole ? null : trim,
+    );
+  }
+
   /// The strip while lines are selected: how many, and what to do with
   /// them.
   Widget _selectionStrip(_Tab tab, List<Widget> below) {
@@ -309,6 +339,12 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
       ),
       info: '${selection.length} selected',
       actions: [
+        if (linesAreConsecutive(cues, selection))
+          IconButton(
+            tooltip: 'Export',
+            icon: const Icon(Symbols.ios_share),
+            onPressed: () => _exportSelection(tab),
+          ),
         IconButton(
           tooltip: 'Change speaker',
           icon: const Icon(Symbols.swap_horiz),

@@ -50,3 +50,8 @@ Set<LineRef> filledLines(List<Cue> cues, Set<LineRef> selected) {
   if (picked.isEmpty) return {};
   return lines.sublist(picked.first, picked.last + 1).toSet();
 }
+
+/// Whether [selected] holds only lines that follow one another in [cues].
+bool linesAreConsecutive(List<Cue> cues, Set<LineRef> selected) =>
+    selected.isNotEmpty &&
+    filledLines(cues, selected).length == selected.length;

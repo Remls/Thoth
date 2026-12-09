@@ -75,12 +75,14 @@ Future<void> _shareZip(
 
 /// Lets the user pick a piece of [recording], its language and its format,
 /// and sends it to another app through the system share sheet. A video
-/// starts with [subtitles] when the recording has them.
+/// starts with [subtitles] when the recording has them. With [trim], it
+/// opens on the recording, cut to that part.
 Future<void> showShareSheet(
   BuildContext context,
   Session session,
   Recording recording, {
   SubtitleTrack? subtitles,
+  TrimRange? trim,
 }) async {
   final library = session.library;
   final picked = await showSheet<Object>(
@@ -89,6 +91,7 @@ Future<void> showShareSheet(
       session: session,
       recording: recording,
       subtitles: subtitles,
+      trim: trim,
     ),
   );
   if (picked == null || !context.mounted) return;
@@ -261,6 +264,7 @@ class _ShareSheet extends StatefulWidget {
     required this.session,
     required this.recording,
     this.subtitles,
+    this.trim,
   });
 
   final Session session;
@@ -269,12 +273,16 @@ class _ShareSheet extends StatefulWidget {
   /// The subtitles a video starts with, when the recording has them.
   final SubtitleTrack? subtitles;
 
+  /// The part of the recording the sheet opens on, or null to open on the
+  /// list of pieces.
+  final TrimRange? trim;
+
   @override
   State<_ShareSheet> createState() => _ShareSheetState();
 }
 
 class _ShareSheetState extends State<_ShareSheet> {
-  ShareKind? _kind;
+  late ShareKind? _kind = widget.trim == null ? null : ShareKind.recording;
   String? _lang;
 
   /// Media tools of the preview's own, apart from the ones jobs use.
@@ -305,7 +313,7 @@ class _ShareSheetState extends State<_ShareSheet> {
   );
 
   /// The part of the recording to share, or null for all of it.
-  TrimRange? _trim;
+  late TrimRange? _trim = widget.trim;
 
   /// Whether the language step was shown, so going back returns to it.
   bool _pickedLang = false;
@@ -329,6 +337,12 @@ class _ShareSheetState extends State<_ShareSheet> {
         seconds,
       ).then((_) {}, onError: (Object _) {}),
     );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_kind == ShareKind.recording) unawaited(_measureTimeline());
   }
 
   void _pickKind(ShareKind kind) {

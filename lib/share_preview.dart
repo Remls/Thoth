@@ -21,7 +21,8 @@ const _loopSeconds = 5.0;
 
 /// A preview of how [recording] will look when shared: an audio card, the
 /// video made from its sound when [asVideo], or the video itself, muted,
-/// with [subtitles] over it, with furigana when [readings]. It loops a few
+/// with [subtitles] over it, with furigana when [readings] and long lines
+/// cut at [splitAt]. It loops a few
 /// seconds from the first subtitle, within [trim] when set. [media]
 /// measures loudness and finds a playable copy.
 class SharePreview extends StatefulWidget {
@@ -33,6 +34,7 @@ class SharePreview extends StatefulWidget {
     required this.asVideo,
     required this.subtitles,
     required this.readings,
+    required this.splitAt,
     this.watermark = Watermark.full,
     this.trim,
     this.subtitleSize = SubtitleSize.medium,
@@ -44,6 +46,7 @@ class SharePreview extends StatefulWidget {
   final bool asVideo;
   final SubtitleTrack? subtitles;
   final bool readings;
+  final int? splitAt;
   final Watermark watermark;
   final TrimRange? trim;
   final SubtitleSize subtitleSize;
@@ -84,6 +87,7 @@ class _SharePreviewState extends State<SharePreview>
     super.didUpdateWidget(old);
     if (old.subtitles == widget.subtitles &&
         old.readings == widget.readings &&
+        old.splitAt == widget.splitAt &&
         old.trim == widget.trim) {
       return;
     }
@@ -116,9 +120,7 @@ class _SharePreviewState extends State<SharePreview>
             widget.recording.file,
             track,
             readings: widget.readings,
-            splitAt: widget.session.languages
-                .resolve(track.lang ?? widget.recording.lang)
-                .splitAt,
+            splitAt: widget.splitAt,
           );
     _cues = trim == null ? cues : trimCues(cues, trim);
     _spans = penSpans(_cues);

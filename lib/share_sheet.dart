@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import 'backup.dart';
 import 'furigana_icon.dart';
 import 'job_panel.dart';
+import 'languages.dart';
 import 'library.dart';
 import 'media_tools.dart';
 import 'session.dart';
@@ -91,6 +92,7 @@ Future<void> showShareSheet(
           :final asVideo,
           :final subtitles,
           :final readings,
+          :final splitAt,
           :final subtitleSize,
           :final watermark,
           :final trim,
@@ -104,6 +106,7 @@ Future<void> showShareSheet(
         recording,
         subtitles,
         readings: readings,
+        splitAt: splitAt,
         subtitleSize: subtitleSize,
         watermark: watermark,
         trim: trim,
@@ -156,7 +159,7 @@ Future<void> showShareSheet(
 }
 
 /// Makes a video of [recording] with [subtitles], with furigana when
-/// [readings], in a dialog that shows it being made and then saves or
+/// [readings] and long lines cut at [splitAt], in a dialog that shows it being made and then saves or
 /// shares it. An audio recording becomes a video of its sound.
 Future<void> _shareAsVideo(
   BuildContext context,
@@ -164,6 +167,7 @@ Future<void> _shareAsVideo(
   Recording recording,
   SubtitleTrack? subtitles, {
   required bool readings,
+  required int? splitAt,
   required SubtitleSize subtitleSize,
   required Watermark watermark,
   TrimRange? trim,
@@ -178,6 +182,7 @@ Future<void> _shareAsVideo(
       subtitles: subtitles,
       colors: darkVariant(Theme.of(context).colorScheme),
       readings: readings,
+      splitAt: splitAt,
       watermark: watermark,
       trim: trim,
       subtitleSize: subtitleSize,
@@ -189,6 +194,7 @@ Future<void> _shareAsVideo(
       colors: darkVariant(Theme.of(context).colorScheme),
       subtitles: subtitles,
       readings: readings,
+      splitAt: splitAt,
       watermark: watermark,
       trim: trim,
       subtitleSize: subtitleSize,
@@ -269,6 +275,10 @@ class _ShareSheetState extends State<_ShareSheet> {
 
   /// Whether the subtitles show furigana, or null for the Readings setting.
   bool? _readings;
+
+  /// Whether long subtitle lines are split, or null for the language's
+  /// setting.
+  bool? _split;
 
   Watermark _watermark = Watermark.full;
 
@@ -432,7 +442,25 @@ class _ShareSheetState extends State<_ShareSheet> {
         ],
       ),
     );
-    if (picked != null && mounted) setState(() => _subtitles = picked.$1);
+    if (picked != null && mounted && picked.$1 != _subtitles) {
+      setState(() {
+        _subtitles = picked.$1;
+        _split = null;
+      });
+    }
+  }
+
+  Language _trackLanguage(SubtitleTrack track) =>
+      widget.session.languages.resolve(track.lang ?? widget.recording.lang);
+
+  /// Where [track]'s long lines are cut, or null when they are not. The
+  /// chosen track follows the switch.
+  int? _splitAt(SubtitleTrack track) {
+    final language = _trackLanguage(track);
+    final split = track == _subtitles
+        ? _split ?? language.splitLines
+        : language.splitLines;
+    return split ? language.lineChars : null;
   }
 
   String _trackName(SubtitleTrack track) => track.isTranscript
@@ -462,13 +490,9 @@ class _ShareSheetState extends State<_ShareSheet> {
                   session.library,
                   recording.file,
                   track,
-                  splitAt: session.languages
-                      .resolve(track.lang ?? recording.lang)
-                      .splitAt,
+                  splitAt: _splitAt(track),
                 ),
-                language: session.languages.resolve(
-                  track.lang ?? recording.lang,
-                ),
+                language: _trackLanguage(track),
               ),
           ],
           initialTrack: math.max(0, tracks.indexWhere((t) => t == _subtitles)),
@@ -504,6 +528,7 @@ class _ShareSheetState extends State<_ShareSheet> {
         readingsFile(library, recording.file, subtitles).existsSync();
     final readings =
         hasReadings && (_readings ?? widget.session.settings.readings);
+    final splitAt = subtitles == null ? null : _splitAt(subtitles);
 
     String trackName(SubtitleTrack? track) =>
         track == null ? 'None' : _trackName(track);
@@ -519,6 +544,7 @@ class _ShareSheetState extends State<_ShareSheet> {
           asVideo: _asVideo,
           subtitles: subtitles,
           readings: readings,
+          splitAt: splitAt,
           watermark: _watermark,
           trim: _trim,
           subtitleSize: _subtitleSize,
@@ -598,6 +624,17 @@ class _ShareSheetState extends State<_ShareSheet> {
             onChanged: (value) => setState(() => _readings = value),
             secondary: const FuriganaIcon(off: false),
             title: const Text('Furigana'),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+        if (subtitles != null)
+          SwitchListTile(
+            value: splitAt != null,
+            onChanged: (value) => setState(() => _split = value),
+            secondary: const Icon(Symbols.wrap_text),
+            title: const Text('Split long lines'),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
@@ -697,6 +734,7 @@ class _ShareSheetState extends State<_ShareSheet> {
               asVideo: _asVideo,
               subtitles: subtitles,
               readings: readings,
+              splitAt: splitAt,
               subtitleSize: _subtitleSize,
               watermark: _watermark,
               trim: _trim,

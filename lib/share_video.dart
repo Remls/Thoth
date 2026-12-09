@@ -42,12 +42,14 @@ enum SubtitleSize {
 
 /// How the recording itself is shared: [asVideo] for an audio recording
 /// made into a video, with [subtitles] burned in when set, with their
-/// furigana when [readings] and at [subtitleSize], branded as [watermark]
-/// says, cut to [trim] when set.
+/// furigana when [readings] and at [subtitleSize], long lines cut at
+/// [splitAt] characters when set, branded as [watermark] says, cut to
+/// [trim] when set.
 typedef RecordingShareOptions = ({
   bool asVideo,
   SubtitleTrack? subtitles,
   bool readings,
+  int? splitAt,
   SubtitleSize subtitleSize,
   Watermark watermark,
   TrimRange? trim,
@@ -695,6 +697,7 @@ class AudioVideoJob extends Job with MakesVideo {
     required this.colors,
     this.subtitles,
     this.readings = false,
+    this.splitAt,
     this.watermark = Watermark.full,
     this.trim,
     this.subtitleSize = SubtitleSize.medium,
@@ -712,6 +715,9 @@ class AudioVideoJob extends Job with MakesVideo {
 
   /// Whether the subtitles show their furigana.
   final bool readings;
+
+  /// The line length long subtitles are cut at, or null to leave them whole.
+  final int? splitAt;
 
   /// How much of the app's branding the frames carry.
   final Watermark watermark;
@@ -751,14 +757,7 @@ class AudioVideoJob extends Job with MakesVideo {
     final language = track == null
         ? null
         : languages.resolve(track.lang ?? recording.lang);
-    final cues = _cues(
-      library,
-      recording,
-      subtitles,
-      readings,
-      trim,
-      language?.splitAt,
-    );
+    final cues = _cues(library, recording, subtitles, readings, trim, splitAt);
     final total = (duration * videoFps).ceil();
     final spans = penSpans(cues);
     const side = videoFrameSize;
@@ -990,6 +989,7 @@ class VideoSubtitlesJob extends Job with MakesVideo {
     required this.colors,
     this.subtitles,
     this.readings = false,
+    this.splitAt,
     this.watermark = Watermark.full,
     this.trim,
     this.subtitleSize = SubtitleSize.medium,
@@ -1005,6 +1005,9 @@ class VideoSubtitlesJob extends Job with MakesVideo {
   /// The dark scheme the end card and corner logo are drawn in.
   final ColorScheme colors;
   final bool readings;
+
+  /// The line length long subtitles are cut at, or null to leave them whole.
+  final int? splitAt;
 
   /// Anything but [Watermark.none] puts the app's logo in the top left
   /// corner, and [Watermark.full] adds the end card.
@@ -1038,14 +1041,7 @@ class VideoSubtitlesJob extends Job with MakesVideo {
     final height = _even(shown.height * scale);
     final track = subtitles;
     final language = languages.resolve(track?.lang ?? recording.lang);
-    final cues = _cues(
-      library,
-      recording,
-      subtitles,
-      readings,
-      trim,
-      language.splitAt,
-    );
+    final cues = _cues(library, recording, subtitles, readings, trim, splitAt);
     final frame = Size(width.toDouble(), height.toDouble());
     var reach = 0.0;
     for (final cue in cues) {

@@ -681,13 +681,14 @@ class Session extends ChangeNotifier {
 
   /// Starts making [recording], an audio recording, into a video at
   /// [output] in the dark scheme [colors], with [subtitles] drawn in when
-  /// set, with furigana when [readings].
+  /// set, with furigana when [readings] and long lines cut at [splitAt].
   AudioVideoJob startAudioVideo(
     Recording recording,
     File output, {
     required ColorScheme colors,
     SubtitleTrack? subtitles,
     bool readings = false,
+    int? splitAt,
     Watermark watermark = Watermark.full,
     TrimRange? trim,
     SubtitleSize subtitleSize = SubtitleSize.medium,
@@ -701,6 +702,7 @@ class Session extends ChangeNotifier {
       colors: colors,
       subtitles: subtitles,
       readings: readings,
+      splitAt: splitAt,
       watermark: watermark,
       trim: trim,
       subtitleSize: subtitleSize,
@@ -710,14 +712,16 @@ class Session extends ChangeNotifier {
   }
 
   /// Starts making a copy of [recording], a video recording, at [output]
-  /// with [subtitles] drawn over it when set, with furigana when [readings],
-  /// branded as [watermark] says in the dark scheme [colors].
+  /// with [subtitles] drawn over it when set, with furigana when [readings]
+  /// and long lines cut at [splitAt], branded as [watermark] says in the
+  /// dark scheme [colors].
   VideoSubtitlesJob startVideoSubtitles(
     Recording recording,
     File output, {
     SubtitleTrack? subtitles,
     required ColorScheme colors,
     bool readings = false,
+    int? splitAt,
     Watermark watermark = Watermark.full,
     TrimRange? trim,
     SubtitleSize subtitleSize = SubtitleSize.medium,
@@ -731,6 +735,7 @@ class Session extends ChangeNotifier {
       subtitles: subtitles,
       colors: colors,
       readings: readings,
+      splitAt: splitAt,
       watermark: watermark,
       trim: trim,
       subtitleSize: subtitleSize,

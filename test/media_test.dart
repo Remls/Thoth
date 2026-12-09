@@ -54,6 +54,65 @@ void main() {
     expect(videoBitrate(320 * 240, null), 2000000);
   });
 
+  test('the video graph ends in the encoder format with an end card', () {
+    expect(
+      videoSubtitlesFilter(
+        width: 1280,
+        height: 720,
+        pixelFormat: 'nv12',
+        band: 140,
+        bandInput: 1,
+        cardInput: 2,
+        cornerInput: 3,
+        cornerMargin: 28,
+        endSeconds: 3,
+        hasSound: true,
+      ),
+      '[0:v]scale=1280:720,setsar=1[v];'
+      '[v][1:v]overlay=0:580:eof_action=pass:format=yuv420[banded];'
+      '[banded][3:v]overlay=28:28:eof_action=repeat:format=yuv420[marked];'
+      '[marked]format=nv12[main];'
+      '[2:v]format=yuv420p,loop=loop=-1:size=1,trim=duration=3.0,fps=30,'
+      'setsar=1,fade=t=in:st=0:d=0.4,format=nv12[card];'
+      '[main][card]concat=n=2:v=1:a=0,settb=1/60000[out];'
+      '[0:a:0]apad=pad_dur=3.0[sound]',
+    );
+    expect(
+      videoSubtitlesFilter(width: 1280, height: 720, pixelFormat: 'yuv420p'),
+      '[0:v]scale=1280:720,setsar=1[v];[v]format=yuv420p[main];'
+      '[main]settb=1/60000[out]',
+    );
+  });
+
+  test('the audio video graph lays the circle and band over in YUV', () {
+    expect(
+      audioVideoFilter(
+        size: 720,
+        circleSize: 392,
+        bandHeight: 152,
+        fps: 24,
+        seconds: 3,
+        pixelFormat: 'nv12',
+      ),
+      '[0:v]format=yuv420p,loop=loop=-1:size=1,trim=duration=3.0,fps=24,'
+      'setsar=1[bg];'
+      '[bg][1:v]overlay=164:164:eof_action=repeat:format=yuv420[lit];'
+      '[lit][2:v]overlay=0:568:eof_action=pass:format=yuv420[sub];'
+      '[sub]format=nv12[out]',
+    );
+    expect(
+      audioVideoFilter(
+        size: 720,
+        circleSize: 392,
+        bandHeight: 0,
+        fps: 24,
+        seconds: 3,
+        pixelFormat: 'yuv420p',
+      ),
+      endsWith('format=yuv420[lit];[lit]format=yuv420p[out]'),
+    );
+  });
+
   test('familyBase strips a numeric suffix', () {
     expect(familyBase('talk'), 'talk');
     expect(familyBase('talk_12'), 'talk');

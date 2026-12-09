@@ -74,6 +74,89 @@ String mixFilter(List<String> silenceFiles, {bool speech = false}) {
   ].join(';');
 }
 
+/// The filter graph that lays a [circleSize] circle stream (input 1) in
+/// the middle of a [size] square background picture (input 0), and a
+/// [bandHeight] subtitle band (input 2) along its bottom when there is one,
+/// for [seconds] at [fps], in YUV, ending in [pixelFormat].
+String audioVideoFilter({
+  required int size,
+  required int circleSize,
+  required int bandHeight,
+  required int fps,
+  required double seconds,
+  required String pixelFormat,
+}) {
+  final at = (size - circleSize) ~/ 2;
+  final banded = bandHeight > 0;
+  return [
+    '[0:v]format=yuv420p,loop=loop=-1:size=1,trim=duration=$seconds,'
+        'fps=$fps,setsar=1[bg]',
+    '[bg][1:v]overlay=$at:$at:eof_action=repeat:format=yuv420[lit]',
+    if (banded)
+      '[lit][2:v]overlay=0:${size - bandHeight}:eof_action=pass:'
+          'format=yuv420[sub]',
+    '[${banded ? 'sub' : 'lit'}]format=$pixelFormat[out]',
+  ].join(';');
+}
+
+/// The filter graph that scales a video (input 0) to [width] by [height]
+/// and lays over it a [band] pixel subtitle band from input [bandInput]
+/// along the bottom and a corner logo from input [cornerInput] at
+/// [cornerMargin] from the top left, in YUV, ending in [pixelFormat]. An
+/// end card picture from input [cardInput] follows for [endSeconds], fading
+/// in, with the sound padded to match when [hasSound].
+String videoSubtitlesFilter({
+  required int width,
+  required int height,
+  required String pixelFormat,
+  int band = 0,
+  int? bandInput,
+  int? cornerInput,
+  int cornerMargin = 0,
+  int? cardInput,
+  double endSeconds = 0,
+  bool hasSound = false,
+}) {
+  final graph = ['[0:v]scale=$width:$height,setsar=1[v]'];
+  var picture = 'v';
+  if (bandInput != null) {
+    graph.add(
+      '[v][$bandInput:v]overlay=0:${height - band}:eof_action=pass:'
+      'format=yuv420[banded]',
+    );
+    picture = 'banded';
+  }
+  if (cornerInput != null) {
+    graph.add(
+      '[$picture][$cornerInput:v]overlay=$cornerMargin:$cornerMargin:'
+      'eof_action=repeat:format=yuv420[marked]',
+    );
+    picture = 'marked';
+  }
+  graph.add('[$picture]format=$pixelFormat[main]');
+  if (cardInput != null) {
+    graph.addAll([
+      '[$cardInput:v]format=yuv420p,loop=loop=-1:size=1,'
+          'trim=duration=$endSeconds,fps=30,setsar=1,'
+          'fade=t=in:st=0:d=0.4,format=$pixelFormat[card]',
+      '[main][card]concat=n=2:v=1:a=0,settb=1/60000[out]',
+      if (hasSound) '[0:a:0]apad=pad_dur=$endSeconds[sound]',
+    ]);
+  } else {
+    graph.add('[main]settb=1/60000[out]');
+  }
+  return graph.join(';');
+}
+
+/// The ffmpeg options that run filter graphs on up to four threads.
+List<String> get _filterThreads => [
+  '-filter_complex_threads',
+  '${math.min(4, Platform.numberOfProcessors)}',
+];
+
+/// The pixel format [codec]'s arguments ask for.
+String _pixelFormat(List<String> codec) => codec[codec.indexOf('-pix_fmt') + 1];
+
 /// [levelsFromPcm] on another isolate.
 Future<List<double>> _measure(Uint8List pcm, int sampleRate, int fps) =>
     Isolate.run(() => levelsFromPcm(pcm, sampleRate: sampleRate, fps: fps));
@@ -628,16 +711,7 @@ class FfmpegMediaTools implements MediaTools {
     Clip? clip,
     void Function()? onRetry,
   }) {
-    final at = (size - circleSize) ~/ 2;
     final banded = bandHeight > 0;
-    final graph = [
-      '[0:v]loop=loop=-1:size=1,trim=duration=$seconds,fps=$fps,'
-          'setsar=1[bg]',
-      '[bg][1:v]overlay=$at:$at:eof_action=repeat[lit]',
-      if (banded)
-        '[lit][2:v]overlay=0:${size - bandHeight}:eof_action=pass[sub]',
-      '[${banded ? 'sub' : 'lit'}]format=yuv420p[out]',
-    ].join(';');
     List<String> raw(String pipe, int w, int h, int rate) => [
       '-f',
       'rawvideo',
@@ -656,6 +730,7 @@ class FfmpegMediaTools implements MediaTools {
       onRetry,
       (codec) => _withFramePipes(
         (pipes) => [
+          ..._filterThreads,
           ...raw(pipes[0], size, size, 1),
           ...raw(pipes[1], circleSize, circleSize, fps),
           if (banded) ...raw(pipes[2], size, bandHeight, bandFps),
@@ -663,7 +738,14 @@ class FfmpegMediaTools implements MediaTools {
           '-i',
           audio.path,
           '-filter_complex',
-          graph,
+          audioVideoFilter(
+            size: size,
+            circleSize: circleSize,
+            bandHeight: bandHeight,
+            fps: fps,
+            seconds: seconds,
+            pixelFormat: _pixelFormat(codec),
+          ),
           '-map',
           '[out]',
           '-map',
@@ -758,32 +840,6 @@ class FfmpegMediaTools implements MediaTools {
     final bandInput = band > 0 ? next++ : null;
     final cardInput = endCard != null ? next++ : null;
     final cornerInput = corner != null ? next++ : null;
-    final graph = ['[0:v]scale=$width:$height,setsar=1[v]'];
-    var picture = 'v';
-    if (bandInput != null) {
-      graph.add(
-        '[v][$bandInput:v]overlay=0:${height - band}:eof_action=pass[banded]',
-      );
-      picture = 'banded';
-    }
-    if (cornerInput != null) {
-      graph.add(
-        '[$picture][$cornerInput:v]overlay=$cornerMargin:$cornerMargin:'
-        'eof_action=repeat[marked]',
-      );
-      picture = 'marked';
-    }
-    graph.add('[$picture]format=yuv420p[main]');
-    if (cardInput != null) {
-      graph.addAll([
-        '[$cardInput:v]loop=loop=-1:size=1,trim=duration=$endSeconds,'
-            'fps=30,format=yuv420p,setsar=1,fade=t=in:st=0:d=0.4[card]',
-        '[main][card]concat=n=2:v=1:a=0,settb=1/60000[out]',
-        if (hasSound) '[0:a:0]apad=pad_dur=$endSeconds[sound]',
-      ]);
-    } else {
-      graph.add('[main]settb=1/60000[out]');
-    }
     List<String> raw(String pipe, int w, int h, int rate) => [
       '-f',
       'rawvideo',
@@ -804,6 +860,7 @@ class FfmpegMediaTools implements MediaTools {
       sourceBitrate: source,
       (codec) => _withFramePipes(
         (pipes) => [
+          ..._filterThreads,
           ..._clipArgs(clip),
           '-i',
           video.path,
@@ -812,7 +869,18 @@ class FfmpegMediaTools implements MediaTools {
           if (cornerInput != null)
             ...raw(pipes[cornerInput - 1], cornerSize, cornerSize, cornerFps),
           '-filter_complex',
-          graph.join(';'),
+          videoSubtitlesFilter(
+            width: width,
+            height: height,
+            pixelFormat: _pixelFormat(codec),
+            band: band,
+            bandInput: bandInput,
+            cornerInput: cornerInput,
+            cornerMargin: cornerMargin,
+            cardInput: cardInput,
+            endSeconds: endSeconds,
+            hasSound: hasSound,
+          ),
           '-map',
           '[out]',
           if (hasSound) ...['-map', endCard == null ? '0:a:0' : '[sound]'],

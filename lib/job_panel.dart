@@ -756,6 +756,7 @@ class BulletLine extends StatelessWidget {
 class ActionStrip extends StatelessWidget {
   const ActionStrip({
     super.key,
+    this.leading,
     this.info,
     this.hint,
     required this.actions,
@@ -763,6 +764,8 @@ class ActionStrip extends StatelessWidget {
     this.scrolledUnder = false,
   });
 
+  /// A button before [info].
+  final Widget? leading;
   final String? info;
   final String? hint;
   final List<Widget> actions;
@@ -800,9 +803,13 @@ class ActionStrip extends StatelessWidget {
           Material(
             type: MaterialType.transparency,
             child: Padding(
-              padding: const EdgeInsets.only(left: 16, right: 4),
+              padding: EdgeInsets.only(
+                left: leading == null ? 16 : 4,
+                right: 4,
+              ),
               child: Row(
                 children: [
+                  ?leading,
                   Expanded(
                     child: Column(
                       crossAxisAlignment: .start,

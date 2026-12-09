@@ -15,6 +15,7 @@ import 'languages.dart';
 import 'library.dart';
 import 'library_search.dart';
 import 'line_actions.dart';
+import 'line_selection.dart';
 import 'markdown_view.dart';
 import 'note_editor.dart';
 import 'notes.dart';
@@ -287,15 +288,26 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   PreferredSizeWidget _tabBar(List<_Tab> tabs) =>
       TabBar(tabs: [for (final t in tabs) Tab(text: t.label)]);
 
-  PreferredSizeWidget _selectionBar(List<_Tab> tabs) {
-    final count = _selection!.length;
-    return AppBar(
+  /// The strip while lines are selected: how many, and what to do with
+  /// them.
+  Widget _selectionStrip(_Tab tab, List<Widget> below) {
+    final selection = _selection!;
+    final cues = _session.cues;
+    final overrides = _session.speakerOverrides;
+    final speakers = {
+      for (final line in selection) speakerOfLine(cues, overrides, line),
+    }.length;
+    void select(Set<(int, int)> lines) =>
+        setState(() => _selection = lines.isEmpty ? null : lines);
+    return ActionStrip(
+      scrolledUnder: _scrolledUnder.contains(tab),
+      below: below,
       leading: IconButton(
         tooltip: 'Stop selecting',
         icon: const Icon(Symbols.close),
         onPressed: _clearSelection,
       ),
-      title: Text('$count selected'),
+      info: '${selection.length} selected',
       actions: [
         IconButton(
           tooltip: 'Change speaker',
@@ -315,8 +327,36 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
             }
           },
         ),
+        MenuButton(
+          tooltip: 'Select',
+          groups: [
+            [
+              menuEntry(
+                Symbols.select_all,
+                'Select all',
+                () => select(allLines(cues).toSet()),
+              ),
+              menuEntry(
+                Symbols.record_voice_over,
+                speakers == 1
+                    ? 'Select all from speaker'
+                    : 'Select all from speakers',
+                () => select(sameSpeakerLines(cues, overrides, selection)),
+              ),
+              menuEntry(
+                Symbols.flip,
+                'Invert selection',
+                () => select(invertedLines(cues, selection)),
+              ),
+              menuEntry(
+                Symbols.vertical_align_center,
+                'Fill gaps',
+                () => select(filledLines(cues, selection)),
+              ),
+            ],
+          ],
+        ),
       ],
-      bottom: _tabBar(tabs),
     );
   }
 
@@ -814,6 +854,9 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     if (menuOnly) {
       return ActionStrip(actions: [_languageMenu(recording, tab)]);
     }
+    if (_selection != null && tab != _Tab.summary) {
+      return _selectionStrip(tab, below);
+    }
     final lines = switch (tab) {
       _Tab.transcript => _session.cues,
       _Tab.translation => _session.translatedCues,
@@ -831,7 +874,9 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
       info: lines == null || lines == 0
           ? null
           : '$lines ${lines == 1 ? 'line' : 'lines'}',
-      hint: lines == null || lines == 0 ? null : 'Long-press a line to edit',
+      hint: lines == null || lines == 0
+          ? null
+          : 'Long-press a line for more options',
       actions: [
         if (tab != _Tab.transcript) _languageMenu(recording, tab),
         if (readings.isNotEmpty)
@@ -929,90 +974,81 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
         }
       },
       child: Scaffold(
-        appBar: _selection != null
-            ? _selectionBar(tabs)
-            : AppBar(
-                leading: _searching
-                    ? IconButton(
-                        tooltip: 'Close search',
-                        icon: const Icon(Symbols.arrow_back),
-                        onPressed: _closeSearch,
-                      )
-                    : null,
-                title: _searching
-                    ? TextField(
-                        controller: _searchField,
-                        autofocus: _focusSearch,
-                        textInputAction: TextInputAction.search,
-                        onChanged: _onSearchChanged,
-                        onSubmitted: (text) =>
-                            _onSearchSubmitted(text, matchCount),
-                        decoration: const InputDecoration(
-                          hintText: 'Search',
-                          border: InputBorder.none,
-                        ),
-                      )
-                    : InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => _onRecordingAction(
-                          recording,
-                          RecordingAction.rename,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text(recording.name),
-                        ),
+        appBar: AppBar(
+          leading: _searching
+              ? IconButton(
+                  tooltip: 'Close search',
+                  icon: const Icon(Symbols.arrow_back),
+                  onPressed: _closeSearch,
+                )
+              : null,
+          title: _searching
+              ? TextField(
+                  controller: _searchField,
+                  autofocus: _focusSearch,
+                  textInputAction: TextInputAction.search,
+                  onChanged: _onSearchChanged,
+                  onSubmitted: (text) => _onSearchSubmitted(text, matchCount),
+                  decoration: const InputDecoration(
+                    hintText: 'Search',
+                    border: InputBorder.none,
+                  ),
+                )
+              : InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () =>
+                      _onRecordingAction(recording, RecordingAction.rename),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(recording.name),
+                  ),
+                ),
+          actions: _searching
+              ? [
+                  if (_query.trim().isNotEmpty)
+                    Text(
+                      matchCount == 0
+                          ? 'No matches'
+                          : '${current + 1} of $matchCount',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                  IconButton(
+                    tooltip: 'Previous match',
+                    icon: const Icon(Symbols.keyboard_arrow_up),
+                    onPressed: matchCount == 0
+                        ? null
+                        : () => setState(
+                            () => _matchIndex = (current - 1) % matchCount,
+                          ),
+                  ),
+                  IconButton(
+                    tooltip: 'Next match',
+                    icon: const Icon(Symbols.keyboard_arrow_down),
+                    onPressed: matchCount == 0
+                        ? null
+                        : () => setState(
+                            () => _matchIndex = (current + 1) % matchCount,
+                          ),
+                  ),
+                ]
+              : [
+                  if (recording.isVideo && !_session.pictureUnavailable)
+                    IconButton(
+                      tooltip: _showVideo ? 'Hide video' : 'Show video',
+                      icon: Icon(
+                        _showVideo ? Symbols.videocam : Symbols.videocam_off,
                       ),
-                actions: _searching
-                    ? [
-                        if (_query.trim().isNotEmpty)
-                          Text(
-                            matchCount == 0
-                                ? 'No matches'
-                                : '${current + 1} of $matchCount',
-                            style: Theme.of(context).textTheme.labelLarge,
-                          ),
-                        IconButton(
-                          tooltip: 'Previous match',
-                          icon: const Icon(Symbols.keyboard_arrow_up),
-                          onPressed: matchCount == 0
-                              ? null
-                              : () => setState(
-                                  () =>
-                                      _matchIndex = (current - 1) % matchCount,
-                                ),
-                        ),
-                        IconButton(
-                          tooltip: 'Next match',
-                          icon: const Icon(Symbols.keyboard_arrow_down),
-                          onPressed: matchCount == 0
-                              ? null
-                              : () => setState(
-                                  () =>
-                                      _matchIndex = (current + 1) % matchCount,
-                                ),
-                        ),
-                      ]
-                    : [
-                        if (recording.isVideo && !_session.pictureUnavailable)
-                          IconButton(
-                            tooltip: _showVideo ? 'Hide video' : 'Show video',
-                            icon: Icon(
-                              _showVideo
-                                  ? Symbols.videocam
-                                  : Symbols.videocam_off,
-                            ),
-                            onPressed: () => _setShowVideo(!_showVideo),
-                          ),
-                        IconButton(
-                          tooltip: 'Search',
-                          icon: const Icon(Symbols.search),
-                          onPressed: _openSearch,
-                        ),
-                        _menu(recording),
-                      ],
-                bottom: _tabBar(tabs),
-              ),
+                      onPressed: () => _setShowVideo(!_showVideo),
+                    ),
+                  IconButton(
+                    tooltip: 'Search',
+                    icon: const Icon(Symbols.search),
+                    onPressed: _openSearch,
+                  ),
+                  _menu(recording),
+                ],
+          bottom: _tabBar(tabs),
+        ),
         body: _session.loadError != null
             ? _Message(_session.loadError!)
             : Column(

@@ -311,6 +311,15 @@ class _TranscriptViewState extends State<TranscriptView> {
                       );
                     }
                     final i = entry as int;
+                    final selected = widget.selected;
+                    bool picked(int row, int Function(Cue) line) {
+                      if (selected == null) return false;
+                      if (row < 0 || row >= _rows.length) return false;
+                      final c = _rows[row];
+                      return c is int &&
+                          selected.contains((c, line(widget.cues[c])));
+                    }
+
                     return _CueTile(
                       cue: widget.cues[i],
                       readings: _readingsOf(i),
@@ -330,6 +339,8 @@ class _TranscriptViewState extends State<TranscriptView> {
                                 if (c == i) item,
                             },
                       onLineTap: (item) => widget.onLineTap?.call(i, item),
+                      joinsAbove: picked(row - 1, (c) => c.items.length - 1),
+                      joinsBelow: picked(row + 1, (_) => 0),
                     );
                   },
                 );
@@ -367,6 +378,46 @@ class _TranscriptViewState extends State<TranscriptView> {
       ],
     );
   }
+}
+
+/// The part of a selected run's outline around one line: both sides, and
+/// the rounded [top] and [bottom] edges where the run starts and ends.
+class _RunOutline extends CustomPainter {
+  _RunOutline({required this.color, required this.top, required this.bottom});
+
+  final Color color;
+  final bool top;
+  final bool bottom;
+
+  static const _width = 1.5;
+  static const _radius = 12.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const inset = _width / 2;
+    const open = _radius + _width;
+    final rect = Rect.fromLTRB(
+      inset,
+      top ? inset : -open,
+      size.width - inset,
+      bottom ? size.height - inset : size.height + open,
+    );
+    canvas
+      ..save()
+      ..clipRect(Offset.zero & size)
+      ..drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(_radius)),
+        Paint()
+          ..color = color
+          ..style = .stroke
+          ..strokeWidth = _width,
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_RunOutline old) =>
+      old.color != color || old.top != top || old.bottom != bottom;
 }
 
 /// A search match within a row: the line it is on (null for a note's text),
@@ -512,6 +563,8 @@ class _CueTile extends StatelessWidget {
     required this.onLineLongPress,
     required this.selected,
     required this.onLineTap,
+    this.joinsAbove = false,
+    this.joinsBelow = false,
   });
 
   final Cue cue;
@@ -531,12 +584,18 @@ class _CueTile extends StatelessWidget {
   final Set<int>? selected;
   final ValueChanged<int> onLineTap;
 
+  /// Whether the selected lines run on from the cue above this one, and
+  /// into the cue below it.
+  final bool joinsAbove;
+  final bool joinsBelow;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final viewRtl = Directionality.of(context) == .rtl;
     final selected = this.selected;
+    if (selected != null) return _selecting(theme, selected, viewRtl);
     return Material(
       color: active ? scheme.secondaryContainer : Colors.transparent,
       borderRadius: BorderRadius.circular(12),
@@ -550,24 +609,65 @@ class _CueTile extends StatelessWidget {
               for (final (i, item) in cue.items.indexed)
                 GestureDetector(
                   behavior: .opaque,
-                  onTap: selected == null ? null : () => onLineTap(i),
                   onLongPress: () => onLineLongPress(i),
-                  child: selected == null
-                      ? _row(theme, i, item, viewRtl)
-                      : DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: selected.contains(i)
-                                ? scheme.tertiaryContainer
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: _row(theme, i, item, viewRtl),
-                        ),
+                  child: _row(theme, i, item, viewRtl),
                 ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  /// The cue while lines are being selected: each line taps to select, and
+  /// each run of selected lines has one outline around it.
+  Widget _selecting(ThemeData theme, Set<int> selected, bool viewRtl) {
+    final scheme = theme.colorScheme;
+    final last = cue.items.length - 1;
+    bool picked(int i) => selected.contains(i);
+    return Stack(
+      children: [
+        if (active)
+          Positioned.fill(
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: scheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+              ),
+            ),
+          ),
+        Column(
+          children: [
+            for (final (i, item) in cue.items.indexed)
+              GestureDetector(
+                behavior: .opaque,
+                onTap: () => onLineTap(i),
+                onLongPress: () => onLineLongPress(i),
+                child: CustomPaint(
+                  foregroundPainter: picked(i)
+                      ? _RunOutline(
+                          color: scheme.primary,
+                          top: !(i == 0 ? joinsAbove : picked(i - 1)),
+                          bottom: !(i == last ? joinsBelow : picked(i + 1)),
+                        )
+                      : null,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      8,
+                      i == 0 ? 6 : 2,
+                      8,
+                      i == last ? 6 : 2,
+                    ),
+                    child: _row(theme, i, item, viewRtl),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 

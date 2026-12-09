@@ -171,6 +171,65 @@ void main() {
     expect(find.text('Jump to current'), findsNothing);
   });
 
+  testWidgets('selecting outlines runs and taps only select', (tester) async {
+    final active = ValueNotifier<int>(1);
+    double? soughtTo;
+    (int, int)? tapped;
+    Widget view(Set<(int, int)>? selected) => MaterialApp(
+      home: Scaffold(
+        body: TranscriptView(
+          cues: [
+            Cue(1, 4, const [CueItem('1', 'first line')]),
+            Cue(65, 70, const [
+              CueItem('1', 'second line'),
+              CueItem(null, 'third line'),
+            ]),
+          ],
+          notes: const [],
+          onNoteTap: (_) {},
+          noteImage: (_) => null,
+          onPictureTap: (_) {},
+          language: shipped('en'),
+          speakerNames: const {},
+          speakerOverrides: const {},
+          activeIndex: active,
+          onSeek: (s) => soughtTo = s,
+          onLineLongPress: (_, _) {},
+          selected: selected,
+          onLineTap: (c, i) => tapped = (c, i),
+        ),
+      ),
+    );
+    final scheme = ThemeData().colorScheme;
+    bool filled() =>
+        tester
+            .widgetList<Material>(find.byType(Material))
+            .any((m) => m.color == scheme.secondaryContainer) ||
+        tester
+            .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+            .any(
+              (b) =>
+                  (b.decoration as BoxDecoration?)?.color ==
+                  scheme.secondaryContainer,
+            );
+    int outlines() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .where((p) => '${p.foregroundPainter.runtimeType}' == '_RunOutline')
+        .length;
+
+    await tester.pumpWidget(view(null));
+    expect(filled(), isTrue);
+    expect(outlines(), 0);
+
+    await tester.pumpWidget(view({(0, 0), (1, 0)}));
+    expect(filled(), isTrue);
+    expect(outlines(), 2);
+
+    await tester.tap(find.text('third line'));
+    expect(tapped, (1, 1));
+    expect(soughtTo, isNull);
+  });
+
   testWidgets('a line with no right-to-left letters reads left to right', (
     tester,
   ) async {

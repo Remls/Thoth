@@ -373,6 +373,19 @@ void paintSubtitle(
 /// The app's name and address drawn in each pair of text colors.
 final _brandPictures = <(Color, Color, bool), ui.Picture>{};
 
+/// The readings of [text] laid out as [paintSubtitle] draws them in a
+/// frame of [size], each with its box relative to its line's top left.
+List<List<(String, Rect)>> subtitleReadings(
+  String text,
+  Size size,
+  Language? language,
+) {
+  final block = _SubtitleBlock(size, text, language);
+  final readings = [for (final line in block.lines) line.readingRects];
+  block.dispose();
+  return readings;
+}
+
 /// Subtitles drawn lately, reused while the same line shows from frame to
 /// frame, the latest last.
 final _subtitlePictures =
@@ -492,74 +505,145 @@ class _SubtitleLine {
 
   bool get _ruby => segments.any((s) => s.reading != null);
 
+  /// Where each of [segments] sits in the laid out text, as the start and
+  /// end of its base.
+  final List<(int, int)> _ranges = [];
+
   void layout(double maxWidth, {required bool rtl}) {
     final plain = segments.map((s) => s.base).join();
     final direction = lineIsRtl(plain, rtl: rtl)
         ? TextDirection.rtl
         : TextDirection.ltr;
-    final span = TextSpan(
-      text: plain,
-      style: _ruby ? style.copyWith(height: rubyLineHeight) : style,
-    );
-    painter =
-        TextPainter(
-          text: span,
-          textAlign: TextAlign.center,
-          textDirection: direction,
-          textScaler: scaler,
-        )..layout(
-          maxWidth: balancedWidth(
-            span,
-            maxWidth,
-            textScaler: scaler,
-            textDirection: direction,
+    final baseStyle = _ruby ? style.copyWith(height: rubyLineHeight) : style;
+    _ranges.clear();
+    final children = <InlineSpan>[];
+    final gaps = <PlaceholderDimensions>[];
+    var at = 0;
+    for (final segment in segments) {
+      final gap = _gap(segment, baseStyle);
+      void addGap() {
+        children.add(
+          const WidgetSpan(
+            child: SizedBox.shrink(),
+            alignment: .baseline,
+            baseline: .alphabetic,
           ),
         );
+        gaps.add(
+          PlaceholderDimensions(
+            size: Size(gap, 0),
+            alignment: .baseline,
+            baseline: .alphabetic,
+            baselineOffset: 0,
+          ),
+        );
+        at++;
+      }
+
+      if (gap > 0) addGap();
+      children.add(TextSpan(text: segment.base));
+      _ranges.add((at, at + segment.base.length));
+      at += segment.base.length;
+      if (gap > 0) addGap();
+    }
+    final span = TextSpan(style: baseStyle, children: children);
+    painter =
+        TextPainter(
+            text: span,
+            textAlign: TextAlign.center,
+            textDirection: direction,
+            textScaler: scaler,
+          )
+          ..setPlaceholderDimensions(gaps)
+          ..layout(
+            maxWidth: balancedWidth(
+              span,
+              maxWidth,
+              textScaler: scaler,
+              textDirection: direction,
+              placeholders: gaps,
+            ),
+          );
   }
+
+  /// The room to leave on each side of [segment]'s base so that its
+  /// reading fits over it.
+  double _gap(RubySegment segment, TextStyle baseStyle) {
+    final reading = segment.reading;
+    if (reading == null) return 0;
+    final base = TextPainter(
+      text: TextSpan(text: segment.base, style: baseStyle),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    final above = _reading(reading);
+    final gap = math.max(0.0, (above.width - base.width) / 2);
+    base.dispose();
+    above.dispose();
+    return gap;
+  }
+
+  /// [reading] laid out in the size readings are drawn in.
+  TextPainter _reading(String reading) => TextPainter(
+    text: TextSpan(
+      text: reading,
+      style: style.copyWith(
+        fontSize: scaler.scale(style.fontSize!) * 0.5,
+        height: 1,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
 
   void paint(Canvas canvas, Offset offset) {
     painter.paint(canvas, offset);
     if (_ruby) _paintReadings(canvas, offset);
   }
 
-  void _paintReadings(Canvas canvas, Offset offset) {
+  /// The readings and the boxes they are drawn in, relative to the line's
+  /// top left.
+  List<(String, Rect)> get readingRects {
     final fontSize = scaler.scale(style.fontSize!);
     final lines = painter.computeLineMetrics();
-    var start = 0;
-    for (final segment in segments) {
-      final end = start + segment.base.length;
+    final rects = <(String, Rect)>[];
+    for (final (k, segment) in segments.indexed) {
       final reading = segment.reading;
-      if (reading != null) {
-        final boxes = painter.getBoxesForSelection(
-          TextSelection(baseOffset: start, extentOffset: end),
-        );
-        if (boxes.isNotEmpty) {
-          final word = boxes.first.toRect();
-          final baseline = lines
-              .firstWhere(
-                (l) => word.center.dy < l.baseline + l.descent,
-                orElse: () => lines.last,
-              )
-              .baseline;
-          final text = TextPainter(
-            text: TextSpan(
-              text: reading,
-              style: style.copyWith(fontSize: fontSize * 0.5, height: 1),
-            ),
-            textDirection: TextDirection.ltr,
-          )..layout();
-          text.paint(
-            canvas,
-            offset +
-                Offset(
-                  word.center.dx - text.width / 2,
-                  baseline - fontSize * 0.92 - text.height,
-                ),
-          );
-          text.dispose();
-        }
-      }
-      start = end;
+      if (reading == null) continue;
+      final (start, end) = _ranges[k];
+      final boxes = painter.getBoxesForSelection(
+        TextSelection(baseOffset: start, extentOffset: end),
+      );
+      if (boxes.isEmpty) continue;
+      final first = boxes.first.toRect();
+      final word = boxes
+          .map((b) => b.toRect())
+          .where((r) => (r.center.dy - first.center.dy).abs() < 1)
+          .reduce((a, b) => a.expandToInclude(b));
+      final baseline = lines
+          .firstWhere(
+            (l) => word.center.dy < l.baseline + l.descent,
+            orElse: () => lines.last,
+          )
+          .baseline;
+      final text = _reading(reading);
+      rects.add((
+        reading,
+        Offset(
+              word.center.dx - text.width / 2,
+              baseline - fontSize * 0.92 - text.height,
+            ) &
+            text.size,
+      ));
+      text.dispose();
+    }
+    return rects;
+  }
+
+  void _paintReadings(Canvas canvas, Offset offset) {
+    for (final (reading, rect) in readingRects) {
+      final text = _reading(reading);
+      text.paint(canvas, offset + rect.topLeft);
+      text.dispose();
     }
   }
 }

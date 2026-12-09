@@ -55,6 +55,23 @@ void main() {
     expect(levels[2], 1);
   });
 
+  test('a reading wider than its word does not run into the next', () {
+    final lines = subtitleReadings(
+      '｜湖《みずうみ》｜畔《はん》で｜休《やす》む',
+      const Size(1920, 1080),
+      null,
+    );
+    expect(lines, hasLength(1));
+    final readings = lines.single;
+    expect(readings.map((r) => r.$1), ['みずうみ', 'はん', 'やす']);
+    for (var k = 1; k < readings.length; k++) {
+      expect(
+        readings[k].$2.left,
+        greaterThanOrEqualTo(readings[k - 1].$2.right - 0.01),
+      );
+    }
+  });
+
   test('levels keep time when the rate does not divide evenly', () {
     final levels = levelsFromPcm(
       pcm(List.filled(8000 * 60, 1000)),

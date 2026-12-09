@@ -30,6 +30,7 @@ import 'settings_screen.dart';
 import 'srt.dart';
 import 'swipe_back.dart';
 import 'transcript_view.dart';
+import 'updates.dart';
 import 'video_panel.dart';
 import 'transcription_job.dart';
 import 'menu.dart';
@@ -765,20 +766,32 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   }
 
   Widget _menu(Recording recording) {
-    return MenuButton(
-      tooltip: 'More options',
-      groups: [
-        for (final group in recordingActionGroups)
+    return ListenableBuilder(
+      listenable: appUpdates,
+      builder: (context, _) => MenuButton(
+        tooltip: 'More options',
+        dot: appUpdates.available != null,
+        groups: [
+          for (final group in recordingActionGroups)
+            [
+              for (final (action, icon, label) in group)
+                menuEntry(
+                  icon,
+                  label,
+                  () => _onRecordingAction(recording, action),
+                  destructive: action == RecordingAction.trash,
+                ),
+            ],
           [
-            for (final (action, icon, label) in group)
-              menuEntry(
-                icon,
-                label,
-                () => _onRecordingAction(recording, action),
-                destructive: action == RecordingAction.trash,
-              ),
+            menuEntry(
+              Symbols.settings,
+              'Settings',
+              _openSettings,
+              dot: appUpdates.available != null,
+            ),
           ],
-      ],
+        ],
+      ),
     );
   }
 

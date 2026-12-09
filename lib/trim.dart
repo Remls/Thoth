@@ -9,14 +9,16 @@ import 'srt.dart';
 
 int _ms(double seconds) => (seconds * 1000).round();
 
-/// [seconds] in whole tenths, rounded down.
-int tenthsDown(double seconds) => _ms(seconds) ~/ 100;
+/// [seconds] in whole milliseconds, rounded up.
+int msUp(double seconds) => (seconds * 1000 - 1e-6).ceil();
 
-/// [seconds] in whole tenths, rounded up.
-int tenthsUp(double seconds) => (_ms(seconds) + 99) ~/ 100;
+/// [ms] moved to the next whole tenth of a second after it, or before it
+/// when [up] is false.
+int nextTenth(int ms, {required bool up}) =>
+    up ? (ms ~/ 100 + 1) * 100 : (ms % 100 == 0 ? ms - 100 : ms ~/ 100 * 100);
 
-/// The part of a recording [total] tenths of a second long that runs from
-/// [start] to [end], in tenths of a second. It is at least a tenth long.
+/// The part of a recording [total] milliseconds long that runs from [start]
+/// to [end], in milliseconds. It is at least a millisecond long.
 class TrimRange {
   TrimRange(int start, int end, this.total)
     : start = start.clamp(0, total - 1),
@@ -24,15 +26,15 @@ class TrimRange {
 
   /// The whole of a recording [seconds] long.
   factory TrimRange.whole(double seconds) {
-    final total = math.max(1, tenthsUp(seconds));
+    final total = math.max(1, msUp(seconds));
     return TrimRange(0, total, total);
   }
 
   /// From the start of line [first] to the end of line [last] of [cues], in
-  /// either order, widened to whole tenths.
+  /// either order.
   factory TrimRange.lines(List<Cue> cues, int first, int last, int total) {
     final (a, b) = first <= last ? (first, last) : (last, first);
-    return TrimRange(tenthsDown(cues[a].start), tenthsUp(cues[b].end), total);
+    return TrimRange(_ms(cues[a].start), _ms(cues[b].end), total);
   }
 
   final int start;
@@ -41,24 +43,23 @@ class TrimRange {
 
   bool get isWhole => start == 0 && end == total;
 
-  /// This range with its start at [tenths], kept a tenth before its end.
-  TrimRange withStart(int tenths) =>
-      TrimRange(tenths.clamp(0, end - 1), end, total);
+  /// This range with its start at [ms], kept before its end.
+  TrimRange withStart(int ms) => TrimRange(ms.clamp(0, end - 1), end, total);
 
-  /// This range with its end at [tenths], kept a tenth after its start.
-  TrimRange withEnd(int tenths) => TrimRange(start, tenths, total);
+  /// This range with its end at [ms], kept after its start.
+  TrimRange withEnd(int ms) => TrimRange(start, ms, total);
 
-  /// This range with a typed start at [tenths]. A start at or past the end
+  /// This range with a typed start at [ms]. A start at or past the end
   /// moves the end to the recording's end.
-  TrimRange typedStart(int tenths) =>
-      tenths < end ? withStart(tenths) : TrimRange(tenths, total, total);
+  TrimRange typedStart(int ms) =>
+      ms < end ? withStart(ms) : TrimRange(ms, total, total);
 
-  /// This range with a typed end at [tenths]. An end at or before the start
+  /// This range with a typed end at [ms]. An end at or before the start
   /// moves the start to the recording's start.
-  TrimRange typedEnd(int tenths) =>
-      tenths > start ? withEnd(tenths) : TrimRange(0, tenths, total);
+  TrimRange typedEnd(int ms) =>
+      ms > start ? withEnd(ms) : TrimRange(0, ms, total);
 
-  Clip get clip => (start: start / 10, length: (end - start) / 10);
+  Clip get clip => (start: start / 1000, length: (end - start) / 1000);
 
   @override
   bool operator ==(Object other) =>
@@ -71,21 +72,15 @@ class TrimRange {
   int get hashCode => Object.hash(start, end, total);
 }
 
-/// [tenths] moved to the nearest start or end of a line in [cues] within
-/// [within] tenths, else unchanged. Line times are rounded outward, down
-/// for a range's [start] marker and up for its end marker.
-int snapToLines(
-  int tenths,
-  List<Cue> cues, {
-  required bool start,
-  int within = 3,
-}) {
-  var best = tenths;
+/// [ms] moved to the nearest start or end of a line in [cues] within
+/// [within] milliseconds, else unchanged.
+int snapToLines(int ms, List<Cue> cues, {int within = 300}) {
+  var best = ms;
   var bestGap = within + 1;
   for (final cue in cues) {
     for (final t in [cue.start, cue.end]) {
-      final edge = start ? tenthsDown(t) : tenthsUp(t);
-      final gap = (edge - tenths).abs();
+      final edge = _ms(t);
+      final gap = (edge - ms).abs();
       if (gap < bestGap) {
         best = edge;
         bestGap = gap;
@@ -99,8 +94,8 @@ enum LineCover { outside, partly, inside }
 
 /// How much of [cue] falls inside [range].
 LineCover lineCover(Cue cue, TrimRange range) {
-  final from = range.start * 100;
-  final to = range.end * 100;
+  final from = range.start;
+  final to = range.end;
   final start = _ms(cue.start);
   final end = _ms(cue.end);
   if (end <= from || start >= to) return LineCover.outside;
@@ -112,8 +107,8 @@ LineCover lineCover(Cue cue, TrimRange range) {
 /// cuts through are cut to fit, and lines that keep less than
 /// [minMs] milliseconds are left out.
 List<Cue> trimCues(List<Cue> cues, TrimRange range, {int minMs = 100}) {
-  final from = range.start * 100;
-  final to = range.end * 100;
+  final from = range.start;
+  final to = range.end;
   final out = <Cue>[];
   for (final cue in cues) {
     final start = _ms(cue.start).clamp(from, to);
@@ -124,29 +119,36 @@ List<Cue> trimCues(List<Cue> cues, TrimRange range, {int minMs = 100}) {
   return out;
 }
 
-/// [tenths] as m:ss.t, or h:mm:ss.t from an hour up.
-String formatTenths(int tenths) {
-  final h = tenths ~/ 36000;
-  final m = (tenths % 36000) ~/ 600;
-  final s = (tenths % 600) ~/ 10;
-  final t = tenths % 10;
-  final ss = '${s.toString().padLeft(2, '0')}.$t';
+/// [ms] as m:ss.t, or as m:ss.mmm when it falls between tenths, with the
+/// hours in front from an hour up.
+String formatTime(int ms) => ms % 100 == 0
+    ? _clock(ms ~/ 1000, '${ms % 1000 ~/ 100}')
+    : formatTimeExact(ms);
+
+/// [ms] as m:ss.mmm, or h:mm:ss.mmm from an hour up.
+String formatTimeExact(int ms) =>
+    _clock(ms ~/ 1000, (ms % 1000).toString().padLeft(3, '0'));
+
+String _clock(int seconds, String fraction) {
+  final h = seconds ~/ 3600;
+  final m = seconds % 3600 ~/ 60;
+  final ss = '${(seconds % 60).toString().padLeft(2, '0')}.$fraction';
   return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$ss' : '$m:$ss';
 }
 
 /// [digits] laid out as a time, filling from the right like a timer: the
-/// last digit is tenths, the two before it seconds, the two before those
-/// minutes, and any more hours. Groups keep what was typed, so seconds can
-/// read 75.
+/// last three digits are milliseconds, the two before them seconds, the two
+/// before those minutes, and any more hours. Groups keep what was typed, so
+/// seconds can read 75.
 String timeFromDigits(String digits) {
-  final d = digits.padLeft(4, '0');
-  final tenth = d.substring(d.length - 1);
-  final seconds = d.substring(d.length - 3, d.length - 1);
-  final rest = d.substring(0, d.length - 3);
-  if (rest.length <= 2) return '${int.parse(rest)}:$seconds.$tenth';
+  final d = digits.padLeft(6, '0');
+  final ms = d.substring(d.length - 3);
+  final seconds = d.substring(d.length - 5, d.length - 3);
+  final rest = d.substring(0, d.length - 5);
+  if (rest.length <= 2) return '${int.parse(rest)}:$seconds.$ms';
   final hours = rest.substring(0, rest.length - 2);
   return '${int.parse(hours)}:${rest.substring(rest.length - 2)}:'
-      '$seconds.$tenth';
+      '$seconds.$ms';
 }
 
 /// What is wrong with the time [timeFromDigits] laid out in [text], or
@@ -160,15 +162,15 @@ String? timeError(String text) {
   return null;
 }
 
-/// The time [timeFromDigits] laid out in [text], in tenths.
-int tenthsFromTime(String text) {
+/// The time [timeFromDigits] laid out in [text], in milliseconds.
+int msFromTime(String text) {
   final parts = text.split(RegExp('[:.]')).map(int.parse).toList();
-  final tenth = parts.removeLast();
+  final ms = parts.removeLast();
   var seconds = 0;
   for (final part in parts) {
     seconds = seconds * 60 + part;
   }
-  return seconds * 10 + tenth;
+  return seconds * 1000 + ms;
 }
 
 /// Keeps a time field to digits that fill from the right, as
@@ -234,13 +236,13 @@ Future<List<double>> timelineLevels(
   return levels;
 }
 
-/// The part of a recording the trim timeline shows, in tenths.
+/// The part of a recording the trim timeline shows, in milliseconds.
 typedef TimelineView = ({int from, int to});
 
 /// How many times closer than the whole recording the timeline can zoom.
 const maxZoom = 20;
 
-/// [view] of a recording [total] tenths long, zoomed by [scale] around the
+/// [view] of a recording [total] milliseconds long, zoomed by [scale] around the
 /// point [focal] of the way across it, then moved later by [shift] of its
 /// width.
 /// It stays inside the recording and no more than [maxZoom] times closer

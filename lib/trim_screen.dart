@@ -14,8 +14,9 @@ import 'sheet.dart';
 import 'srt.dart';
 import 'trim.dart';
 
-/// How far either side of a moved marker its preview plays, in tenths.
-const _previewTenths = 10;
+/// How far either side of a moved marker its preview plays, in
+/// milliseconds.
+const _previewMs = 1000;
 
 /// A set of lines the trim screen can show: the transcript or a
 /// translation, named for the picker.
@@ -74,17 +75,17 @@ class _TrimScreenState extends State<TrimScreen> {
   final _lineScroll = ItemScrollController();
   final _visibleLines = ItemPositionsListener.create();
 
-  /// Where Play starts, in tenths, always inside the range.
+  /// Where Play starts, in ms, always inside the range.
   late int _cursor = _range.start;
 
   /// Where the cursor goes back to when playing from it reaches the end, or
   /// null when the cursor is not following playback.
   int? _cursorFrom;
 
-  /// Where the playing part stops, in tenths, or null when nothing plays.
+  /// Where the playing part stops, in ms, or null when nothing plays.
   int? _stopAt;
 
-  /// Where playback is, in tenths, while a preview plays.
+  /// Where playback is, in ms, while a preview plays.
   int? _live;
 
   /// Waits for edits to settle before playing them.
@@ -126,8 +127,8 @@ class _TrimScreenState extends State<TrimScreen> {
       final levels = await windowLevels(
         widget.media,
         widget.file,
-        view.from / 10,
-        (view.to - view.from) / 10,
+        view.from / 1000,
+        (view.to - view.from) / 1000,
       );
       if (mounted && round == _detailRound) {
         setState(() => _detail = (view: view, levels: levels));
@@ -140,12 +141,12 @@ class _TrimScreenState extends State<TrimScreen> {
   List<Cue> get _lines =>
       widget.tracks.isEmpty ? const [] : widget.tracks[_track].lines;
 
-  /// The line playing at [tenths], or the first one after it, or the last
-  /// line when [tenths] is past them all.
-  int _lineAt(int tenths) {
+  /// The line playing at [ms], or the first one after it, or the last
+  /// line when [ms] is past them all.
+  int _lineAt(int ms) {
     final lines = _lines;
     for (final (i, cue) in lines.indexed) {
-      if (cue.end * 10 > tenths) return i;
+      if (cue.end * 1000 > ms) return i;
     }
     return lines.length - 1;
   }
@@ -211,7 +212,7 @@ class _TrimScreenState extends State<TrimScreen> {
   /// Loads the recording so its picture shows at the start of the range.
   Future<void> _loadPicture() async {
     if (!await _load() || !mounted) return;
-    await widget.player.seek(Duration(milliseconds: _range.start * 100));
+    await widget.player.seek(Duration(milliseconds: _range.start));
     if (mounted) setState(() {});
   }
 
@@ -233,11 +234,11 @@ class _TrimScreenState extends State<TrimScreen> {
   int? _nextPicture;
   bool _seekingPicture = false;
 
-  /// Shows the picture at [tenths] while nothing plays. A seek waits for the
+  /// Shows the picture at [ms] while nothing plays. A seek waits for the
   /// one before it to finish, then goes to the latest place asked for.
-  Future<void> _showAt(int tenths) async {
+  Future<void> _showAt(int ms) async {
     if (!widget.picture || !_loaded || _stopAt != null) return;
-    _nextPicture = tenths;
+    _nextPicture = ms;
     if (_seekingPicture) return;
     _seekingPicture = true;
     try {
@@ -247,7 +248,7 @@ class _TrimScreenState extends State<TrimScreen> {
         next = _nextPicture
       ) {
         _nextPicture = null;
-        await widget.player.seek(Duration(milliseconds: next * 100));
+        await widget.player.seek(Duration(milliseconds: next));
       }
     } finally {
       _seekingPicture = false;
@@ -274,7 +275,11 @@ class _TrimScreenState extends State<TrimScreen> {
 
   Future<void> _loadLevels() async {
     try {
-      final raw = await timelineLevels(widget.media, widget.file, _total / 10);
+      final raw = await timelineLevels(
+        widget.media,
+        widget.file,
+        _total / 1000,
+      );
       if (mounted) setState(() => _levels = raw);
     } on MediaException {
       if (mounted) setState(() => _levels = const []);
@@ -288,14 +293,14 @@ class _TrimScreenState extends State<TrimScreen> {
 
   void _showTimes() {
     if (!_startFocus.hasFocus && _startError == null) {
-      _startField.text = formatTenths(_range.start);
+      _startField.text = formatTimeExact(_range.start);
     }
     if (!_endFocus.hasFocus && _endError == null) {
-      _endField.text = formatTenths(_range.end);
+      _endField.text = formatTimeExact(_range.end);
     }
   }
 
-  int _inRange(int tenths) => tenths.clamp(_range.start, _range.end - 1);
+  int _inRange(int ms) => ms.clamp(_range.start, _range.end - 1);
 
   void _set(TrimRange range) {
     setState(() {
@@ -343,14 +348,14 @@ class _TrimScreenState extends State<TrimScreen> {
       setState(() => start ? _startError = error : _endError = error);
       return;
     }
-    final tenths = tenthsFromTime(field.text);
+    final ms = msFromTime(field.text);
     final current = start ? _range.start : _range.end;
-    if (tenths == current) {
+    if (ms == current) {
       _showTimes();
       return;
     }
     final before = _range;
-    _set(start ? _range.typedStart(tenths) : _range.typedEnd(tenths));
+    _set(start ? _range.typedStart(ms) : _range.typedEnd(ms));
     _replayAfter(
       before.start != _range.start && before.end != _range.end
           ? _Moved.both
@@ -360,18 +365,20 @@ class _TrimScreenState extends State<TrimScreen> {
     );
   }
 
-  /// Moves a marker by [by] tenths: from the time typed into its field
-  /// while that is being edited, else from where the marker is.
+  /// Moves a marker to the next whole tenth of a second, later when [by] is
+  /// positive: from the time typed into its field while that is being
+  /// edited, else from where the marker is.
   void _nudge(int by, {required bool start}) {
     final field = start ? _startField : _endField;
     final editing = (start ? _startFocus : _endFocus).hasFocus;
     final typed = editing && field.text.isNotEmpty
-        ? tenthsFromTime(field.text)
+        ? msFromTime(field.text)
         : null;
     final from = typed ?? (start ? _range.start : _range.end);
-    _set(start ? _range.withStart(from + by) : _range.withEnd(from + by));
+    final to = nextTenth(from, up: by > 0);
+    _set(start ? _range.withStart(to) : _range.withEnd(to));
     if (editing) {
-      final text = formatTenths(start ? _range.start : _range.end);
+      final text = formatTimeExact(start ? _range.start : _range.end);
       field.value = TextEditingValue(
         text: text,
         selection: TextSelection.collapsed(offset: text.length),
@@ -394,8 +401,8 @@ class _TrimScreenState extends State<TrimScreen> {
     _replayAfter(_Moved.both);
   }
 
-  void _dragMarker(int tenths, {required bool start}) {
-    final snapped = snapToLines(tenths, _lines, start: start);
+  void _dragMarker(int ms, {required bool start}) {
+    final snapped = snapToLines(ms, _lines);
     _set(start ? _range.withStart(snapped) : _range.withEnd(snapped));
     unawaited(_showAt(snapped));
   }
@@ -405,16 +412,16 @@ class _TrimScreenState extends State<TrimScreen> {
     if (_stopAt != null) unawaited(_stop());
   }
 
-  void _dragCursor(int tenths) {
-    setState(() => _cursor = _inRange(tenths));
+  void _dragCursor(int ms) {
+    setState(() => _cursor = _inRange(ms));
     unawaited(_showAt(_cursor));
   }
 
-  /// Plays from [tenths], kept inside the range, to the range's end, with
+  /// Plays from [ms], kept inside the range, to the range's end, with
   /// the cursor following and going back there at the end.
-  void _playFrom(int tenths) {
+  void _playFrom(int ms) {
     _replay?.cancel();
-    final from = _inRange(tenths);
+    final from = _inRange(ms);
     setState(() {
       _cursor = from;
       _cursorFrom = from;
@@ -423,13 +430,10 @@ class _TrimScreenState extends State<TrimScreen> {
     unawaited(_play(from, _range.end));
   }
 
-  void _preview(int tenths) {
+  void _preview(int ms) {
     setState(() => _cursorFrom = null);
     unawaited(
-      _play(
-        math.max(0, tenths - _previewTenths),
-        math.min(_total, tenths + _previewTenths),
-      ),
+      _play(math.max(0, ms - _previewMs), math.min(_total, ms + _previewMs)),
     );
   }
 
@@ -437,7 +441,7 @@ class _TrimScreenState extends State<TrimScreen> {
     final player = widget.player;
     if (!await _load() || !mounted) return;
     setState(() => _stopAt = to);
-    await player.seek(Duration(milliseconds: from * 100));
+    await player.seek(Duration(milliseconds: from));
     await player.play();
   }
 
@@ -457,13 +461,13 @@ class _TrimScreenState extends State<TrimScreen> {
   void _onPosition(Duration position) {
     final stopAt = _stopAt;
     if (stopAt == null || !mounted) return;
-    final tenths = position.inMilliseconds ~/ 100;
-    if (tenths >= stopAt) {
+    final ms = position.inMilliseconds;
+    if (ms >= stopAt) {
       unawaited(_stop(ended: true));
     } else if (_cursorFrom != null) {
-      setState(() => _cursor = _inRange(tenths));
+      setState(() => _cursor = _inRange(ms));
     } else {
-      setState(() => _live = tenths);
+      setState(() => _live = ms);
     }
   }
 
@@ -576,7 +580,7 @@ class _TrimScreenState extends State<TrimScreen> {
               children: [
                 SizedBox(
                   width: 56,
-                  child: Text(formatTenths(_view.from), style: timeStyle),
+                  child: Text(formatTime(_view.from), style: timeStyle),
                 ),
                 Expanded(
                   child: Stack(
@@ -590,7 +594,7 @@ class _TrimScreenState extends State<TrimScreen> {
                           _stopAt != null ? Symbols.stop : Symbols.play_arrow,
                           fill: 1,
                         ),
-                        label: Text(formatTenths(_range.end - _range.start)),
+                        label: Text(formatTime(_range.end - _range.start)),
                       ),
                       if (_zoomed)
                         Align(
@@ -607,7 +611,7 @@ class _TrimScreenState extends State<TrimScreen> {
                 SizedBox(
                   width: 56,
                   child: Text(
-                    formatTenths(_view.to),
+                    formatTime(_view.to),
                     textAlign: .end,
                     style: timeStyle,
                   ),
@@ -743,7 +747,7 @@ class _TimeField extends StatelessWidget {
       style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
       decoration: InputDecoration(
         labelText: label,
-        hintText: formatTenths(0),
+        hintText: formatTimeExact(0),
         errorText: error,
         border: const OutlineInputBorder(),
         contentPadding: const EdgeInsets.symmetric(vertical: 16),
@@ -799,10 +803,10 @@ class _Timeline extends StatefulWidget {
   final TimelineView view;
   final int cursor;
 
-  /// Where a preview is playing, in tenths.
+  /// Where a preview is playing, in ms.
   final int? live;
   final ValueChanged<int> onTap;
-  final void Function(int tenths, {required bool start}) onMarker;
+  final void Function(int ms, {required bool start}) onMarker;
   final ValueChanged<bool> onMarkerEnd;
   final VoidCallback onCursorStart;
   final ValueChanged<int> onCursor;
@@ -828,14 +832,15 @@ class _TimelineState extends State<_Timeline> {
 
   TimelineView get _view => widget.view;
 
-  int _tenthsAt(double x, double width) =>
-      (_view.from + x / width * (_view.to - _view.from)).round().clamp(
-        0,
-        widget.range.total,
-      );
+  /// The time at [x], to the nearest tenth of a second.
+  int _msAt(double x, double width) {
+    final total = widget.range.total;
+    final ms = _view.from + x / width * (_view.to - _view.from);
+    return ms >= total ? total : math.min((ms / 100).round() * 100, total);
+  }
 
-  double _x(int tenths, double width) =>
-      (tenths - _view.from) / (_view.to - _view.from) * width;
+  double _x(int ms, double width) =>
+      (ms - _view.from) / (_view.to - _view.from) * width;
 
   void _begin(Offset at, double width) {
     final r = widget.range;
@@ -852,7 +857,7 @@ class _TimelineState extends State<_Timeline> {
   }
 
   void _move(double x, double width) {
-    final t = _tenthsAt(x, width);
+    final t = _msAt(x, width);
     switch (_grab) {
       case _Grab.start:
         widget.onMarker(t, start: true);
@@ -922,7 +927,7 @@ class _TimelineState extends State<_Timeline> {
         final width = constraints.maxWidth;
         return GestureDetector(
           behavior: .opaque,
-          onTapUp: (d) => widget.onTap(_tenthsAt(d.localPosition.dx, width)),
+          onTapUp: (d) => widget.onTap(_msAt(d.localPosition.dx, width)),
           onScaleStart: (d) => _scaleStart(d, width),
           onScaleUpdate: (d) => _scaleUpdate(d, width),
           onScaleEnd: (_) => _scaleEnd(),
@@ -979,7 +984,7 @@ class _TimelinePainter extends CustomPainter {
   /// How far up from the bottom a marker's handle can be grabbed.
   static const handleZone = 32.0;
 
-  /// The loudest value of [values] from [from] to [to] tenths, where
+  /// The loudest value of [values] from [from] to [to] ms, where
   /// [values] covers [covers] evenly.
   static double _peak(
     List<double> values,
@@ -1017,7 +1022,7 @@ class _TimelinePainter extends CustomPainter {
         fine.levels.isNotEmpty;
     final span = (view.to - view.from).toDouble();
     final paint = Paint();
-    double x(int tenths) => (tenths - view.from) / span * size.width;
+    double x(int ms) => (ms - view.from) / span * size.width;
     for (var i = 0; i < count; i++) {
       final left = i * (_bar + _gap);
       final from = view.from + i * span / count;

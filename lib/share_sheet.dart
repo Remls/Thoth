@@ -600,8 +600,7 @@ class _ShareSheetState extends State<_ShareSheet> {
               Text(
                 switch (_trim) {
                   null => 'Whole recording',
-                  final t =>
-                    '${formatTenths(t.start)} to ${formatTenths(t.end)}',
+                  final t => '${formatTime(t.start)} to ${formatTime(t.end)}',
                 },
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,

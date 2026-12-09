@@ -361,7 +361,7 @@ void main() {
       media: media,
       video: File(p.join(root.path, 'out.mp4')),
       colors: darkVariant(appColorScheme(Brightness.dark)),
-      trim: TrimRange(15, 40, 100),
+      trim: TrimRange(1500, 4000, 10000),
     );
     await tester.runAsync(job.run);
 
@@ -387,7 +387,7 @@ void main() {
       video: File(p.join(root.path, 'out.mp4')),
       colors: darkVariant(appColorScheme(Brightness.dark)),
       watermark: Watermark.icon,
-      trim: TrimRange(15, 40, 100),
+      trim: TrimRange(1500, 4000, 10000),
     );
     await tester.runAsync(job.run);
 

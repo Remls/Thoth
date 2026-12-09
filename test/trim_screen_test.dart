@@ -82,22 +82,22 @@ void main() {
     final (_, popped) = await open(tester);
     await tester.tap(find.text('two'));
     await tester.pump();
-    expect(field(tester, 'Start'), '0:04.0');
-    expect(field(tester, 'End'), '0:09.1');
+    expect(field(tester, 'Start'), '0:04.000');
+    expect(field(tester, 'End'), '0:09.009');
     await tester.tap(find.text('three'));
     await tester.pump();
-    expect(field(tester, 'End'), '0:16.5');
+    expect(field(tester, 'End'), '0:16.500');
     expect(find.text('0:12.5'), findsOneWidget);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    expect(popped.single, TrimRange(40, 165, 240));
+    expect(popped.single, TrimRange(4000, 16500, 24000));
   });
 
   testWidgets('typing a time updates the length', (tester) async {
     await open(tester);
-    await tester.enterText(find.widgetWithText(TextField, 'Start'), '053');
+    await tester.enterText(find.widgetWithText(TextField, 'Start'), '05300');
     await tester.pump();
-    expect(field(tester, 'Start'), '0:05.3');
+    expect(field(tester, 'Start'), '0:05.300');
     expect(find.text('0:18.7'), findsNothing);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
@@ -106,11 +106,11 @@ void main() {
 
   testWidgets('a time with seconds over 59 is not applied', (tester) async {
     await open(tester);
-    await tester.enterText(find.widgetWithText(TextField, 'End'), '1750');
+    await tester.enterText(find.widgetWithText(TextField, 'End'), '175000');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
     expect(find.text('Seconds over 59'), findsOneWidget);
-    expect(field(tester, 'End'), '1:75.0');
+    expect(field(tester, 'End'), '1:75.000');
     expect(find.text('0:24.0'), findsWidgets);
 
     final plus = tester.widget<IconButton>(
@@ -118,22 +118,22 @@ void main() {
     );
     expect(plus.onPressed, isNull);
 
-    await tester.enterText(find.widgetWithText(TextField, 'End'), '0175');
+    await tester.enterText(find.widgetWithText(TextField, 'End'), '01750');
     await tester.pump();
     expect(find.text('Seconds over 59'), findsNothing);
   });
 
   testWidgets('a nudge while typing steps from the typed time', (tester) async {
     await open(tester);
-    await tester.enterText(find.widgetWithText(TextField, 'Start'), '53');
+    await tester.enterText(find.widgetWithText(TextField, 'Start'), '5337');
     await tester.pump();
     await tester.tap(find.byTooltip('Start forward a tenth'));
     await tester.pump();
-    expect(field(tester, 'Start'), '0:05.4');
+    expect(field(tester, 'Start'), '0:05.400');
     expect(find.text('0:18.6'), findsWidgets);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    expect(field(tester, 'Start'), '0:05.4');
+    expect(field(tester, 'Start'), '0:05.400');
   });
 
   testWidgets('an emptied time field goes back to its time', (tester) async {
@@ -141,7 +141,7 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'End'), '');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    expect(field(tester, 'End'), '0:24.0');
+    expect(field(tester, 'End'), '0:24.000');
   });
 
   testWidgets('nudges play around the marker once they stop', (tester) async {
@@ -150,7 +150,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byTooltip('End back a tenth'));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(field(tester, 'End'), '0:23.8');
+    expect(field(tester, 'End'), '0:23.800');
     expect(player.playing, isFalse);
     await tester.pump(const Duration(milliseconds: 400));
     expect(player.playing, isTrue);
@@ -183,8 +183,8 @@ void main() {
     await tester.pump();
     expect(player.position, const Duration(seconds: 12));
     expect(player.playing, isTrue);
-    expect(field(tester, 'Start'), '0:00.0');
-    expect(field(tester, 'End'), '0:24.0');
+    expect(field(tester, 'Start'), '0:00.000');
+    expect(field(tester, 'End'), '0:24.000');
   });
 
   testWidgets('the lines picker switches to another track', (tester) async {
@@ -289,11 +289,11 @@ void main() {
     await right.up();
     await tester.pumpAndSettle();
     expect(find.byTooltip('Zoom out'), findsOneWidget);
-    expect(find.text('0:24.0'), findsNWidgets(2));
+    expect(find.text('0:24.0'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Zoom out'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Zoom out'), findsNothing);
-    expect(find.text('0:24.0'), findsNWidgets(3));
+    expect(find.text('0:24.0'), findsNWidgets(2));
   });
 }

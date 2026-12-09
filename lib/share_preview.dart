@@ -22,9 +22,8 @@ const _loopSeconds = 5.0;
 /// A preview of how [recording] will look when shared: an audio card, the
 /// video made from its sound when [asVideo], or the video itself, muted,
 /// with [subtitles] over it, with furigana when [readings] and long lines
-/// cut at [splitAt]. It loops a few
-/// seconds from the first subtitle, within [trim] when set. [media]
-/// measures loudness and finds a playable copy.
+/// cut at [splitAt]. It loops a few seconds from the first subtitle, within
+/// [trim] when set. [media] measures loudness and finds a playable copy.
 class SharePreview extends StatefulWidget {
   const SharePreview({
     super.key,

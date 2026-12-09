@@ -165,8 +165,9 @@ Future<void> showShareSheet(
 }
 
 /// Makes a video of [recording] with [subtitles], with furigana when
-/// [readings] and long lines cut at [splitAt], in a dialog that shows it being made and then saves or
-/// shares it. An audio recording becomes a video of its sound.
+/// [readings] and long lines cut at [splitAt], in a dialog that shows it
+/// being made and then saves or shares it. An audio recording becomes a
+/// video of its sound.
 Future<void> _shareAsVideo(
   BuildContext context,
   Session session,

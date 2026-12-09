@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/job_panel.dart';
 import 'package:thoth/language_editor.dart';
 import 'package:thoth/language_lookup.dart';
@@ -12,8 +13,22 @@ import 'package:thoth/languages.dart';
 import 'package:thoth/languages_screen.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/prompts.dart';
+import 'package:thoth/settings.dart';
 
 import 'languages_fixture.dart';
+import 'settings_test.dart' show MemorySecretStore;
+
+/// Settings with [transcribe] and [translate] as the default languages.
+Future<Settings> settingsWith({String? transcribe, String? translate}) async {
+  SharedPreferences.setMockInitialValues({
+    'transcribeLang': ?transcribe,
+    'translateLang': ?translate,
+  });
+  return Settings.load(
+    await SharedPreferences.getInstance(),
+    MemorySecretStore(),
+  );
+}
 
 const _tamil = Language(code: 'ta', name: 'Tamil', script: 'Tamil');
 
@@ -287,6 +302,7 @@ void main() {
             askGemini: (_) => throw const LookupException('offline'),
           ),
           library: library,
+          settings: await settingsWith(),
         ),
       ),
     );
@@ -312,12 +328,39 @@ void main() {
     expect(reset, findsNothing);
   });
 
-  test('the screen lists fixed languages first, then by name', () {
+  test('pinned languages come first, each group by name', () {
     final list = LanguageList(root)..put(_tamil);
     expect(
-      [for (final l in sortedLanguages(list.all, fixedFirst: true)) l.code],
-      ['dv', 'en', 'ar', 'hi', 'ja', 'ko', 'ta'],
+      [
+        for (final l in sortedLanguages(list.all, pinned: {'dv', 'en', 'ko'}))
+          l.code,
+      ],
+      ['dv', 'en', 'ko', 'ar', 'hi', 'ja', 'ta'],
     );
+  });
+
+  test('locked languages give every reason that applies', () {
+    final list = LanguageList(root);
+    List<String> reasons(String code, String transcribe, String translate) =>
+        lockReasons(
+          list[code]!,
+          transcribeLang: transcribe,
+          translateLang: translate,
+        );
+    expect(reasons('en', 'dv', 'en'), [
+      'English translations and summaries are stored differently from other '
+          'languages.',
+      'English is your default language for translations and summaries.',
+    ]);
+    expect(reasons('dv', 'dv', 'en'), [
+      'Dhivehi is the default language for Thoth.',
+      'Dhivehi is your default language for transcripts.',
+    ]);
+    expect(reasons('ja', 'ja', 'ja'), [
+      'Japanese is your default language for transcripts.',
+      'Japanese is your default language for translations and summaries.',
+    ]);
+    expect(reasons('ko', 'dv', 'en'), isEmpty);
   });
 
   testWidgets('removing a fixed language explains why it cannot be', (
@@ -333,9 +376,29 @@ void main() {
             askGemini: (_) => throw const LookupException('offline'),
           ),
           library: Library(Directory(p.join(root.path, 'lib'))..createSync()),
+          settings: await settingsWith(translate: 'ja'),
         ),
       ),
     );
+    expect(
+      [
+        for (final t in tester.widgetList<ListTile>(find.byType(ListTile)))
+          (t.title! as Text).data,
+      ].take(3),
+      ['Dhivehi', 'English', 'Japanese'],
+    );
+    await tester.tap(find.byIcon(Symbols.delete).at(2));
+    await tester.pumpAndSettle();
+    expect(find.text('Japanese cannot be removed'), findsOneWidget);
+    expect(
+      find.text(
+        'Japanese is your default language for translations and summaries.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(list.contains('ja'), isTrue);
     await tester.tap(find.byIcon(Symbols.delete).at(1));
     await tester.pumpAndSettle();
     expect(find.text('English cannot be removed'), findsOneWidget);

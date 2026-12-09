@@ -112,23 +112,41 @@ const languageListFile = '.languages.json';
 /// Codes that cannot be removed from the list.
 const fixedLangs = {'dv', 'en'};
 
-/// The order languages are listed in: by name.
+/// Orders languages by name.
 int compareLanguages(Language a, Language b) =>
     a.name.toLowerCase().compareTo(b.name.toLowerCase());
 
-/// [all] in the order of [compareLanguages], with the languages that
-/// cannot be removed ahead of the rest when [fixedFirst].
+/// [all] in the order of [compareLanguages], with the languages in
+/// [pinned] ahead of the rest.
 List<Language> sortedLanguages(
   Iterable<Language> all, {
-  bool fixedFirst = false,
+  Set<String> pinned = const {},
 }) => [...all]
   ..sort((a, b) {
-    final fixed = fixedFirst
-        ? (fixedLangs.contains(a.code) ? 0 : 1) -
-              (fixedLangs.contains(b.code) ? 0 : 1)
-        : 0;
-    return fixed != 0 ? fixed : compareLanguages(a, b);
+    final first =
+        (pinned.contains(a.code) ? 0 : 1) - (pinned.contains(b.code) ? 0 : 1);
+    return first != 0 ? first : compareLanguages(a, b);
   });
+
+/// Why [language] cannot be removed from the list, a sentence a reason,
+/// when [transcribeLang] and [translateLang] are the default languages for
+/// transcripts and for translations. Empty when it can be.
+List<String> lockReasons(
+  Language language, {
+  required String transcribeLang,
+  required String translateLang,
+}) => [
+  if (language.code == englishLang)
+    'English translations and summaries are stored differently from other '
+        'languages.',
+  if (language.code == defaultLang)
+    '${language.name} is the default language for Thoth.',
+  if (language.code == transcribeLang)
+    '${language.name} is your default language for transcripts.',
+  if (language.code == translateLang)
+    '${language.name} is your default language for translations and '
+        'summaries.',
+];
 
 final _codePattern = RegExp(r'^[a-z]{2,}$');
 

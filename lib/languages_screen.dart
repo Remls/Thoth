@@ -6,6 +6,7 @@ import 'language_editor.dart';
 import 'language_lookup.dart';
 import 'languages.dart';
 import 'library.dart';
+import 'settings.dart';
 import 'unknown_languages.dart';
 
 /// The number of recordings in [library] marked with language [code].
@@ -27,22 +28,26 @@ class LanguagesScreen extends StatelessWidget {
     required this.languages,
     required this.lookup,
     required this.library,
+    required this.settings,
   });
 
   final LanguageList languages;
   final LanguageLookup lookup;
   final Library library;
+  final Settings settings;
 
-  Future<void> _explainFixed(BuildContext context, Language language) =>
+  List<String> _lockReasons(Language language) => lockReasons(
+    language,
+    transcribeLang: settings.transcribeLang,
+    translateLang: settings.translateLang,
+  );
+
+  Future<void> _explainLocked(BuildContext context, Language language) =>
       showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text('${language.name} cannot be removed'),
-          content: Text(
-            language.code == englishLang
-                ? 'It is the default language for translations and summaries.'
-                : 'It is the default language for transcription.',
-          ),
+          content: Text(_lockReasons(language).join('\n\n')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
@@ -106,8 +111,12 @@ class LanguagesScreen extends StatelessWidget {
         label: const Text('Add language'),
       ),
       body: ListenableBuilder(
-        listenable: languages,
+        listenable: Listenable.merge([languages, settings]),
         builder: (context, _) {
+          final pinned = {
+            for (final l in languages.all)
+              if (_lockReasons(l).isNotEmpty) l.code,
+          };
           final unknown = unknownLanguages(library, languages);
           final disabled = Theme.of(context).colorScheme.onSurface
               .withValues(alpha: 0.38);
@@ -116,7 +125,7 @@ class LanguagesScreen extends StatelessWidget {
             children: [
               for (final language in sortedLanguages(
                 languages.all,
-                fixedFirst: true,
+                pinned: pinned,
               ))
                 ListTile(
                   leading: _CodeBadge(language),
@@ -137,12 +146,12 @@ class LanguagesScreen extends StatelessWidget {
                           icon: const Icon(Symbols.restore_page),
                           onPressed: () => _reset(context, language),
                         ),
-                      if (fixedLangs.contains(language.code))
+                      if (pinned.contains(language.code))
                         IconButton(
                           tooltip: 'Remove',
                           color: disabled,
                           icon: const Icon(Symbols.delete),
-                          onPressed: () => _explainFixed(context, language),
+                          onPressed: () => _explainLocked(context, language),
                         )
                       else
                         IconButton(

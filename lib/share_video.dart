@@ -87,6 +87,12 @@ List<SubtitleTrack> subtitleTracks(
     SubtitleTrack.translation(lang),
 ];
 
+/// [wanted] when it is one of [tracks], else the first of them.
+SubtitleTrack? startingTrack(
+  List<SubtitleTrack> tracks,
+  SubtitleTrack? wanted,
+) => tracks.contains(wanted) ? wanted : tracks.firstOrNull;
+
 /// The cues of [track] for [recording] as subtitles, with furigana in ruby
 /// notation when [readings] and it has them, cut by [splitLongCues] at
 /// [splitAt] characters when set.

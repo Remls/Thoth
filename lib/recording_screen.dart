@@ -25,6 +25,7 @@ import 'player_bar.dart';
 import 'ruby.dart';
 import 'search.dart';
 import 'session.dart';
+import 'share_video.dart';
 import 'sheet.dart';
 import 'settings_screen.dart';
 import 'srt.dart';
@@ -442,12 +443,16 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     Recording recording,
     RecordingAction action,
   ) async {
+    final tabs = _tabsFor(recording);
     final produced = await runRecordingAction(
       context,
       _session,
       recording,
       action,
       widget.onLibraryChanged,
+      subtitles: tabs[_tabIndex.clamp(0, tabs.length - 1)] == _Tab.translation
+          ? SubtitleTrack.translation(_session.translationLang)
+          : const SubtitleTrack.transcript(),
     );
     widget.onLibraryChanged();
     if (produced != null) {

@@ -10,6 +10,7 @@ import 'library_list.dart';
 import 'rechunk.dart';
 import 'session.dart';
 import 'share_sheet.dart';
+import 'share_video.dart';
 import 'split_screen.dart';
 
 /// Opens the combine screen for [folder] with [preselected] ticked. Resolves
@@ -44,17 +45,18 @@ Set<String> allIfOneFormat(LibrarySection section) {
 
 /// Runs [action] on [recording]. Resolves to the recording a split or
 /// combine produced, or null. [onChanged] is called when an undone trash
-/// changes the library.
+/// changes the library. A shared video starts with [subtitles].
 Future<File?> runRecordingAction(
   BuildContext context,
   Session session,
   Recording recording,
   RecordingAction action,
-  VoidCallback onChanged,
-) async {
+  VoidCallback onChanged, {
+  SubtitleTrack? subtitles,
+}) async {
   switch (action) {
     case RecordingAction.share:
-      await showShareSheet(context, session, recording);
+      await showShareSheet(context, session, recording, subtitles: subtitles);
     case RecordingAction.split:
       return Navigator.push<File>(
         context,

@@ -74,16 +74,22 @@ Future<void> _shareZip(
 }
 
 /// Lets the user pick a piece of [recording], its language and its format,
-/// and sends it to another app through the system share sheet.
+/// and sends it to another app through the system share sheet. A video
+/// starts with [subtitles] when the recording has them.
 Future<void> showShareSheet(
   BuildContext context,
   Session session,
-  Recording recording,
-) async {
+  Recording recording, {
+  SubtitleTrack? subtitles,
+}) async {
   final library = session.library;
   final picked = await showSheet<Object>(
     context,
-    builder: (context) => _ShareSheet(session: session, recording: recording),
+    builder: (context) => _ShareSheet(
+      session: session,
+      recording: recording,
+      subtitles: subtitles,
+    ),
   );
   if (picked == null || !context.mounted) return;
   final ShareChoice choice;
@@ -250,10 +256,17 @@ Future<void> _shareTrimmed(
 /// than one, then its format. Pops with the [ShareChoice], or with the
 /// [RecordingShareOptions] for the recording itself.
 class _ShareSheet extends StatefulWidget {
-  const _ShareSheet({required this.session, required this.recording});
+  const _ShareSheet({
+    required this.session,
+    required this.recording,
+    this.subtitles,
+  });
 
   final Session session;
   final Recording recording;
+
+  /// The subtitles a video starts with, when the recording has them.
+  final SubtitleTrack? subtitles;
 
   @override
   State<_ShareSheet> createState() => _ShareSheetState();
@@ -268,11 +281,14 @@ class _ShareSheetState extends State<_ShareSheet> {
 
   /// Whether the recording itself is being shared as a video.
   late bool _asVideo = !widget.recording.isVideo;
-  late SubtitleTrack? _subtitles = subtitleTracks(
-    widget.session.library,
-    widget.recording.file,
-    widget.session.languages,
-  ).firstOrNull;
+  late SubtitleTrack? _subtitles = startingTrack(
+    subtitleTracks(
+      widget.session.library,
+      widget.recording.file,
+      widget.session.languages,
+    ),
+    widget.subtitles,
+  );
 
   /// Whether the subtitles show furigana, or null for the Readings setting.
   bool? _readings;

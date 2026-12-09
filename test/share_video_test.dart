@@ -129,6 +129,24 @@ void main() {
     ]);
   });
 
+  test('an export starts on the wanted track when there is one', () {
+    const tracks = [
+      SubtitleTrack.transcript(),
+      SubtitleTrack.translation('en'),
+      SubtitleTrack.translation('ja'),
+    ];
+    expect(
+      startingTrack(tracks, const SubtitleTrack.translation('ja')),
+      const SubtitleTrack.translation('ja'),
+    );
+    expect(
+      startingTrack(tracks, const SubtitleTrack.translation('ko')),
+      const SubtitleTrack.transcript(),
+    );
+    expect(startingTrack(tracks, null), const SubtitleTrack.transcript());
+    expect(startingTrack(const [], const SubtitleTrack.transcript()), isNull);
+  });
+
   test(
     'subtitles drop readings, mark speaker changes, and show within a cue',
     () {

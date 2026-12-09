@@ -21,6 +21,7 @@ import 'progress_text.dart';
 import 'provider_logo.dart';
 import 'session.dart';
 import 'settings.dart';
+import 'settings_group.dart';
 import 'sheet.dart';
 import 'text_generator.dart';
 import 'temporary_files.dart';
@@ -68,8 +69,8 @@ class SettingsScreen extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
-              const _Heading('Languages'),
-              _Group([
+              const SettingsHeading('Languages'),
+              SettingsGroup([
                 _Row(
                   icon: Symbols.subject,
                   title: 'Default for transcription',
@@ -105,8 +106,8 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
               ]),
-              const _Heading('AI models'),
-              _Group([
+              const SettingsHeading('AI models'),
+              SettingsGroup([
                 _Row(
                   leading: const ProviderLogo(TextProvider.gemini),
                   title: 'Google (Gemini)',
@@ -181,8 +182,8 @@ class SettingsScreen extends StatelessWidget {
                   onChanged: _settings.setTextProvider,
                 ),
               ]),
-              const _Heading('Appearance'),
-              _Group([
+              const SettingsHeading('Appearance'),
+              SettingsGroup([
                 _Choice<ThemeMode>(
                   icon: Symbols.contrast,
                   title: 'Theme',
@@ -211,13 +212,13 @@ class SettingsScreen extends StatelessWidget {
                       : null,
                 ),
               ]),
-              const _Heading('Storage'),
+              const SettingsHeading('Storage'),
               _StorageGroup(
                 session: session,
                 onBackup: () => _push(context, _BackupScreen(session: session)),
               ),
               const SizedBox(height: 24),
-              _Group([
+              SettingsGroup([
                 FutureBuilder(
                   future: installedVersion,
                   builder: (context, version) => _Row(
@@ -438,7 +439,7 @@ class _ProviderScreenState extends State<_ProviderScreen> {
           const SizedBox(height: 16),
           ListenableBuilder(
             listenable: _settings,
-            builder: (context, _) => _Group([
+            builder: (context, _) => SettingsGroup([
               _Row(
                 icon: Symbols.tune,
                 title: 'Model',
@@ -455,7 +456,7 @@ class _ProviderScreenState extends State<_ProviderScreen> {
             ]),
           ),
           const SizedBox(height: 24),
-          _Group([
+          SettingsGroup([
             for (final (icon, label, url) in links)
               _Row(
                 icon: icon,
@@ -769,8 +770,8 @@ class _AboutScreenState extends State<AboutScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          const _Heading('About the app'),
-          _Group([
+          const SettingsHeading('About the app'),
+          SettingsGroup([
             _Row(
               icon: Symbols.info,
               title: 'Version',
@@ -856,26 +857,9 @@ class _BackupScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          _Group([BackupSection(session: session)]),
+          SettingsGroup([BackupSection(session: session)]),
         ],
       ),
-    );
-  }
-}
-
-/// A rounded block of settings rows.
-class _Group extends StatelessWidget {
-  const _Group(this.children);
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: .antiAlias,
-      child: Column(mainAxisSize: .min, children: children),
     );
   }
 }
@@ -999,7 +983,7 @@ class _StorageGroupState extends State<_StorageGroup> {
 
   @override
   Widget build(BuildContext context) {
-    return _Group([
+    return SettingsGroup([
       FutureBuilder(
         future: _trash,
         builder: (context, size) => _Row(
@@ -1117,26 +1101,6 @@ class _Choice<T> extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-      child: Text(
-        text,
-        style: theme.textTheme.titleSmall?.copyWith(
-          color: theme.colorScheme.primary,
-        ),
       ),
     );
   }

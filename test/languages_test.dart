@@ -269,12 +269,10 @@ void main() {
 
     await tester.tapOnText(find.textRange.ofSubstring('language settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Notes for the model (optional)'), findsOneWidget);
+    expect(find.text('Edit language'), findsOneWidget);
   });
 
-  testWidgets('shipped languages with changed notes can be reset', (
-    tester,
-  ) async {
+  testWidgets('languages with changed settings can be reset', (tester) async {
     final list = LanguageList(root)
       ..put(shipped('dv').withNotes('Custom'))
       ..put(shipped('ja').withNotes('Custom'))
@@ -293,28 +291,24 @@ void main() {
       ),
     );
     final reset = find.byIcon(Symbols.restore_page);
-    expect(reset, findsNWidgets(2));
+    expect(reset, findsNWidgets(3));
 
-    await tester.tap(reset.first);
-    await tester.pumpAndSettle();
-    expect(find.text('Reset Dhivehi notes?'), findsOneWidget);
-    expect(
-      find.text('Your notes will be replaced with the default.'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Reset'));
-    await tester.pumpAndSettle();
+    Future<void> resetFirst(String title) async {
+      await tester.tap(reset.first);
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget);
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+    }
+
+    await resetFirst('Reset Dhivehi to default?');
     expect(list['dv']!.notes, shipped('dv').notes);
     expect(list['dv']!.name, 'Dhivehi');
-    expect(reset, findsOneWidget);
-
-    await tester.tap(reset);
-    await tester.pumpAndSettle();
-    expect(find.text('Your notes will be removed.'), findsOneWidget);
-    await tester.tap(find.text('Reset'));
-    await tester.pumpAndSettle();
+    expect(reset, findsNWidgets(2));
+    await resetFirst('Reset Japanese to default?');
     expect(list['ja']!.notes, '');
-    expect(list['ta']!.notes, 'Custom');
+    await resetFirst('Reset Tamil to default?');
+    expect(list['ta']!.notes, '');
     expect(reset, findsNothing);
   });
 
@@ -369,9 +363,97 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('Reset to default'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Reset to default'));
     await tester.pump();
     expect(find.text('Reset to default'), findsNothing);
     expect(find.text(shipped('dv').notes), findsOneWidget);
+  });
+
+  test('defaults come from the shipped entry, or plain ones', () {
+    final hebrew = const Language(
+      code: 'he',
+      name: 'Hebrew',
+      script: 'Hebrew',
+      rtl: true,
+      textScale: 1.15,
+      notes: 'Mine',
+      splitLines: false,
+      lineChars: 40,
+    );
+    expect(hasCustomSettings(hebrew), isTrue);
+    final reset = withDefaults(hebrew);
+    expect(
+      (
+        reset.name,
+        reset.rtl,
+        reset.textScale,
+        reset.notes,
+        reset.splitLines,
+        reset.lineChars,
+      ),
+      ('Hebrew', false, 1.0, '', true, 80),
+    );
+    expect(hasCustomSettings(reset), isFalse);
+    expect(hasCustomSettings(shipped('ja')), isFalse);
+    expect(
+      hasCustomSettings(
+        Language.fromJson({...shipped('ja').toJson(), 'lineChars': 40}),
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets('the editor sets and checks the line length', (tester) async {
+    final list = LanguageList(root);
+    Language? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => saved = await Navigator.push<Language>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => LanguageEditor(
+                  languages: list,
+                  lookup: LanguageLookup(
+                    catalog: Future.value(LanguageCatalog([])),
+                    askGemini: (_) => throw const LookupException('offline'),
+                  ),
+                  existing: list['ja'],
+                ),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    final chars = find.widgetWithText(TextField, 'Characters per line');
+    await tester.scrollUntilVisible(
+      chars,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('30'), findsOneWidget);
+    expect(find.text('Reset to default'), findsNothing);
+
+    await tester.enterText(chars, '5');
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    expect(find.text('Enter a number from 10 to 500'), findsOneWidget);
+
+    await tester.enterText(chars, '42');
+    await tester.pump();
+    expect(find.text('Reset to default'), findsOneWidget);
+    await tester.tap(find.text('Split long lines'));
+    await tester.pump();
+    expect(chars, findsNothing);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect((saved!.splitLines, saved!.lineChars), (false, 42));
   });
 }

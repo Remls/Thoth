@@ -90,6 +90,12 @@ class Language {
 /// The line length subtitles are cut at by default.
 const defaultLineChars = 80;
 
+/// The shortest line length a language can cut subtitles at.
+const minLineChars = 10;
+
+/// The longest line length a language can cut subtitles at.
+const maxLineChars = 500;
+
 /// The line length subtitles in [code] are cut at by default: 30 for
 /// Chinese, Japanese and Korean, [defaultLineChars] for the rest.
 int lineCharsFor(String code) =>
@@ -157,19 +163,34 @@ const defaultLanguages = [
   Language(code: 'ar', name: 'Arabic', script: 'Arabic', rtl: true),
 ];
 
-/// The notes [code] ships with, or null for a language the app does not
-/// ship.
-String? defaultNotes(String code) {
-  for (final l in defaultLanguages) {
-    if (l.code == code) return l.notes;
-  }
-  return null;
+/// [language] with the direction, text size, notes and subtitle line
+/// settings its code ships with. A language the app does not ship gets left
+/// to right, normal size, no notes and [lineCharsFor] its code.
+Language withDefaults(Language language) {
+  final shipped = defaultLanguages
+      .where((l) => l.code == language.code)
+      .firstOrNull;
+  return Language(
+    code: language.code,
+    name: language.name,
+    script: language.script,
+    rtl: shipped?.rtl ?? false,
+    textScale: shipped?.textScale ?? 1.0,
+    notes: shipped?.notes ?? '',
+    splitLines: shipped?.splitLines ?? true,
+    lineChars: shipped?.lineChars ?? lineCharsFor(language.code),
+  );
 }
 
-/// Whether [language] ships with notes other than the ones it has.
-bool hasCustomNotes(Language language) {
-  final shipped = defaultNotes(language.code);
-  return shipped != null && shipped.trim() != language.notes.trim();
+/// Whether [language] differs from [withDefaults] in anything but its name
+/// and script.
+bool hasCustomSettings(Language language) {
+  final d = withDefaults(language);
+  return language.rtl != d.rtl ||
+      language.textScale != d.textScale ||
+      language.notes.trim() != d.notes.trim() ||
+      language.splitLines != d.splitLines ||
+      language.lineChars != d.lineChars;
 }
 
 /// The languages recordings can be transcribed in, kept in a file at the

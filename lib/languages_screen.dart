@@ -95,18 +95,17 @@ class LanguagesScreen extends StatelessWidget {
     if (remove) languages.remove(language.code);
   }
 
-  Future<void> _resetNotes(BuildContext context, Language language) async {
-    final shipped = defaultNotes(language.code) ?? '';
+  Future<void> _reset(BuildContext context, Language language) async {
     final reset = await confirmAction(
       context,
-      title: 'Reset ${language.name} notes?',
-      body: shipped.isEmpty
-          ? 'Your notes will be removed.'
-          : 'Your notes will be replaced with the default.',
+      title: 'Reset ${language.name} to default?',
+      body:
+          'Its direction, text size, notes and subtitle line settings go '
+          'back to the defaults.',
       action: 'Reset',
       destructive: true,
     );
-    if (reset) languages.put(language.withNotes(shipped));
+    if (reset) languages.put(withDefaults(language));
   }
 
   @override
@@ -141,11 +140,11 @@ class LanguagesScreen extends StatelessWidget {
                   trailing: Row(
                     mainAxisSize: .min,
                     children: [
-                      if (hasCustomNotes(language))
+                      if (hasCustomSettings(language))
                         IconButton(
-                          tooltip: 'Reset notes',
+                          tooltip: 'Reset to default',
                           icon: const Icon(Symbols.restore_page),
-                          onPressed: () => _resetNotes(context, language),
+                          onPressed: () => _reset(context, language),
                         ),
                       if (fixedLangs.contains(language.code))
                         IconButton(

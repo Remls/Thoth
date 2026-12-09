@@ -1,8 +1,12 @@
+import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'language_lookup.dart';
 import 'languages.dart';
+import 'settings_group.dart';
+
+const _groupPadding = EdgeInsets.all(16);
 
 const _sizes = [(1.0, 'Normal'), (1.15, 'Large'), (1.3, 'Larger')];
 
@@ -62,6 +66,13 @@ class _LanguageEditorState extends State<LanguageEditor> {
   late final _notes = TextEditingController(text: widget.existing?.notes);
   late bool _rtl = widget.existing?.rtl ?? false;
   late double _textScale = widget.existing?.textScale ?? 1.0;
+  late bool _splitLines = widget.existing?.splitLines ?? true;
+  late final _lineChars = TextEditingController(
+    text: '${widget.existing?.lineChars ?? lineCharsFor(widget.code ?? '')}',
+  );
+
+  /// Whether the line length was typed rather than set from the code.
+  bool _lineCharsEdited = false;
   bool _tried = false;
   LanguageCatalog? _catalog;
 
@@ -92,14 +103,52 @@ class _LanguageEditorState extends State<LanguageEditor> {
     _code.dispose();
     _script.dispose();
     _notes.dispose();
+    _lineChars.dispose();
     super.dispose();
   }
 
-  /// The notes an existing language ships with, or null.
-  String? get _defaultNotes => switch (widget.existing) {
-    final existing? => defaultNotes(existing.code),
-    null => null,
-  };
+  String get _codeText => widget.existing?.code ?? _code.text.trim();
+
+  /// Sets the line length to the one [_codeText] gets by default, unless it
+  /// was typed.
+  void _followCode() {
+    if (widget.existing != null || _lineCharsEdited) return;
+    _lineChars.text = '${lineCharsFor(_codeText)}';
+  }
+
+  String? get _lineCharsError {
+    if (!_splitLines) return null;
+    final chars = int.tryParse(_lineChars.text.trim());
+    return chars == null || chars < minLineChars || chars > maxLineChars
+        ? 'Enter a number from $minLineChars to $maxLineChars'
+        : null;
+  }
+
+  /// The language as the fields describe it.
+  Language get _language => Language(
+    code: _codeText,
+    name: _name.text.trim(),
+    script: _script.text.trim(),
+    rtl: _rtl,
+    textScale: _textScale,
+    notes: _notes.text.trim(),
+    splitLines: _splitLines,
+    lineChars:
+        int.tryParse(_lineChars.text.trim()) ??
+        widget.existing?.lineChars ??
+        lineCharsFor(_codeText),
+  );
+
+  void _resetToDefault() {
+    final d = withDefaults(_language);
+    setState(() {
+      _rtl = d.rtl;
+      _textScale = d.textScale;
+      _notes.text = d.notes;
+      _splitLines = d.splitLines;
+      _lineChars.text = '${d.lineChars}';
+    });
+  }
 
   String? get _nameError =>
       _name.text.trim().isEmpty ? 'Enter the language name' : null;
@@ -127,6 +176,7 @@ class _LanguageEditorState extends State<LanguageEditor> {
       _script.text = s.script;
       _rtl = s.rtl;
       _picked = true;
+      _followCode();
       _lookupError = null;
     });
   }
@@ -202,25 +252,14 @@ class _LanguageEditorState extends State<LanguageEditor> {
   }
 
   void _save() {
-    if (_nameError != null || _codeError != null || _scriptError != null) {
+    if (_nameError != null ||
+        _codeError != null ||
+        _scriptError != null ||
+        _lineCharsError != null) {
       setState(() => _tried = true);
       return;
     }
-    Navigator.pop(
-      context,
-      Language(
-        code: widget.existing?.code ?? _code.text.trim(),
-        name: _name.text.trim(),
-        script: _script.text.trim(),
-        rtl: _rtl,
-        textScale: _textScale,
-        notes: _notes.text.trim(),
-        splitLines: widget.existing?.splitLines ?? true,
-        lineChars:
-            widget.existing?.lineChars ??
-            lineCharsFor(widget.existing?.code ?? _code.text.trim()),
-      ),
-    );
+    Navigator.pop(context, _language);
   }
 
   @override
@@ -244,103 +283,131 @@ class _LanguageEditorState extends State<LanguageEditor> {
         actions: [TextButton(onPressed: _save, child: const Text('Save'))],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          TextField(
-            controller: _name,
-            autofocus: widget.existing == null,
-            textCapitalization: .words,
-            decoration: field('Name', _nameError),
-            onChanged: (_) => setState(() {
-              _picked = false;
-              _lookupError = null;
-            }),
-          ),
-          ..._suggestions(context),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _code,
-            enabled: !_codeLocked,
-            autocorrect: false,
-            decoration: field(
-              'Code',
-              _codeError,
-              helper: !_codeLocked
-                  ? 'Stored with each recording. It cannot be changed later.'
-                  : widget.existing == null
-                  ? 'The code your recordings use.'
-                  : 'Stored with each recording, so it cannot be changed.',
+          const SettingsHeading('Language'),
+          SettingsGroup(padding: _groupPadding, [
+            TextField(
+              controller: _name,
+              autofocus: widget.existing == null,
+              textCapitalization: .words,
+              decoration: field('Name', _nameError),
+              onChanged: (_) => setState(() {
+                _picked = false;
+                _lookupError = null;
+              }),
             ),
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _script,
-            decoration: field('Script', _scriptError),
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 16),
-          Text('Direction', style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 8),
-          SegmentedButton<bool>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(
-                value: false,
-                label: Text('Left to right'),
-                icon: Icon(Symbols.format_textdirection_l_to_r),
+            ..._suggestions(context),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _code,
+              enabled: !_codeLocked,
+              autocorrect: false,
+              decoration: field(
+                'Code',
+                _codeError,
+                helper: !_codeLocked
+                    ? 'Stored with each recording. It cannot be changed later.'
+                    : widget.existing == null
+                    ? 'The code your recordings use.'
+                    : 'Stored with each recording, so it cannot be changed.',
               ),
-              ButtonSegment(
-                value: true,
-                label: Text('Right to left'),
-                icon: Icon(Symbols.format_textdirection_r_to_l),
+              onChanged: (_) => setState(_followCode),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _script,
+              decoration: field('Script', _scriptError),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 16),
+            Text('Direction', style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 8),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                  value: false,
+                  label: Text('Left to right'),
+                  icon: Icon(Symbols.format_textdirection_l_to_r),
+                ),
+                ButtonSegment(
+                  value: true,
+                  label: Text('Right to left'),
+                  icon: Icon(Symbols.format_textdirection_r_to_l),
+                ),
+              ],
+              selected: {_rtl},
+              onSelectionChanged: (s) => setState(() => _rtl = s.single),
+            ),
+          ]),
+          const SettingsHeading('Display'),
+          SettingsGroup(padding: _groupPadding, [
+            Text('Text size', style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 8),
+            SegmentedButton<double>(
+              showSelectedIcon: false,
+              segments: [
+                for (final (scale, label) in sizes)
+                  ButtonSegment(
+                    value: scale,
+                    label: Text(label),
+                    icon: Icon(
+                      Symbols.match_case,
+                      size: (14 + (scale - 1) / 0.15 * 4).clamp(12, 26),
+                    ),
+                  ),
+              ],
+              selected: {_textScale},
+              onSelectionChanged: (s) => setState(() => _textScale = s.single),
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Split long lines'),
+              value: _splitLines,
+              onChanged: (value) => setState(() => _splitLines = value),
+            ),
+            if (_splitLines) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: _lineChars,
+                keyboardType: .number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: field('Characters per line', _lineCharsError),
+                onChanged: (_) => setState(() => _lineCharsEdited = true),
               ),
             ],
-            selected: {_rtl},
-            onSelectionChanged: (s) => setState(() => _rtl = s.single),
-          ),
-          const SizedBox(height: 16),
-          Text('Text size', style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 8),
-          SegmentedButton<double>(
-            showSelectedIcon: false,
-            segments: [
-              for (final (scale, label) in sizes)
-                ButtonSegment(
-                  value: scale,
-                  label: Text(label),
-                  icon: Icon(
-                    Symbols.match_case,
-                    size: (14 + (scale - 1) / 0.15 * 4).clamp(12, 26),
+          ]),
+          const SettingsHeading('AI models'),
+          SettingsGroup(padding: _groupPadding, [
+            TextField(
+              controller: _notes,
+              minLines: 3,
+              maxLines: 10,
+              decoration: field(
+                'Notes for the model (optional)',
+                null,
+                helper:
+                    'Given to the model when transcribing, translating or '
+                    'summarizing in this language.',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ]),
+          if (widget.existing != null && hasCustomSettings(_language)) ...[
+            const SizedBox(height: 24),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _resetToDefault,
+                    icon: const Icon(Symbols.restore_page),
+                    label: const Text('Reset to default'),
                   ),
                 ),
-            ],
-            selected: {_textScale},
-            onSelectionChanged: (s) => setState(() => _textScale = s.single),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _notes,
-            minLines: 3,
-            maxLines: 10,
-            decoration: field(
-              'Notes for the model (optional)',
-              null,
-              helper:
-                  'Given to the model when transcribing, translating or '
-                  'summarizing in this language.',
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-          if (_defaultNotes case final shipped?
-              when shipped.trim() != _notes.text.trim()) ...[
-            const SizedBox(height: 8),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: OutlinedButton.icon(
-                onPressed: () => setState(() => _notes.text = shipped),
-                icon: const Icon(Symbols.restore_page),
-                label: const Text('Reset to default'),
               ),
             ),
           ],

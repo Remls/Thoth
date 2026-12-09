@@ -8,7 +8,6 @@ import 'media_tools.dart';
 import 'note_editor.dart';
 import 'ruby.dart';
 import 'session.dart';
-import 'srt.dart';
 import 'sheet.dart';
 import 'transcript_edits.dart';
 import 'transcript_view.dart';
@@ -20,6 +19,8 @@ void _showMessage(BuildContext context, String text) {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(text), persist: false));
 }
+
+int _ms(double seconds) => (seconds * 1000).round();
 
 String _speakerLabel(Session session, String speaker) =>
     session.speakerNames[speaker] ?? 'Speaker $speaker';
@@ -92,7 +93,8 @@ Future<void> showLineActions(
       session: session,
       text: line.text,
       rtl: lineIsRtl(line.text, rtl: rtl),
-      time: cues[cue].start,
+      start: cues[cue].start,
+      end: cues[cue].end,
       speaker: speaker,
     ),
   );
@@ -185,14 +187,16 @@ class _LineSheet extends StatefulWidget {
     required this.session,
     required this.text,
     required this.rtl,
-    required this.time,
+    required this.start,
+    required this.end,
     required this.speaker,
   });
 
   final Session session;
   final String text;
   final bool rtl;
-  final double time;
+  final double start;
+  final double end;
   final String? speaker;
 
   @override
@@ -271,48 +275,49 @@ class _LineSheetState extends State<_LineSheet> {
         session: session,
         text: widget.text,
         rtl: widget.rtl,
-        time: widget.time,
+        start: widget.start,
+        end: widget.end,
         speaker: speaker,
       ),
       children: [
-        Row(
-          crossAxisAlignment: .start,
-          children: [
-            for (final (icon, label, onPressed) in [
-              (Symbols.edit, 'Edit text', () => act(_LineAction.editText)),
-              (
-                Symbols.record_voice_over,
-                'Change speaker',
-                () => setState(() => _step = 1),
-              ),
-              (Symbols.note_add, 'Add note', () => act(_LineAction.addNote)),
-              (
-                Symbols.checklist,
-                'Select lines',
-                () => act(_LineAction.select),
-              ),
-            ])
-              Expanded(
-                child: SheetAction(
-                  icon: icon,
-                  label: label,
-                  onPressed: onPressed,
-                ),
-              ),
+        for (final row in [
+          [
+            (Symbols.edit, 'Edit text', () => act(_LineAction.editText)),
+            (
+              Symbols.record_voice_over,
+              'Change speaker',
+              () => setState(() => _step = 1),
+            ),
+            (Symbols.checklist, 'Select lines', () => act(_LineAction.select)),
           ],
-        ),
-        const SheetDivider(),
-        SheetOption(
-          leading: const Icon(Symbols.timer),
-          title: 'Change timing',
-          onTap: () => act(_LineAction.changeTiming),
-        ),
-        if (speaker != null)
-          SheetOption(
-            leading: const Icon(Symbols.badge),
-            title: 'Rename ${_speakerLabel(session, speaker)}',
-            onTap: () => act(_LineAction.renameSpeaker),
+          [
+            (
+              Symbols.timer,
+              'Change timing',
+              () => act(_LineAction.changeTiming),
+            ),
+            (
+              Symbols.badge,
+              'Rename speaker',
+              speaker == null ? null : () => act(_LineAction.renameSpeaker),
+            ),
+            (Symbols.note_add, 'Add note', () => act(_LineAction.addNote)),
+          ],
+        ])
+          Row(
+            crossAxisAlignment: .start,
+            children: [
+              for (final action in row)
+                Expanded(
+                  child: SheetAction(
+                    icon: action.$1,
+                    label: action.$2,
+                    onPressed: action.$3,
+                  ),
+                ),
+            ],
           ),
+        const SheetDivider(),
         SheetOption(
           leading: const Icon(Symbols.delete),
           title: 'Delete line',
@@ -330,14 +335,16 @@ class _LinePreview extends StatelessWidget {
     required this.session,
     required this.text,
     required this.rtl,
-    required this.time,
+    required this.start,
+    required this.end,
     required this.speaker,
   });
 
   final Session session;
   final String text;
   final bool rtl;
-  final double time;
+  final double start;
+  final double end;
   final String? speaker;
 
   @override
@@ -370,7 +377,7 @@ class _LinePreview extends StatelessWidget {
               ] else
                 const Spacer(),
               Text(
-                formatClock(time),
+                '${formatTimeExact(_ms(start))} to ${formatTimeExact(_ms(end))}',
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),

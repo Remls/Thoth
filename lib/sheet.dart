@@ -227,6 +227,7 @@ class PickerButton extends StatelessWidget {
 }
 
 /// A labelled round button for a sheet's main actions, laid out in a row.
+/// It is greyed out when [onPressed] is null.
 class SheetAction extends StatelessWidget {
   const SheetAction({
     super.key,
@@ -237,11 +238,14 @@ class SheetAction extends StatelessWidget {
 
   final IconData icon;
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final enabled = onPressed != null;
+    final muted = scheme.onSurface.withValues(alpha: 0.38);
     return InkWell(
       onTap: onPressed,
       borderRadius: BorderRadius.circular(16),
@@ -254,17 +258,24 @@ class SheetAction extends StatelessWidget {
               width: 56,
               height: 40,
               decoration: BoxDecoration(
-                color: theme.colorScheme.secondaryContainer,
+                color: enabled
+                    ? scheme.secondaryContainer
+                    : scheme.onSurface.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Icon(icon, color: theme.colorScheme.onSecondaryContainer),
+              child: Icon(
+                icon,
+                color: enabled ? scheme.onSecondaryContainer : muted,
+              ),
             ),
             const SizedBox(height: 6),
             Text(
               label,
               textAlign: .center,
               maxLines: 2,
-              style: theme.textTheme.labelMedium,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: enabled ? null : muted,
+              ),
             ),
           ],
         ),

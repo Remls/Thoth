@@ -2,6 +2,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'confirm_dialog.dart';
+import 'job.dart';
 import 'font_runs.dart';
 import 'languages.dart';
 import 'library.dart';
@@ -9,9 +10,11 @@ import 'line_selection.dart';
 import 'media_tools.dart';
 import 'menu.dart';
 import 'note_editor.dart';
+import 'recording_meta.dart';
 import 'ruby.dart';
 import 'session.dart';
 import 'sheet.dart';
+import 'speaker_names.dart';
 import 'srt.dart';
 import 'theme.dart';
 import 'transcript_edits.dart';
@@ -568,6 +571,24 @@ Future<void> renameSpeaker(
   final controller = TextEditingController(
     text: session.speakerNames[speaker] ?? '',
   );
+  ActionChip chip(IconData icon, String label, String name) => ActionChip(
+    avatar: Icon(icon),
+    label: Text(label),
+    onPressed: () => controller.value = TextEditingValue(
+      text: name,
+      selection: .collapsed(offset: name.length),
+    ),
+  );
+  final chips = [
+    if (session.suggestedNames[speaker] case final track?)
+      chip(Symbols.graphic_eq, track, track),
+    if (session.nameSuggestions[speaker] case final model?)
+      chip(
+        Symbols.auto_awesome,
+        '${model.name}, ${confidenceLabel(model.confidence).toLowerCase()}',
+        model.name,
+      ),
+  ];
   final name = await showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
@@ -585,16 +606,9 @@ Future<void> renameSpeaker(
             decoration: const InputDecoration(labelText: 'Name'),
             onSubmitted: (value) => Navigator.pop(context, value),
           ),
-          if (session.suggestedNames[speaker] case final suggested?) ...[
+          if (chips.isNotEmpty) ...[
             const SizedBox(height: 12),
-            ActionChip(
-              avatar: const Icon(Symbols.graphic_eq),
-              label: Text(suggested),
-              onPressed: () => controller.value = TextEditingValue(
-                text: suggested,
-                selection: .collapsed(offset: suggested.length),
-              ),
-            ),
+            Wrap(spacing: 8, runSpacing: 8, children: chips),
           ],
         ],
       ),
@@ -616,6 +630,238 @@ Future<void> renameSpeaker(
   );
   if (name == null || !context.mounted) return;
   _edit(context, session, (e) => e.setSpeakerName(speaker, name));
+}
+
+/// [confidence] as the review sheet labels it.
+String confidenceLabel(Confidence confidence) => switch (confidence) {
+  Confidence.sure => 'Sure',
+  Confidence.likely => 'Likely',
+  Confidence.guess => 'Guess',
+};
+
+/// Starts asking a model for names for the open recording's unnamed
+/// speakers, with a message when it cannot start, fails or finds none.
+void suggestSpeakerNames(BuildContext context, Session session) {
+  final messenger = ScaffoldMessenger.of(context);
+  void show(String text) => messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text), persist: false));
+  final problem = session.startNameSuggestions();
+  if (problem != null) return show(problem);
+  final job = session.jobFor(JobKind.speakerNames, session.recording!.relPath);
+  if (job is! SpeakerNamesJob) return;
+  void ended() {
+    if (job.state == JobState.running) return;
+    job.removeListener(ended);
+    if (job.state == JobState.failed) {
+      show('Could not suggest names: ${job.error}');
+    } else if (job.state == JobState.done && job.found.isEmpty) {
+      show('No names found');
+    }
+  }
+
+  job.addListener(ended);
+}
+
+/// Turns down the offer to suggest names for the open recording, saying
+/// where to ask later.
+void declineNameHint(BuildContext context, Session session) {
+  session.hideNameHint();
+  final color = Theme.of(context).colorScheme.onInverseSurface;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        persist: false,
+        content: Text.rich(
+          TextSpan(
+            children: [
+              const TextSpan(text: 'Suggest names later from the '),
+              WidgetSpan(
+                alignment: .middle,
+                child: Icon(Symbols.record_voice_over, size: 18, color: color),
+              ),
+              const TextSpan(text: ' Speakers section'),
+            ],
+          ),
+        ),
+      ),
+    );
+}
+
+/// The names a model suggested for the open recording's speakers, to tick
+/// and use. Sure and likely names start ticked.
+Future<void> reviewNameSuggestions(BuildContext context, Session session) {
+  final suggestions = session.nameSuggestions;
+  final speakers = suggestions.keys.toList()
+    ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
+  final ticked = {
+    for (final s in speakers)
+      if (suggestions[s]!.confidence != Confidence.guess) s,
+  };
+  return showSheet<void>(
+    context,
+    builder: (sheetContext) => StatefulBuilder(
+      builder: (sheetContext, setState) {
+        return SheetBody(
+          title: 'Suggested names',
+          children: [
+            for (final s in speakers)
+              _SuggestionRow(
+                session: session,
+                speaker: s,
+                suggestion: suggestions[s]!,
+                ticked: ticked.contains(s),
+                onChanged: (on) =>
+                    setState(() => on ? ticked.add(s) : ticked.remove(s)),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+              child: Row(
+                mainAxisAlignment: .end,
+                spacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      session.dismissNameSuggestions();
+                    },
+                    child: const Text('Dismiss'),
+                  ),
+                  FilledButton(
+                    onPressed: ticked.isEmpty
+                        ? null
+                        : () {
+                            Navigator.pop(sheetContext);
+                            if (session.recordingBusy(
+                              session.recording!.relPath,
+                            )) {
+                              _showMessage(
+                                context,
+                                'Wait for the running job to finish',
+                              );
+                              return;
+                            }
+                            session.useNameSuggestions({
+                              for (final s in ticked) s: suggestions[s]!.name,
+                            });
+                          },
+                    child: Text(
+                      ticked.length == 1
+                          ? 'Use 1 name'
+                          : 'Use ${ticked.length} names',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+class _SuggestionRow extends StatelessWidget {
+  const _SuggestionRow({
+    required this.session,
+    required this.speaker,
+    required this.suggestion,
+    required this.ticked,
+    required this.onChanged,
+  });
+
+  final Session session;
+  final String speaker;
+  final NameSuggestion suggestion;
+  final bool ticked;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final (background, foreground) = switch (suggestion.confidence) {
+      Confidence.sure => (colors.primaryContainer, colors.onPrimaryContainer),
+      Confidence.likely => (
+        colors.tertiaryContainer,
+        colors.onTertiaryContainer,
+      ),
+      Confidence.guess => (
+        colors.surfaceContainerHighest,
+        colors.onSurfaceVariant,
+      ),
+    };
+    final time = suggestion.time;
+    final reason = [
+      if (suggestion.reason.isNotEmpty) suggestion.reason,
+      if (time != null) 'At ${formatClock(time)}.',
+    ].join(' ');
+    return InkWell(
+      onTap: () => onChanged(!ticked),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 24, 8),
+        child: Row(
+          crossAxisAlignment: .start,
+          children: [
+            Checkbox(value: ticked, onChanged: (on) => onChanged(on ?? false)),
+            const SizedBox(width: 4),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: SpeakerAvatar(session: session, speaker: speaker),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Column(
+                  crossAxisAlignment: .start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: .center,
+                      children: [
+                        Text(
+                          suggestion.name,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: background,
+                            borderRadius: .circular(8),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              confidenceLabel(suggestion.confidence),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: foreground,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (reason.isNotEmpty)
+                      Text(
+                        reason,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Names every unnamed speaker of the open recording after the track they
@@ -794,13 +1040,34 @@ Future<void> showSpeakersSheet(
                   );
                 },
               ),
-            if (several || changed)
+            if (several || changed || session.speakersToName.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                 child: Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: [
+                    if (session.nameSuggestions.isNotEmpty)
+                      FilledButton.tonalIcon(
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          reviewNameSuggestions(context, session);
+                        },
+                        icon: const Icon(Symbols.auto_awesome),
+                        label: const Text('Review names'),
+                      )
+                    else if (session.speakersToName.isNotEmpty)
+                      FilledButton.tonalIcon(
+                        onPressed:
+                            session.recordingBusy(session.recording!.relPath)
+                            ? null
+                            : () {
+                                Navigator.pop(sheetContext);
+                                suggestSpeakerNames(context, session);
+                              },
+                        icon: const Icon(Symbols.auto_awesome),
+                        label: const Text('Suggest names'),
+                      ),
                     if (session.suggestedNames.isNotEmpty)
                       FilledButton.tonalIcon(
                         onPressed: () => useTrackNames(context, session),

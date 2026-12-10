@@ -71,7 +71,7 @@ void main() {
       speakerOverrides: const {'2:0': '2'},
     );
     final cues = parseSrt(_srt);
-    final names = speakersToName(cues, meta);
+    final names = namesWanted(cues, meta);
     expect(names, ['2']);
     expect(
       speakerNamesInput(cues, meta, names),

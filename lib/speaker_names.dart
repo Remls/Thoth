@@ -14,7 +14,7 @@ import 'transcript_edits.dart';
 
 /// The speakers of [cues] a model can suggest names for: those with lines
 /// that have no name and no track name.
-List<String> speakersToName(List<Cue> cues, RecordingMeta meta) {
+List<String> namesWanted(List<Cue> cues, RecordingMeta meta) {
   final tracks = unnamedSuggestions(cues, meta);
   return [
     for (final s in speakerLineCounts(cues, meta.speakerOverrides).keys)
@@ -125,7 +125,7 @@ class SpeakerNamesJob extends Job {
     if (!srt.existsSync()) throw const JobFailure('no transcript yet');
     final cues = parseSrt(srt.readAsStringSync());
     final meta = readMeta(library, recording);
-    final asked = speakersToName(cues, meta);
+    final asked = namesWanted(cues, meta);
     if (asked.isEmpty) throw const JobFailure('every speaker has a name');
     setStatus('Suggesting names with ${generator.model}');
     final reply = StringBuffer();

@@ -22,6 +22,7 @@ import 'craig.dart';
 import 'craig_import.dart';
 import 'notes.dart';
 import 'speaker_match.dart';
+import 'speaker_names.dart';
 import 'playback.dart';
 import 'playback_source.dart';
 import 'rechunk.dart';
@@ -49,6 +50,7 @@ enum JobKind {
   combine,
   video,
   craigImport,
+  speakerNames,
 }
 
 JobKind folderJobKind(FolderSummaryMode mode) {
@@ -165,6 +167,19 @@ class Session extends ChangeNotifier {
   /// For each unnamed speaker in the open recording's transcript, the name
   /// of the track they talk over, as [unnamedSuggestions] finds it.
   Map<String, String> suggestedNames = const {};
+
+  /// The open recording's speakers a model can suggest names for.
+  List<String> speakersToName = const [];
+
+  /// The names a model suggested for the open recording's speakers that
+  /// still have none.
+  Map<String, NameSuggestion> nameSuggestions = const {};
+
+  /// Whether the open recording's offer to suggest names is turned down.
+  bool nameHintHidden = false;
+
+  /// Whether the open recording's track names bar is closed.
+  bool trackNamesHidden = false;
   String? loadError;
 
   /// Whether the open recording is being converted so it can play.
@@ -314,6 +329,13 @@ class Session extends ChangeNotifier {
     notes = meta.notes;
     tracks = meta.tracks;
     suggestedNames = unnamedSuggestions(cues, meta);
+    speakersToName = cues.isEmpty ? const [] : namesWanted(cues, meta);
+    nameSuggestions = {
+      for (final MapEntry(:key, :value) in meta.nameSuggestions.entries)
+        if (speakersToName.contains(key)) key: value,
+    };
+    nameHintHidden = meta.nameHintHidden;
+    trackNamesHidden = meta.trackNamesHidden;
     _updateActive(player.position);
   }
 
@@ -588,6 +610,57 @@ class Session extends ChangeNotifier {
       lang: lang,
     );
     return null;
+  }
+
+  /// Starts asking a model for names for the open recording's unnamed
+  /// speakers. Returns a message instead when a setting is missing or
+  /// another job is working on the recording.
+  String? startNameSuggestions() {
+    final open = recording;
+    if (open == null) return null;
+    final (generator, problem) = TextGenerator.fromSettings(settings);
+    if (generator == null) return problem;
+    if (recordingBusy(open.relPath)) return busyMessage;
+    _updateOpenMeta((m) => m.copyWith(nameHintHidden: true));
+    _start(
+      JobKind.speakerNames,
+      open.relPath,
+      SpeakerNamesJob(
+        library: library,
+        recording: open.file,
+        generator: generator,
+        clientFactory: httpClient,
+      ),
+    );
+    return null;
+  }
+
+  /// Names the open recording's speakers in [names] and drops every name
+  /// suggestion.
+  void useNameSuggestions(Map<String, String> names) {
+    edit((e) => e.setSpeakerNames(names));
+    dismissNameSuggestions();
+  }
+
+  /// Drops the open recording's name suggestions.
+  void dismissNameSuggestions() => _updateOpenMeta(
+    (m) => m.copyWith(nameSuggestions: {}, nameHintHidden: true),
+  );
+
+  /// Turns down the offer to suggest names for the open recording.
+  void hideNameHint() =>
+      _updateOpenMeta((m) => m.copyWith(nameHintHidden: true));
+
+  /// Closes the open recording's track names bar.
+  void hideTrackNames() =>
+      _updateOpenMeta((m) => m.copyWith(trackNamesHidden: true));
+
+  void _updateOpenMeta(RecordingMeta Function(RecordingMeta) change) {
+    final open = recording;
+    if (open == null) return;
+    updateMeta(library, open.file, change);
+    _loadSidecars();
+    notifyListeners();
   }
 
   /// Starts summarizing [folder], transcribing its untranscribed recordings

@@ -881,6 +881,74 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   /// The strip above [tab]'s content, with the actions that belong to it
   /// and the [below] bars. With [menuOnly], it holds just the language menu,
   /// for a translation or summary that is not there yet.
+  /// The bar about the open recording's speaker names: track names to use,
+  /// or names a model can suggest, is suggesting or has suggested.
+  Widget? _speakerBar(Recording recording, _Tab tab) {
+    final session = _session;
+    final tracks = session.suggestedNames;
+    if (tracks.isNotEmpty && !session.trackNamesHidden) {
+      return _OfferBar(
+        icon: Symbols.graphic_eq,
+        accent: true,
+        text: 'Track names found: ${_ordered(tracks).join(', ')}',
+        actions: [
+          TextButton(
+            onPressed: () => useTrackNames(context, session),
+            child: const Text('Use'),
+          ),
+        ],
+        onClose: session.hideTrackNames,
+      );
+    }
+    if (tab != _Tab.transcript) return null;
+    final job = session.jobFor(JobKind.speakerNames, recording.relPath);
+    if (job != null && job.state == JobState.running) {
+      return _OfferBar(
+        icon: Symbols.auto_awesome,
+        busy: true,
+        text: 'Suggesting names…',
+        actions: [
+          TextButton(onPressed: job.cancel, child: const Text('Cancel')),
+        ],
+      );
+    }
+    final suggestions = session.nameSuggestions;
+    if (suggestions.isNotEmpty) {
+      return _OfferBar(
+        icon: Symbols.auto_awesome,
+        accent: true,
+        text:
+            'Names suggested: '
+            '${_ordered({for (final MapEntry(:key, :value) in suggestions.entries) key: value.name}).join(', ')}',
+        actions: [
+          TextButton(
+            onPressed: () => reviewNameSuggestions(context, session),
+            child: const Text('Review'),
+          ),
+        ],
+        onClose: session.dismissNameSuggestions,
+      );
+    }
+    final count = session.speakersToName.length;
+    if (count >= 2 && !session.nameHintHidden) {
+      return _OfferBar(
+        icon: Symbols.auto_awesome,
+        text: 'Suggest names for the $count speakers?',
+        actions: [
+          TextButton(
+            onPressed: () => declineNameHint(context, session),
+            child: const Text('No'),
+          ),
+          TextButton(
+            onPressed: () => suggestSpeakerNames(context, session),
+            child: const Text('Yes'),
+          ),
+        ],
+      );
+    }
+    return null;
+  }
+
   Widget _strip(
     Recording recording,
     _Tab tab, {
@@ -1186,11 +1254,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
               recording,
               tab,
               below: [
-                if (_session.suggestedNames.isNotEmpty)
-                  _TrackNamesBar(
-                    names: _session.suggestedNames,
-                    onUse: () => useTrackNames(context, _session),
-                  ),
+                ?_speakerBar(recording, tab),
                 if (!_session.languages.contains(recording.lang))
                   _UnknownLanguageBar(
                     language: language,
@@ -1666,47 +1730,71 @@ class _UnknownLanguageBar extends StatelessWidget {
   }
 }
 
-class _TrackNamesBar extends StatelessWidget {
-  const _TrackNamesBar({required this.names, required this.onUse});
+/// A bar under the action strip with an offer about the open recording's
+/// speakers, its [actions], and a close button when [onClose] is set.
+class _OfferBar extends StatelessWidget {
+  const _OfferBar({
+    required this.icon,
+    required this.text,
+    this.actions = const [],
+    this.onClose,
+    this.accent = false,
+    this.busy = false,
+  });
 
-  /// Speaker to suggested name.
-  final Map<String, String> names;
-  final VoidCallback onUse;
+  final IconData icon;
+  final String text;
+  final List<Widget> actions;
+  final VoidCallback? onClose;
+  final bool accent;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ordered = names.keys.toList()
-      ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
+    final colors = Theme.of(context).colorScheme;
+    final foreground = accent
+        ? colors.onSecondaryContainer
+        : colors.onSurfaceVariant;
     return Material(
-      color: theme.colorScheme.secondaryContainer,
-      child: InkWell(
-        onTap: onUse,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-          child: Row(
-            children: [
-              Icon(
-                Symbols.graphic_eq,
-                size: 18,
-                color: theme.colorScheme.onSecondaryContainer,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Track names found: '
-                  '${[for (final s in ordered) names[s]].join(', ')}',
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: TextStyle(
-                    color: theme.colorScheme.onSecondaryContainer,
+      color: accent ? colors.secondaryContainer : colors.surfaceContainerHigh,
+      child: Column(
+        crossAxisAlignment: .stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, 4, onClose == null ? 8 : 4, 4),
+            child: Row(
+              children: [
+                Icon(icon, size: 18, color: foreground),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    text,
+                    maxLines: 2,
+                    overflow: .ellipsis,
+                    style: TextStyle(color: foreground),
                   ),
                 ),
-              ),
-              TextButton(onPressed: onUse, child: const Text('Use')),
-            ],
+                TextButtonTheme(
+                  data: TextButtonThemeData(
+                    style: TextButton.styleFrom(
+                      visualDensity: .compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      minimumSize: const Size(48, 40),
+                    ),
+                  ),
+                  child: Row(mainAxisSize: .min, children: actions),
+                ),
+                if (onClose != null)
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: onClose,
+                    icon: Icon(Symbols.close, size: 20, color: foreground),
+                  ),
+              ],
+            ),
           ),
-        ),
+          if (busy) const LinearProgressIndicator(minHeight: 2),
+        ],
       ),
     );
   }
@@ -1736,4 +1824,11 @@ class _Notice extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The values of [bySpeaker] in speaker number order.
+List<String> _ordered(Map<String, String> bySpeaker) {
+  final speakers = bySpeaker.keys.toList()
+    ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
+  return [for (final s in speakers) bySpeaker[s]!];
 }

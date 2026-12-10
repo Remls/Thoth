@@ -55,6 +55,7 @@ const _labels = {
   JobKind.combine: 'Combine',
   JobKind.video: 'Video',
   JobKind.craigImport: 'Craig import',
+  JobKind.speakerNames: 'Speaker names',
 };
 
 /// What a running job does, before its recording's name, given the language
@@ -68,6 +69,7 @@ String _doing(JobKind kind, String? language) => switch (kind) {
   JobKind.combine => 'Combining',
   JobKind.video => 'Making a video',
   JobKind.craigImport => 'Importing from Craig',
+  JobKind.speakerNames => 'Suggesting speaker names',
 };
 
 /// What a finished model job did, for its message.

@@ -25,7 +25,8 @@ const metaVersion = 1;
 ///   "nameSuggestions": {
 ///     "2": {"name": "Name", "confidence": "likely", "reason": "…", "time": 4}
 ///   },
-///   "nameHintHidden": true
+///   "nameHintHidden": true,
+///   "trackNamesHidden": true
 /// }
 /// ```
 ///
@@ -46,6 +47,8 @@ const metaVersion = 1;
 ///   gave, and the `time` in seconds of the line that shows it.
 /// - `nameHintHidden`: whether the user turned down the offer to suggest
 ///   names for this recording.
+/// - `trackNamesHidden`: whether the user closed the bar offering track names
+///   as speaker names.
 ///
 /// Every key is optional, and empty values are left out. A missing file, an
 /// unparseable one, or a key of the wrong type reads as the default. A map
@@ -65,6 +68,7 @@ class RecordingMeta {
     this.tracks = const [],
     this.nameSuggestions = const {},
     this.nameHintHidden = false,
+    this.trackNamesHidden = false,
     this.unknown = const {},
   });
 
@@ -96,6 +100,7 @@ class RecordingMeta {
             if (key is String) key: ?NameSuggestion.tryParse(value),
       },
       nameHintHidden: json['nameHintHidden'] == true,
+      trackNamesHidden: json['trackNamesHidden'] == true,
       unknown: {
         for (final MapEntry(:key, :value) in json.entries)
           if (key is String && !_known.contains(key)) key: value,
@@ -113,6 +118,7 @@ class RecordingMeta {
     'tracks',
     'nameSuggestions',
     'nameHintHidden',
+    'trackNamesHidden',
   };
 
   final int version;
@@ -124,6 +130,7 @@ class RecordingMeta {
   final List<Track> tracks;
   final Map<String, NameSuggestion> nameSuggestions;
   final bool nameHintHidden;
+  final bool trackNamesHidden;
 
   /// Keys from the file this app does not read, with their values.
   final Map<String, Object?> unknown;
@@ -138,6 +145,7 @@ class RecordingMeta {
       tracks.isEmpty &&
       nameSuggestions.isEmpty &&
       !nameHintHidden &&
+      !trackNamesHidden &&
       unknown.isEmpty;
 
   RecordingMeta copyWith({
@@ -149,6 +157,7 @@ class RecordingMeta {
     List<Track>? tracks,
     Map<String, NameSuggestion>? nameSuggestions,
     bool? nameHintHidden,
+    bool? trackNamesHidden,
   }) => RecordingMeta(
     version: version,
     lang: lang ?? this.lang,
@@ -159,6 +168,7 @@ class RecordingMeta {
     tracks: tracks ?? this.tracks,
     nameSuggestions: nameSuggestions ?? this.nameSuggestions,
     nameHintHidden: nameHintHidden ?? this.nameHintHidden,
+    trackNamesHidden: trackNamesHidden ?? this.trackNamesHidden,
     unknown: unknown,
   );
 
@@ -178,6 +188,7 @@ class RecordingMeta {
           key: value.toJson(),
       },
     if (nameHintHidden) 'nameHintHidden': true,
+    if (trackNamesHidden) 'trackNamesHidden': true,
   };
 }
 

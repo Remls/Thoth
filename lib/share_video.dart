@@ -731,7 +731,7 @@ mixin MakesVideo on Job {
   /// downloaded yet.
   Future<void> waitForFont(Language? language) async {
     final fonts = this.fonts;
-    if (fonts == null || language == null || language.font.isEmpty) return;
+    if (fonts == null || language == null) return;
     if (fonts.stateOf(language.font)
         case FontState.bundled || FontState.ready) {
       return;

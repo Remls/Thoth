@@ -49,6 +49,11 @@ class FontStore extends ChangeNotifier {
   final _progress = <String, (int, int)>{};
   final _running = <String, Future<void>>{};
 
+  /// The names preview fonts are loaded under, by family and text, with
+  /// null while one loads or when it failed.
+  final _previews = <(String, String), String?>{};
+  var _previewCount = 0;
+
   FontState stateOf(String family) => bundledFonts.contains(family)
       ? FontState.bundled
       : _states[family] ?? FontState.missing;
@@ -63,6 +68,38 @@ class FontStore extends ChangeNotifier {
       if (stateOf(family) case FontState.missing || FontState.failed) {
         unawaited(_load(family));
       }
+    }
+  }
+
+  /// The family to draw [text] in to show [family]: [family] itself when it
+  /// is bundled or loaded, else a font from Google Fonts with only the
+  /// characters of [text], once that has loaded. Null until then.
+  String? previewOf(String family, String text) {
+    if (stateOf(family) case FontState.bundled || FontState.ready) {
+      return family;
+    }
+    final key = (family, text);
+    if (_previews.containsKey(key)) return _previews[key];
+    _previews[key] = null;
+    if (dir != null) unawaited(_loadPreview(key));
+    return null;
+  }
+
+  Future<void> _loadPreview((String, String) key) async {
+    final (family, text) = key;
+    final client = this.client();
+    try {
+      final urls = await fontUrls(client, family, text: text);
+      final response = await client.get(urls.values.first);
+      if (response.statusCode != 200) return;
+      final name = 'Preview ${_previewCount++}: $family';
+      await _register(name, [response.bodyBytes]);
+      _previews[key] = name;
+      notifyListeners();
+    } catch (_) {
+      return;
+    } finally {
+      client.close();
     }
   }
 
@@ -154,13 +191,24 @@ class FontStore extends ChangeNotifier {
 
 /// The TTF file of each weight of [family] in [downloadWeights], from the
 /// Google Fonts CSS API. A family without those weights gives its default.
-Future<Map<int, Uri>> fontUrls(http.Client client, String family) async {
+/// With [text], only its default weight, cut down to the characters of
+/// [text].
+Future<Map<int, Uri>> fontUrls(
+  http.Client client,
+  String family, {
+  String? text,
+}) async {
   Future<http.Response> css(String spec) => client.get(
-    Uri.parse('https://fonts.googleapis.com/css2?family=$spec'),
+    Uri.parse(
+      'https://fonts.googleapis.com/css2?family=$spec'
+      '${text == null ? '' : '&text=${Uri.encodeQueryComponent(text)}'}',
+    ),
     headers: {'User-Agent': 'Thoth'},
   );
   final name = family.replaceAll(' ', '+');
-  var response = await css('$name:wght@${downloadWeights.join(';')}');
+  var response = await css(
+    text == null ? '$name:wght@${downloadWeights.join(';')}' : name,
+  );
   if (response.statusCode == 400) response = await css(name);
   if (response.statusCode != 200) {
     throw HttpException('HTTP ${response.statusCode}');

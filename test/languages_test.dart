@@ -484,7 +484,7 @@ void main() {
         'Noto Naskh Arabic',
       ],
     );
-    expect(Language.unknown('fr').font, '');
+    expect(Language.unknown('fr').font, 'Noto Sans');
     final old = {'code': 'dv', 'name': 'Dhivehi', 'script': 'Thaana'};
     expect(Language.fromJson(old).font, 'Faruma');
     expect(
@@ -595,6 +595,8 @@ void main() {
     await tester.enterText(chars, '42');
     await tester.pump();
     expect(find.text('Reset to default'), findsOneWidget);
+    await tester.ensureVisible(find.text('Split long lines'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Split long lines'));
     await tester.pump();
     expect(chars, findsNothing);

@@ -2,6 +2,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'confirm_dialog.dart';
+import 'font_picker.dart';
 import 'font_store.dart';
 import 'language_editor.dart';
 import 'language_lookup.dart';
@@ -96,7 +97,7 @@ class LanguagesScreen extends StatelessWidget {
       context,
       title: 'Reset ${language.name} to default?',
       body:
-          'Its direction, text size, notes and subtitle line settings go '
+          'Its direction, font, text size, notes and subtitle line settings go '
           'back to the defaults.',
       action: 'Reset',
       destructive: true,
@@ -108,28 +109,15 @@ class LanguagesScreen extends StatelessWidget {
   Widget _subtitle(BuildContext context, Language language) {
     final scheme = Theme.of(context).colorScheme;
     final font = language.font;
-    final status = switch (fonts.stateOf(font)) {
-      FontState.downloading => (
-        switch (fonts.progressOf(font)) {
-          (final got, final total) when total >= got && total > 0 =>
-            'Downloading font, ${_mb(got)} of ${_mb(total)} MB',
-          _ => 'Downloading font',
-        },
-        scheme.primary,
-      ),
-      FontState.failed => ('Font not downloaded', scheme.error),
-      _ => null,
-    };
+    final status = fontStatus(fonts, font);
     return Text.rich(
       TextSpan(
         children: [
-          TextSpan(
-            text: [language.script, if (font.isNotEmpty) font].join(', '),
-          ),
-          if (status case (final text, final color))
+          TextSpan(text: '${language.script}, $font'),
+          if (status case (final text, final failed))
             TextSpan(
               text: '\n$text',
-              style: TextStyle(color: color),
+              style: TextStyle(color: failed ? scheme.error : scheme.primary),
             ),
         ],
       ),
@@ -273,6 +261,3 @@ class _CodeBadge extends StatelessWidget {
     );
   }
 }
-
-/// [bytes] in whole megabytes, at least 1.
-String _mb(int bytes) => '${(bytes / 1000000).round().clamp(1, 1 << 20)}';

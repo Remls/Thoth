@@ -2,9 +2,11 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'font_picker.dart';
 import 'language_lookup.dart';
 import 'languages.dart';
 import 'settings_group.dart';
+import 'theme.dart';
 
 const _groupPadding = EdgeInsets.all(16);
 
@@ -70,6 +72,10 @@ class _LanguageEditorState extends State<LanguageEditor> {
   late final _lineChars = TextEditingController(
     text: '${widget.existing?.lineChars ?? lineCharsFor(widget.code ?? '')}',
   );
+  late String _font = widget.existing?.font ?? fontFor(widget.code ?? '');
+
+  /// Whether the font was picked rather than set from the code.
+  bool _fontPicked = false;
 
   /// Whether the line length was typed rather than set from the code.
   bool _lineCharsEdited = false;
@@ -84,17 +90,17 @@ class _LanguageEditorState extends State<LanguageEditor> {
   @override
   void initState() {
     super.initState();
-    if (widget.existing == null) {
-      widget.lookup.catalog.then((c) {
-        if (!mounted) return;
-        setState(() => _catalog = c);
+    widget.lookup.catalog.then((c) {
+      if (!mounted) return;
+      setState(() => _catalog = c);
+      if (widget.existing == null) {
         final code = widget.code;
         if (code == null) return;
         for (final e in c.entries) {
           if (e.code == code) _apply(e);
         }
-      });
-    }
+      }
+    });
   }
 
   @override
@@ -109,11 +115,12 @@ class _LanguageEditorState extends State<LanguageEditor> {
 
   String get _codeText => widget.existing?.code ?? _code.text.trim();
 
-  /// Sets the line length to the one [_codeText] gets by default, unless it
-  /// was typed.
+  /// Sets the font and line length to the ones [_codeText] gets by default,
+  /// unless they were picked or typed.
   void _followCode() {
-    if (widget.existing != null || _lineCharsEdited) return;
-    _lineChars.text = '${lineCharsFor(_codeText)}';
+    if (widget.existing != null) return;
+    if (!_fontPicked) _font = fontFor(_codeText);
+    if (!_lineCharsEdited) _lineChars.text = '${lineCharsFor(_codeText)}';
   }
 
   String? get _lineCharsError {
@@ -137,7 +144,7 @@ class _LanguageEditorState extends State<LanguageEditor> {
         int.tryParse(_lineChars.text.trim()) ??
         widget.existing?.lineChars ??
         lineCharsFor(_codeText),
-    font: widget.existing?.font ?? fontFor(_codeText),
+    font: _font,
   );
 
   void _resetToDefault() {
@@ -148,7 +155,104 @@ class _LanguageEditorState extends State<LanguageEditor> {
       _notes.text = d.notes;
       _splitLines = d.splitLines;
       _lineChars.text = '${d.lineChars}';
+      _font = d.font;
     });
+  }
+
+  /// The language's name in its own script, or as typed when that is
+  /// unknown.
+  String get _sample {
+    final code = _codeText;
+    final native = _catalog?.entries
+        .where((e) => e.code == code)
+        .firstOrNull
+        ?.native;
+    return native == null || native.isEmpty ? _name.text.trim() : native;
+  }
+
+  Future<void> _pickFont() async {
+    final catalog = await widget.lookup.fontCatalog;
+    if (!mounted) return;
+    final picked = await showFontPicker(
+      context,
+      language: _language,
+      current: _font,
+      sample: _sample.isEmpty ? 'Aa' : _sample,
+      catalog: catalog,
+      fonts: widget.lookup.fonts,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _font = picked;
+      _fontPicked = true;
+    });
+    widget.lookup.fonts.fetch([picked]);
+  }
+
+  /// The language's font: its name, how its download stands, and the
+  /// language's own name drawn in it.
+  Widget _fontRow(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final fonts = widget.lookup.fonts;
+    final sample = _sample;
+    return ListenableBuilder(
+      listenable: fonts,
+      builder: (context, _) {
+        final status = fontStatus(fonts, _font);
+        return Column(
+          crossAxisAlignment: .stretch,
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Font'),
+              subtitle: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: _font),
+                    if (status case (final text, final failed))
+                      TextSpan(
+                        text: '\n$text',
+                        style: TextStyle(
+                          color: failed ? scheme.error : scheme.primary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              trailing: status?.$2 ?? false
+                  ? IconButton(
+                      tooltip: 'Download font again',
+                      icon: const Icon(Symbols.refresh),
+                      onPressed: () => fonts.fetch([_font]),
+                    )
+                  : const Icon(Symbols.chevron_right),
+              onTap: _pickFont,
+            ),
+            if (sample.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  sample,
+                  textDirection: _rtl ? .rtl : .ltr,
+                  textScaler: TextScaler.linear(_textScale),
+                  style: theme.textTheme.headlineSmall?.merge(
+                    fontOf(_language),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 16),
+          ],
+        );
+      },
+    );
   }
 
   String? get _nameError =>
@@ -344,6 +448,7 @@ class _LanguageEditorState extends State<LanguageEditor> {
           ]),
           const SettingsHeading('Display'),
           SettingsGroup(padding: _groupPadding, [
+            _fontRow(context),
             Text('Text size', style: Theme.of(context).textTheme.labelLarge),
             const SizedBox(height: 8),
             SegmentedButton<double>(

@@ -136,6 +136,22 @@ void main() {
     expect(seen.whereType<(int, int)>().last, (6, 0));
   });
 
+  test('a preview loads only the characters of its text', () async {
+    final fonts = store(server);
+    expect(fonts.previewOf('Faruma', 'abc'), 'Faruma');
+    expect(fonts.previewOf('Sample Sans', 'Sample'), isNull);
+    await pumpEventQueue();
+    final name = fonts.previewOf('Sample Sans', 'Sample');
+    expect(name, endsWith('Sample Sans'));
+    expect(registered[name], [7]);
+    expect(requests.first, endsWith('family=Sample+Sans&text=Sample'));
+    expect(fonts.stateOf('Sample Sans'), FontState.missing);
+    expect(dir.listSync(), isEmpty);
+
+    await fonts.ready('Sample Sans');
+    expect(fonts.previewOf('Sample Sans', 'Sample'), 'Sample Sans');
+  });
+
   test('without a folder nothing downloads', () async {
     final fonts = FontStore(client: server);
     await fonts.ready('Sample Sans');

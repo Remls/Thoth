@@ -35,9 +35,7 @@ List<(int, int)> latinRuns(String text) {
 /// Whether text in [language] draws its Latin stretches in the app's font
 /// rather than its own.
 bool splitsLatin(Language? language) =>
-    language != null &&
-    language.font.isNotEmpty &&
-    language.font != appFontFamily;
+    language != null && language.font != appFontFamily;
 
 /// The Latin stretches of [text] in [language], or none when the language
 /// keeps one font throughout.

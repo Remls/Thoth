@@ -93,14 +93,16 @@ class SheetBody extends StatelessWidget {
   }
 }
 
-/// One row of a sheet: an option to pick or an action to take. A [selected]
-/// row is tinted and ticked. A [destructive] row is in the error color.
+/// One row of a sheet: an option to pick or an action to take, with
+/// [detail] between its title and subtitle. A [selected] row is tinted and
+/// ticked. A [destructive] row is in the error color.
 class SheetOption extends StatelessWidget {
   const SheetOption({
     super.key,
     this.leading,
     required this.title,
     this.subtitle,
+    this.detail,
     this.selected = false,
     this.destructive = false,
     this.trailing,
@@ -110,6 +112,7 @@ class SheetOption extends StatelessWidget {
   final Widget? leading;
   final String title;
   final String? subtitle;
+  final Widget? detail;
   final bool selected;
   final bool destructive;
   final Widget? trailing;
@@ -162,6 +165,7 @@ class SheetOption extends StatelessWidget {
                             color: foreground,
                           ),
                         ),
+                        ?detail,
                         if (subtitle != null)
                           Text(
                             subtitle!,

@@ -39,6 +39,9 @@ class FontCatalog {
 
   GoogleFont? operator [](String family) => _byFamily[family];
 
+  /// Every family, by name.
+  Iterable<GoogleFont> get all => _byFamily.values;
+
   /// The families that cover [script], a language's script name, by name.
   /// None when the script has no Google Fonts subset.
   List<GoogleFont> forScript(String script) {
@@ -49,6 +52,11 @@ class FontCatalog {
     ];
   }
 }
+
+/// The bundled fonts other than the app's font, and the scripts they cover.
+const bundledScriptFonts = {
+  'Faruma': ['thaana'],
+};
 
 const _subsets = {
   'bangla': 'bengali',

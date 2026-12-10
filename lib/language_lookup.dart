@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+import 'font_catalog.dart';
+import 'font_store.dart';
 import 'gemini.dart';
 import 'search.dart';
 import 'srt.dart';
@@ -94,9 +96,21 @@ class LookupException implements Exception {
 /// Where the add form looks languages up: the bundled table, and Gemini for
 /// names the table does not have.
 class LanguageLookup {
-  LanguageLookup({required this.catalog, required this.askGemini});
+  LanguageLookup({
+    required this.catalog,
+    required this.askGemini,
+    FontStore? fonts,
+    Future<FontCatalog>? fontCatalog,
+  }) : fonts = fonts ?? FontStore(),
+       fontCatalog = fontCatalog ?? Future.value(FontCatalog(const []));
 
   final Future<LanguageCatalog> catalog;
+
+  /// The downloaded fonts a language can use.
+  final FontStore fonts;
+
+  /// The Google Fonts families a language can use.
+  final Future<FontCatalog> fontCatalog;
 
   /// Asks Gemini for the language called [name]. Throws [LookupException].
   final Future<LanguageSuggestion> Function(String name) askGemini;

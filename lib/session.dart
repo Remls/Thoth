@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'combine.dart';
 import 'durations.dart';
+import 'font_catalog.dart';
 import 'font_store.dart';
 import 'job.dart';
 import 'language_lookup.dart';
@@ -92,6 +93,8 @@ class Session extends ChangeNotifier {
     ..addListener(notifyListeners);
   late final languageLookup = LanguageLookup(
     catalog: LanguageCatalog.load(),
+    fonts: fonts,
+    fontCatalog: FontCatalog.load(),
     askGemini: (name) async {
       if (settings.geminiKey.isEmpty) {
         throw const LookupException('Add a Gemini API key in Settings first');

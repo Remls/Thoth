@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import 'theme.dart';
+
 class Language {
   const Language({
     required this.code,
@@ -14,7 +16,7 @@ class Language {
     this.notes = '',
     this.splitLines = true,
     this.lineChars = defaultLineChars,
-    this.font = '',
+    this.font = appFontFamily,
   });
 
   /// A recording whose language code is missing from the list.
@@ -26,7 +28,7 @@ class Language {
       notes = '',
       splitLines = true,
       lineChars = lineCharsFor(code),
-      font = '';
+      font = appFontFamily;
 
   factory Language.fromJson(Map<String, Object?> json) {
     return Language(
@@ -109,9 +111,10 @@ const maxLineChars = 500;
 int lineCharsFor(String code) =>
     const {'ja', 'ko', 'zh'}.contains(code) ? 30 : defaultLineChars;
 
-/// The font [code] ships with, or empty for the app's font.
+/// The font [code] ships with, or the app's font.
 String fontFor(String code) =>
-    defaultLanguages.where((l) => l.code == code).firstOrNull?.font ?? '';
+    defaultLanguages.where((l) => l.code == code).firstOrNull?.font ??
+    appFontFamily;
 
 const defaultLang = 'dv';
 

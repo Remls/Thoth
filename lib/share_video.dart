@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'end_card.dart';
 import 'fullscreen_video.dart';
 import 'job.dart';
 import 'languages.dart';
@@ -1152,13 +1154,6 @@ class VideoSubtitlesJob extends Job with MakesVideo {
     final band = reach == 0 ? 0 : math.min(height, _even(reach.ceil() + 3));
     final total = (duration * _overlayFps).ceil();
     final hasSound = (await media.streams(file))?.audio != null;
-    final endCard = watermark == Watermark.full
-        ? await renderFrame(
-            EndCardPainter(colors: colors, subtitled: track != null),
-            width: width,
-            height: height,
-          )
-        : null;
     final corner = cornerLogoBox(width, height);
     final spans = logoSpans = penSpans(cues);
 
@@ -1262,8 +1257,20 @@ class VideoSubtitlesJob extends Job with MakesVideo {
         fps: _overlayFps,
         frames: frames,
         onRetry: () => making = 'Making the video again with another encoder',
-        endCard: endCard,
+        endCard: watermark == Watermark.full
+            ? () => endCardFrames(
+                colors: colors,
+                subtitled: track != null,
+                width: width,
+                height: height,
+              )
+            : null,
+        endFps: endCardFps,
         endSeconds: endCardSeconds,
+        jingle: watermark == Watermark.full
+            ? (await rootBundle.load(endCardJingle)).buffer.asUint8List()
+            : null,
+        leadSeconds: duration,
         corner: watermark == Watermark.none ? null : logo,
         cornerSize: corner.size,
         cornerMargin: corner.margin,
@@ -1283,12 +1290,19 @@ class VideoSubtitlesJob extends Job with MakesVideo {
 /// 1 the whole mark dips until the nib touches the edge of that circle, as
 /// if writing. Values between 0 and 1 move it part of the way. The moon
 /// disc dips by [moon] instead, the same as [pen] when not given.
+///
+/// [lift] moves the crescent and nib down by that many of the mark's 72
+/// units, and [opacity] fades them as one shape. With [eye], the disc is
+/// drawn as that eye.
 void paintThothMark(
   Canvas canvas,
   Rect box,
   Color color, {
   double pen = 0,
   double? moon,
+  double lift = 0,
+  double opacity = 1,
+  MarkEye? eye,
 }) {
   final dip = 4 * pen.clamp(0.0, 1.0);
   canvas.save();
@@ -1296,35 +1310,121 @@ void paintThothMark(
   canvas.scale(box.width / 72, box.height / 72);
   canvas.translate(-18, 4 + dip - 18);
   final paint = Paint()..color = color;
-  canvas.drawPath(
-    Path()
-      ..moveTo(35.75, 33.71)
-      ..arcToPoint(
-        const Offset(72.25, 33.71),
-        radius: const Radius.circular(22),
-        largeArc: true,
-        clockwise: false,
-      )
-      ..arcToPoint(
-        const Offset(35.75, 33.71),
-        radius: const Radius.circular(19),
-        largeArc: true,
-      )
-      ..close(),
-    paint,
-  );
-  canvas.drawCircle(Offset(54, 39 + 4 * (moon ?? pen) - dip), 11.5, paint);
-  canvas.drawPath(
-    Path()
-      ..moveTo(49.5, 65)
-      ..lineTo(58.5, 65)
-      ..lineTo(58.5, 73)
-      ..lineTo(54, 82)
-      ..lineTo(49.5, 73)
-      ..close(),
-    paint,
-  );
+  if (opacity > 0) {
+    if (opacity < 1) {
+      canvas.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, opacity));
+    } else {
+      canvas.save();
+    }
+    canvas.translate(0, lift);
+    canvas.drawPath(_crescent, paint);
+    canvas.drawPath(_nib, paint);
+    canvas.restore();
+  }
+  final disc = Offset(54, 39 + 4 * (moon ?? pen) - dip);
+  if (eye == null) {
+    canvas.drawCircle(disc, _discRadius, paint);
+  } else {
+    eye._paint(canvas, disc, color);
+  }
   canvas.restore();
+}
+
+final _crescent = Path()
+  ..moveTo(35.75, 33.71)
+  ..arcToPoint(
+    const Offset(72.25, 33.71),
+    radius: const Radius.circular(22),
+    largeArc: true,
+    clockwise: false,
+  )
+  ..arcToPoint(
+    const Offset(35.75, 33.71),
+    radius: const Radius.circular(19),
+    largeArc: true,
+  )
+  ..close();
+
+final _nib = Path()
+  ..moveTo(49.5, 65)
+  ..lineTo(58.5, 65)
+  ..lineTo(58.5, 73)
+  ..lineTo(54, 82)
+  ..lineTo(49.5, 73)
+  ..close();
+
+const _discRadius = 11.5;
+
+/// The mark's disc drawn as an eye, in the mark's 72 units.
+class MarkEye {
+  const MarkEye({
+    required this.pupilColor,
+    required this.glintColor,
+    this.open = 1,
+    this.pupil,
+    this.opacity = 1,
+  });
+
+  /// The pupil's color.
+  final Color pupilColor;
+
+  /// The color of the light caught in the eye, beside the pupil.
+  final Color glintColor;
+
+  /// How far apart the lids are, from 0 for shut to 1 for the whole disc.
+  final double open;
+
+  /// Where the pupil sits from the disc's centre, or none for no pupil.
+  final Offset? pupil;
+
+  /// How opaque the whole eye is.
+  final double opacity;
+
+  void _paint(Canvas canvas, Offset centre, Color color) {
+    if (opacity <= 0) return;
+    if (opacity < 1) {
+      canvas.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, opacity));
+    } else {
+      canvas.save();
+    }
+    const r = _discRadius;
+    final lids = open.clamp(0.0, 1.0);
+    if (lids < 0.2) {
+      const thick = 1.4;
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: centre,
+          width: 2 * math.sqrt(r * r - thick * thick / 4),
+          height: thick,
+        ),
+        Paint()..color = color.withValues(alpha: color.a * (1 - lids / 0.2)),
+      );
+    }
+    if (lids > 0) {
+      if (lids < 1) {
+        final h = lids * r;
+        final arc = Radius.circular((r * r + h * h) / (2 * h));
+        canvas.clipPath(
+          Path()
+            ..moveTo(centre.dx - r, centre.dy)
+            ..arcToPoint(Offset(centre.dx + r, centre.dy), radius: arc)
+            ..arcToPoint(Offset(centre.dx - r, centre.dy), radius: arc)
+            ..close(),
+        );
+      }
+      canvas.drawCircle(centre, r, Paint()..color = color);
+      final pupil = this.pupil;
+      if (pupil != null) {
+        canvas.drawCircle(centre + pupil, 4.6, Paint()..color = pupilColor);
+        canvas.drawCircle(
+          centre + const Offset(-3.4, -3.8),
+          1.5,
+          Paint()..color = glintColor.withValues(alpha: glintColor.a * 0.9),
+        );
+      }
+    }
+    canvas.restore();
+  }
 }
 
 /// A stretch of time, in seconds, that a subtitle shows.
@@ -1563,101 +1663,6 @@ TextStyle brandAddressStyle(Color color, double size) => TextStyle(
 /// tall, quieter than its address.
 TextStyle brandCreditStyle(ColorScheme colors, double size) =>
     brandAddressStyle(colors.onSurfaceVariant.withValues(alpha: 0.6), size);
-
-/// How long the end card after a video with subtitles shows, in seconds.
-const endCardSeconds = 3.0;
-
-/// The card after a shared video: the app's mark, its name and its address,
-/// centred on a dark background with a glow from the top, in the dark scheme
-/// [colors].
-class EndCardPainter extends CustomPainter {
-  const EndCardPainter({required this.colors, this.subtitled = false});
-
-  final ColorScheme colors;
-
-  /// Whether the card credits the app with the video's subtitles.
-  final bool subtitled;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = colors.surfaceContainerLowest,
-    );
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = ui.Gradient.radial(
-          Offset(size.width / 2, size.height * 0.08),
-          math.max(size.width, size.height) * 0.6,
-          [
-            colors.primary.withValues(alpha: 0.24),
-            colors.primary.withValues(alpha: 0),
-          ],
-          const [0, 0.6],
-        ),
-    );
-    final unit = size.shortestSide;
-    final logo = unit * 0.3;
-    final nameSize = unit * 0.12;
-    final name = TextPainter(
-      text: TextSpan(
-        text: 'Thoth',
-        style: brandNameStyle(colors.onSurface, nameSize),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final address = TextPainter(
-      text: TextSpan(
-        text: 'remls.io/Thoth',
-        style: brandAddressStyle(
-          colors.onSurfaceVariant,
-          nameSize * brandAddressScale,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final credit = subtitled
-        ? (TextPainter(
-            text: TextSpan(
-              text: 'Subtitled with',
-              style: brandCreditStyle(colors, nameSize * brandCreditScale),
-            ),
-            textDirection: TextDirection.ltr,
-          )..layout())
-        : null;
-    final gap = unit * 0.01;
-    final creditGap = credit == null ? 0.0 : nameSize * brandCreditGapScale;
-    final total =
-        logo +
-        gap +
-        (credit?.height ?? 0) +
-        creditGap +
-        name.height +
-        address.height;
-    var top = (size.height - total) / 2;
-    paintThothMark(
-      canvas,
-      Rect.fromLTWH((size.width - logo) / 2, top, logo, logo),
-      colors.primary,
-    );
-    top += logo + gap;
-    if (credit != null) {
-      credit.paint(canvas, Offset((size.width - credit.width) / 2, top));
-      top += credit.height + creditGap;
-      credit.dispose();
-    }
-    name.paint(canvas, Offset((size.width - name.width) / 2, top));
-    top += name.height;
-    address.paint(canvas, Offset((size.width - address.width) / 2, top));
-    name.dispose();
-    address.dispose();
-  }
-
-  @override
-  bool shouldRepaint(EndCardPainter old) =>
-      old.colors != colors || old.subtitled != subtitled;
-}
 
 /// The size of the logo in the corner of a video [width] by [height]
 /// pixels, and its distance from the top and left edges, in pixels.

@@ -102,9 +102,11 @@ String audioVideoFilter({
 /// The filter graph that scales a video (input 0) to [width] by [height]
 /// and lays over it a [band] pixel subtitle band from input [bandInput]
 /// along the bottom and a corner logo from input [cornerInput] at
-/// [cornerMargin] from the top left, in YUV, ending in [pixelFormat]. An
-/// end card picture from input [cardInput] follows for [endSeconds], fading
-/// in, with the sound padded to match when [hasSound].
+/// [cornerMargin] from the top left, in YUV, ending in [pixelFormat]. The
+/// end card's pictures from input [cardInput] follow, fading in. Under
+/// the card, the sound is padded by [endSeconds] of silence when [hasSound],
+/// or the end card's jingle from input [jingleInput] plays. Without sound,
+/// the jingle starts [leadSeconds] in, after the video.
 String videoSubtitlesFilter({
   required int width,
   required int height,
@@ -115,6 +117,8 @@ String videoSubtitlesFilter({
   int cornerMargin = 0,
   int? cardInput,
   double endSeconds = 0,
+  int? jingleInput,
+  double leadSeconds = 0,
   bool hasSound = false,
 }) {
   final graph = ['[0:v]scale=$width:$height,setsar=1[v]'];
@@ -136,12 +140,27 @@ String videoSubtitlesFilter({
   graph.add('[$picture]format=$pixelFormat[main]');
   if (cardInput != null) {
     graph.addAll([
-      '[$cardInput:v]format=yuv420p,loop=loop=-1:size=1,'
-          'trim=duration=$endSeconds,fps=30,setsar=1,'
+      '[$cardInput:v]format=yuv420p,fps=30,setsar=1,'
           'fade=t=in:st=0:d=0.4,format=$pixelFormat[card]',
       '[main][card]concat=n=2:v=1:a=0,settb=1/60000[out]',
-      if (hasSound) '[0:a:0]apad=pad_dur=$endSeconds[sound]',
     ]);
+    if (jingleInput != null) {
+      const stereo = 'aformat=sample_rates=48000:channel_layouts=stereo';
+      graph.addAll(
+        hasSound
+            ? [
+                '[0:a:0]$stereo[speech]',
+                '[$jingleInput:a]$stereo[jingle]',
+                '[speech][jingle]concat=n=2:v=0:a=1[sound]',
+              ]
+            : [
+                '[$jingleInput:a]$stereo,'
+                    'adelay=delays=${(leadSeconds * 1000).round()}:all=1[sound]',
+              ],
+      );
+    } else if (hasSound) {
+      graph.add('[0:a:0]apad=pad_dur=$endSeconds[sound]');
+    }
   } else {
     graph.add('[main]settb=1/60000[out]');
   }
@@ -323,11 +342,15 @@ abstract class MediaTools {
   /// its bottom, or none when [band] is 0. [frames] gives the band's raw
   /// RGBA pictures, with straight alpha, at [fps] a second. With [corner],
   /// raw RGBA pictures [cornerSize] pixels square at [cornerFps] a second,
-  /// they sit [cornerMargin] pixels in from the top left. With [endCard], a
-  /// raw RGBA picture of the full size, it follows for [endSeconds], faded
-  /// in. The picture is H.264 and the first sound stream, when [hasSound],
-  /// AAC, with silence under the end card. [frames] may be called again to
-  /// start over with another encoder, after [onRetry] is called.
+  /// they sit [cornerMargin] pixels in from the top left. With [endCard],
+  /// raw RGBA pictures of the full size at [endFps] a second, lasting
+  /// [endSeconds], it follows, faded in, with [jingle], an Ogg Opus clip
+  /// as long as the card, under it. The picture is H.264 and the first
+  /// sound stream, when [hasSound], AAC. Without sound, the jingle is the
+  /// only sound, after [leadSeconds] of silence. With no jingle, the sound
+  /// is silent under the end card.
+  /// [frames], [endCard] and [corner] may be called again to start over with
+  /// another encoder, after [onRetry] is called.
   Future<void> burnSubtitles({
     required File video,
     required File output,
@@ -338,8 +361,11 @@ abstract class MediaTools {
     required Stream<Uint8List> Function() frames,
     required bool hasSound,
     Clip? clip,
-    Uint8List? endCard,
+    Stream<Uint8List> Function()? endCard,
+    int endFps = 30,
     double endSeconds = 0,
+    Uint8List? jingle,
+    double leadSeconds = 0,
     Stream<Uint8List> Function()? corner,
     int cornerSize = 0,
     int cornerMargin = 0,
@@ -828,8 +854,11 @@ class FfmpegMediaTools implements MediaTools {
     required Stream<Uint8List> Function() frames,
     required bool hasSound,
     Clip? clip,
-    Uint8List? endCard,
+    Stream<Uint8List> Function()? endCard,
+    int endFps = 30,
     double endSeconds = 0,
+    Uint8List? jingle,
+    double leadSeconds = 0,
     Stream<Uint8List> Function()? corner,
     int cornerSize = 0,
     int cornerMargin = 0,
@@ -840,6 +869,10 @@ class FfmpegMediaTools implements MediaTools {
     final bandInput = band > 0 ? next++ : null;
     final cardInput = endCard != null ? next++ : null;
     final cornerInput = corner != null ? next++ : null;
+    final jingleInput = endCard != null && jingle != null ? next++ : null;
+    final sound = cardInput == null
+        ? (hasSound ? '0:a:0' : null)
+        : (hasSound || jingleInput != null ? '[sound]' : null);
     List<String> raw(String pipe, int w, int h, int rate) => [
       '-f',
       'rawvideo',
@@ -865,9 +898,16 @@ class FfmpegMediaTools implements MediaTools {
           '-i',
           video.path,
           if (bandInput != null) ...raw(pipes[bandInput - 1], width, band, fps),
-          if (cardInput != null) ...raw(pipes[cardInput - 1], width, height, 1),
+          if (cardInput != null)
+            ...raw(pipes[cardInput - 1], width, height, endFps),
           if (cornerInput != null)
             ...raw(pipes[cornerInput - 1], cornerSize, cornerSize, cornerFps),
+          if (jingleInput != null) ...[
+            '-f',
+            'ogg',
+            '-i',
+            pipes[jingleInput - 1],
+          ],
           '-filter_complex',
           videoSubtitlesFilter(
             width: width,
@@ -879,11 +919,13 @@ class FfmpegMediaTools implements MediaTools {
             cornerMargin: cornerMargin,
             cardInput: cardInput,
             endSeconds: endSeconds,
+            jingleInput: jingleInput,
+            leadSeconds: leadSeconds,
             hasSound: hasSound,
           ),
           '-map',
           '[out]',
-          if (hasSound) ...['-map', endCard == null ? '0:a:0' : '[sound]'],
+          if (sound != null) ...['-map', sound],
           ...codec,
           '-c:a',
           'aac',
@@ -895,8 +937,9 @@ class FfmpegMediaTools implements MediaTools {
         ],
         [
           if (bandInput != null) frames(),
-          if (endCard != null) Stream.value(endCard),
+          if (endCard != null) endCard(),
           if (corner != null) corner(),
+          if (jingleInput != null) Stream.value(jingle!),
         ],
       ),
     );

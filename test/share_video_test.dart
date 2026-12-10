@@ -290,7 +290,9 @@ void main() {
       'size a.mp4',
       'duration a.mp4',
       'streams a.mp4',
-      'burn a.mp4 64x36 8 10 sound card ${64 * 36 * 4} 3.0s corner 2 0 30',
+      'burn a.mp4 64x36 8 10 sound card 90x${64 * 36 * 4} 30 3.0s '
+          'jingle ${File('assets/audio/end_card.opus').lengthSync()} 3.0s '
+          'corner 2 0 30',
     ]);
     expect(media.frameSizes, hasLength(30));
     expect(media.frameSizes.toSet(), {64 * 8 * 4});

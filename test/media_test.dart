@@ -72,10 +72,46 @@ void main() {
       '[v][1:v]overlay=0:580:eof_action=pass:format=yuv420[banded];'
       '[banded][3:v]overlay=28:28:eof_action=repeat:format=yuv420[marked];'
       '[marked]format=nv12[main];'
-      '[2:v]format=yuv420p,loop=loop=-1:size=1,trim=duration=3.0,fps=30,'
-      'setsar=1,fade=t=in:st=0:d=0.4,format=nv12[card];'
+      '[2:v]format=yuv420p,fps=30,setsar=1,fade=t=in:st=0:d=0.4,'
+      'format=nv12[card];'
       '[main][card]concat=n=2:v=1:a=0,settb=1/60000[out];'
       '[0:a:0]apad=pad_dur=3.0[sound]',
+    );
+    expect(
+      videoSubtitlesFilter(
+        width: 1280,
+        height: 720,
+        pixelFormat: 'yuv420p',
+        cardInput: 1,
+        endSeconds: 3,
+        jingleInput: 2,
+        leadSeconds: 12.5,
+        hasSound: true,
+      ),
+      '[0:v]scale=1280:720,setsar=1[v];[v]format=yuv420p[main];'
+      '[1:v]format=yuv420p,fps=30,setsar=1,fade=t=in:st=0:d=0.4,'
+      'format=yuv420p[card];'
+      '[main][card]concat=n=2:v=1:a=0,settb=1/60000[out];'
+      '[0:a:0]aformat=sample_rates=48000:channel_layouts=stereo[speech];'
+      '[2:a]aformat=sample_rates=48000:channel_layouts=stereo[jingle];'
+      '[speech][jingle]concat=n=2:v=0:a=1[sound]',
+    );
+    expect(
+      videoSubtitlesFilter(
+        width: 1280,
+        height: 720,
+        pixelFormat: 'yuv420p',
+        cardInput: 1,
+        endSeconds: 3,
+        jingleInput: 2,
+        leadSeconds: 12.5,
+      ),
+      '[0:v]scale=1280:720,setsar=1[v];[v]format=yuv420p[main];'
+      '[1:v]format=yuv420p,fps=30,setsar=1,fade=t=in:st=0:d=0.4,'
+      'format=yuv420p[card];'
+      '[main][card]concat=n=2:v=1:a=0,settb=1/60000[out];'
+      '[2:a]aformat=sample_rates=48000:channel_layouts=stereo,'
+      'adelay=delays=12500:all=1[sound]',
     );
     expect(
       videoSubtitlesFilter(width: 1280, height: 720, pixelFormat: 'yuv420p'),

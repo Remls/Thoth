@@ -143,8 +143,16 @@ class MainActivity : AudioServiceActivity() {
                         startForegroundService(
                             Intent(this, JobService::class.java)
                                 .putStringArrayListExtra(
-                                    JobService.EXTRA_LINES,
-                                    ArrayList(call.argument<List<String>>("lines")!!),
+                                    JobService.EXTRA_TITLES,
+                                    ArrayList(call.argument<List<String>>("titles")!!),
+                                )
+                                .putStringArrayListExtra(
+                                    JobService.EXTRA_STATUSES,
+                                    ArrayList(call.argument<List<String>>("statuses")!!),
+                                )
+                                .putStringArrayListExtra(
+                                    JobService.EXTRA_THOUGHTS,
+                                    ArrayList(call.argument<List<String>>("thoughts")!!),
                                 ),
                         )
                         jobServiceStarted = true

@@ -171,7 +171,9 @@ class Session extends ChangeNotifier {
   final _jobs = <(JobKind, String, String?), Job>{};
 
   /// Called when a job starts and when it ends, with its kind and target.
-  void Function(JobKind kind, String target, Job job)? onJobStarted;
+  /// A start also has the name of the language the job works in, if any.
+  void Function(JobKind kind, String target, Job job, {String? language})?
+  onJobStarted;
   void Function(JobKind kind, String target, Job job)? onJobFinished;
 
   late final StreamSubscription<Duration> _positionSub;
@@ -457,9 +459,21 @@ class Session extends ChangeNotifier {
   bool isRunning(JobKind kind, String target) =>
       jobFor(kind, target)?.state == JobState.running;
 
-  void _start(JobKind kind, String target, Job job, {String? lang}) {
+  void _start(
+    JobKind kind,
+    String target,
+    Job job, {
+    String? lang,
+    String? language,
+  }) {
     _jobs[(kind, target, lang)] = job;
-    onJobStarted?.call(kind, target, job);
+    onJobStarted?.call(
+      kind,
+      target,
+      job,
+      language:
+          language ?? (lang == null ? null : languages.resolve(lang).name),
+    );
     notifyListeners();
     job.run().then((_) {
       onJobFinished?.call(kind, target, job);
@@ -502,6 +516,7 @@ class Session extends ChangeNotifier {
         model: settings.geminiModel,
         media: media.fresh(),
       ),
+      language: languages.resolve(lang).name,
     );
     return null;
   }

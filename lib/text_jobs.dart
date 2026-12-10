@@ -286,7 +286,7 @@ class TranslationJob extends Job {
   @override
   Future<void> perform() async {
     if (viaEnglish) {
-      setStatus('Translating into English with ${generator.model}');
+      setStatus('Writing English first with ${generator.model}');
       await translateRecording(
         this,
         library,
@@ -296,9 +296,7 @@ class TranslationJob extends Job {
         instructions: instructions,
       );
     }
-    setStatus(
-      'Translating into ${languages.resolve(to).name} with ${generator.model}',
-    );
+    setStatus('Writing with ${generator.model}');
     return translateRecording(
       this,
       library,
@@ -333,7 +331,7 @@ class SummaryJob extends Job {
   Future<void> perform() async {
     final name = languages.resolve(lang).name;
     if (!textIn(library, recording, lang).existsSync()) {
-      setStatus('Translating into $name with ${generator.model}');
+      setStatus('Translating into $name first with ${generator.model}');
       await translateRecording(
         this,
         library,
@@ -343,7 +341,7 @@ class SummaryJob extends Job {
         to: lang,
       );
     }
-    setStatus('Summarizing in $name with ${generator.model}');
+    setStatus('Writing with ${generator.model}');
     await summarizeRecording(
       this,
       library,
@@ -406,7 +404,7 @@ class FolderSummaryJob extends Job {
     final sources = [for (final r in library.recordingsIn(folder)) r.file];
     if (sources.isEmpty) throw const JobFailure('no audio in folder');
     final n = sources.length;
-    String label(int i, File f) => '${i + 1}/$n: ${p.basename(f.path)}';
+    String label(int i, File f) => '${i + 1} of $n: ${p.basename(f.path)}';
 
     for (final (i, file) in sources.indexed) {
       if (library.sidecarFile(file, Sidecar.transcriptSrt).existsSync()) {
@@ -426,6 +424,7 @@ class FolderSummaryJob extends Job {
           apiKey: geminiKey,
           model: geminiModel,
           media: media,
+          where: 'Recording ${i + 1} of $n',
           pollInterval: pollInterval,
         );
       } on JobFailure catch (e) {

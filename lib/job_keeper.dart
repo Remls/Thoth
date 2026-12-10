@@ -8,11 +8,14 @@ import 'progress_text.dart';
 import 'session.dart';
 import 'srt.dart';
 
+/// A running job as its notification shows it: what it does and to which
+/// recording, its status, and what the model is thinking about, if anything.
+typedef JobNote = ({String title, String status, String? thought});
+
 /// The system service that keeps the app working while it is not on screen.
 abstract class BackgroundKeeper {
-  /// Starts or updates the ongoing notification with a line per job in
-  /// [lines].
-  Future<void> keepAlive(List<String> lines);
+  /// Starts or updates the ongoing notification with [jobs].
+  Future<void> keepAlive(List<JobNote> jobs);
 
   /// Ends the ongoing notification.
   Future<void> release();
@@ -27,8 +30,12 @@ class AndroidBackgroundKeeper implements BackgroundKeeper {
   static const _channel = MethodChannel('thoth/jobs');
 
   @override
-  Future<void> keepAlive(List<String> lines) =>
-      _channel.invokeMethod('keepAlive', {'lines': lines});
+  Future<void> keepAlive(List<JobNote> jobs) =>
+      _channel.invokeMethod('keepAlive', {
+        'titles': [for (final job in jobs) job.title],
+        'statuses': [for (final job in jobs) job.status],
+        'thoughts': [for (final job in jobs) job.thought ?? ''],
+      });
 
   @override
   Future<void> release() => _channel.invokeMethod('release');
@@ -50,6 +57,19 @@ const _labels = {
   JobKind.craigImport: 'Craig import',
 };
 
+/// What a running job does, before its recording's name, given the language
+/// it works in.
+String _doing(JobKind kind, String? language) => switch (kind) {
+  JobKind.transcribe => 'Transcribing $language',
+  JobKind.translate => 'Translating into $language',
+  JobKind.summary => 'Summarizing in $language',
+  JobKind.folderFlat || JobKind.folderHierarchical => 'Summarizing folder',
+  JobKind.rechunk => 'Splitting',
+  JobKind.combine => 'Combining',
+  JobKind.video => 'Making a video',
+  JobKind.craigImport => 'Importing from Craig',
+};
+
 /// What a finished model job did, for its message.
 const _done = {
   JobKind.transcribe: 'Transcribed',
@@ -69,8 +89,8 @@ class JobKeeper {
   final BackgroundKeeper _keeper;
   final bool Function() _isOnScreen;
   final void Function(String text)? _showMessage;
-  final _running = <Job, (JobKind, String)>{};
-  String? _shown;
+  final _running = <Job, String>{};
+  List<JobNote>? _shown;
 
   void attach(Session session) {
     session.onJobStarted = _started;
@@ -78,32 +98,29 @@ class JobKeeper {
   }
 
   @visibleForTesting
-  void debugStarted(JobKind kind, String target, Job job) =>
-      _started(kind, target, job);
+  void debugStarted(JobKind kind, String target, Job job, {String? language}) =>
+      _started(kind, target, job, language: language);
 
   @visibleForTesting
   void debugFinished(JobKind kind, String target, Job job) =>
       _finished(kind, target, job);
 
-  List<String> get _lines => [
-    for (final MapEntry(key: job, value: (kind, target)) in _running.entries)
-      [
-        '${_labels[kind]}, ${p.basenameWithoutExtension(target)}',
-        if ((job.thought ?? job.status).isNotEmpty) job.thought ?? job.status,
-      ].join(': '),
+  List<JobNote> get _notes => [
+    for (final MapEntry(key: job, value: title) in _running.entries)
+      (title: title, status: job.status, thought: job.thought),
   ];
 
   void _refresh() {
     if (_running.isEmpty) return;
-    final lines = _lines;
-    final shown = lines.join('\n');
-    if (shown == _shown) return;
-    _shown = shown;
-    _keeper.keepAlive(lines);
+    final notes = _notes;
+    if (listEquals(notes, _shown)) return;
+    _shown = notes;
+    _keeper.keepAlive(notes);
   }
 
-  void _started(JobKind kind, String target, Job job) {
-    _running[job] = (kind, target);
+  void _started(JobKind kind, String target, Job job, {String? language}) {
+    _running[job] =
+        '${_doing(kind, language)}: ${p.basenameWithoutExtension(target)}';
     job.addListener(_refresh);
     _refresh();
   }

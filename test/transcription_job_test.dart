@@ -634,5 +634,57 @@ void main() {
         isEmpty,
       );
     });
+
+    test('each status names the part, after the recording when set', () async {
+      final file = File(p.join(root.path, 'folder', 'talk.mp3'))
+        ..writeAsStringSync('x' * 1500);
+      recording = library.describe(file);
+      final media = FakeMediaTools()
+        ..bitratesByName['talk.mp3'] = 24000
+        ..silencesByName['talk.mp3'] = const [(start: 1190, end: 1194)];
+      final mock = job(
+        (req) => _sse('1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: hi\n'),
+      ).clientFactory;
+      final statuses = <String>[];
+      final j = _Run(
+        (j) => transcribeRecording(
+          j,
+          library: library,
+          recording: recording.file,
+          language: shipped('ja'),
+          apiKey: 'key',
+          model: 'model-x',
+          media: media,
+          where: 'Recording 2 of 5',
+          pollInterval: Duration.zero,
+        ),
+        mock,
+      );
+      j.addListener(() => statuses.add(j.status));
+      await j.run();
+
+      expect(j.state, JobState.done, reason: j.error);
+      expect(statuses.toSet(), {
+        'Recording 2 of 5: finding pauses to cut at',
+        for (final (n, size) in [(1, 600), (2, 592), (3, 308)]) ...[
+          'Recording 2 of 5: Part $n of 3: uploading 0 of $size B',
+          'Recording 2 of 5: Part $n of 3: uploading $size of $size B',
+          'Recording 2 of 5: Part $n of 3: waiting for Gemini to process '
+              'the file',
+          'Recording 2 of 5: Part $n of 3: writing with model-x',
+        ],
+        'Done',
+      });
+    });
   });
+}
+
+class _Run extends Job {
+  _Run(this._work, http.Client Function() client)
+    : super(clientFactory: client);
+
+  final Future<void> Function(Job job) _work;
+
+  @override
+  Future<void> perform() => _work(this);
 }

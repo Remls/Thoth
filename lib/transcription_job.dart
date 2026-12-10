@@ -40,6 +40,7 @@ const uploadAsIsBitrate = 32000;
 /// again while the recording is unchanged.
 Future<({File file, List<Silence>? silences})> _uploadAudio(
   Job job,
+  _Status status,
   Library library,
   File recording,
   MediaTools? media,
@@ -63,7 +64,7 @@ Future<({File file, List<Silence>? silences})> _uploadAudio(
     }
   }
   job.resetOutput();
-  job.setStatus('Preparing the audio');
+  status('Preparing the audio');
   if ((await media.streams(recording))?.audio == null) {
     throw const JobFailure('this recording has no sound to transcribe');
   }
@@ -84,7 +85,7 @@ Future<({File file, List<Silence>? silences})> _uploadAudio(
           : (seconds) {
               if (!throttle.ready) return;
               final at = seconds.clamp(0.0, total);
-              job.setStatus(
+              status(
                 'Preparing the audio '
                 '(${formatClock(at)} of ${formatClock(total)})',
                 progress: at / total,
@@ -154,6 +155,7 @@ double _cutNear(double mark, List<Silence> silences) {
 /// here when not given.
 Future<List<double>> _partStarts(
   Job job,
+  _Status status,
   File audio,
   MediaTools? media,
   List<Silence>? silences,
@@ -162,7 +164,7 @@ Future<List<double>> _partStarts(
   final total = await media.duration(audio);
   if (total == null || total <= chunkMaxMinutes * 60) return const [0];
   if (silences != null) return planParts(total, silences);
-  job.setStatus('Finding pauses to cut at');
+  status('Finding pauses to cut at');
   job.onCancel = media.cancel;
   try {
     return planParts(total, await media.silences(audio));
@@ -233,6 +235,15 @@ bool _passing(Object error) =>
     error is GeminiException &&
         (error.statusCode == 429 || (error.statusCode ?? 0) >= 500);
 
+/// Shows a status line, with how far along the job is when known.
+typedef _Status = void Function(String text, {double? progress});
+
+/// [text] after [labels], each followed by a colon, with its first letter
+/// lowered when there are labels.
+String _labelled(List<String> labels, String text) => labels.isEmpty
+    ? text
+    : '${labels.join(': ')}: ${text[0].toLowerCase()}${text.substring(1)}';
+
 /// Runs [attempt], trying again after each of [delays] when it fails in a
 /// way that may pass, unless [job] is cancelled. [status] reports the wait.
 Future<T> _withRetries<T>(
@@ -258,6 +269,7 @@ Future<T> _withRetries<T>(
 /// parts that are uploaded and transcribed one after another, each saved
 /// as it finishes so a failed run can carry on later. A part that fails
 /// in a way that may pass is tried again after each of [retryDelays].
+/// [where] names the recording within a larger job, ahead of each status.
 Future<void> transcribeRecording(
   Job job, {
   required Library library,
@@ -266,6 +278,7 @@ Future<void> transcribeRecording(
   required String apiKey,
   required String model,
   MediaTools? media,
+  String? where,
   Duration pollInterval = const Duration(seconds: 2),
   List<Duration> retryDelays = const [
     Duration(seconds: 3),
@@ -275,12 +288,27 @@ Future<void> transcribeRecording(
   final dir = library.sidecarDir(recording);
   File? piece;
   final gemini = GeminiClient(apiKey: apiKey, client: job.openClient());
+  _Status labelled(String? part) =>
+      (text, {progress}) =>
+          job.setStatus(_labelled([?where, ?part], text), progress: progress);
   try {
-    final upload = await _uploadAudio(job, library, recording, media);
+    final upload = await _uploadAudio(
+      job,
+      labelled(null),
+      library,
+      recording,
+      media,
+    );
     final audio = upload.file;
     final ext = p.extension(audio.path).toLowerCase();
     final mimeType = _mimeTypes[ext]!;
-    final starts = await _partStarts(job, audio, media, upload.silences);
+    final starts = await _partStarts(
+      job,
+      labelled(null),
+      audio,
+      media,
+      upload.silences,
+    );
     String background(String prompt) => withBackground(
       prompt,
       title: p.basenameWithoutExtension(recording.path),
@@ -315,18 +343,17 @@ Future<void> transcribeRecording(
         file = piece;
       }
       final part = starts.length == 1 ? null : (i + 1, starts.length);
+      final status = labelled(
+        part == null ? null : 'Part ${part.$1} of ${part.$2}',
+      );
       parts.add(
         await _withRetries(
           job,
           retryDelays,
-          (text) => job.setStatus(
-            part == null
-                ? text
-                : 'Part ${part.$1} of ${part.$2}: '
-                      '${text[0].toLowerCase()}${text.substring(1)}',
-          ),
+          status,
           () => _transcribePart(
             job,
+            status,
             gemini,
             apiKey: apiKey,
             file: file,
@@ -382,6 +409,7 @@ Future<void> transcribeRecording(
 /// when the audio is cut into parts.
 Future<String> _transcribePart(
   Job job,
+  _Status report,
   GeminiClient gemini, {
   required String apiKey,
   required File file,
@@ -392,11 +420,8 @@ Future<String> _transcribePart(
   required (int, int)? part,
   required Duration pollInterval,
 }) async {
-  void status(String text, {double? done}) => job.setStatus(
-    part == null
-        ? text
-        : 'Part ${part.$1} of ${part.$2}: '
-              '${text[0].toLowerCase()}${text.substring(1)}',
+  void status(String text, {double? done}) => report(
+    text,
     progress: part == null ? done : (part.$1 - 1 + (done ?? 0)) / part.$2,
   );
   GeminiFile? remote;
@@ -419,7 +444,7 @@ Future<String> _transcribePart(
     status('Waiting for Gemini to process the file');
     remote = await gemini.waitUntilActive(remote, interval: pollInterval);
 
-    status('Transcribing ${language.name} with $model');
+    status('Writing with $model');
     await for (final chunk in gemini.generateStream(
       model: model,
       prompt: prompt,

@@ -8,8 +8,12 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Typeface
 import android.os.IBinder
 import android.os.PowerManager
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.StyleSpan
 
 // Keeps the app's process and CPU awake while a job runs, behind an ongoing
 // notification that shows each job's status.
@@ -24,10 +28,15 @@ class JobService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        val lines = intent?.getStringArrayListExtra(EXTRA_LINES).orEmpty()
+        val titles = intent?.getStringArrayListExtra(EXTRA_TITLES).orEmpty()
+        val statuses = intent?.getStringArrayListExtra(EXTRA_STATUSES).orEmpty()
+        val thoughts = intent?.getStringArrayListExtra(EXTRA_THOUGHTS).orEmpty()
+        val jobs = titles.mapIndexed { i, title ->
+            RunningJob(title, statuses.getOrElse(i) { "" }, thoughts.getOrElse(i) { "" })
+        }
         startForeground(
             NOTIFICATION_ID,
-            statusNotification(this, lines),
+            statusNotification(this, jobs),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
         if (wakeLock == null) {
@@ -48,8 +57,14 @@ class JobService : Service() {
         super.onDestroy()
     }
 
+    // A running job's title, status and the model's current thought, each
+    // empty when there is none.
+    data class RunningJob(val title: String, val status: String, val thought: String)
+
     companion object {
-        const val EXTRA_LINES = "lines"
+        const val EXTRA_TITLES = "titles"
+        const val EXTRA_STATUSES = "statuses"
+        const val EXTRA_THOUGHTS = "thoughts"
 
         // A start command that stops the service once the commands queued
         // before it have run.
@@ -80,16 +95,44 @@ class JobService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
 
-        fun statusNotification(context: Context, lines: List<String>): Notification =
-            Notification.Builder(context, STATUS_CHANNEL)
+        // The job's status and thought, a line each, with [prefix] before
+        // each line and the thought in italics.
+        private fun SpannableStringBuilder.appendJob(job: RunningJob, prefix: String) {
+            if (job.status.isNotEmpty()) {
+                if (isNotEmpty()) append('\n')
+                append(prefix).append(job.status)
+            }
+            if (job.thought.isNotEmpty()) {
+                if (isNotEmpty()) append('\n')
+                append(prefix)
+                val start = length
+                append(job.thought)
+                setSpan(StyleSpan(Typeface.ITALIC), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+
+        fun statusNotification(context: Context, jobs: List<RunningJob>): Notification {
+            val single = jobs.singleOrNull()
+            val text = SpannableStringBuilder()
+            if (single != null) {
+                text.appendJob(single, "")
+            } else {
+                for (job in jobs) {
+                    if (text.isNotEmpty()) text.append('\n')
+                    text.append(job.title)
+                    text.appendJob(job, "- ")
+                }
+            }
+            return Notification.Builder(context, STATUS_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_thoth)
-                .setContentTitle("Thoth is working")
-                .setContentText(lines.singleOrNull() ?: "${lines.size} jobs running")
-                .setStyle(Notification.BigTextStyle().bigText(lines.joinToString("\n")))
+                .setContentTitle(single?.title ?: "Thoth is working")
+                .setContentText(single?.status ?: "${jobs.size} jobs running")
+                .setStyle(Notification.BigTextStyle().bigText(text))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openApp(context))
                 .build()
+        }
 
         fun resultNotification(context: Context, title: String, text: String): Notification =
             Notification.Builder(context, RESULT_CHANNEL)

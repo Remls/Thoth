@@ -7,8 +7,9 @@ class _FakeKeeper implements BackgroundKeeper {
   final calls = <String>[];
 
   @override
-  Future<void> keepAlive(List<String> lines) async =>
-      calls.add('keep: ${lines.join(' | ')}');
+  Future<void> keepAlive(List<JobNote> jobs) async => calls.add(
+    'keep: ${[for (final j in jobs) '${j.title} / ${j.status} / ${j.thought}'].join(' | ')}',
+  );
 
   @override
   Future<void> release() async => calls.add('release');
@@ -34,8 +35,8 @@ void main() {
   late JobKeeper jobs;
   late List<String> messages;
 
-  void start(JobKind kind, String target, Job job) =>
-      jobs.debugStarted(kind, target, job);
+  void start(JobKind kind, String target, Job job, {String? language}) =>
+      jobs.debugStarted(kind, target, job, language: language);
   void finish(JobKind kind, String target, Job job) =>
       jobs.debugFinished(kind, target, job);
 
@@ -52,18 +53,18 @@ void main() {
 
   test('holds the service while a job runs and mirrors its status', () {
     final job = _FakeJob();
-    start(JobKind.transcribe, 'set/talk.mp3', job);
+    start(JobKind.transcribe, 'set/talk.mp3', job, language: 'Dhivehi');
     job.setStatus('Uploading 4.0 MB');
     job.setStatus('Uploading 4.0 MB');
     job.appendOutput('text');
-    job.setStatus('Transcribing');
+    job.setStatus('Writing with model-x');
     job.end(JobState.done);
     finish(JobKind.transcribe, 'set/talk.mp3', job);
 
     expect(keeper.calls, [
-      'keep: Transcription, talk',
-      'keep: Transcription, talk: Uploading 4.0 MB',
-      'keep: Transcription, talk: Transcribing',
+      'keep: Transcribing Dhivehi: talk /  / null',
+      'keep: Transcribing Dhivehi: talk / Uploading 4.0 MB / null',
+      'keep: Transcribing Dhivehi: talk / Writing with model-x / null',
       'release',
     ]);
   });
@@ -71,19 +72,20 @@ void main() {
   test('stays held until the last of several jobs ends', () {
     final a = _FakeJob();
     final b = _FakeJob();
-    start(JobKind.translate, 'a.mp3', a);
-    start(JobKind.summary, 'b.mp3', b);
+    start(JobKind.translate, 'a.mp3', a, language: 'Japanese');
+    start(JobKind.summary, 'b.mp3', b, language: 'English');
     a.end(JobState.done);
     finish(JobKind.translate, 'a.mp3', a);
-    b.setStatus('Summarizing');
+    b.setStatus('Writing with model-x');
     b.end(JobState.done);
     finish(JobKind.summary, 'b.mp3', b);
 
     expect(keeper.calls, [
-      'keep: Translation, a',
-      'keep: Translation, a | Summary, b',
-      'keep: Summary, b',
-      'keep: Summary, b: Summarizing',
+      'keep: Translating into Japanese: a /  / null',
+      'keep: Translating into Japanese: a /  / null | '
+          'Summarizing in English: b /  / null',
+      'keep: Summarizing in English: b /  / null',
+      'keep: Summarizing in English: b / Writing with model-x / null',
       'release',
     ]);
   });
@@ -123,19 +125,43 @@ void main() {
     ]);
   });
 
-  test('shows what the model is thinking about in the notification', () {
+  test('shows what the model is thinking about under the status', () {
     final job = _FakeJob();
-    start(JobKind.transcribe, 'set/talk.mp3', job);
-    job.setStatus('Transcribing');
-    job.setThought('Listening closely');
-    job.appendOutput('text');
-    job.setStatus('Saving');
+    start(JobKind.transcribe, 'set/talk.mp3', job, language: 'Dhivehi');
+    job.setStatus('Part 2 of 4: writing with model-x');
+    job.setThought('Identifying speakers');
+    job.setStatus('Part 3 of 4: uploading 1.0 MB');
 
     expect(keeper.calls, [
-      'keep: Transcription, talk',
-      'keep: Transcription, talk: Transcribing',
-      'keep: Transcription, talk: Listening closely',
-      'keep: Transcription, talk: Saving',
+      'keep: Transcribing Dhivehi: talk /  / null',
+      'keep: Transcribing Dhivehi: talk / Part 2 of 4: writing with model-x / '
+          'null',
+      'keep: Transcribing Dhivehi: talk / Part 2 of 4: writing with model-x / '
+          'Identifying speakers',
+      'keep: Transcribing Dhivehi: talk / Part 3 of 4: uploading 1.0 MB / '
+          'null',
+    ]);
+  });
+
+  test('titles each kind of job by what it does', () {
+    final starts = [
+      (JobKind.folderFlat, '/library/set', null),
+      (JobKind.folderHierarchical, '/library/set', null),
+      (JobKind.rechunk, 'set/talk.mp3', null),
+      (JobKind.combine, '/library/set', null),
+      (JobKind.video, 'set/clip.mp4', null),
+      (JobKind.craigImport, 'set/call.m4a', null),
+    ];
+    for (final (kind, target, language) in starts) {
+      start(kind, target, _FakeJob(), language: language);
+    }
+    expect(keeper.calls.last.split(' | '), [
+      'keep: Summarizing folder: set /  / null',
+      'Summarizing folder: set /  / null',
+      'Splitting: talk /  / null',
+      'Combining: set /  / null',
+      'Making a video: clip /  / null',
+      'Importing from Craig: call /  / null',
     ]);
   });
 

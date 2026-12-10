@@ -137,6 +137,7 @@ class _LanguageEditorState extends State<LanguageEditor> {
         int.tryParse(_lineChars.text.trim()) ??
         widget.existing?.lineChars ??
         lineCharsFor(_codeText),
+    font: widget.existing?.font ?? fontFor(_codeText),
   );
 
   void _resetToDefault() {

@@ -114,8 +114,9 @@ class ThothApp extends StatelessWidget {
       builder: (wallpaperLight, wallpaperDark) {
         wallpaperColorsAvailable = wallpaperLight != null;
         return ListenableBuilder(
-          listenable: session.settings,
+          listenable: Listenable.merge([session.settings, session.languages]),
           builder: (context, _) {
+            fallbackFonts = fontsOf(session.languages.all);
             final wallpaper = session.settings.wallpaperColors;
             return MaterialApp(
               title: 'Thoth',
@@ -143,6 +144,7 @@ Stream<LicenseEntry> _fontLicenses() async* {
   for (final (family, file) in [
     ('Bricolage Grotesque', 'BricolageGrotesque'),
     ('Instrument Sans', 'InstrumentSans'),
+    ('Noto Sans', 'NotoSans'),
   ]) {
     yield LicenseEntryWithLineBreaks([
       family,

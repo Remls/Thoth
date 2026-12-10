@@ -14,6 +14,7 @@ class Language {
     this.notes = '',
     this.splitLines = true,
     this.lineChars = defaultLineChars,
+    this.font = '',
   });
 
   /// A recording whose language code is missing from the list.
@@ -24,7 +25,8 @@ class Language {
       textScale = 1.0,
       notes = '',
       splitLines = true,
-      lineChars = lineCharsFor(code);
+      lineChars = lineCharsFor(code),
+      font = '';
 
   factory Language.fromJson(Map<String, Object?> json) {
     return Language(
@@ -39,6 +41,7 @@ class Language {
         final int chars when chars > 0 => chars,
         _ => lineCharsFor(json['code'] as String),
       },
+      font: json['font'] as String? ?? fontFor(json['code'] as String),
     );
   }
 
@@ -60,6 +63,9 @@ class Language {
   /// counting combining marks.
   final int lineChars;
 
+  /// The font family for text in this language, or empty for the app's font.
+  final String font;
+
   /// The line length subtitles are cut at, or null when they are not cut.
   int? get splitAt => splitLines ? lineChars : null;
 
@@ -73,6 +79,7 @@ class Language {
     notes: notes,
     splitLines: splitLines,
     lineChars: lineChars,
+    font: font,
   );
 
   Map<String, Object?> toJson() => {
@@ -84,6 +91,7 @@ class Language {
     'notes': notes,
     'splitLines': splitLines,
     'lineChars': lineChars,
+    'font': font,
   };
 }
 
@@ -100,6 +108,10 @@ const maxLineChars = 500;
 /// Chinese, Japanese and Korean, [defaultLineChars] for the rest.
 int lineCharsFor(String code) =>
     const {'ja', 'ko', 'zh'}.contains(code) ? 30 : defaultLineChars;
+
+/// The font [code] ships with, or empty for the app's font.
+String fontFor(String code) =>
+    defaultLanguages.where((l) => l.code == code).firstOrNull?.font ?? '';
 
 const defaultLang = 'dv';
 
@@ -174,6 +186,7 @@ const defaultLanguages = [
     script: 'Thaana',
     rtl: true,
     textScale: 1.15,
+    font: 'Faruma',
     notes:
         'This audio is in DHIVEHI (also called Maldivian, ISO code: dv), the '
         'language of the Maldives. It is NOT Sinhala (Sri Lankan).\n'
@@ -192,15 +205,33 @@ const defaultLanguages = [
     name: 'Japanese',
     script: 'Japanese (kanji + hiragana/katakana)',
     lineChars: 30,
+    font: 'Noto Sans JP',
   ),
-  Language(code: 'ko', name: 'Korean', script: 'Hangul', lineChars: 30),
-  Language(code: 'hi', name: 'Hindi', script: 'Devanagari'),
-  Language(code: 'en', name: 'English', script: 'Latin'),
-  Language(code: 'ar', name: 'Arabic', script: 'Arabic', rtl: true),
+  Language(
+    code: 'ko',
+    name: 'Korean',
+    script: 'Hangul',
+    lineChars: 30,
+    font: 'Noto Sans KR',
+  ),
+  Language(
+    code: 'hi',
+    name: 'Hindi',
+    script: 'Devanagari',
+    font: 'Noto Sans Devanagari',
+  ),
+  Language(code: 'en', name: 'English', script: 'Latin', font: 'Noto Sans'),
+  Language(
+    code: 'ar',
+    name: 'Arabic',
+    script: 'Arabic',
+    rtl: true,
+    font: 'Noto Naskh Arabic',
+  ),
 ];
 
-/// [language] with the direction, text size, notes and subtitle line
-/// settings its code ships with. A language the app does not ship gets left
+/// [language] with the direction, text size, notes, subtitle line settings
+/// and font its code ships with. A language the app does not ship gets left
 /// to right, normal size, no notes and [lineCharsFor] its code.
 Language withDefaults(Language language) {
   final shipped = defaultLanguages
@@ -215,6 +246,7 @@ Language withDefaults(Language language) {
     notes: shipped?.notes ?? '',
     splitLines: shipped?.splitLines ?? true,
     lineChars: shipped?.lineChars ?? lineCharsFor(language.code),
+    font: shipped?.font ?? '',
   );
 }
 
@@ -226,7 +258,8 @@ bool hasCustomSettings(Language language) {
       language.textScale != d.textScale ||
       language.notes.trim() != d.notes.trim() ||
       language.splitLines != d.splitLines ||
-      language.lineChars != d.lineChars;
+      language.lineChars != d.lineChars ||
+      language.font != d.font;
 }
 
 /// The languages recordings can be transcribed in, kept in a file at the

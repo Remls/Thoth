@@ -83,6 +83,7 @@ flutter:
     - assets/logos/
     - assets/fonts/BricolageGrotesque-OFL.txt
     - assets/fonts/InstrumentSans-OFL.txt
+    - assets/fonts/NotoSans-OFL.txt
 
   # To add assets to your application, add an assets section, like this:
   # assets:
@@ -114,8 +115,22 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
-  # Faruma cut down to its Thaana glyphs, so it only renders Thaana text.
   fonts:
+    # Noto Sans cut to Latin, Greek, Cyrillic and common symbols.
+    - family: Noto Sans
+      fonts:
+        - asset: assets/fonts/NotoSans-Regular.ttf
+        - asset: assets/fonts/NotoSans-Italic.ttf
+          style: italic
+        - asset: assets/fonts/NotoSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/NotoSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/NotoSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/NotoSans-BoldItalic.ttf
+          weight: 700
+          style: italic
     - family: Faruma
       fonts:
         - asset: assets/fonts/Faruma.ttf

@@ -7,12 +7,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:video_player/video_player.dart';
 
+import 'font_runs.dart';
 import 'languages.dart';
 import 'media_tools.dart';
 import 'playback.dart';
 import 'sheet.dart';
 import 'srt.dart';
 import 'trim.dart';
+import 'theme.dart';
 
 /// How far either side of a moved marker its preview plays, in
 /// milliseconds.
@@ -1189,17 +1191,19 @@ class _LineRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    text,
+                  child: Text.rich(
+                    runSpan(text, 0, latinRunsIn(text, language)),
                     textDirection: lineIsRtl(text, rtl: rtl) ? .rtl : .ltr,
                     textAlign: rtl ? .right : .left,
                     textScaler: TextScaler.linear(language.textScale),
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      height: 1.5,
-                      color: cover == LineCover.inside
-                          ? scheme.onSecondaryContainer
-                          : null,
-                    ),
+                    style: theme.textTheme.bodyLarge
+                        ?.merge(fontOf(language))
+                        .copyWith(
+                          height: 1.5,
+                          color: cover == LineCover.inside
+                              ? scheme.onSecondaryContainer
+                              : null,
+                        ),
                   ),
                 ),
               ],

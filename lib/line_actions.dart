@@ -2,6 +2,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'confirm_dialog.dart';
+import 'font_runs.dart';
 import 'languages.dart';
 import 'library.dart';
 import 'line_selection.dart';
@@ -12,6 +13,7 @@ import 'ruby.dart';
 import 'session.dart';
 import 'sheet.dart';
 import 'srt.dart';
+import 'theme.dart';
 import 'transcript_edits.dart';
 import 'transcript_view.dart';
 import 'trim.dart';
@@ -87,15 +89,16 @@ Future<void> showLineActions(
   final cues = translation == null ? session.cues : session.translatedCues;
   final line = cues[cue].items[item];
   final speaker = effectiveSpeaker(cues, session.speakerOverrides, cue, item);
-  final rtl = session.languages
-      .resolve(translation ?? session.recording!.lang)
-      .rtl;
+  final language = session.languages.resolve(
+    translation ?? session.recording!.lang,
+  );
   final result = await showSheet<_LineResult>(
     context,
     builder: (context) => _LineSheet(
       session: session,
       text: line.text,
-      rtl: lineIsRtl(line.text, rtl: rtl),
+      rtl: lineIsRtl(line.text, rtl: language.rtl),
+      language: language,
       start: cues[cue].start,
       end: cues[cue].end,
       speaker: speaker,
@@ -190,6 +193,7 @@ class _LineSheet extends StatefulWidget {
     required this.session,
     required this.text,
     required this.rtl,
+    required this.language,
     required this.start,
     required this.end,
     required this.speaker,
@@ -198,6 +202,9 @@ class _LineSheet extends StatefulWidget {
   final Session session;
   final String text;
   final bool rtl;
+
+  /// The line's language, for its font.
+  final Language language;
   final double start;
   final double end;
   final String? speaker;
@@ -278,6 +285,7 @@ class _LineSheetState extends State<_LineSheet> {
         session: session,
         text: widget.text,
         rtl: widget.rtl,
+        language: widget.language,
         start: widget.start,
         end: widget.end,
         speaker: speaker,
@@ -338,6 +346,7 @@ class _LinePreview extends StatelessWidget {
     required this.session,
     required this.text,
     required this.rtl,
+    required this.language,
     required this.start,
     required this.end,
     required this.speaker,
@@ -346,6 +355,9 @@ class _LinePreview extends StatelessWidget {
   final Session session;
   final String text;
   final bool rtl;
+
+  /// The line's language, for its font.
+  final Language language;
   final double start;
   final double end;
   final String? speaker;
@@ -388,8 +400,8 @@ class _LinePreview extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            text,
+          Text.rich(
+            languageSpan(text, language),
             maxLines: 4,
             overflow: .ellipsis,
             textDirection: rtl ? .rtl : .ltr,
@@ -498,9 +510,9 @@ Future<void> _editText(
   int item,
   String current,
 ) async {
-  final rtl = session.languages
-      .resolve(translation ?? session.recording!.lang)
-      .rtl;
+  final language = session.languages.resolve(
+    translation ?? session.recording!.lang,
+  );
   final readings = translation == null
       ? session.furiganaCues
       : session.translationFuriganaCues;
@@ -518,7 +530,8 @@ Future<void> _editText(
         autofocus: true,
         minLines: 1,
         maxLines: 8,
-        textDirection: rtl ? .rtl : .ltr,
+        textDirection: language.rtl ? .rtl : .ltr,
+        style: fontOf(language),
         decoration: InputDecoration(
           helperText: hasReadings
               ? "Saving removes this line's furigana."
@@ -907,8 +920,8 @@ class _SpeakerRow extends StatelessWidget {
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              text,
+                            child: Text.rich(
+                              languageSpan(text, language),
                               maxLines: 1,
                               overflow: .ellipsis,
                               textAlign: .left,

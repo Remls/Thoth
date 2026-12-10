@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'font_runs.dart';
 import 'languages.dart';
 import 'library_search.dart';
 import 'search.dart';
 import 'srt.dart';
+import 'theme.dart';
 
 /// A library search hit the user picked, with the query that found it.
 typedef PickedHit = ({LibraryHit hit, String query});
@@ -249,20 +251,23 @@ class _HitTile extends StatelessWidget {
     final hit = hits.first;
     final (text, start, _) = snippet(hit.text, hit.start, hits.last.end);
     final shift = start - hit.start;
-    final spans = <TextSpan>[];
+    final runs = latinRunsIn(text, language);
+    final spans = <InlineSpan>[];
     var at = 0;
     for (final h in hits) {
       spans
-        ..add(TextSpan(text: text.substring(at, h.start + shift)))
+        ..add(runSpan(text.substring(at, h.start + shift), at, runs))
         ..add(
-          TextSpan(
-            text: text.substring(h.start + shift, h.end + shift),
+          runSpan(
+            text.substring(h.start + shift, h.end + shift),
+            h.start + shift,
+            runs,
             style: const TextStyle(backgroundColor: matchColor),
           ),
         );
       at = h.end + shift;
     }
-    spans.add(TextSpan(text: text.substring(at)));
+    spans.add(runSpan(text.substring(at), at, runs));
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -283,7 +288,7 @@ class _HitTile extends StatelessWidget {
                 TextSpan(children: spans),
                 textDirection: language.rtl ? .rtl : .ltr,
                 textScaler: TextScaler.linear(language.textScale),
-                style: theme.textTheme.bodyMedium,
+                style: theme.textTheme.bodyMedium?.merge(fontOf(language)),
               ),
             ),
           ],

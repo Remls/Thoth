@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'end_card.dart';
 import 'fullscreen_video.dart';
 import 'job.dart';
+import 'font_runs.dart';
 import 'languages.dart';
 import 'library.dart';
 import 'media_tools.dart';
@@ -17,6 +18,7 @@ import 'progress_text.dart';
 import 'ruby.dart';
 import 'ruby_text.dart';
 import 'srt.dart';
+import 'theme.dart';
 import 'trim.dart';
 
 /// The width and height, in pixels, of a video made from an audio recording.
@@ -325,10 +327,7 @@ class AudioFramePainter extends CustomPainter {
     int? maxLines,
     TextDirection direction,
   ) => TextPainter(
-    text: TextSpan(
-      text: text,
-      style: style.copyWith(fontFamilyFallback: const ['Faruma']),
-    ),
+    text: TextSpan(text: text, style: appFont.merge(style)),
     textAlign: TextAlign.center,
     textDirection: direction,
     maxLines: maxLines,
@@ -433,8 +432,7 @@ class _SubtitleBlock {
       fontSize: fontSize,
       fontWeight: FontWeight.w500,
       height: 1.35,
-      fontFamilyFallback: const ['Faruma'],
-    );
+    ).merge(fontOf(language));
     final maxWidth = math.min(
       size.width - 2 * margin - fontSize * 0.6,
       scaler.scale(fontSize) * 26,
@@ -444,7 +442,7 @@ class _SubtitleBlock {
         if (line.trim().isNotEmpty) _SubtitleLine(line.trim(), style, scaler),
     ];
     for (final line in lines) {
-      line.layout(maxWidth, rtl: language?.rtl ?? false);
+      line.layout(maxWidth, language: language);
     }
   }
 
@@ -521,9 +519,10 @@ class _SubtitleLine {
   /// end of its base.
   final List<(int, int)> _ranges = [];
 
-  void layout(double maxWidth, {required bool rtl}) {
+  void layout(double maxWidth, {required Language? language}) {
     final plain = segments.map((s) => s.base).join();
-    final direction = lineIsRtl(plain, rtl: rtl)
+    final runs = latinRunsIn(plain, language);
+    final direction = lineIsRtl(plain, rtl: language?.rtl ?? false)
         ? TextDirection.rtl
         : TextDirection.ltr;
     final baseStyle = _ruby ? style.copyWith(height: rubyLineHeight) : style;
@@ -531,6 +530,7 @@ class _SubtitleLine {
     final children = <InlineSpan>[];
     final gaps = <PlaceholderDimensions>[];
     var at = 0;
+    var plainAt = 0;
     for (final segment in segments) {
       final gap = _gap(segment, baseStyle);
       void addGap() {
@@ -553,9 +553,10 @@ class _SubtitleLine {
       }
 
       if (gap > 0) addGap();
-      children.add(TextSpan(text: segment.base));
+      children.add(runSpan(segment.base, plainAt, runs));
       _ranges.add((at, at + segment.base.length));
       at += segment.base.length;
+      plainAt += segment.base.length;
       if (gap > 0) addGap();
     }
     final span = TextSpan(style: baseStyle, children: children);

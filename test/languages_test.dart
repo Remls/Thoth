@@ -14,6 +14,7 @@ import 'package:thoth/languages_screen.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/prompts.dart';
 import 'package:thoth/settings.dart';
+import 'package:thoth/theme.dart';
 
 import 'languages_fixture.dart';
 import 'settings_test.dart' show MemorySecretStore;
@@ -432,6 +433,51 @@ void main() {
     await tester.pump();
     expect(find.text('Reset to default'), findsNothing);
     expect(find.text(shipped('dv').notes), findsOneWidget);
+  });
+
+  test('each language has a font, read from older files too', () {
+    expect(
+      [for (final l in defaultLanguages) l.font],
+      [
+        'Faruma',
+        'Noto Sans JP',
+        'Noto Sans KR',
+        'Noto Sans Devanagari',
+        'Noto Sans',
+        'Noto Naskh Arabic',
+      ],
+    );
+    expect(Language.unknown('fr').font, '');
+    final old = {'code': 'dv', 'name': 'Dhivehi', 'script': 'Thaana'};
+    expect(Language.fromJson(old).font, 'Faruma');
+    expect(
+      Language.fromJson({...old, 'font': 'Noto Sans Thaana'}).font,
+      'Noto Sans Thaana',
+    );
+    expect(
+      hasCustomSettings(
+        Language.fromJson({...shipped('dv').toJson(), 'font': 'Other'}),
+      ),
+      isTrue,
+    );
+  });
+
+  test('fallback fonts start with the app font and follow the list', () {
+    expect(fontsOf(defaultLanguages), [
+      'Noto Sans',
+      'Faruma',
+      'Noto Sans JP',
+      'Noto Sans KR',
+      'Noto Sans Devanagari',
+      'Noto Naskh Arabic',
+    ]);
+    expect(
+      fontsOf([
+        const Language(code: 'fr', name: 'French', script: 'Latin'),
+        shipped('ar'),
+      ]),
+      ['Noto Sans', 'Noto Naskh Arabic'],
+    );
   });
 
   test('defaults come from the shipped entry, or plain ones', () {

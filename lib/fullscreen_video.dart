@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import 'hold_speed.dart';
+import 'font_runs.dart';
 import 'languages.dart';
 import 'pip.dart';
 import 'playback.dart';
@@ -954,12 +955,14 @@ class _SubtitleText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.titleMedium!.copyWith(
-      color: Colors.white,
-      fontSize: fontSize,
-      fontWeight: .w500,
-      height: 1.35,
-    );
+    final style = Theme.of(context).textTheme.titleMedium!
+        .merge(fontOf(language))
+        .copyWith(
+          color: Colors.white,
+          fontSize: fontSize,
+          fontWeight: .w500,
+          height: 1.35,
+        );
     final rubyStyle = style.copyWith(height: rubyLineHeight);
     final scaler = TextScaler.linear(language.textScale);
     return LayoutBuilder(
@@ -987,9 +990,14 @@ class _SubtitleText extends StatelessWidget {
     double maxWidth,
   ) {
     final ruby = hasRuby(line);
+    final runs = latinRunsIn(ruby ? stripRuby(line) : line, language);
     final span = ruby
-        ? rubySpan(line, rubyStyle, (text, _) => [TextSpan(text: text)])
-        : TextSpan(text: line, style: style);
+        ? rubySpan(
+            line,
+            rubyStyle,
+            (text, offset) => [runSpan(text, offset, runs)],
+          )
+        : runSpan(line, 0, runs, style: style);
     final direction = lineIsRtl(line, rtl: language.rtl)
         ? TextDirection.rtl
         : TextDirection.ltr;

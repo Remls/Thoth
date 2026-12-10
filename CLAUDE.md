@@ -54,7 +54,7 @@ State is plain `ChangeNotifier` objects.
 - `playbackSource` (`playback_source.dart`) checks a recording's codecs with ffprobe. A file Android cannot play gets a converted copy in its sidecar folder, made once and left out of backups and zips.
 - `Settings` wraps `SharedPreferences` and the Keystore-backed secrets.
 - `Library` (`library.dart`) is the on-disk layout. Sidecar paths go through `sidecarDir()` and `sidecarFile()`, and per-language files through `translationFile()`, `translationFuriganaFile()` and `summaryFile()`. Do not build them by hand. `metadata.json` is read and written only through `readMeta()` and `updateMeta()` (`recording_meta.dart`).
-- `LanguageList` (`languages.dart`) is the user's language list, stored in `<library>/.languages.json`. Direction, font size, prompt notes and where subtitle lines are cut come from it. Do not hardcode language checks elsewhere.
+- `LanguageList` (`languages.dart`) is the user's language list, stored in `<library>/.languages.json`. Direction, font, font size, prompt notes and where subtitle lines are cut come from it. Do not hardcode language checks elsewhere.
 - Jobs extend `Job` (`job.dart`): a status line, streamed output, cancel.
 - Pickers and action lists are bottom sheets built from `showSheet`, `SheetBody` and `SheetOption` (`sheet.dart`). Overflow menus use `MenuButton` (`menu.dart`).
 - Pure logic stays out of widgets so it can be tested with temp directories and fakes.
@@ -128,7 +128,7 @@ Transcription uploads the recording as it is when Gemini takes its format and it
 - Release builds shrink resources. A drawable that code looks up by name must be listed in `android/app/src/main/res/raw/keep.xml`, or the lookup fails only in release builds.
 - The bundled ffmpeg has no `drawtext`, libass or PNG decoder. Shared videos get their subtitles and branding drawn in Dart and piped to ffmpeg as raw frames.
 - The H.264 MediaCodec encoder can finish without an error and write no video stream. `_withEncoder` in `media_tools.dart` checks the output and retries with mpeg4. Keep both paths.
-- `assets/fonts/Faruma.ttf` is a Thaana-only subset, so Latin text does not render in it.
+- Text in a known language uses `fontOf(language)`, other text the bundled Noto Sans. Both fall back to `fallbackFonts` (`theme.dart`): Noto Sans, then each listed language's font. A style with no font family lets a fallback font draw Latin text, and after an emoji the emoji font draws spaces and digits.
 - Installing a build over a newer one fails with `INSTALL_FAILED_VERSION_DOWNGRADE`, and `flutter run` then uninstalls the app, which deletes its library.
 
 ## Emulator

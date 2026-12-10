@@ -8,10 +8,12 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import 'languages.dart';
 import 'notes.dart';
+import 'font_runs.dart';
 import 'ruby.dart';
 import 'ruby_text.dart';
 import 'search.dart';
 import 'srt.dart';
+import 'theme.dart';
 
 const _speakerColors = [
   Color(0xFFEF5350),
@@ -327,6 +329,7 @@ class _TranscriptViewState extends State<TranscriptView> {
                       active: i == active,
                       highlights: highlights[row] ?? const [],
                       textScale: language.textScale,
+                      language: language,
                       speakerNames: widget.speakerNames,
                       speakerOverrides: widget.speakerOverrides,
                       onTap: () => widget.onSeek(widget.cues[i].start),
@@ -425,27 +428,38 @@ class _RunOutline extends CustomPainter {
 typedef _Highlight = ({int? item, int start, int end, bool current});
 
 /// [text] in [style], with [highlights] marked, in order of their offsets.
-TextSpan _highlighted(
+InlineSpan _highlighted(
   String text,
   List<_Highlight> highlights,
-  TextStyle? style,
-) => highlights.isEmpty
-    ? TextSpan(text: text, style: style)
-    : TextSpan(style: style, children: _marked(text, 0, highlights));
+  TextStyle? style, {
+  List<(int, int)> runs = const [],
+}) => highlights.isEmpty
+    ? runSpan(text, 0, runs, style: style)
+    : TextSpan(style: style, children: _marked(text, 0, highlights, runs));
 
 /// Spans for [text], which starts at [offset] in its line, with the parts of
-/// [highlights] that fall within it marked.
-List<InlineSpan> _marked(String text, int offset, List<_Highlight> highlights) {
+/// [highlights] that fall within it marked and the parts inside [runs] in the
+/// app's font.
+List<InlineSpan> _marked(
+  String text,
+  int offset,
+  List<_Highlight> highlights, [
+  List<(int, int)> runs = const [],
+]) {
   final spans = <InlineSpan>[];
   var at = 0;
   for (final h in highlights) {
     final start = (h.start - offset).clamp(0, text.length);
     final end = (h.end - offset).clamp(0, text.length);
     if (end <= start || start < at) continue;
-    if (start > at) spans.add(TextSpan(text: text.substring(at, start)));
+    if (start > at) {
+      spans.add(runSpan(text.substring(at, start), offset + at, runs));
+    }
     spans.add(
-      TextSpan(
-        text: text.substring(start, end),
+      runSpan(
+        text.substring(start, end),
+        offset + start,
+        runs,
         style: TextStyle(
           backgroundColor: h.current ? currentMatchColor : matchColor,
           color: h.current ? Colors.black : null,
@@ -454,7 +468,9 @@ List<InlineSpan> _marked(String text, int offset, List<_Highlight> highlights) {
     );
     at = end;
   }
-  if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
+  if (at < text.length) {
+    spans.add(runSpan(text.substring(at), offset + at, runs));
+  }
   return spans;
 }
 
@@ -557,6 +573,7 @@ class _CueTile extends StatelessWidget {
     required this.active,
     required this.highlights,
     required this.textScale,
+    required this.language,
     required this.speakerNames,
     required this.speakerOverrides,
     required this.onTap,
@@ -575,6 +592,9 @@ class _CueTile extends StatelessWidget {
   final bool active;
   final List<_Highlight> highlights;
   final double textScale;
+
+  /// The language of the text, for its font.
+  final Language language;
   final Map<String, String> speakerNames;
   final Map<String, String> speakerOverrides;
   final VoidCallback onTap;
@@ -671,18 +691,25 @@ class _CueTile extends StatelessWidget {
     );
   }
 
-  TextSpan _lineSpan(ThemeData theme, int i, CueItem item) {
+  InlineSpan _lineSpan(ThemeData theme, int i, CueItem item) {
     final ruby = readings?[i];
-    final style = theme.textTheme.bodyLarge!.copyWith(
-      height: ruby == null ? 1.6 : rubyLineHeight,
-      color: active ? theme.colorScheme.onSecondaryContainer : null,
-    );
+    final style = theme.textTheme.bodyLarge!
+        .merge(fontOf(language))
+        .copyWith(
+          height: ruby == null ? 1.6 : rubyLineHeight,
+          color: active ? theme.colorScheme.onSecondaryContainer : null,
+        );
     final mine = [
       for (final h in highlights)
         if (h.item == i) h,
     ];
-    if (ruby == null) return _highlighted(item.text, mine, style);
-    return rubySpan(ruby, style, (text, offset) => _marked(text, offset, mine));
+    final runs = latinRunsIn(item.text, language);
+    if (ruby == null) return _highlighted(item.text, mine, style, runs: runs);
+    return rubySpan(
+      ruby,
+      style,
+      (text, offset) => _marked(text, offset, mine, runs),
+    );
   }
 
   Widget _row(ThemeData theme, int i, CueItem item, bool viewRtl) {

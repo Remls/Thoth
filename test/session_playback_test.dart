@@ -210,7 +210,8 @@ void main() {
       }
       File(p.join(dir.path, 'metadata.json')).writeAsStringSync(
         '{"lang": "ja", "speakerNames": {"1": "Host"}, '
-        '"speakerOverrides": {"0:0": "2"}}',
+        '"speakerOverrides": {"0:0": "2"}, '
+        '"nameSuggestions": {"2": {"name": "Guest"}}, "nameHintHidden": true}',
       );
       await session.open(library.describe(r.file));
       session.showTranslation('ja');
@@ -232,6 +233,8 @@ void main() {
       ]);
       expect(readMeta(library, r.file).speakerNames, {'1': 'Host'});
       expect(readMeta(library, r.file).speakerOverrides, isEmpty);
+      expect(readMeta(library, r.file).nameSuggestions, isEmpty);
+      expect(readMeta(library, r.file).nameHintHidden, isTrue);
       expect(session.recording!.lang, 'ja');
     },
   );

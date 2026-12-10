@@ -90,7 +90,9 @@ Folders are one level deep. `furigana.srt` is the transcript with readings in Ao
   "speakerNames": {"1": "Name"},
   "speakerOverrides": {"3:0": "2"},
   "notes": [{"id": "abc", "time": 12.5, "text": "…", "image": "abc.jpg"}],
-  "tracks": [{"name": "1-name", "speech": [[0, 5.2], [20, 25.75]]}]
+  "tracks": [{"name": "1-name", "speech": [[0, 5.2], [20, 25.75]]}],
+  "nameSuggestions": {"2": {"name": "Name", "confidence": "likely", "reason": "…", "time": 4}},
+  "nameHintHidden": true
 }
 ```
 
@@ -101,6 +103,8 @@ Folders are one level deep. `furigana.srt` is the transcript with readings in Ao
 - `speakerOverrides` maps `"<cue>:<line>"` to the speaker the user moved that line to.
 - `notes` are the notes in the recording, ordered by time. Pictures sit in `notes/`.
 - `tracks` are the separate recordings a mixed recording was made from: each file's name without the extension, and the `[start, end]` stretches between its silences, in seconds, ordered by start and rounded to the hundredth.
+- `nameSuggestions` maps a speaker number to the name the text model suggested (`SpeakerNamesJob`, `speaker_names.dart`): its confidence (`sure`, `likely` or `guess`), the reason, and the time of the line that shows it. Deleting the transcript clears it.
+- `nameHintHidden` is set when the user turns down the offer to suggest names for the recording.
 
 Every key is optional and empty values are left out. The file is deleted when nothing is left. Reads never throw: a missing or unparseable file, or a key of the wrong type, reads as the default, and bad map entries, bad notes, bad tracks and speech pairs, and invalid language codes are dropped. Unknown keys are kept through writes. Writes go to `.metadata.tmp.json` and are renamed into place.
 

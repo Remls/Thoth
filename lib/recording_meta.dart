@@ -21,7 +21,11 @@ const metaVersion = 1;
 ///   "speakerNames": {"1": "Name"},
 ///   "speakerOverrides": {"3:0": "2"},
 ///   "notes": [{"id": "abc", "time": 12.5, "text": "…", "image": "abc.jpg"}],
-///   "tracks": [{"name": "1-name", "speech": [[0, 5.2], [20, 25.75]]}]
+///   "tracks": [{"name": "1-name", "speech": [[0, 5.2], [20, 25.75]]}],
+///   "nameSuggestions": {
+///     "2": {"name": "Name", "confidence": "likely", "reason": "…", "time": 4}
+///   },
+///   "nameHintHidden": true
 /// }
 /// ```
 ///
@@ -37,13 +41,18 @@ const metaVersion = 1;
 ///   `name` of its file without the extension, and the `speech` between its
 ///   silences as `[start, end]` pairs in seconds, ordered by start and
 ///   written to the hundredth.
+/// - `nameSuggestions`: speaker number to the name a model suggested for it,
+///   with its `confidence` (`sure`, `likely` or `guess`), the `reason` it
+///   gave, and the `time` in seconds of the line that shows it.
+/// - `nameHintHidden`: whether the user turned down the offer to suggest
+///   names for this recording.
 ///
 /// Every key is optional, and empty values are left out. A missing file, an
 /// unparseable one, or a key of the wrong type reads as the default. A map
 /// entry that is not a string, a note without a string `id` and numeric
 /// `time`, a track without a nonempty string `name`, a speech pair that is
-/// not two numbers with the end after the start, and an invalid `lang` are
-/// dropped. Keys this app does not know are
+/// not two numbers with the end after the start, a name suggestion without
+/// a nonempty string `name`, and an invalid `lang` are dropped. Keys this app does not know are
 /// kept as they are.
 class RecordingMeta {
   const RecordingMeta({
@@ -54,6 +63,8 @@ class RecordingMeta {
     this.speakerOverrides = const {},
     this.notes = const [],
     this.tracks = const [],
+    this.nameSuggestions = const {},
+    this.nameHintHidden = false,
     this.unknown = const {},
   });
 
@@ -64,6 +75,7 @@ class RecordingMeta {
     final context = json['context'];
     final notes = json['notes'];
     final tracks = json['tracks'];
+    final suggestions = json['nameSuggestions'];
     return RecordingMeta(
       version: version is int ? max(version, metaVersion) : metaVersion,
       lang: lang is String && isValidLangCode(lang) ? lang : null,
@@ -78,6 +90,12 @@ class RecordingMeta {
         if (tracks is List)
           for (final entry in tracks) ?Track.tryParse(entry),
       ],
+      nameSuggestions: {
+        if (suggestions is Map)
+          for (final MapEntry(:key, :value) in suggestions.entries)
+            if (key is String) key: ?NameSuggestion.tryParse(value),
+      },
+      nameHintHidden: json['nameHintHidden'] == true,
       unknown: {
         for (final MapEntry(:key, :value) in json.entries)
           if (key is String && !_known.contains(key)) key: value,
@@ -93,6 +111,8 @@ class RecordingMeta {
     'speakerOverrides',
     'notes',
     'tracks',
+    'nameSuggestions',
+    'nameHintHidden',
   };
 
   final int version;
@@ -102,6 +122,8 @@ class RecordingMeta {
   final Map<String, String> speakerOverrides;
   final List<Note> notes;
   final List<Track> tracks;
+  final Map<String, NameSuggestion> nameSuggestions;
+  final bool nameHintHidden;
 
   /// Keys from the file this app does not read, with their values.
   final Map<String, Object?> unknown;
@@ -114,6 +136,8 @@ class RecordingMeta {
       speakerOverrides.isEmpty &&
       notes.isEmpty &&
       tracks.isEmpty &&
+      nameSuggestions.isEmpty &&
+      !nameHintHidden &&
       unknown.isEmpty;
 
   RecordingMeta copyWith({
@@ -123,6 +147,8 @@ class RecordingMeta {
     Map<String, String>? speakerOverrides,
     List<Note>? notes,
     List<Track>? tracks,
+    Map<String, NameSuggestion>? nameSuggestions,
+    bool? nameHintHidden,
   }) => RecordingMeta(
     version: version,
     lang: lang ?? this.lang,
@@ -131,6 +157,8 @@ class RecordingMeta {
     speakerOverrides: speakerOverrides ?? this.speakerOverrides,
     notes: notes == null ? this.notes : _sorted(notes),
     tracks: tracks ?? this.tracks,
+    nameSuggestions: nameSuggestions ?? this.nameSuggestions,
+    nameHintHidden: nameHintHidden ?? this.nameHintHidden,
     unknown: unknown,
   );
 
@@ -144,6 +172,63 @@ class RecordingMeta {
     if (notes.isNotEmpty) 'notes': [for (final note in notes) note.toJson()],
     if (tracks.isNotEmpty)
       'tracks': [for (final track in tracks) track.toJson()],
+    if (nameSuggestions.isNotEmpty)
+      'nameSuggestions': {
+        for (final MapEntry(:key, :value) in nameSuggestions.entries)
+          key: value.toJson(),
+      },
+    if (nameHintHidden) 'nameHintHidden': true,
+  };
+}
+
+/// How sure a model is of a name it suggested.
+enum Confidence {
+  sure,
+  likely,
+  guess;
+
+  /// The confidence called [name], or [guess] for any other value.
+  static Confidence parse(Object? name) =>
+      values.where((c) => c.name == name).firstOrNull ?? guess;
+}
+
+/// A name a model suggested for a speaker.
+class NameSuggestion {
+  const NameSuggestion({
+    required this.name,
+    this.confidence = Confidence.guess,
+    this.reason = '',
+    this.time,
+  });
+
+  /// The suggestion [json] describes, or null when it lacks a nonempty
+  /// string `name`.
+  static NameSuggestion? tryParse(Object? json) {
+    if (json is! Map) return null;
+    final name = json['name'];
+    final reason = json['reason'];
+    final time = json['time'];
+    if (name is! String || name.trim().isEmpty) return null;
+    return NameSuggestion(
+      name: name.trim(),
+      confidence: Confidence.parse(json['confidence']),
+      reason: reason is String ? reason.trim() : '',
+      time: time is num && time >= 0 ? time.toDouble() : null,
+    );
+  }
+
+  final String name;
+  final Confidence confidence;
+  final String reason;
+
+  /// When the line that shows the name starts, in seconds.
+  final double? time;
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'confidence': confidence.name,
+    if (reason.isNotEmpty) 'reason': reason,
+    if (time case final t?) 'time': _rounded(t),
   };
 }
 

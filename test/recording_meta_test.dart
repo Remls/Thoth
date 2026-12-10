@@ -94,6 +94,45 @@ void main() {
     expect(meta.unknown, isEmpty);
   });
 
+  test('name suggestions round-trip and bad ones are dropped', () {
+    writeRaw({
+      'nameSuggestions': {
+        '1': {
+          'name': ' A ',
+          'confidence': 'sure',
+          'reason': 'r',
+          'time': 4.256,
+        },
+        '2': {'name': 'B', 'confidence': 'odd'},
+        '3': {'name': ''},
+        '4': 'C',
+      },
+      'nameHintHidden': true,
+    });
+    final meta = read();
+    expect(meta.nameSuggestions.keys, ['1', '2']);
+    expect(meta.nameSuggestions['1']!.name, 'A');
+    expect(meta.nameSuggestions['1']!.confidence, Confidence.sure);
+    expect(meta.nameSuggestions['2']!.confidence, Confidence.guess);
+    expect(meta.nameSuggestions['2']!.time, isNull);
+    expect(meta.nameHintHidden, isTrue);
+
+    updateMeta(library, recording, (m) => m);
+    final json = jsonDecode(metaFile().readAsStringSync()) as Map;
+    expect(json['nameSuggestions'], {
+      '1': {'name': 'A', 'confidence': 'sure', 'reason': 'r', 'time': 4.26},
+      '2': {'name': 'B', 'confidence': 'guess'},
+    });
+    expect(json['nameHintHidden'], isTrue);
+
+    updateMeta(
+      library,
+      recording,
+      (m) => m.copyWith(nameSuggestions: {}, nameHintHidden: false),
+    );
+    expect(metaFile().existsSync(), isFalse);
+  });
+
   test('keys of the wrong type read as their defaults', () {
     writeRaw({
       'version': 'one',

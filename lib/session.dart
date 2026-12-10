@@ -457,7 +457,11 @@ class Session extends ChangeNotifier {
       if (f.existsSync()) f.deleteSync();
     }
     if (kind == JobKind.transcribe) {
-      updateMeta(library, file, (m) => m.copyWith(speakerOverrides: {}));
+      updateMeta(
+        library,
+        file,
+        (m) => m.copyWith(speakerOverrides: {}, nameSuggestions: {}),
+      );
     }
     _jobs.remove((kind, open.relPath, lang));
     recording = library.describe(file);

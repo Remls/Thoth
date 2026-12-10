@@ -308,3 +308,24 @@ String summaryPromptFor({
 String folderFlatPromptFor({required bool notes}) => notes
     ? _withContext(folderFlatPrompt, 'Translations follow.\n', _notesParagraph)
     : folderFlatPrompt;
+
+const speakerNamesPrompt =
+    '''You are identifying the speakers in a recording transcript.
+Each line starts with its time in square brackets, then a speaker label when it has one, like "[1:05] Speaker 2: text". Before the transcript, the input lists the speakers to name and any names already known.
+
+For each speaker to name, find what the transcript shows about who they are:
+- A name others call them, or one they give for themselves.
+- When no name is heard, a short role the transcript makes clear, like "Teacher" or "Interviewer".
+Leave out a speaker the transcript shows nothing about.
+
+Rate each suggestion:
+- "sure": the transcript plainly shows the name belongs to this speaker.
+- "likely": the name fits but is not plainly shown, such as a name said just before the speaker answers.
+- "guess": a role, or a name with little support.
+
+Write each name the way it is usually spelled in English text. Give the reason in one short English sentence about the line it rests on.
+
+Reply with JSON only, without code fences:
+{"speakers": [{"speaker": "2", "name": "…", "confidence": "likely", "reason": "…", "time": "1:05"}]}
+"time" is the time of the line that shows the name, copied from its brackets. Reply {"speakers": []} when there is nothing to suggest.
+''';

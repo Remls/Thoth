@@ -17,6 +17,14 @@ void main() {
     expect(invertedLines(cues, {(0, 0), (1, 1)}), {(1, 0), (2, 0)});
   });
 
+  test('first lines follow overrides', () {
+    expect(firstSpeakerLines(cues, const {}), {'1': (0, 0), '2': (1, 0)});
+    expect(firstSpeakerLines(cues, const {'0:0': '2'}), {
+      '2': (0, 0),
+      '1': (1, 1),
+    });
+  });
+
   test('same speaker follows overrides', () {
     expect(sameSpeakerLines(cues, const {}, {(1, 0)}), {(1, 0), (2, 0)});
     expect(sameSpeakerLines(cues, const {'2:0': '1'}, {(0, 0)}), {

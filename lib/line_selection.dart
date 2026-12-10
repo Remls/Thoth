@@ -25,6 +25,15 @@ String? speakerOfLine(
   return overrides['$c:$i'] ?? cues[c].items[i].speaker;
 }
 
+/// The first line each speaker says in [cues], after [overrides].
+Map<String, LineRef> firstSpeakerLines(
+  List<Cue> cues,
+  Map<String, String> overrides,
+) => {
+  for (final line in allLines(cues).reversed)
+    ?speakerOfLine(cues, overrides, line): line,
+};
+
 /// Every line of [cues] said by a speaker of a line in [selected].
 Set<LineRef> sameSpeakerLines(
   List<Cue> cues,

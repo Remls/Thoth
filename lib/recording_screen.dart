@@ -921,7 +921,11 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
         if (tab == _Tab.transcript)
           IconButton(
             tooltip: 'Speakers',
-            onPressed: () => showSpeakersSheet(context, _session),
+            onPressed: () => showSpeakersSheet(
+              context,
+              _session,
+              onSelect: (lines) => setState(() => _selection = lines),
+            ),
             icon: const Icon(Symbols.record_voice_over),
           ),
         IconButton(

@@ -18,6 +18,7 @@ void main() {
   late Directory root;
   late Library library;
   late Session session;
+  late FakePlayback player;
 
   setUp(() async {
     root = Directory.systemTemp.createTempSync('speakers_sheet_test');
@@ -29,14 +30,15 @@ void main() {
       prefs,
       await Settings.load(prefs, MemorySecretStore()),
       FakeMediaTools(),
-      player: FakePlayback(),
+      player: player = FakePlayback(),
     );
     final file = File(p.join(root.path, 'call.m4a'))..writeAsStringSync('x');
     library.sidecarFile(file, Sidecar.transcriptSrt)
       ..parent.createSync(recursive: true)
       ..writeAsStringSync(
         '1\n00:00:00,000 --> 00:00:10,000\nSpeaker 1: hi\n\n'
-        '2\n00:00:10,000 --> 00:00:20,000\nSpeaker 2: hello\n',
+        '2\n00:00:10,000 --> 00:00:20,000\nSpeaker 2: hello\n\n'
+        '3\n00:01:15,000 --> 00:01:20,000\nSpeaker 2: again\n',
       );
     updateMeta(
       library,
@@ -54,14 +56,19 @@ void main() {
 
   tearDown(() => root.deleteSync(recursive: true));
 
-  testWidgets('the Speakers sheet suggests track names and uses them', (
-    tester,
-  ) async {
+  Set<(int, int)>? selected;
+
+  Future<void> openSheet(WidgetTester tester) async {
+    selected = null;
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () => showSpeakersSheet(context, session),
+            onPressed: () => showSpeakersSheet(
+              context,
+              session,
+              onSelect: (lines) => selected = lines,
+            ),
             child: const Text('open'),
           ),
         ),
@@ -69,10 +76,54 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
+  }
 
-    expect(find.text('1 line, sounds like alice'), findsOneWidget);
+  testWidgets('each speaker shows their count and first line', (tester) async {
+    await openSheet(tester);
+
+    expect(find.text('Speaker 1'), findsOneWidget);
     expect(find.text('1 line'), findsOneWidget);
+    expect(find.text('hi'), findsOneWidget);
+    expect(find.text('Host'), findsOneWidget);
+    expect(find.text('2 lines'), findsOneWidget);
+    expect(find.text('0:10'), findsOneWidget);
+    expect(find.text('hello'), findsOneWidget);
+    expect(find.text('again'), findsNothing);
+  });
 
+  testWidgets('tapping a speaker plays from their first line', (tester) async {
+    await openSheet(tester);
+    await tester.tap(find.text('hello'));
+    await tester.pumpAndSettle();
+
+    expect(player.position, const Duration(seconds: 10));
+    expect(player.playing, isTrue);
+    expect(find.text('Speakers'), findsNothing);
+  });
+
+  testWidgets('the menu selects all of a speaker\'s lines', (tester) async {
+    await openSheet(tester);
+    await tester.tap(find.byTooltip('Speaker actions').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select all 2 lines'));
+    await tester.pumpAndSettle();
+
+    expect(selected, {(1, 0), (2, 0)});
+    expect(find.text('Speakers'), findsNothing);
+  });
+
+  testWidgets('the menu renames a speaker', (tester) async {
+    await openSheet(tester);
+    await tester.tap(find.byTooltip('Speaker actions').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rename Speaker 1'), findsOneWidget);
+  });
+
+  testWidgets('the Speakers sheet uses track names', (tester) async {
+    await openSheet(tester);
     await tester.tap(find.text('Use track names'));
     await tester.pumpAndSettle();
 

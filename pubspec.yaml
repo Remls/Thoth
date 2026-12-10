@@ -78,6 +78,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/google_fonts.json
     - assets/languages.json
     - assets/audio/end_card.opus
     - assets/logos/

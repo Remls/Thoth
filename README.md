@@ -31,10 +31,12 @@ Download the APK from the [latest release](https://github.com/Remls/Thoth/releas
   - See [demo video](https://youtu.be/nphvimXPy2I) of 45+ minute documentary handled with no additional tweaking
 - Built with support for right-to-left languages
 - Built with support for furigana (Japanese)
+- Customizable font for each language
 - Built-in audio and video player
   - Fullscreen, subtitles, playback speed, picture-in-picture, background playback
 - Notes (with photos) inline in a transcript
 - Line editing, speaker renaming, splitting and combining recordings
+- Speaker names suggested from the transcript
 - Search within a recording or across your library
 - Import, sharing, and backup to one zip
 - Shareable videos with the subtitles burned in
@@ -100,7 +102,7 @@ In Settings, under AI models, add a Gemini API key. To translate and summarize w
 
 ## Data
 
-Recordings are uploaded to Google's Gemini API for transcription, and the app deletes the upload when the job ends. Each recording's file name and context note go with it. Transcripts, translations and note photos go to Gemini, Claude or ChatGPT for translation and summaries. Looking up a language sends its name to Gemini.
+Recordings are uploaded to Google's Gemini API for transcription, and the app deletes the upload when the job ends. Each recording's file name and context note go with it. Transcripts, translations and note photos go to Gemini, Claude or ChatGPT for translation and summaries, and transcripts go to them for speaker name suggestions. Looking up a language sends its name to Gemini. Language fonts and their previews download from Google Fonts.
 
 The library lives in the app's private storage and is deleted on uninstall. Backup and restore in Settings saves it as one zip, and merges a zip into the library or replaces the library with it.
 

@@ -2,10 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:thoth/font_store.dart';
 import 'package:thoth/job_panel.dart';
 import 'package:thoth/language_editor.dart';
 import 'package:thoth/language_lookup.dart';
@@ -288,6 +291,36 @@ void main() {
     expect(find.text('Edit language'), findsOneWidget);
   });
 
+  testWidgets('the list shows each font and a failed download', (tester) async {
+    final dir = Directory(p.join(root.path, 'fonts'));
+    final fonts = FontStore(
+      dir: dir,
+      client: () => MockClient((_) async => http.Response('', 503)),
+    );
+    final list = LanguageList(root);
+    await fonts.ready('Noto Sans JP');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LanguagesScreen(
+          languages: list,
+          lookup: LanguageLookup(
+            catalog: Future.value(LanguageCatalog([])),
+            askGemini: (_) => throw const LookupException('offline'),
+          ),
+          library: Library(Directory(p.join(root.path, 'lib'))..createSync()),
+          settings: await settingsWith(),
+          fonts: fonts,
+        ),
+      ),
+    );
+    expect(find.textContaining('Thaana, Faruma'), findsOneWidget);
+    expect(
+      find.textContaining('Noto Sans JP\nFont not downloaded'),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Download font again'), findsOneWidget);
+  });
+
   testWidgets('languages with changed settings can be reset', (tester) async {
     final list = LanguageList(root)
       ..put(shipped('dv').withNotes('Custom'))
@@ -304,6 +337,7 @@ void main() {
           ),
           library: library,
           settings: await settingsWith(),
+          fonts: FontStore(),
         ),
       ),
     );
@@ -311,6 +345,8 @@ void main() {
     expect(reset, findsNWidgets(3));
 
     Future<void> resetFirst(String title) async {
+      await tester.ensureVisible(reset.first);
+      await tester.pumpAndSettle();
       await tester.tap(reset.first);
       await tester.pumpAndSettle();
       expect(find.text(title), findsOneWidget);
@@ -378,6 +414,7 @@ void main() {
           ),
           library: Library(Directory(p.join(root.path, 'lib'))..createSync()),
           settings: await settingsWith(translate: 'ja'),
+          fonts: FontStore(),
         ),
       ),
     );

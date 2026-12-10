@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'library_screen.dart';
+import 'font_store.dart';
 import 'job_keeper.dart';
 import 'library.dart';
 import 'media_session.dart';
@@ -50,6 +51,11 @@ Future<void> main() async {
     prefs,
     settings,
     FfmpegMediaTools(),
+    fonts: FontStore(
+      dir: Directory(
+        p.join((await getApplicationSupportDirectory()).path, 'fonts'),
+      ),
+    ),
     player: MediaSessionPlayback(
       audioPlayback: JustAudioPlayback(),
       videoPlayback: VideoPlayback(),
@@ -58,6 +64,9 @@ Future<void> main() async {
           videoExts.contains(p.extension(file.path).toLowerCase()),
     ),
   );
+  void fetchFonts() => session.fonts.fetch(fontsOf(session.languages.all));
+  session.languages.addListener(fetchFonts);
+  fetchFonts();
   const updater = AndroidUpdateInstaller();
   appUpdates = UpdateWatcher(
     settings: settings,
@@ -90,6 +99,7 @@ Future<void> main() async {
     MaterialPageRoute<void>(builder: (_) => AboutScreen(settings: settings)),
   );
   Future<void> resumed() async {
+    fetchFonts();
     if (await updater.takeOpen()) openAbout();
     await appUpdates.checkIfDue();
   }

@@ -9,8 +9,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'end_card.dart';
 import 'fullscreen_video.dart';
-import 'job.dart';
 import 'font_runs.dart';
+import 'font_store.dart';
+import 'job.dart';
 import 'languages.dart';
 import 'library.dart';
 import 'media_tools.dart';
@@ -722,6 +723,22 @@ mixin MakesVideo on Job {
 
   /// How large the video's subtitles are.
   SubtitleSize get subtitleSize;
+
+  /// The downloaded fonts, or null to use only the bundled ones.
+  FontStore? get fonts;
+
+  /// Waits for [language]'s font to load, if it is downloading or not
+  /// downloaded yet.
+  Future<void> waitForFont(Language? language) async {
+    final fonts = this.fonts;
+    if (fonts == null || language == null || language.font.isEmpty) return;
+    if (fonts.stateOf(language.font)
+        case FontState.bundled || FontState.ready) {
+      return;
+    }
+    setStatus('Waiting for the ${language.name} font');
+    await fonts.ready(language.font);
+  }
 }
 
 /// Frames a second in a video made from an audio recording.
@@ -798,6 +815,7 @@ class AudioVideoJob extends Job with MakesVideo {
     this.watermark = Watermark.full,
     this.trim,
     this.subtitleSize = SubtitleSize.medium,
+    this.fonts,
   });
 
   final Library library;
@@ -824,6 +842,9 @@ class AudioVideoJob extends Job with MakesVideo {
 
   @override
   final SubtitleSize subtitleSize;
+
+  @override
+  final FontStore? fonts;
 
   @override
   Future<void> perform() async {
@@ -854,6 +875,8 @@ class AudioVideoJob extends Job with MakesVideo {
     final language = track == null
         ? null
         : languages.resolve(track.lang ?? recording.lang);
+    await waitForFont(language);
+    if (cancelled) throw const JobFailure('cancelled');
     final cues = _cues(library, recording, subtitles, readings, trim, splitAt);
     final total = (duration * videoFps).ceil();
     final spans = penSpans(cues);
@@ -1090,6 +1113,7 @@ class VideoSubtitlesJob extends Job with MakesVideo {
     this.watermark = Watermark.full,
     this.trim,
     this.subtitleSize = SubtitleSize.medium,
+    this.fonts,
   });
 
   final Library library;
@@ -1120,6 +1144,9 @@ class VideoSubtitlesJob extends Job with MakesVideo {
   final SubtitleSize subtitleSize;
 
   @override
+  final FontStore? fonts;
+
+  @override
   Future<void> perform() async {
     var cancelled = false;
     onCancel = () {
@@ -1141,6 +1168,8 @@ class VideoSubtitlesJob extends Job with MakesVideo {
     final height = _even(shown.height * scale);
     final track = subtitles;
     final language = languages.resolve(track?.lang ?? recording.lang);
+    if (track != null) await waitForFont(language);
+    if (cancelled) throw const JobFailure('cancelled');
     final cues = _cues(library, recording, subtitles, readings, trim, splitAt);
     final frame = Size(width.toDouble(), height.toDouble());
     var reach = 0.0;

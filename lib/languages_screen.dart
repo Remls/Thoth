@@ -2,6 +2,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'confirm_dialog.dart';
+import 'font_store.dart';
 import 'language_editor.dart';
 import 'language_lookup.dart';
 import 'languages.dart';
@@ -29,12 +30,14 @@ class LanguagesScreen extends StatelessWidget {
     required this.lookup,
     required this.library,
     required this.settings,
+    required this.fonts,
   });
 
   final LanguageList languages;
   final LanguageLookup lookup;
   final Library library;
   final Settings settings;
+  final FontStore fonts;
 
   List<String> _lockReasons(Language language) => lockReasons(
     language,
@@ -101,6 +104,38 @@ class LanguagesScreen extends StatelessWidget {
     if (reset) languages.put(withDefaults(language));
   }
 
+  /// [language]'s script and font, and how its font's download stands.
+  Widget _subtitle(BuildContext context, Language language) {
+    final scheme = Theme.of(context).colorScheme;
+    final font = language.font;
+    final status = switch (fonts.stateOf(font)) {
+      FontState.downloading => (
+        switch (fonts.progressOf(font)) {
+          (final got, final total) when total >= got && total > 0 =>
+            'Downloading font, ${_mb(got)} of ${_mb(total)} MB',
+          _ => 'Downloading font',
+        },
+        scheme.primary,
+      ),
+      FontState.failed => ('Font not downloaded', scheme.error),
+      _ => null,
+    };
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: [language.script, if (font.isNotEmpty) font].join(', '),
+          ),
+          if (status case (final text, final color))
+            TextSpan(
+              text: '\n$text',
+              style: TextStyle(color: color),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -111,7 +146,7 @@ class LanguagesScreen extends StatelessWidget {
         label: const Text('Add language'),
       ),
       body: ListenableBuilder(
-        listenable: Listenable.merge([languages, settings]),
+        listenable: Listenable.merge([languages, settings, fonts]),
         builder: (context, _) {
           final pinned = {
             for (final l in languages.all)
@@ -130,7 +165,7 @@ class LanguagesScreen extends StatelessWidget {
                 ListTile(
                   leading: _CodeBadge(language),
                   title: Text(language.name),
-                  subtitle: Text(language.script),
+                  subtitle: _subtitle(context, language),
                   onTap: () => showLanguageEditor(
                     context,
                     languages,
@@ -140,6 +175,12 @@ class LanguagesScreen extends StatelessWidget {
                   trailing: Row(
                     mainAxisSize: .min,
                     children: [
+                      if (fonts.stateOf(language.font) == FontState.failed)
+                        IconButton(
+                          tooltip: 'Download font again',
+                          icon: const Icon(Symbols.refresh),
+                          onPressed: () => fonts.fetch([language.font]),
+                        ),
                       if (hasCustomSettings(language))
                         IconButton(
                           tooltip: 'Reset to default',
@@ -232,3 +273,6 @@ class _CodeBadge extends StatelessWidget {
     );
   }
 }
+
+/// [bytes] in whole megabytes, at least 1.
+String _mb(int bytes) => '${(bytes / 1000000).round().clamp(1, 1 << 20)}';

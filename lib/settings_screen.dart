@@ -103,6 +103,7 @@ class SettingsScreen extends StatelessWidget {
                       lookup: session.languageLookup,
                       library: session.library,
                       settings: session.settings,
+                      fonts: session.fonts,
                     ),
                   ),
                 ),

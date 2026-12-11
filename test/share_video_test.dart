@@ -403,4 +403,11 @@ void main() {
     expect(job.moment.value?.source, closeTo(1.5, 1e-9));
     expect(job.moment.value?.frame, isNull);
   });
+
+  test('the corner logo follows the shorter side', () {
+    expect(cornerLogoSize(200, 112.5), (size: 112.5 * 0.11, margin: 4.5));
+    expect(cornerLogoSize(112.5, 200), cornerLogoSize(200, 112.5));
+    expect(cornerLogoBox(1080, 1920), (size: 118, margin: 42));
+    expect(cornerLogoBox(1920, 1080), cornerLogoBox(1080, 1920));
+  });
 }

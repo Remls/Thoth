@@ -290,10 +290,12 @@ class _SharePreviewState extends State<SharePreview>
     final video = _video;
     const height = 200.0;
     final aspect = video?.value.aspectRatio ?? 16 / 9;
+    final width = (height * aspect).clamp(100.0, 340.0);
+    final logo = cornerLogoSize(width, height);
     return ClipRRect(
       borderRadius: radius,
       child: SizedBox(
-        width: (height * aspect).clamp(100.0, 340.0),
+        width: width,
         height: height,
         child: CustomPaint(
           foregroundPainter: SubtitlePainter(
@@ -324,10 +326,10 @@ class _SharePreviewState extends State<SharePreview>
               ),
               if (widget.watermark != Watermark.none)
                 Positioned(
-                  left: height * 0.04,
-                  top: height * 0.04,
+                  left: logo.margin,
+                  top: logo.margin,
                   child: SizedBox.square(
-                    dimension: height * 0.11,
+                    dimension: logo.size,
                     child: CustomPaint(
                       painter: CornerLogoPainter(
                         colors: darkVariant(theme.colorScheme),

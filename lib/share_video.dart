@@ -1694,11 +1694,17 @@ TextStyle brandAddressStyle(Color color, double size) => TextStyle(
 TextStyle brandCreditStyle(ColorScheme colors, double size) =>
     brandAddressStyle(colors.onSurfaceVariant.withValues(alpha: 0.6), size);
 
-/// The size of the logo in the corner of a video [width] by [height]
-/// pixels, and its distance from the top and left edges, in pixels.
-({int size, int margin}) cornerLogoBox(int width, int height) {
+/// The size of the logo in the corner of a picture [width] by [height],
+/// and its distance from the top and left edges, in the same units.
+({double size, double margin}) cornerLogoSize(double width, double height) {
   final shorter = math.min(width, height);
-  return (size: _even(shorter * 0.11), margin: _even(shorter * 0.04));
+  return (size: shorter * 0.11, margin: shorter * 0.04);
+}
+
+/// [cornerLogoSize] for a video [width] by [height] pixels, in even pixels.
+({int size, int margin}) cornerLogoBox(int width, int height) {
+  final box = cornerLogoSize(width.toDouble(), height.toDouble());
+  return (size: _even(box.size), margin: _even(box.margin));
 }
 
 /// The app's logo for the corner of a video: its mark on a circle in the

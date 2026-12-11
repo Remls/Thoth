@@ -59,6 +59,18 @@ android {
             if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
         }
     }
+
+    // yt-dlp's Python and FFmpeg run as executables from the native library folder.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+}
+
+dependencies {
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 }
 
 kotlin {

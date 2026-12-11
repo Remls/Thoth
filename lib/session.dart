@@ -35,6 +35,7 @@ import 'text_jobs.dart';
 import 'transcript_edits.dart';
 import 'trim.dart';
 import 'transcription_job.dart';
+import 'video_downloader.dart';
 
 const playbackSpeeds = [0.5, 1.0, 1.25, 1.5, 2.0];
 
@@ -71,8 +72,10 @@ class Session extends ChangeNotifier {
     Playback? player,
     this.httpClient = http.Client.new,
     FontStore? fonts,
+    VideoDownloader? downloader,
   }) : player = player ?? JustAudioPlayback(),
-       fonts = fonts ?? FontStore() {
+       fonts = fonts ?? FontStore(),
+       downloader = downloader ?? AndroidVideoDownloader() {
     _positionSub = this.player.positionStream.listen(_onPosition);
     _completedSub = this.player.completed.listen((_) {
       this.player.pause();
@@ -90,6 +93,9 @@ class Session extends ChangeNotifier {
 
   /// The downloaded fonts of the listed languages.
   final FontStore fonts;
+
+  /// Downloads videos from links.
+  final VideoDownloader downloader;
 
   /// Makes the HTTP clients for talking to Craig.
   final http.Client Function() httpClient;

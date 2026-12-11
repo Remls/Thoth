@@ -29,6 +29,7 @@ import 'temporary_files.dart';
 import 'theme.dart';
 import 'trash_screen.dart';
 import 'updates.dart';
+import 'video_downloader.dart';
 import 'video_export.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -232,8 +233,13 @@ class SettingsScreen extends StatelessWidget {
                     title: 'About',
                     value: version.hasData ? 'Version ${version.data}' : null,
                     page: true,
-                    onTap: () =>
-                        _push(context, AboutScreen(settings: session.settings)),
+                    onTap: () => _push(
+                      context,
+                      AboutScreen(
+                        settings: session.settings,
+                        downloader: session.downloader,
+                      ),
+                    ),
                   ),
                 ),
               ]),
@@ -542,9 +548,14 @@ class _ModelSheetState extends State<_ModelSheet> {
 /// The app's version, a check for a newer release, its licenses, and who
 /// made it.
 class AboutScreen extends StatefulWidget {
-  const AboutScreen({super.key, required this.settings});
+  const AboutScreen({
+    super.key,
+    required this.settings,
+    required this.downloader,
+  });
 
   final Settings settings;
+  final VideoDownloader downloader;
 
   @override
   State<AboutScreen> createState() => _AboutScreenState();
@@ -557,6 +568,10 @@ class _AboutScreenState extends State<AboutScreen> {
   String? _failure;
   String? _version;
 
+  /// The version of yt-dlp in use, once known.
+  String? _ytdlp;
+  bool _updatingYtdlp = false;
+
   @override
   void initState() {
     super.initState();
@@ -564,6 +579,26 @@ class _AboutScreenState extends State<AboutScreen> {
       if (mounted) setState(() => _version = v);
     });
     if (appUpdates.available != null && _latest == null) _check();
+    widget.downloader.version().then((v) {
+      if (mounted) setState(() => _ytdlp = v);
+    }, onError: (_) {});
+  }
+
+  Future<void> _updateYtdlp() async {
+    setState(() => _updatingYtdlp = true);
+    try {
+      final updated = await widget.downloader.update();
+      if (updated == null) {
+        showNotice('yt-dlp is up to date');
+      } else {
+        if (mounted) setState(() => _ytdlp = updated);
+        showNotice('Updated to yt-dlp $updated');
+      }
+    } on DownloadFailure catch (e) {
+      showFailure('Could not update yt-dlp', detail: e.message);
+    } finally {
+      if (mounted) setState(() => _updatingYtdlp = false);
+    }
   }
 
   Future<void> _check() async {
@@ -783,6 +818,22 @@ class _AboutScreenState extends State<AboutScreen> {
                     )
                   : null,
               onTap: _checking ? () {} : _check,
+            ),
+            _Row(
+              icon: Symbols.download,
+              title: 'Video downloader',
+              value: switch (_ytdlp) {
+                null => null,
+                final v when _updatingYtdlp => 'Updating yt-dlp $v',
+                final v => 'yt-dlp $v',
+              },
+              trailing: _updatingYtdlp
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : null,
+              onTap: _updatingYtdlp ? () {} : _updateYtdlp,
             ),
             _Row(
               icon: Symbols.description,

@@ -42,7 +42,6 @@ Flutter 3.50, Dart 3.14.
 
 - Material comes from `package:material_ui/material_ui.dart`.
 - Dot shorthands are used throughout (`.center`, `.rtl`).
-- A `SnackBar` with an action needs `persist: false` to auto-dismiss. Every snackbar passes it.
 
 ## Architecture
 
@@ -57,6 +56,7 @@ State is plain `ChangeNotifier` objects.
 - `LanguageList` (`languages.dart`) is the user's language list, stored in `<library>/.languages.json`. Direction, font, font size, prompt notes and where subtitle lines are cut come from it. Do not hardcode language checks elsewhere.
 - Jobs extend `Job` (`job.dart`): a status line, streamed output, cancel.
 - Pickers and action lists are bottom sheets built from `showSheet`, `SheetBody` and `SheetOption` (`sheet.dart`). Overflow menus use `MenuButton` (`menu.dart`).
+- Messages are notices (`notice.dart`), not snackbars: `showNotice()` and `showFailure()` put a card over the top of the screen through the `NoticeHost` around the app, clear of the controls at the bottom. A notice leaves after `noticeDuration`. A failure stays until it is dismissed.
 - Pure logic stays out of widgets so it can be tested with temp directories and fakes.
 - `MainActivity.kt` extends `AudioServiceActivity` and hosts the share, save-as, job service and PiP channels.
 

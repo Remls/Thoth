@@ -39,6 +39,7 @@ import 'updates.dart';
 import 'video_panel.dart';
 import 'transcription_job.dart';
 import 'menu.dart';
+import 'notice.dart';
 
 enum _Tab {
   transcript('Transcript', 'transcript', JobKind.transcribe),
@@ -754,16 +755,12 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
       ),
       _Tab.summary => _session.startSummary(recording, target),
     };
-    final messenger = ScaffoldMessenger.of(context);
     if (problem != null) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(problem),
-          persist: false,
-          action: problem == Session.busyMessage
-              ? null
-              : SnackBarAction(label: 'Settings', onPressed: _openSettings),
-        ),
+      showNotice(
+        problem,
+        action: problem == Session.busyMessage
+            ? null
+            : (label: 'Settings', onPressed: _openSettings),
       );
       return;
     }
@@ -779,16 +776,12 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
           job.state != JobState.done) {
         if (_shownLang(tab) == target) _show(tab, previous);
         if (job.state == JobState.failed) {
-          messenger.showSnackBar(
-            SnackBar(content: Text('${tab.label} failed: ${job.error}')),
-          );
+          showFailure('${tab.label} failed', detail: job.error);
         }
         return;
       }
       if (job.state == JobState.failed && hadContent) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('${tab.label} failed: ${job.error}')),
-        );
+        showFailure('${tab.label} failed', detail: job.error);
       }
     }
 

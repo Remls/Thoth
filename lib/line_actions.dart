@@ -10,6 +10,7 @@ import 'line_selection.dart';
 import 'media_tools.dart';
 import 'menu.dart';
 import 'note_editor.dart';
+import 'notice.dart';
 import 'recording_meta.dart';
 import 'ruby.dart';
 import 'session.dart';
@@ -21,12 +22,6 @@ import 'transcript_edits.dart';
 import 'transcript_view.dart';
 import 'trim.dart';
 import 'trim_screen.dart';
-
-void _showMessage(BuildContext context, String text) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), persist: false));
-}
 
 int _ms(double seconds) => (seconds * 1000).round();
 
@@ -40,13 +35,13 @@ void _edit(
   void Function(TranscriptEditor editor) change,
 ) {
   if (session.recordingBusy(session.recording!.relPath)) {
-    _showMessage(context, 'Wait for the running job to finish');
+    showNotice('Wait for the running job to finish');
     return;
   }
   try {
     session.edit(change);
   } on LibraryException catch (e) {
-    _showMessage(context, e.message);
+    showNotice(e.message);
   }
 }
 
@@ -642,21 +637,17 @@ String confidenceLabel(Confidence confidence) => switch (confidence) {
 /// Starts asking a model for names for the open recording's unnamed
 /// speakers, with a message when it cannot start, fails or finds none.
 void suggestSpeakerNames(BuildContext context, Session session) {
-  final messenger = ScaffoldMessenger.of(context);
-  void show(String text) => messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), persist: false));
   final problem = session.startNameSuggestions();
-  if (problem != null) return show(problem);
+  if (problem != null) return showNotice(problem);
   final job = session.jobFor(JobKind.speakerNames, session.recording!.relPath);
   if (job is! SpeakerNamesJob) return;
   void ended() {
     if (job.state == JobState.running) return;
     job.removeListener(ended);
     if (job.state == JobState.failed) {
-      show('Could not suggest names: ${job.error}');
+      showFailure('Could not suggest names', detail: job.error);
     } else if (job.state == JobState.done && job.found.isEmpty) {
-      show('No names found');
+      showNotice('No names found');
     }
   }
 
@@ -668,25 +659,19 @@ void suggestSpeakerNames(BuildContext context, Session session) {
 void declineNameHint(BuildContext context, Session session) {
   session.hideNameHint();
   final color = Theme.of(context).colorScheme.onInverseSurface;
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        persist: false,
-        content: Text.rich(
-          TextSpan(
-            children: [
-              const TextSpan(text: 'Suggest names later from the '),
-              WidgetSpan(
-                alignment: .middle,
-                child: Icon(Symbols.record_voice_over, size: 18, color: color),
-              ),
-              const TextSpan(text: ' Speakers section'),
-            ],
-          ),
+  showNotice(
+    'Suggest names later from the Speakers section',
+    rich: TextSpan(
+      children: [
+        const TextSpan(text: 'Suggest names later from the '),
+        WidgetSpan(
+          alignment: .middle,
+          child: Icon(Symbols.record_voice_over, size: 18, color: color),
         ),
-      ),
-    );
+        const TextSpan(text: ' Speakers section'),
+      ],
+    ),
+  );
 }
 
 /// The names a model suggested for the open recording's speakers, to tick
@@ -736,10 +721,7 @@ Future<void> reviewNameSuggestions(BuildContext context, Session session) {
                             if (session.recordingBusy(
                               session.recording!.relPath,
                             )) {
-                              _showMessage(
-                                context,
-                                'Wait for the running job to finish',
-                              );
+                              showNotice('Wait for the running job to finish');
                               return;
                             }
                             session.useNameSuggestions({

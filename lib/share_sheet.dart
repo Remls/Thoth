@@ -14,6 +14,7 @@ import 'job_panel.dart';
 import 'languages.dart';
 import 'library.dart';
 import 'media_tools.dart';
+import 'notice.dart';
 import 'session.dart';
 import 'share_parts.dart';
 import 'share_preview.dart';
@@ -28,12 +29,6 @@ import 'video_export.dart';
 import 'video_playback.dart';
 
 const _zipMimeType = 'application/zip';
-
-void _showMessage(BuildContext context, String text) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), persist: false));
-}
 
 /// Sends [text] to another app through the system share sheet.
 Future<void> shareText(String text, {String? subject}) {
@@ -65,7 +60,7 @@ Future<void> _shareZip(
       (report) => build(zip.path, bytesTo(report)),
     );
   } on Exception catch (e) {
-    if (context.mounted) _showMessage(context, 'Could not make the zip: $e');
+    showFailure('Could not make the zip', detail: '$e');
     return;
   }
   await SharePlus.instance.share(
@@ -135,7 +130,7 @@ Future<void> showShareSheet(
 
   if (choice.kind == ShareKind.everything) {
     if (session.recordingBusy(recording.relPath)) {
-      _showMessage(context, 'Wait for the running job to finish');
+      showNotice('Wait for the running job to finish');
       return;
     }
     await _shareZip(
@@ -248,7 +243,7 @@ Future<void> _shareTrimmed(
       );
     });
   } on Exception catch (e) {
-    if (context.mounted) _showMessage(context, 'Could not trim it: $e');
+    showFailure('Could not trim it', detail: '$e');
     return;
   }
   await SharePlus.instance.share(
@@ -794,7 +789,7 @@ Future<void> shareFolderZip(
   Directory folder,
 ) async {
   if (session.folderBusy(folder)) {
-    _showMessage(context, 'Wait for the running job to finish');
+    showNotice('Wait for the running job to finish');
     return;
   }
   await _shareZip(

@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/line_actions.dart';
+import 'package:thoth/notice.dart';
 import 'package:thoth/recording_meta.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings.dart';
@@ -127,10 +128,8 @@ void main() {
 
     expect(session.nameHintHidden, isTrue);
     expect(readMeta(library, file).nameHintHidden, isTrue);
-    expect(
-      find.textContaining('Speakers section', findRichText: true),
-      findsOneWidget,
-    );
+    expect(appNotices.current?.text, contains('Speakers section'));
+    appNotices.dismiss();
   });
 
   testWidgets('the review sheet uses the ticked names', (tester) async {

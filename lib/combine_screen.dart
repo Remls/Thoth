@@ -8,6 +8,7 @@ import 'combine.dart';
 import 'combine_mode_icon.dart';
 import 'job.dart';
 import 'job_panel.dart';
+import 'notice.dart';
 import 'session.dart';
 import 'srt.dart';
 import 'transcript_edits.dart';
@@ -90,19 +91,13 @@ class _CombineScreenState extends State<CombineScreen> {
     return mapping;
   }
 
-  void _showMessage(String text) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text), persist: false));
-  }
-
   Future<void> _run(List<CombinePart> parts, SpeakerMapping mapping) async {
     final session = widget.session;
     final library = session.library;
     if (parts.any(
       (part) => session.recordingBusy(library.describe(part.file).relPath),
     )) {
-      _showMessage('Wait for the running job to finish');
+      showNotice('Wait for the running job to finish');
       return;
     }
     final open = session.recording?.file.path;
@@ -120,9 +115,9 @@ class _CombineScreenState extends State<CombineScreen> {
       case JobState.done:
         Navigator.pop(context, job.result);
       case JobState.failed:
-        _showMessage('Combine failed: ${job.error}');
+        showFailure('Combine failed', detail: job.error);
       default:
-        _showMessage('Combine cancelled');
+        showNotice('Combine cancelled');
     }
   }
 

@@ -30,6 +30,7 @@ import 'sort_sheet.dart';
 import 'srt.dart';
 import 'updates.dart';
 import 'menu.dart';
+import 'notice.dart';
 
 /// The app's first screen: every folder and recording in the library.
 class LibraryScreen extends StatefulWidget {
@@ -159,12 +160,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   /// Imports the Craig recording linked in text another app shared.
   Future<void> _importSharedText(String text) async {
     if (findCraigLink(text) == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('The shared text has no Craig recording link'),
-          persist: false,
-        ),
-      );
+      showNotice('The shared text has no Craig recording link');
       return;
     }
     await _importCraig(text: text);
@@ -203,27 +199,25 @@ class _LibraryScreenState extends State<LibraryScreen>
   Future<void> _importEnded(CraigImportJob job, {required bool watched}) async {
     _rescan();
     if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
     final imported = job.result;
     if (job.state == JobState.done && imported != null) {
       if (watched) return _openProduced(imported);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(craigImportEnding(job)),
-          action: SnackBarAction(
-            label: 'Open',
-            onPressed: () {
-              if (imported.existsSync()) _openProduced(imported);
-            },
-          ),
-          persist: false,
+      showNotice(
+        craigImportEnding(job),
+        action: (
+          label: 'Open',
+          onPressed: () {
+            if (imported.existsSync()) _openProduced(imported);
+          },
         ),
       );
       return;
     }
-    messenger.showSnackBar(
-      SnackBar(content: Text(craigImportEnding(job)), persist: false),
-    );
+    if (job.state == JobState.failed) {
+      showFailure('Import failed', detail: '${job.outputStem}: ${job.error}');
+    } else {
+      showNotice(craigImportEnding(job));
+    }
   }
 
   Future<void> _importPicked() async {
@@ -240,15 +234,10 @@ class _LibraryScreenState extends State<LibraryScreen>
   Future<void> _importShared(List<File> files, int unreadable) async {
     if (!mounted) return;
     if (files.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            unreadable == 1
-                ? 'The shared file could not be read'
-                : 'The shared files could not be read',
-          ),
-          persist: false,
-        ),
+      showNotice(
+        unreadable == 1
+            ? 'The shared file could not be read'
+            : 'The shared files could not be read',
       );
       return;
     }

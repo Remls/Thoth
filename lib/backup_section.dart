@@ -8,15 +8,10 @@ import 'package:path_provider/path_provider.dart';
 
 import 'backup.dart';
 import 'job_panel.dart';
+import 'notice.dart';
 import 'save_file.dart';
 import 'session.dart';
 import 'unknown_languages.dart';
-
-void _showMessage(BuildContext context, String text) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), persist: false));
-}
 
 Future<RestoreMode?> _askMode(BuildContext context) {
   return showDialog<RestoreMode>(
@@ -92,14 +87,14 @@ Future<void> restoreZip(
   bool askLanguages = true,
 }) async {
   if (session.anyJobRunning) {
-    _showMessage(context, 'Wait for the running job to finish');
+    showNotice('Wait for the running job to finish');
     return;
   }
   final bool wrapped;
   try {
     wrapped = await hasWrapperFolderInBackground(zipPath);
   } on BackupException catch (e) {
-    if (context.mounted) _showMessage(context, e.message);
+    showNotice(e.message);
     return;
   }
   if (!context.mounted) return;
@@ -126,8 +121,7 @@ Future<void> restoreZip(
     if (languages != null) session.languages.merge(languages);
     if (open != null && open.existsSync()) await session.reopenAt(open);
     if (!context.mounted) return;
-    _showMessage(
-      context,
+    showNotice(
       [
         'Restored ${result.added} ${result.added == 1 ? 'file' : 'files'}',
         if (result.skipped > 0) 'kept ${result.skipped} already here',
@@ -136,9 +130,9 @@ Future<void> restoreZip(
     );
     if (askLanguages) await askForUnknownLanguages(context, session);
   } on BackupException catch (e) {
-    if (context.mounted) _showMessage(context, e.message);
+    showNotice(e.message);
   } on Exception catch (e) {
-    if (context.mounted) _showMessage(context, 'Restore failed: $e');
+    showFailure('Restore failed', detail: '$e');
   }
 }
 
@@ -164,10 +158,10 @@ class BackupSection extends StatelessWidget {
       );
       final saved = await saveFileAs(zip, name, 'application/zip');
       if (context.mounted) {
-        _showMessage(context, saved ? 'Backup saved' : 'Backup not saved');
+        showNotice(saved ? 'Backup saved' : 'Backup not saved');
       }
     } on Exception catch (e) {
-      if (context.mounted) _showMessage(context, 'Backup failed: $e');
+      showFailure('Backup failed', detail: '$e');
     } finally {
       if (zip.existsSync()) zip.deleteSync();
     }
@@ -175,13 +169,13 @@ class BackupSection extends StatelessWidget {
 
   Future<void> _restore(BuildContext context) async {
     if (session.anyJobRunning) {
-      _showMessage(context, 'Wait for the running job to finish');
+      showNotice('Wait for the running job to finish');
       return;
     }
     final picked = await FilePicker.pickFile(
       onFileLoading: (status) {
         if (status == FilePickerStatus.picking && context.mounted) {
-          _showMessage(context, 'Reading the backup file');
+          showNotice('Reading the backup file');
         }
       },
     );

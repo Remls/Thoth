@@ -16,6 +16,7 @@ import 'job_panel.dart';
 import 'languages.dart';
 import 'languages_screen.dart';
 import 'markdown_view.dart';
+import 'notice.dart';
 import 'openai.dart';
 import 'progress_text.dart';
 import 'provider_logo.dart';
@@ -321,7 +322,7 @@ class _ProviderScreenState extends State<_ProviderScreen> {
     final key = _key.text.trim();
     var models = const <ModelInfo>[];
     if (key.isEmpty) {
-      _showMessage('Enter the $_keyName API key to list models');
+      showNotice('Enter the $_keyName API key to list models');
     } else {
       setState(() => _loading = true);
       final client = http.Client();
@@ -341,7 +342,7 @@ class _ProviderScreenState extends State<_ProviderScreen> {
           ).listModels(),
         };
       } catch (e) {
-        _showMessage('Could not load models: $e');
+        showFailure('Could not load models', detail: '$e');
       } finally {
         client.close();
         if (mounted) setState(() => _loading = false);
@@ -402,13 +403,7 @@ class _ProviderScreenState extends State<_ProviderScreen> {
     } on PlatformException {
       opened = false;
     }
-    if (!opened) _showMessage('Could not open $url');
-  }
-
-  void _showMessage(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(text), persist: false));
+    if (!opened) showNotice('Could not open $url');
   }
 
   @override
@@ -615,7 +610,7 @@ class _AboutScreenState extends State<AboutScreen> {
     final asset = apkFor(release, await installer.abis());
     if (!mounted) return;
     if (asset == null) {
-      _message('This release has no build for this phone');
+      showNotice('This release has no build for this phone');
       return;
     }
     final go = await showDialog<bool>(
@@ -711,17 +706,13 @@ class _AboutScreenState extends State<AboutScreen> {
       await installer.install(apk);
     } catch (e) {
       navigator.pop();
-      if (!cancelled) _message('Could not download the update: $e');
+      if (!cancelled) {
+        showFailure('Could not download the update', detail: '$e');
+      }
     } finally {
       client.close();
       progress.dispose();
     }
-  }
-
-  void _message(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(text), persist: false));
   }
 
   /// [time] as today or yesterday with the hour, or as a date before then.
@@ -748,11 +739,7 @@ class _AboutScreenState extends State<AboutScreen> {
     } on PlatformException {
       opened = false;
     }
-    if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open $url'), persist: false),
-      );
-    }
+    if (!opened) showNotice('Could not open $url');
   }
 
   @override

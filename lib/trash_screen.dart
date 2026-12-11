@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'confirm_dialog.dart';
 import 'library.dart';
+import 'notice.dart';
 import 'trash.dart';
 import 'menu.dart';
 import 'progress_text.dart';
@@ -56,12 +57,7 @@ class _TrashScreenState extends State<TrashScreen> {
     }
     setState(() => _selection = null);
     _reload();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Restored ${_count(items.length)}'),
-        persist: false,
-      ),
-    );
+    showNotice('Restored ${_count(items.length)}');
   }
 
   Future<void> _deleteSelected() async {
@@ -100,9 +96,7 @@ class _TrashScreenState extends State<TrashScreen> {
   void _restore(TrashItem item) {
     _trash.restore(item);
     _reload();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Restored ${item.name}'), persist: false),
-    );
+    showNotice('Restored ${item.name}');
   }
 
   @override

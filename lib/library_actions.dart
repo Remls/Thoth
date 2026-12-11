@@ -9,13 +9,10 @@ import 'library.dart';
 import 'session.dart';
 import 'trash.dart';
 import 'unknown_languages.dart';
+import 'notice.dart';
 
-void _showMessage(BuildContext context, String text, {SnackBarAction? action}) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(content: Text(text), persist: false, action: action),
-    );
+void _showMessage(BuildContext context, String text, {NoticeAction? action}) {
+  showNotice(text, action: action);
 }
 
 /// Asks for a name. Resolves to null when cancelled.
@@ -341,7 +338,7 @@ Future<void> trashRecording(
   _showMessage(
     context,
     'Moved ${recording.name} to trash',
-    action: SnackBarAction(
+    action: (
       label: 'Undo',
       onPressed: () {
         final item = trash.items().firstWhere(
@@ -396,7 +393,7 @@ Future<void> trashFolder(
   _showMessage(
     context,
     'Moved $name to trash',
-    action: SnackBarAction(
+    action: (
       label: 'Undo',
       onPressed: () {
         final item = trash.items().firstWhere(

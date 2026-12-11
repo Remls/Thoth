@@ -12,6 +12,7 @@ import 'job_panel.dart';
 import 'library_actions.dart';
 import 'session.dart';
 import 'srt.dart';
+import 'notice.dart';
 
 /// The name offered for a Craig recording that began at [start].
 String craigRecordingName(DateTime? start) {
@@ -251,8 +252,7 @@ Future<CraigImportJob?> importCraigLink(
   final folder = choice.folder ?? library.root;
   final problem = session.craigImportProblem(folder, asked.name);
   if (problem != null) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(problem), persist: false));
+    showNotice(problem);
     return null;
   }
   final job = session.startCraigImport(asked.link, folder, asked.name);

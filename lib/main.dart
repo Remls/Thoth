@@ -26,6 +26,7 @@ import 'theme.dart';
 import 'updates.dart';
 import 'video_export.dart';
 import 'video_playback.dart';
+import 'notice.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -88,9 +89,7 @@ Future<void> main() async {
     const AndroidBackgroundKeeper(),
     isOnScreen: () =>
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
-    showMessage: (text) => appMessenger.currentState?.showSnackBar(
-      SnackBar(content: Text(text), persist: false),
-    ),
+    showMessage: showNotice,
   ).attach(session);
   runApp(
     ThothApp(session: session, pip: PipController(const AndroidPipWindow())),
@@ -108,9 +107,6 @@ Future<void> main() async {
   AppLifecycleListener(onResume: resumed);
   WidgetsBinding.instance.addPostFrameCallback((_) => resumed());
 }
-
-/// The app's snackbar host, for messages from outside any screen.
-final appMessenger = GlobalKey<ScaffoldMessengerState>();
 
 class ThothApp extends StatelessWidget {
   const ThothApp({super.key, required this.session, required this.pip});
@@ -138,7 +134,8 @@ class ThothApp extends StatelessWidget {
               ),
               themeMode: session.settings.themeMode,
               navigatorKey: appNavigator,
-              scaffoldMessengerKey: appMessenger,
+              builder: (context, child) =>
+                  NoticeHost(notices: appNotices, child: child!),
               navigatorObservers: [pipRouteObserver],
               home: LibraryScreen(session: session, pip: pip),
             );

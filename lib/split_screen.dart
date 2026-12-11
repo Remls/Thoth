@@ -8,6 +8,7 @@ import 'combine.dart';
 import 'job.dart';
 import 'job_panel.dart';
 import 'library.dart';
+import 'notice.dart';
 import 'rechunk.dart';
 import 'session.dart';
 import 'srt.dart';
@@ -62,17 +63,11 @@ class _SplitScreenState extends State<SplitScreen> {
     super.dispose();
   }
 
-  void _showMessage(String text) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text), persist: false));
-  }
-
   Future<void> _run(int targetMin, int maxMin) async {
     final session = widget.session;
     final described = [for (final m in _members) session.library.describe(m)];
     if (described.any((r) => session.recordingBusy(r.relPath))) {
-      _showMessage('Wait for the running job to finish');
+      showNotice('Wait for the running job to finish');
       return;
     }
     await session.prefs.setInt(_targetPref, targetMin);
@@ -92,9 +87,9 @@ class _SplitScreenState extends State<SplitScreen> {
       case JobState.done:
         Navigator.pop(context, job.chunks.first);
       case JobState.failed:
-        _showMessage('Split failed: ${job.error}');
+        showFailure('Split failed', detail: job.error);
       default:
-        _showMessage('Split cancelled');
+        showNotice('Split cancelled');
     }
   }
 

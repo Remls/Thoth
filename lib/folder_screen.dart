@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'job.dart';
 import 'job_panel.dart';
 import 'markdown_view.dart';
+import 'notice.dart';
 import 'session.dart';
 import 'share_sheet.dart';
 import 'text_jobs.dart';
@@ -48,17 +49,11 @@ class _FolderScreenState extends State<FolderScreen> {
   void _start(BuildContext context, FolderSummaryMode mode) {
     final problem = session.startFolderSummary(folder, mode, _lang);
     if (problem == null) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(problem),
-        persist: false,
-        action: problem == Session.busyMessage
-            ? null
-            : SnackBarAction(
-                label: 'Settings',
-                onPressed: widget.onOpenSettings,
-              ),
-      ),
+    showNotice(
+      problem,
+      action: problem == Session.busyMessage
+          ? null
+          : (label: 'Settings', onPressed: widget.onOpenSettings),
     );
   }
 

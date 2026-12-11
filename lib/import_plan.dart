@@ -1,10 +1,11 @@
 import 'languages.dart';
 
-/// What a step of an [ImportPlan] does.
-enum StepKind { transcribe, translate, summarize }
+/// What a step of an import does.
+enum StepKind { download, transcribe, translate, summarize }
 
-/// One piece of model work on an imported recording: a transcription in
-/// [lang], or a translation into or a summary in it.
+/// One step of an import: the download of a link, or a piece of model work
+/// on the recording, a transcription in [lang] or a translation into or a
+/// summary in it.
 class PlanStep {
   const PlanStep(this.kind, this.lang);
 
@@ -136,6 +137,7 @@ String? lockedReason(
   String? transcription,
   String? text,
 }) => switch (kind) {
+  .download => null,
   .transcribe => transcription,
   .translate ||
   .summarize => plan.transcribe ? text : 'Turn on Transcribe first',
@@ -145,6 +147,7 @@ String? lockedReason(
 /// summary after a failed transcription, or a summary in the language of a
 /// failed translation. Other translations still run, from the transcript.
 bool dependsOn(PlanStep step, PlanStep failed) => switch (failed.kind) {
+  .download => true,
   .transcribe => step.kind != .transcribe,
   .translate => step.kind == .summarize && step.lang == failed.lang,
   .summarize => false,

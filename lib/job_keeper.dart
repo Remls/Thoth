@@ -59,7 +59,7 @@ const _labels = {
   JobKind.rechunk: 'Split',
   JobKind.combine: 'Combine',
   JobKind.video: 'Video',
-  JobKind.craigImport: 'Craig import',
+  JobKind.linkImport: 'Link import',
   JobKind.speakerNames: 'Speaker names',
 };
 
@@ -79,7 +79,7 @@ String _doing(JobKind kind, String? language) => switch (kind) {
   JobKind.rechunk => 'Splitting',
   JobKind.combine => 'Combining',
   JobKind.video => 'Making a video',
-  JobKind.craigImport => 'Importing from Craig',
+  JobKind.linkImport => 'Downloading',
   JobKind.speakerNames => 'Suggesting speaker names',
 };
 
@@ -90,6 +90,7 @@ String? _did(JobKind kind, String? language) {
     .transcribe => 'Transcribed',
     .translate => 'Translated',
     .summary || .folderFlat || .folderHierarchical => 'Summarized',
+    .linkImport => 'Imported',
     _ => null,
   };
   if (verb == null || language == null) return verb;

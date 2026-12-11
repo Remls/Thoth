@@ -19,8 +19,8 @@ import 'library.dart';
 import 'recording_meta.dart';
 import 'media_tools.dart';
 import 'share_video.dart';
-import 'craig.dart';
 import 'craig_import.dart';
+import 'link_import.dart';
 import 'import_plan.dart';
 import 'notes.dart';
 import 'speaker_match.dart';
@@ -52,7 +52,7 @@ enum JobKind {
   rechunk,
   combine,
   video,
-  craigImport,
+  linkImport,
   speakerNames,
 }
 
@@ -636,6 +636,7 @@ class Session extends ChangeNotifier {
       return file == null ? null : library.describe(file);
     },
     startStep: (r, run, step) => switch (step.kind) {
+      StepKind.download => 'The download cannot run again',
       StepKind.transcribe => startTranscription(
         r,
         step.lang,
@@ -653,6 +654,7 @@ class Session extends ChangeNotifier {
       ),
     },
     jobOf: (r, step) => switch (step.kind) {
+      StepKind.download => null,
       StepKind.transcribe => jobFor(JobKind.transcribe, r.relPath),
       StepKind.translate => jobFor(
         JobKind.translate,
@@ -661,6 +663,7 @@ class Session extends ChangeNotifier {
       ),
       StepKind.summarize => jobFor(JobKind.summary, r.relPath, lang: step.lang),
     },
+    startDownload: _startDownload,
     onFailed: (run, index) => onImportStepFailed?.call(run, index),
   )..addListener(notifyListeners);
 
@@ -784,9 +787,9 @@ class Session extends ChangeNotifier {
     return job;
   }
 
-  /// Why a Craig recording cannot be imported into [folder] as [stem], or
-  /// null when it can.
-  String? craigImportProblem(Directory folder, String stem) {
+  /// Why a recording from a link cannot be imported into [folder] as
+  /// [stem], or null when it can.
+  String? linkImportProblem(Directory folder, String stem) {
     final String name;
     try {
       name = library.checkName(stem);
@@ -796,55 +799,58 @@ class Session extends ChangeNotifier {
     if (library.stemTaken(folder, name)) {
       return 'A recording with that name already exists here';
     }
-    if (craigImports.any(
-      (job) => job.folder.path == folder.path && job.outputStem.trim() == name,
+    final inFolder = p.relative(folder.path, from: library.root.path);
+    if (imports.downloading.any(
+      (run) =>
+          p.dirname(run.relPath) == inFolder &&
+          p.basenameWithoutExtension(run.relPath) == name,
     )) {
       return 'A recording with that name is already being imported here';
     }
     return null;
   }
 
-  /// Starts importing the Craig recording at [link] into [folder] as
-  /// [outputStem], then working through [plan] on it.
-  CraigImportJob startCraigImport(
-    CraigLink link,
+  /// Starts importing the recording at [link] into [folder] as
+  /// [outputStem], then working through [plan] on it. Returns the download.
+  LinkImportJob startLinkImport(
+    CheckedLink link,
     Directory folder,
     String outputStem, {
     ImportPlan plan = const ImportPlan(),
   }) {
-    final job = CraigImportJob(
-      library: library,
-      link: link,
-      folder: folder,
-      outputStem: outputStem,
-      media: media.fresh(),
-      clientFactory: httpClient,
-    );
-    final planned = p.join(folder.path, '$outputStem$craigImportExt');
-    _start(
-      JobKind.craigImport,
+    final planned = p.join(folder.path, '${outputStem.trim()}${link.ext}');
+    return imports.addDownload(
       p.split(p.relative(planned, from: library.root.path)).join('/'),
-      job,
+      link,
+      plan,
     );
-    void ended() {
-      if (job.state == JobState.running) return;
-      job.removeListener(ended);
-      final imported = job.result;
-      if (job.state == JobState.done && imported != null) {
-        imports.add(library.describe(imported).relPath, plan);
-      }
-    }
-
-    job.addListener(ended);
-    return job;
   }
 
-  /// The Craig imports still running, oldest first.
-  List<CraigImportJob> get craigImports => [
-    for (final MapEntry(key: (kind, _, _), value: job) in _jobs.entries)
-      if (kind == JobKind.craigImport && job.state == JobState.running)
-        job as CraigImportJob,
-  ];
+  /// Starts downloading [run]'s recording to its path.
+  LinkImportJob _startDownload(ImportRun run) {
+    final path = p.join(library.root.path, run.relPath);
+    final folder = Directory(p.dirname(path));
+    final stem = p.basenameWithoutExtension(path);
+    final job = switch (run.download!) {
+      CraigCheckedLink(:final link) => CraigImportJob(
+        library: library,
+        link: link,
+        folder: folder,
+        outputStem: stem,
+        media: media.fresh(),
+        clientFactory: httpClient,
+      ),
+      VideoLink(:final url) => VideoImportJob(
+        library: library,
+        url: url,
+        folder: folder,
+        outputStem: stem,
+        downloader: downloader,
+      ),
+    };
+    _start(JobKind.linkImport, run.relPath, job);
+    return job;
+  }
 
   /// Starts making [recording], an audio recording, into a video at
   /// [output] in the dark scheme [colors], with [subtitles] drawn in when

@@ -8,6 +8,7 @@ import 'combine.dart';
 import 'craig.dart';
 import 'job.dart';
 import 'library.dart';
+import 'link_import.dart';
 import 'media_tools.dart';
 import 'recording_meta.dart';
 import 'srt.dart';
@@ -58,12 +59,12 @@ List<File> extractCraigTracks(File zip, Directory into) {
 /// Downloads the separate tracks of the Craig recording at [link] and mixes
 /// them into `<outputStem>.opus` in [folder] as speech, with each track's
 /// speech times.
-class CraigImportJob extends Job {
+class CraigImportJob extends LinkImportJob {
   CraigImportJob({
-    required this.library,
+    required super.library,
     required this.link,
-    required this.folder,
-    required this.outputStem,
+    required super.folder,
+    required super.outputStem,
     required this.media,
     super.clientFactory,
     this.poll = const Duration(seconds: 5),
@@ -71,30 +72,15 @@ class CraigImportJob extends Job {
     onCancel = media.cancel;
   }
 
-  final Library library;
   final CraigLink link;
-  final Directory folder;
-  final String outputStem;
   final MediaTools media;
 
   /// How often Craig is asked whether the tracks are ready.
   final Duration poll;
 
-  /// The imported recording, once the job is done.
-  File? result;
-
   @override
   Future<void> perform() async {
-    final String stem;
-    try {
-      stem = library.checkName(outputStem);
-    } on LibraryException catch (e) {
-      throw JobFailure(e.message);
-    }
-    folder.createSync(recursive: true);
-    if (library.stemTaken(folder, stem)) {
-      throw const JobFailure('A recording with that name already exists here');
-    }
+    final stem = checkedStem();
 
     final zip = File(p.join(folder.path, '.$stem.craig.tmp.zip'));
     final tracksDir = Directory(p.join(folder.path, '.$stem.craig.tmp'));

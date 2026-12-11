@@ -5,12 +5,25 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import 'craig_icon.dart';
-import 'craig_import.dart';
+import 'job.dart';
 import 'library.dart';
 import 'srt.dart';
 import 'menu.dart';
 import 'progress_text.dart';
 import 'sheet.dart';
+
+/// A recording being downloaded, at [relPath] once it is: its [name],
+/// whether it comes from Craig or is a [video], where its steps have got
+/// to, and whether one [failed]. [job] is the download while it runs.
+typedef PendingImport = ({
+  String relPath,
+  String name,
+  bool craig,
+  bool video,
+  String Function() status,
+  bool failed,
+  Job? job,
+});
 
 enum LibraryAction { search, import, importLink, newFolder, settings }
 
@@ -98,9 +111,9 @@ class LibraryList extends StatefulWidget {
   final void Function(Recording recording, RecordingAction action)
   onRecordingAction;
 
-  /// The Craig imports running into a section's folder.
-  final List<CraigImportJob> Function(LibrarySection section)? importsIn;
-  final ValueChanged<CraigImportJob>? onImportTap;
+  /// The recordings being downloaded into a section's folder.
+  final List<PendingImport> Function(LibrarySection section)? importsIn;
+  final ValueChanged<PendingImport>? onImportTap;
 
   /// Where the steps chosen at import have got to on a recording, and
   /// whether one failed, or null when it has none left.
@@ -146,8 +159,11 @@ class _LibraryListState extends State<LibraryList> {
             onAction: (action) => widget.onFolderAction(section, action),
           ),
           if (widget.expanded.contains(section.title))
-            for (final job in imports)
-              _ImportRow(job: job, onTap: () => widget.onImportTap?.call(job)),
+            for (final import in imports)
+              _ImportRow(
+                import: import,
+                onTap: () => widget.onImportTap?.call(import),
+              ),
           if (widget.expanded.contains(section.title))
             for (final r in section.recordings)
               _RecordingRow(
@@ -477,31 +493,37 @@ class _RecordingRow extends StatelessWidget {
   }
 }
 
-/// A Craig import still running, in the place its recording will take:
-/// its name, with what it is doing below.
+/// A recording being downloaded, in the place it will take: its name, with
+/// where its steps have got to below.
 class _ImportRow extends StatelessWidget {
-  const _ImportRow({required this.job, required this.onTap});
+  const _ImportRow({required this.import, required this.onTap});
 
-  final CraigImportJob job;
+  final PendingImport import;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
+    final scheme = theme.colorScheme;
+    final muted = scheme.onSurfaceVariant;
+    final job = import.job;
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(_iconLeft, 8, _rightPad, 8),
         child: ListenableBuilder(
-          listenable: job,
+          listenable: Listenable.merge([?job]),
           builder: (context, _) => Row(
             children: [
               SizedBox(
                 width: _iconBox,
                 child: IconTheme.merge(
                   data: IconThemeData(size: 16, color: muted),
-                  child: const CraigIcon(),
+                  child: import.craig
+                      ? const CraigIcon()
+                      : Icon(
+                          import.video ? Symbols.videocam : Symbols.graphic_eq,
+                        ),
                 ),
               ),
               const SizedBox(width: _nameGap),
@@ -510,31 +532,37 @@ class _ImportRow extends StatelessWidget {
                   crossAxisAlignment: .start,
                   children: [
                     Text(
-                      job.outputStem,
+                      import.name,
                       maxLines: 1,
                       overflow: .ellipsis,
                       style: theme.textTheme.bodyMedium?.merge(_level),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      job.status,
+                      import.status(),
                       maxLines: 1,
                       overflow: .ellipsis,
                       style: theme.textTheme.labelSmall
-                          ?.copyWith(color: muted)
+                          ?.copyWith(
+                            color: import.failed ? scheme.error : muted,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          )
                           .merge(_level),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              SizedBox.square(
-                dimension: 16,
-                child: CircularProgressIndicator(
-                  value: job.progress,
-                  strokeWidth: 2,
+              if (import.failed)
+                Icon(Symbols.error, size: 18, color: scheme.error)
+              else
+                SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(
+                    value: job?.progress,
+                    strokeWidth: 2,
+                  ),
                 ),
-              ),
             ],
           ),
         ),

@@ -1,25 +1,32 @@
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import 'import_plan.dart';
 import 'job.dart';
 import 'library.dart';
+import 'link_import.dart';
 
 /// How far one step of an [ImportRun] has got.
 enum StepStatus { waiting, running, done, failed, skipped }
 
-/// The steps of an [ImportPlan] being worked through on one recording.
+/// The download of a recording, [download], and the steps of an
+/// [ImportPlan] being worked through on it.
 class ImportRun {
-  ImportRun(this.relPath, this.plan)
-    : steps = plan.steps,
-      states = [for (final _ in plan.steps) .waiting];
+  ImportRun(this.relPath, this.plan, {this.download})
+    : steps = [if (download != null) downloadStep, ...plan.steps] {
+    states.addAll([for (final _ in steps) .waiting]);
+  }
 
-  /// The recording's path in the library.
+  /// The recording's path in the library, or the path it is downloaded to.
   String relPath;
   final ImportPlan plan;
+
+  /// The link the recording is downloaded from, when it is.
+  final CheckedLink? download;
   final List<PlanStep> steps;
 
   /// The state of each of [steps].
-  final List<StepStatus> states;
+  final List<StepStatus> states = [];
 
   /// Why the failed step failed.
   String? error;
@@ -40,17 +47,27 @@ class ImportRun {
 
   /// Whether nothing is left to run or to decide.
   bool get ended => failedAt == null && runningAt == null && nextAt == null;
+
+  /// Whether the recording has yet to be downloaded.
+  bool get downloading => download != null && states.first != .done;
+
+  /// Whether the step running now is the download.
+  bool get _downloadRunning => downloading && states.first == .running;
 }
 
-/// Runs the steps chosen at import, one at a time across all recordings. A
-/// run whose step fails waits until it is retried, skipped or stopped, and
-/// the other runs carry on. Whatever a run finished stays with its
-/// recording.
+/// The first step of an [ImportRun] that downloads its recording.
+const downloadStep = PlanStep(.download, '');
+
+/// Runs the steps chosen at import, one at a time across all recordings.
+/// Downloads start at once, alongside the other steps. A run whose step
+/// fails waits until it is retried, skipped or stopped, and the other runs
+/// carry on. Whatever a run finished stays with its recording.
 class ImportRuns extends ChangeNotifier {
   ImportRuns({
     required this._recordingAt,
     required this._startStep,
     required this._jobOf,
+    required this._startDownload,
     this._onFailed,
   });
 
@@ -64,13 +81,23 @@ class ImportRuns extends ChangeNotifier {
   /// The job [_startStep] started for a step.
   final Job? Function(Recording recording, PlanStep step) _jobOf;
 
+  /// Starts downloading a run's recording to its path.
+  final LinkImportJob Function(ImportRun run) _startDownload;
+
   /// Called when a step of a run fails.
   final void Function(ImportRun run, int index)? _onFailed;
 
   final _runs = <ImportRun>[];
+  final _downloads = <ImportRun, LinkImportJob>{};
 
   /// The runs that have not ended, oldest first.
   List<ImportRun> get all => List.unmodifiable(_runs);
+
+  /// The runs whose recordings have yet to be downloaded, oldest first.
+  List<ImportRun> get downloading => [
+    for (final run in _runs)
+      if (run.downloading) run,
+  ];
 
   /// The run on the recording at [relPath], if any.
   ImportRun? of(String relPath) =>
@@ -79,6 +106,7 @@ class ImportRuns extends ChangeNotifier {
   /// The job working on [run]'s step at [index], when it is running.
   Job? jobOf(ImportRun run, int index) {
     if (run.states[index] != .running) return null;
+    if (run.steps[index].kind == .download) return _downloads[run];
     final recording = _recordingAt(run.relPath);
     return recording == null ? null : _jobOf(recording, run.steps[index]);
   }
@@ -96,6 +124,16 @@ class ImportRuns extends ChangeNotifier {
     _runs.add(ImportRun(relPath, plan));
     notifyListeners();
     _pump();
+  }
+
+  /// Starts downloading [link] to [relPath], then working through [plan]
+  /// on it. Returns the download.
+  LinkImportJob addDownload(String relPath, CheckedLink link, ImportPlan plan) {
+    final run = ImportRun(relPath, plan, download: link);
+    _runs.add(run);
+    notifyListeners();
+    _pump();
+    return _downloads[run]!;
   }
 
   /// Moves the runs on the recording at [from], or on the recordings in the
@@ -152,23 +190,64 @@ class ImportRuns extends ChangeNotifier {
   }
 
   /// Drops [run]'s remaining steps. A step that is running finishes, and a
-  /// step that is cancelled ends the run the same way.
+  /// step that is cancelled ends the run the same way. A download that is
+  /// running stays in the run until it ends.
   void stop(ImportRun run) {
-    if (!_runs.remove(run)) return;
+    if (!_runs.contains(run)) return;
+    if (run._downloadRunning) {
+      for (var i = 1; i < run.steps.length; i++) {
+        run.states[i] = .skipped;
+      }
+    } else {
+      _runs.remove(run);
+    }
     notifyListeners();
     _pump();
   }
 
-  /// Starts the next waiting step, unless a step is running.
+  /// Starts every waiting download, then the next waiting step unless a
+  /// step other than a download is running.
   void _pump() {
-    if (_runs.any((run) => run.runningAt != null)) return;
+    for (final run in [..._runs]) {
+      if (run.downloading && run.states.first == .waiting) _download(run);
+    }
+    if (_runs.any((run) => run.runningAt != null && !run._downloadRunning)) {
+      return;
+    }
     for (final run in _runs) {
-      if (run.failedAt != null) continue;
+      if (run.failedAt != null || run.runningAt != null) continue;
       final next = run.nextAt;
       if (next == null) continue;
       _begin(run, next);
       return;
     }
+  }
+
+  void _download(ImportRun run) {
+    run.states.first = .running;
+    run.error = null;
+    final job = _startDownload(run);
+    _downloads[run] = job;
+    notifyListeners();
+    void ended() {
+      if (job.state == .running) return;
+      job.removeListener(ended);
+      _downloads.remove(run);
+      if (job.state == .cancelled) {
+        if (_runs.remove(run)) notifyListeners();
+        _pump();
+        return;
+      }
+      if (job.result case final file?) {
+        run.relPath = p
+            .split(p.relative(file.path, from: job.library.root.path))
+            .join('/');
+      }
+      _end(run, 0, job.state == .done ? null : job.error ?? 'Failed');
+    }
+
+    job.addListener(ended);
+    ended();
   }
 
   void _begin(ImportRun run, int index) {
@@ -216,6 +295,9 @@ class ImportRuns extends ChangeNotifier {
 /// the name of its [language].
 String stepLabel(PlanStep step, StepStatus state, String language) =>
     switch ((step.kind, state)) {
+      (.download, .done) => 'Downloaded',
+      (.download, .running) => 'Downloading',
+      (.download, _) => 'Download',
       (.transcribe, .done) => 'Transcribed in $language',
       (.transcribe, .running) => 'Transcribing in $language',
       (.transcribe, _) => 'Transcribe in $language',
@@ -235,9 +317,14 @@ String runPosition(ImportRun run) {
   return '${at + 1} of $total';
 }
 
-/// Where [run] has got to, as one line: the step running or failed, or the
-/// step it waits to start. [languageOf] names a language code.
-String runStatus(ImportRun run, String Function(String code) languageOf) {
+/// Where [run] has got to, as one line: the step running, with its
+/// [progress] when known, or the step failed, or the step it waits to
+/// start. [languageOf] names a language code.
+String runStatus(
+  ImportRun run,
+  String Function(String code) languageOf, {
+  double? progress,
+}) {
   final total = run.steps.length;
   if (run.failedAt case final failed?) {
     return 'Step ${failed + 1} of $total failed';
@@ -245,8 +332,9 @@ String runStatus(ImportRun run, String Function(String code) languageOf) {
   if (run.runningAt case final running?) {
     final step = run.steps[running];
     final label = stepLabel(step, .running, languageOf(step.lang));
+    final percent = progress == null ? '' : ', ${(progress * 100).floor()}%';
     return 'Step ${running + 1} of $total: '
-        '${label[0].toLowerCase()}${label.substring(1)}';
+        '${label[0].toLowerCase()}${label.substring(1)}$percent';
   }
   final next = run.nextAt ?? total - 1;
   return 'Step ${next + 1} of $total waiting';

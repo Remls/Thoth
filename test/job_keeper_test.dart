@@ -159,7 +159,7 @@ void main() {
       (JobKind.rechunk, 'set/talk.mp3', null),
       (JobKind.combine, '/library/set', null),
       (JobKind.video, 'set/clip.mp4', null),
-      (JobKind.craigImport, 'set/call.m4a', null),
+      (JobKind.linkImport, 'set/call.m4a', null),
     ];
     for (final (kind, target, language) in starts) {
       start(kind, target, _FakeJob(), language: language);
@@ -170,7 +170,7 @@ void main() {
       'Splitting: talk /  / null',
       'Combining: set /  / null',
       'Making a video: clip /  / null',
-      'Importing from Craig: call /  / null',
+      'Downloading: call /  / null',
     ]);
   });
 

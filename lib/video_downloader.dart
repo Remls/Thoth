@@ -3,8 +3,14 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-/// A video's details as the site gives them.
-typedef VideoInfo = ({String? title, Duration? duration});
+/// A video's details as the site gives them: its [title], [duration], the
+/// extension of the file a download makes, and the [site]'s name.
+typedef VideoInfo = ({
+  String? title,
+  Duration? duration,
+  String? ext,
+  String? site,
+});
 
 /// Why yt-dlp could not do what it was asked.
 class DownloadFailure implements Exception {
@@ -19,19 +25,26 @@ class DownloadFailure implements Exception {
 
 /// Downloads videos from links with yt-dlp.
 abstract class VideoDownloader {
-  /// The details of the video at [url].
-  Future<VideoInfo> info(String url);
+  /// The details of the video at [url], with each line yt-dlp prints passed
+  /// to [onLine]. [id] names the call for [cancel].
+  Future<VideoInfo> info(
+    String url, {
+    required String id,
+    void Function(String line)? onLine,
+  });
 
   /// Downloads the video at [url] into [dir], reporting [onProgress] from 0
-  /// to 1, and returns the file. [id] names the download for [cancel].
+  /// to 1 and passing the other lines yt-dlp prints to [onLine], and returns
+  /// the file. [id] names the download for [cancel].
   Future<File> download(
     String url,
     Directory dir, {
     required String id,
     void Function(double progress)? onProgress,
+    void Function(String line)? onLine,
   });
 
-  /// Stops the download named [id].
+  /// Stops the call named [id].
   Future<void> cancel(String id);
 
   /// The version of yt-dlp in use.
@@ -45,15 +58,20 @@ abstract class VideoDownloader {
 class AndroidVideoDownloader implements VideoDownloader {
   static const _channel = MethodChannel('thoth/ytdlp');
   final _progress = <String, void Function(double)>{};
+  final _lines = <String, void Function(String)>{};
   bool _listening = false;
 
   void _listen() {
     if (_listening) return;
     _listening = true;
     _channel.setMethodCallHandler((call) async {
-      if (call.method != 'progress') return;
       final args = call.arguments as Map;
-      _progress[args['id']]?.call((args['progress'] as num).toDouble());
+      switch (call.method) {
+        case 'progress':
+          _progress[args['id']]?.call((args['progress'] as num).toDouble());
+        case 'line':
+          _lines[args['id']]?.call(args['line'] as String);
+      }
     });
   }
 
@@ -69,12 +87,27 @@ class AndroidVideoDownloader implements VideoDownloader {
   }
 
   @override
-  Future<VideoInfo> info(String url) async {
-    final info = await _call<Map>('info', {'url': url}) ?? const {};
-    final seconds = info['duration'] as int? ?? 0;
+  Future<VideoInfo> info(
+    String url, {
+    required String id,
+    void Function(String line)? onLine,
+  }) async {
+    _listen();
+    if (onLine != null) _lines[id] = onLine;
+    final Map info;
+    try {
+      info = await _call<Map>('info', {'url': url, 'id': id}) ?? const {};
+    } finally {
+      _lines.remove(id);
+    }
+    final seconds = (info['duration'] as num?)?.toDouble() ?? 0;
     return (
       title: info['title'] as String?,
-      duration: seconds > 0 ? Duration(seconds: seconds) : null,
+      duration: seconds > 0
+          ? Duration(milliseconds: (seconds * 1000).round())
+          : null,
+      ext: info['ext'] as String?,
+      site: info['site'] as String?,
     );
   }
 
@@ -84,9 +117,11 @@ class AndroidVideoDownloader implements VideoDownloader {
     Directory dir, {
     required String id,
     void Function(double progress)? onProgress,
+    void Function(String line)? onLine,
   }) async {
     _listen();
     if (onProgress != null) _progress[id] = onProgress;
+    if (onLine != null) _lines[id] = onLine;
     try {
       final path = await _call<String>('download', {
         'url': url,
@@ -96,6 +131,7 @@ class AndroidVideoDownloader implements VideoDownloader {
       return File(path!);
     } finally {
       _progress.remove(id);
+      _lines.remove(id);
     }
   }
 
@@ -107,6 +143,22 @@ class AndroidVideoDownloader implements VideoDownloader {
 
   @override
   Future<String?> update() => _call<String>('update');
+}
+
+final _tags = RegExp(r'^(\[[^\]]+\]\s*)+');
+final _itemId = RegExp(r'^[^\s:]+:\s+');
+final _path = RegExp(r'\s+"?/\S.*$');
+
+/// What a line yt-dlp printed says it is doing, without the site's tag, the
+/// item's ID, a link or a file path, or null when the line says nothing to
+/// show.
+String? downloaderStage(String line) {
+  var stage = line.trim().replaceFirst(_tags, '');
+  if (stage.startsWith("Writing '")) return null;
+  stage = stage.replaceFirst(_itemId, '');
+  if (stage.startsWith('Extracting URL')) return 'Extracting URL';
+  stage = stage.replaceFirst(_path, '').trim();
+  return stage.isEmpty ? null : stage;
 }
 
 /// The reason in yt-dlp's error output: its last `ERROR:` line without the

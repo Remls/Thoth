@@ -5,13 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import 'craig.dart';
-import 'craig_import.dart';
-import 'craig_import_dialog.dart';
 import 'import_plan.dart';
 import 'job_panel.dart';
 import 'languages.dart';
 import 'library_actions.dart';
 import 'link_field.dart';
+import 'link_import.dart';
 import 'session.dart';
 import 'sheet.dart';
 import 'text_generator.dart';
@@ -34,15 +33,15 @@ String importButtonLabel(ImportPlan plan) {
 }
 
 /// Asks where to import to and which steps to run afterwards, under
-/// [title] and [subtitle]. With [craig], first asks for a link, starting
-/// with [linkText], checks it with [craig], and asks for a name. Resolves
-/// to null when cancelled.
+/// [title] and [subtitle]. With [askLink], first asks for a link, starting
+/// with [linkText], checks it, and asks for a name. Resolves to null when
+/// cancelled.
 Future<ImportChoice?> showImportSheet(
   BuildContext context,
   Session session, {
   required String title,
   String? subtitle,
-  CraigClient? craig,
+  bool askLink = false,
   String linkText = '',
 }) {
   return showSheet<ImportChoice>(
@@ -51,7 +50,7 @@ Future<ImportChoice?> showImportSheet(
       session: session,
       title: title,
       subtitle: subtitle,
-      craig: craig,
+      askLink: askLink,
       linkText: linkText,
     ),
   );
@@ -62,7 +61,7 @@ class _ImportSheet extends StatefulWidget {
     required this.session,
     required this.title,
     required this.subtitle,
-    required this.craig,
+    required this.askLink,
     required this.linkText,
   });
 
@@ -70,8 +69,7 @@ class _ImportSheet extends StatefulWidget {
   final String title;
   final String? subtitle;
 
-  /// Checks the link, when the sheet asks for one.
-  final CraigClient? craig;
+  final bool askLink;
   final String linkText;
 
   @override
@@ -91,18 +89,18 @@ class _ImportSheetState extends State<_ImportSheet> {
   CheckedLink? _link;
   final _name = TextEditingController();
   bool _nameEdited = false;
+  late final _client = _session.httpClient();
 
   @override
   void dispose() {
     _name.dispose();
+    _client.close();
     super.dispose();
   }
 
   void _onLinkChecked(CheckedLink? link) {
     setState(() => _link = link);
-    if (link != null && !_nameEdited) {
-      _name.text = craigRecordingName(link.info.startTime);
-    }
+    if (link != null && !_nameEdited) _name.text = link.suggestedName;
   }
 
   /// Why the name typed cannot be used, or null when it can or no link is
@@ -110,12 +108,12 @@ class _ImportSheetState extends State<_ImportSheet> {
   String? get _nameProblem {
     final name = _name.text.trim();
     if (_link == null || name.isEmpty) return null;
-    return _session.craigImportProblem(_folder ?? _session.library.root, name);
+    return _session.linkImportProblem(_folder ?? _session.library.root, name);
   }
 
   /// Whether the sheet has what it needs to start the import.
   bool get _ready =>
-      widget.craig == null ||
+      !widget.askLink ||
       _link != null && _name.text.trim().isNotEmpty && _nameProblem == null;
 
   Session get _session => widget.session;
@@ -212,7 +210,6 @@ class _ImportSheetState extends State<_ImportSheet> {
     final theme = Theme.of(context);
     final subtitle = widget.subtitle;
     final folder = _folder;
-    final craig = widget.craig;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
@@ -247,10 +244,11 @@ class _ImportSheetState extends State<_ImportSheet> {
               shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
               children: [
-                if (craig != null) ...[
+                if (widget.askLink) ...[
                   const SizedBox(height: 4),
                   LinkField(
-                    craig: craig,
+                    craig: CraigClient(_client),
+                    downloader: _session.downloader,
                     text: widget.linkText,
                     onChecked: _onLinkChecked,
                   ),
@@ -263,7 +261,7 @@ class _ImportSheetState extends State<_ImportSheet> {
                       labelText: 'Name',
                       errorText: _nameProblem,
                       border: const OutlineInputBorder(),
-                      suffixText: craigImportExt,
+                      suffixText: _link?.ext,
                       suffixStyle: theme.textTheme.bodyLarge?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

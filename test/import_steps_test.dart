@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:thoth/import_plan.dart';
 import 'package:thoth/import_steps.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/library.dart';
+import 'package:thoth/link_import.dart';
 
 class _StepJob extends Job {
   final finish = Completer<void>();
@@ -13,6 +15,35 @@ class _StepJob extends Job {
   @override
   Future<void> perform() => finish.future;
 }
+
+/// A download that ends when told, writing [name] into its folder.
+class _DownloadJob extends LinkImportJob {
+  _DownloadJob(Library library, String relPath)
+    : name = p.basename(relPath),
+      super(
+        library: library,
+        folder: Directory(p.dirname(p.join(library.root.path, relPath))),
+        outputStem: p.basenameWithoutExtension(relPath),
+      );
+
+  final finish = Completer<String?>();
+  final String name;
+
+  @override
+  Future<void> perform() async {
+    final written = await finish.future;
+    if (isCancelled) throw const JobFailure('cancelled');
+    folder.createSync(recursive: true);
+    result = File(p.join(folder.path, written ?? name))..writeAsStringSync('x');
+  }
+}
+
+const _link = VideoLink('https://example.com/v', (
+  title: 'Clip',
+  duration: null,
+  ext: 'mp4',
+  site: null,
+));
 
 const _plan = ImportPlan(
   transcribe: true,
@@ -30,6 +61,7 @@ void main() {
   late List<String> started;
   late List<String> failures;
   late ImportRuns runs;
+  late List<_DownloadJob> downloads;
   String? refuse;
 
   Recording? recordingAt(String relPath) {
@@ -46,6 +78,7 @@ void main() {
     jobs = {};
     started = [];
     failures = [];
+    downloads = [];
     refuse = null;
     runs = ImportRuns(
       recordingAt: recordingAt,
@@ -57,6 +90,11 @@ void main() {
         return null;
       },
       jobOf: (r, step) => jobs['${r.relPath} $step'],
+      startDownload: (run) {
+        final job = _DownloadJob(library, run.relPath)..run();
+        downloads.add(job);
+        return job;
+      },
       onFailed: (run, index) => failures.add('${run.relPath} $index'),
     );
   });
@@ -196,6 +234,73 @@ void main() {
     expect(failures, ['b.mp3 1']);
   });
 
+  test('a download starts at once and its steps follow it', () async {
+    runs.add('a.mp3', _plan);
+    final download = runs.addDownload('set/clip.mp4', _link, _plan);
+    final run = runs.downloading.single;
+    expect(run.steps.first, downloadStep);
+    expect(run.runningAt, 0);
+    expect(runs.jobOf(run, 0), download);
+    expect(
+      runStatus(run, (code) => code, progress: 0.42),
+      'Step 1 of 5: downloading, 42%',
+    );
+    expect(started, ['a.mp3 transcribe:ja']);
+
+    downloads.single.finish.complete('clip.webm');
+    await pumpEventQueue();
+    expect(runs.downloading, isEmpty);
+    expect(run.relPath, 'set/clip.webm');
+    expect(run.states.first, StepStatus.done);
+    expect(started, ['a.mp3 transcribe:ja']);
+
+    await finish('a.mp3 transcribe:ja');
+    expect(started.last, 'a.mp3 translate:en');
+  });
+
+  test('a failed download waits, and runs again on retry', () async {
+    runs.addDownload('clip.mp4', _link, _plan);
+    final run = runs.downloading.single;
+    downloads.single.finish.completeError(const JobFailure('Not found'));
+    await pumpEventQueue();
+    expect(run.failedAt, 0);
+    expect(run.error, 'Not found');
+    expect(runs.downloading, [run]);
+    expect(failures, ['clip.mp4 0']);
+
+    runs.retry(run);
+    expect(downloads, hasLength(2));
+    expect(run.runningAt, 0);
+
+    downloads.last.finish.completeError(const JobFailure('Not found'));
+    await pumpEventQueue();
+    runs.skip(run);
+    expect(runs.all, isEmpty);
+    expect(started, isEmpty);
+  });
+
+  test('stopping keeps the download and drops what follows', () async {
+    runs.addDownload('clip.mp4', _link, _plan);
+    final run = runs.downloading.single;
+    runs.stop(run);
+    expect(runs.all, [run]);
+    expect(run.states.skip(1), everyElement(StepStatus.skipped));
+
+    downloads.single.finish.complete(null);
+    await pumpEventQueue();
+    expect(runs.all, isEmpty);
+    expect(started, isEmpty);
+  });
+
+  test('cancelling a download drops its run', () async {
+    runs.addDownload('clip.mp4', _link, _plan);
+    downloads.single.cancel();
+    downloads.single.finish.complete(null);
+    await pumpEventQueue();
+    expect(runs.all, isEmpty);
+    expect(failures, isEmpty);
+  });
+
   test('a plan with no steps starts nothing', () {
     runs.add('a.mp3', const ImportPlan());
     expect(runs.all, isEmpty);
@@ -216,6 +321,7 @@ void main() {
       stepLabel(step, StepStatus.done, 'English'),
       'Translated into English',
     );
+    expect(stepLabel(downloadStep, StepStatus.running, ''), 'Downloading');
     expect(
       stepLabel(
         const PlanStep(StepKind.summarize, 'ja'),

@@ -1,0 +1,155 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:thoth/job.dart';
+import 'package:thoth/library.dart';
+import 'package:thoth/link_import.dart';
+import 'package:thoth/video_downloader.dart';
+
+import 'fake_video_downloader.dart';
+
+VideoLink _video({String? title, String? ext, String? site, int? seconds}) =>
+    VideoLink('https://example.com/v', (
+      title: title,
+      duration: seconds == null ? null : Duration(seconds: seconds),
+      ext: ext,
+      site: site,
+    ));
+
+void main() {
+  late Directory root;
+  late Library library;
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('link_import_test');
+    library = Library(root);
+  });
+
+  tearDown(() => root.deleteSync(recursive: true));
+
+  test('craigRecordingName uses the start time', () {
+    expect(
+      craigRecordingName(DateTime(2026, 1, 2, 3, 4)),
+      'Craig 2026-01-02 03.04',
+    );
+    expect(craigRecordingName(null), 'Craig recording');
+  });
+
+  test('videoRecordingName keeps what a file name can hold', () {
+    expect(videoRecordingName('A walk: part 1/2?'), 'A walk part 1 2');
+    expect(videoRecordingName('  ..hidden  '), 'hidden');
+    expect(videoRecordingName(null), 'Video');
+    expect(videoRecordingName('///'), 'Video');
+    expect(videoRecordingName('x' * 100), 'x' * 80);
+  });
+
+  test('findWebLink finds the first link in text', () {
+    expect(
+      findWebLink('Look: https://example.com/a?b=1 and http://x.y'),
+      'https://example.com/a?b=1',
+    );
+    expect(findWebLink('no link here'), isNull);
+  });
+
+  test('a video link describes what it holds', () {
+    expect(
+      _video(site: 'TikTok', ext: 'mp4', seconds: 42).description,
+      'TikTok video, 0:42',
+    );
+    expect(_video(site: 'Youtube', ext: 'mp4').description, 'YouTube video');
+    expect(_video(ext: 'm4a', seconds: 75).description, 'Audio, 1:15');
+    expect(_video(ext: 'm4a').ext, '.m4a');
+    expect(_video(ext: 'mhtml').ext, '.mp4');
+    expect(_video(title: 'A: b').suggestedName, 'A b');
+  });
+
+  group('VideoImportJob', () {
+    late FakeVideoDownloader downloader;
+    late Directory folder;
+
+    VideoImportJob importing(String stem) => VideoImportJob(
+      library: library,
+      url: 'https://example.com/v',
+      folder: folder,
+      outputStem: stem,
+      downloader: downloader,
+    );
+
+    setUp(() {
+      downloader = FakeVideoDownloader();
+      folder = Directory(p.join(root.path, 'clips'));
+    });
+
+    test('moves the download into the folder under its name', () async {
+      final job = importing('Clip');
+      final progress = <double?>[];
+      final statuses = <String>[];
+      job.addListener(() {
+        progress.add(job.progress);
+        statuses.add(job.status);
+      });
+      await job.run();
+
+      expect(statuses.toSet().take(3), [
+        'Starting yt-dlp',
+        'Downloading webpage',
+        '50% downloaded',
+      ]);
+
+      expect(job.state, JobState.done);
+      expect(job.result?.path, p.join(folder.path, 'Clip.mp4'));
+      expect(job.result?.readAsStringSync(), 'video');
+      expect(progress, containsAllInOrder([0.5, 1.0]));
+      expect(folder.listSync().map((e) => p.basename(e.path)), ['Clip.mp4']);
+    });
+
+    test('fails with what yt-dlp said and leaves nothing', () async {
+      downloader.failure = const DownloadFailure('Unsupported URL');
+      final job = importing('Clip');
+      await job.run();
+
+      expect(job.state, JobState.failed);
+      expect(job.error, 'Unsupported URL');
+      expect(folder.listSync(), isEmpty);
+    });
+
+    test('refuses a name in use', () async {
+      folder.createSync();
+      File(p.join(folder.path, 'Clip.mp3')).writeAsStringSync('x');
+      final job = importing('Clip');
+      await job.run();
+
+      expect(job.error, 'A recording with that name already exists here');
+      expect(downloader.calls, isEmpty);
+    });
+
+    test('refuses a file the app cannot open', () async {
+      downloader.details = (
+        title: 'Clip',
+        duration: null,
+        ext: 'mhtml',
+        site: null,
+      );
+      final job = importing('Clip');
+      await job.run();
+
+      expect(job.error, 'The app cannot open the downloaded .mhtml file');
+      expect(folder.listSync(), isEmpty);
+    });
+
+    test('cancels the download', () async {
+      downloader.hold = Completer<void>();
+      final job = importing('Clip');
+      final running = job.run();
+      await pumpEventQueue();
+      job.cancel();
+      await running;
+
+      expect(job.state, JobState.cancelled);
+      expect(downloader.calls.last, 'cancel');
+      expect(folder.listSync(), isEmpty);
+    });
+  });
+}

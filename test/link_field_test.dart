@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -7,6 +8,10 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thoth/craig.dart';
 import 'package:thoth/link_field.dart';
+import 'package:thoth/link_import.dart';
+import 'package:thoth/video_downloader.dart';
+
+import 'fake_video_downloader.dart';
 
 const url = 'https://craig.horse/rec/AbCdEf123456?key=k';
 
@@ -42,12 +47,14 @@ void main() {
     WidgetTester tester,
     CraigClient craig, {
     String text = '',
+    VideoDownloader? downloader,
   }) => tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
         body: LinkField(
           key: UniqueKey(),
           craig: craig,
+          downloader: downloader ?? FakeVideoDownloader(),
           text: text,
           onChecked: checked.add,
         ),
@@ -59,10 +66,7 @@ void main() {
     expect(linkProblem(''), isNull);
     expect(linkProblem('See $url'), isNull);
     expect(linkProblem('not a link'), 'This is not a link');
-    expect(
-      linkProblem('https://example.com/watch?v=1'),
-      'Only Craig recording links can be imported',
-    );
+    expect(linkProblem('https://example.com/watch?v=1'), isNull);
   });
 
   testWidgets('pastes a link and checks it', (tester) async {
@@ -85,7 +89,10 @@ void main() {
     expect(find.text('Join: $url'), findsOneWidget);
     expect(find.textContaining('2 tracks'), findsOneWidget);
     expect(find.byTooltip('Paste'), findsNothing);
-    expect(checked.single?.link, (id: 'AbCdEf123456', key: 'k'));
+    expect((checked.single! as CraigCheckedLink).link, (
+      id: 'AbCdEf123456',
+      key: 'k',
+    ));
 
     await tester.tap(find.byTooltip('Clear'));
     await tester.pumpAndSettle();
@@ -108,7 +115,57 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
     expect(find.text('2 tracks, 1:28'), findsOneWidget);
-    expect(checked.single?.info.tracks, 2);
+    expect((checked.single! as CraigCheckedLink).info.tracks, 2);
+  });
+
+  testWidgets('checks any other link with yt-dlp', (tester) async {
+    final downloader = FakeVideoDownloader();
+    await show(
+      tester,
+      craigAnswering(),
+      text: 'Watch https://example.com/v/1',
+      downloader: downloader,
+    );
+    await tester.pumpAndSettle();
+    expect(downloader.calls, ['info https://example.com/v/1']);
+    expect(find.text('Example video, 0:42'), findsOneWidget);
+    final link = checked.single! as VideoLink;
+    expect(link.url, 'https://example.com/v/1');
+    expect(link.suggestedName, 'Clip');
+
+    downloader
+      ..hold = Completer<void>()
+      ..lines = ['[example] 1: Downloading webpage', '[example] 1: Solving it'];
+    await show(
+      tester,
+      craigAnswering(),
+      text: 'https://example.com/slow',
+      downloader: downloader,
+    );
+    await tester.pump();
+    expect(find.text('Solving it, 0:00'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Solving it, 0:02'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'https://example.com/v/2');
+    await tester.pump();
+    expect(downloader.calls.last, 'cancel');
+    expect(find.textContaining('Solving it'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.text('Example video, 0:42'), findsOneWidget);
+
+    downloader
+      ..hold = null
+      ..failure = const DownloadFailure('Unsupported URL');
+    await show(
+      tester,
+      craigAnswering(),
+      text: 'https://example.com/other',
+      downloader: downloader,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Unsupported URL'), findsOneWidget);
   });
 
   testWidgets('shows why a link cannot be imported', (tester) async {

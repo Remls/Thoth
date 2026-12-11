@@ -8,10 +8,9 @@ import 'package:path/path.dart' as p;
 import 'folder_screen.dart';
 import 'import_steps.dart';
 import 'import_steps_sheet.dart';
-import 'job.dart';
 import 'library.dart';
-import 'craig_import.dart';
-import 'craig_import_dialog.dart';
+import 'import_link.dart';
+import 'link_import.dart';
 import 'library_actions.dart' as actions;
 import 'library_list.dart';
 import 'library_search.dart';
@@ -85,9 +84,16 @@ class _LibraryScreenState extends State<LibraryScreen>
   /// The open recording's path when the library was last scanned.
   String? _scannedWith;
 
+  /// The paths of the recordings being downloaded when the library was
+  /// last scanned.
+  String _downloadingWith = '';
+
+  String get _downloading =>
+      [for (final run in _session.imports.downloading) run.relPath].join('\n');
+
   void _onSessionChanged() {
     final open = _session.recording?.relPath;
-    if (open != _scannedWith) _rescan();
+    if (open != _scannedWith || _downloading != _downloadingWith) _rescan();
   }
 
   @override
@@ -117,6 +123,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   void _rescan() {
     if (!mounted) return;
     _scannedWith = _session.recording?.relPath;
+    _downloadingWith = _downloading;
     setState(() => _sections = _session.library.scan());
     _probeDurations();
   }
@@ -190,7 +197,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   Future<void> _importLink({String text = ''}) async {
-    final job = await importLink(
+    await importLink(
       context,
       _session,
       text: text,
@@ -202,45 +209,6 @@ class _LibraryScreenState extends State<LibraryScreen>
         ),
       ),
     );
-    if (job == null) return;
-    if (job.state != JobState.running) {
-      await _importEnded(job, watched: true);
-      return;
-    }
-    void ended() {
-      if (job.state == JobState.running) return;
-      job.removeListener(ended);
-      _importEnded(job, watched: false);
-    }
-
-    job.addListener(ended);
-  }
-
-  /// Shows the recording [job] imported, or why it has none. Opens the
-  /// recording when the user [watched] the import to its end, else offers
-  /// to.
-  Future<void> _importEnded(CraigImportJob job, {required bool watched}) async {
-    _rescan();
-    if (!mounted) return;
-    final imported = job.result;
-    if (job.state == JobState.done && imported != null) {
-      if (watched) return _openProduced(imported);
-      showNotice(
-        craigImportEnding(job),
-        action: (
-          label: 'Open',
-          onPressed: () {
-            if (imported.existsSync()) _openProduced(imported);
-          },
-        ),
-      );
-      return;
-    }
-    if (job.state == JobState.failed) {
-      showFailure('Import failed', detail: '${job.outputStem}: ${job.error}');
-    } else {
-      showNotice(craigImportEnding(job));
-    }
   }
 
   Future<void> _importPicked() async {
@@ -389,7 +357,22 @@ class _LibraryScreenState extends State<LibraryScreen>
       ]),
       builder: (context, _) {
         final (sort, ascending) = librarySortOf(_session.settings);
-        final imports = _session.craigImports;
+        final imports = [
+          for (final run in _session.imports.downloading)
+            (
+              relPath: run.relPath,
+              name: p.basenameWithoutExtension(run.relPath),
+              craig: run.download is CraigCheckedLink,
+              video: videoExts.contains(p.extension(run.relPath).toLowerCase()),
+              status: () => runStatus(
+                run,
+                (code) => _session.languages.resolve(code).name,
+                progress: _session.imports.jobOf(run, 0)?.progress,
+              ),
+              failed: run.failedAt != null,
+              job: _session.imports.jobOf(run, 0),
+            ),
+        ];
         final root = _session.library.root;
         final sections = withFolders(
           sortSections(
@@ -398,7 +381,12 @@ class _LibraryScreenState extends State<LibraryScreen>
             ascending: ascending,
             durationOf: _session.durations.of,
           ),
-          {for (final job in imports) job.folder},
+          {
+            for (final import in imports)
+              Directory(
+                p.normalize(p.join(root.path, p.dirname(import.relPath))),
+              ),
+          },
           root,
         );
         return Scaffold(
@@ -488,10 +476,19 @@ class _LibraryScreenState extends State<LibraryScreen>
               : LibraryList(
                   sections: sections,
                   importsIn: (section) => [
-                    for (final job in imports)
-                      if (job.folder.path == (section.folder ?? root).path) job,
+                    for (final import in imports)
+                      if (p.normalize(
+                            p.join(root.path, p.dirname(import.relPath)),
+                          ) ==
+                          p.normalize((section.folder ?? root).path))
+                        import,
                   ],
-                  onImportTap: (job) => showCraigImportProgress(context, job),
+                  onImportTap: (import) => showImportSteps(
+                    context,
+                    _session,
+                    relPath: import.relPath,
+                    name: import.name,
+                  ),
                   stepsOf: (r) => switch (_session.imports.of(r.relPath)) {
                     final run? => (
                       status: runStatus(

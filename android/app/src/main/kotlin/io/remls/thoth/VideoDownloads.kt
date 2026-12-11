@@ -9,6 +9,7 @@ import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
@@ -34,7 +35,7 @@ class VideoDownloads(private val context: Context, messenger: BinaryMessenger) {
                 }
             }
             when (call.method) {
-                "info" -> run { info(call.argument<String>("url")!!) }
+                "info" -> run { info(call.argument<String>("url")!!, call.argument<String>("id")!!) }
                 "download" -> run {
                     download(
                         call.argument<String>("url")!!,
@@ -58,26 +59,52 @@ class VideoDownloads(private val context: Context, messenger: BinaryMessenger) {
         FFmpeg.init(context)
     }
 
-    private fun info(url: String): Map<String, Any?> {
-        ready()
-        val info = YoutubeDL.getInfo(YoutubeDLRequest(url).addOption("--no-playlist"))
-        return mapOf("title" to (info.title ?: info.fulltitle), "duration" to info.duration)
+    // Sends a line yt-dlp printed for the call named [id].
+    private fun sendLine(id: String, line: String) {
+        if (line.isBlank()) return
+        main.post { channel.invokeMethod("line", mapOf("id" to id, "line" to line)) }
     }
 
-    // Downloads the video at [url] into [dir] as one MP4 of at most 480p,
-    // H.264 and AAC where the site has them, and returns its path.
+    // The details of the recording at [url], sending each line yt-dlp prints.
+    private fun info(url: String, id: String): Map<String, Any?> {
+        ready()
+        val file = File(context.cacheDir, "ytdlp-info-$id.json")
+        try {
+            val request = choosing(YoutubeDLRequest(url))
+                .addOption("--simulate")
+                .addCommands(listOf("--print-to-file", "%()j", file.absolutePath))
+            YoutubeDL.execute(request, id) { _, _, line -> sendLine(id, line) }
+            val info = JSONObject(file.readText())
+            fun text(key: String) = info.optString(key).ifEmpty { null }
+            return mapOf(
+                "title" to (text("title") ?: text("fulltitle")),
+                "duration" to info.optDouble("duration").takeUnless { it.isNaN() },
+                "ext" to text("ext"),
+                "site" to text("extractor_key"),
+            )
+        } finally {
+            file.delete()
+        }
+    }
+
+    // One recording of at most 480p, H.264 and AAC where the site has them,
+    // in MP4 when picture and sound are merged.
+    private fun choosing(request: YoutubeDLRequest): YoutubeDLRequest = request
+        .addOption("--no-playlist")
+        .addOption("-S", "res:480,vcodec:h264,acodec:aac")
+        .addOption("--merge-output-format", "mp4")
+
+    // Downloads the recording at [url] into [dir] and returns its path.
     private fun download(url: String, dir: File, id: String): String {
         ready()
         dir.mkdirs()
-        val request = YoutubeDLRequest(url)
-            .addOption("--no-playlist")
+        val request = choosing(YoutubeDLRequest(url))
             .addOption("--no-mtime")
             .addOption("--newline")
-            .addOption("-S", "res:480,vcodec:h264,acodec:aac")
-            .addOption("--merge-output-format", "mp4")
             .addOption("-o", File(dir, "video.%(ext)s").absolutePath)
         var sent = -1
-        YoutubeDL.execute(request, id) { progress, _, _ ->
+        YoutubeDL.execute(request, id) { progress, _, line ->
+            if (!line.startsWith("[download]")) sendLine(id, line)
             val percent = progress.toInt()
             if (percent != sent) {
                 sent = percent

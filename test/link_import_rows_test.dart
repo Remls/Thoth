@@ -1,0 +1,199 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:thoth/craig.dart';
+import 'package:thoth/craig_import.dart';
+import 'package:thoth/job.dart';
+import 'package:thoth/library.dart';
+import 'package:thoth/library_list.dart';
+import 'package:thoth/link_import.dart';
+import 'package:thoth/session.dart';
+import 'package:thoth/settings.dart';
+
+import 'fake_media_tools.dart';
+import 'fake_playback.dart';
+import 'fake_video_downloader.dart';
+import 'settings_test.dart' show MemorySecretStore;
+
+const link = (id: 'AbCdEf123456', key: 'k');
+
+void main() {
+  late Directory root;
+  late Library library;
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('craig_import_rows_test');
+    library = Library(root);
+  });
+
+  tearDown(() => root.deleteSync(recursive: true));
+
+  test('withFolders adds an empty section for a folder without one', () {
+    final calls = Directory(p.join(root.path, 'calls'));
+    final talks = Directory(p.join(root.path, 'talks'));
+    final sections = withFolders(
+      [LibrarySection('calls', const [], folder: calls)],
+      [calls, talks, root],
+      root,
+    );
+    expect(
+      [for (final s in sections) (s.title, s.folder?.path)],
+      [('calls', calls.path), ('talks', talks.path), (looseSectionTitle, null)],
+    );
+  });
+
+  testWidgets('a download shows in its folder and opens on tap', (
+    tester,
+  ) async {
+    final folder = Directory(p.join(root.path, 'calls'));
+    final job = CraigImportJob(
+      library: library,
+      link: link,
+      folder: folder,
+      outputStem: 'Weekly call',
+      media: FakeMediaTools(),
+    )..setStatus('Downloading the tracks', progress: 0.25);
+    var failed = false;
+    PendingImport pending() => (
+      relPath: 'calls/Weekly call.opus',
+      name: 'Weekly call',
+      craig: true,
+      video: false,
+      status: () => failed
+          ? 'Step 1 of 2 failed'
+          : 'Step 1 of 2: downloading, ${(job.progress! * 100).floor()}%',
+      failed: failed,
+      job: failed ? null : job,
+    );
+    PendingImport? tapped;
+    Widget list() => MaterialApp(
+      home: Scaffold(
+        body: LibraryList(
+          sections: [LibrarySection('calls', const [], folder: folder)],
+          selected: null,
+          expanded: {'calls'},
+          durationOf: (_) => null,
+          isBusy: (_) => false,
+          onSelect: (_) {},
+          onFolderAction: (_, _) {},
+          onRecordingAction: (_, _) {},
+          importsIn: (_) => [pending()],
+          onImportTap: (i) => tapped = i,
+        ),
+      ),
+    );
+    await tester.pumpWidget(list());
+
+    expect(find.text('Weekly call'), findsOneWidget);
+    expect(find.text('Step 1 of 2: downloading, 25%'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNWidgets(2));
+
+    job.setStatus('Mixing 2 tracks', progress: 0.5);
+    await tester.pump();
+    expect(find.text('Step 1 of 2: downloading, 50%'), findsOneWidget);
+
+    await tester.tap(find.text('Weekly call'));
+    expect(tapped?.relPath, 'calls/Weekly call.opus');
+
+    failed = true;
+    await tester.pumpWidget(list());
+    expect(find.text('Step 1 of 2 failed'), findsOneWidget);
+    expect(find.byIcon(Symbols.error), findsOneWidget);
+  });
+
+  Future<Session> session(Future<http.Response> answer) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    return Session(
+      library,
+      prefs,
+      await Settings.load(prefs, MemorySecretStore()),
+      FakeMediaTools(),
+      player: FakePlayback(),
+      httpClient: () => MockClient((_) => answer),
+      downloader: FakeVideoDownloader(),
+    );
+  }
+
+  final craig = CraigCheckedLink(
+    link,
+    const CraigInfo(startTime: null, tracks: 2, duration: 60, live: false),
+  );
+
+  test('a download is listed under its recording path', () async {
+    final answer = Completer<http.Response>();
+    final s = await session(answer.future);
+    final job = s.startLinkImport(
+      craig,
+      Directory(p.join(root.path, 'calls')),
+      'call',
+    );
+    await pumpEventQueue();
+
+    final run = s.imports.downloading.single;
+    expect(run.relPath, 'calls/call.opus');
+    expect(s.imports.jobOf(run, 0), job);
+    expect(s.jobFor(JobKind.linkImport, 'calls/call.opus'), job);
+    expect(s.folderBusy(Directory(p.join(root.path, 'calls'))), isTrue);
+
+    answer.complete(http.Response('', 500));
+    await pumpEventQueue();
+    expect(job.state, JobState.failed);
+    expect(s.imports.downloading, [run]);
+    expect(run.failedAt, 0);
+  });
+
+  test('a video download lands in its folder', () async {
+    final s = await session(Completer<http.Response>().future);
+    final calls = Directory(p.join(root.path, 'calls'));
+    final job = s.startLinkImport(
+      const VideoLink('https://example.com/v', (
+        title: 'Clip',
+        duration: null,
+        ext: 'mp4',
+        site: null,
+      )),
+      calls,
+      'Clip',
+    );
+    await pumpEventQueue();
+
+    expect(job.state, JobState.done);
+    expect(File(p.join(calls.path, 'Clip.mp4')).existsSync(), isTrue);
+    expect(s.imports.all, isEmpty);
+  });
+
+  test('linkImportProblem refuses a name in use or being imported', () async {
+    final answer = Completer<http.Response>();
+    final s = await session(answer.future);
+    final calls = Directory(p.join(root.path, 'calls'))..createSync();
+    File(p.join(calls.path, 'old.mp3')).writeAsStringSync('x');
+
+    expect(s.linkImportProblem(calls, 'new'), isNull);
+    expect(s.linkImportProblem(calls, '.new'), isNotNull);
+    expect(
+      s.linkImportProblem(calls, 'old'),
+      'A recording with that name already exists here',
+    );
+
+    s.startLinkImport(craig, calls, 'new');
+    await pumpEventQueue();
+    const taken = 'A recording with that name is already being imported here';
+    expect(s.linkImportProblem(calls, ' new '), taken);
+    expect(s.linkImportProblem(root, 'new'), isNull);
+
+    answer.complete(http.Response('', 500));
+    await pumpEventQueue();
+    expect(s.linkImportProblem(calls, 'new'), taken);
+
+    s.imports.stop(s.imports.downloading.single);
+    expect(s.linkImportProblem(calls, 'new'), isNull);
+  });
+}

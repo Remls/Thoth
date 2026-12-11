@@ -5,15 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import 'backup_section.dart';
+import 'import_sheet.dart';
 import 'library.dart';
+import 'notice.dart';
 import 'session.dart';
 import 'trash.dart';
 import 'unknown_languages.dart';
-import 'notice.dart';
-
-void _showMessage(BuildContext context, String text, {NoticeAction? action}) {
-  showNotice(text, action: action);
-}
 
 /// Asks for a name. Resolves to null when cancelled.
 Future<String?> promptName(
@@ -158,7 +155,7 @@ Future<FolderChoice?> pickFolder(
     if (creating) return FolderChoice(library.createFolder(newName.text));
     return FolderChoice(selected == null ? null : Directory(selected!));
   } on LibraryException catch (e) {
-    _showMessage(context, e.message);
+    showNotice(e.message);
     return null;
   }
 }
@@ -168,7 +165,8 @@ Future<FolderChoice?> pickFolder(
 typedef ImportSource = ({File file, String name});
 
 /// Restores each zip in [given] as a backup, then copies the rest into a
-/// folder the user chooses and opens the first one.
+/// folder the user chooses, starts the steps they chose on each, and opens
+/// the first one.
 Future<void> importSources(
   BuildContext context,
   Session session,
@@ -193,18 +191,18 @@ Future<void> importSources(
       if (library.isMediaName(s.name)) s,
   ];
   if (media.isEmpty) {
-    _showMessage(context, 'No audio, video or zip files to import');
+    showNotice('No audio, video or zip files to import');
     return;
   }
-  final open = session.recording?.file.parent;
-  final choice = await pickFolder(
+  final choice = await showImportSheet(
     context,
-    library,
+    session,
     title: media.length == 1
         ? 'Import ${media.single.name}'
         : 'Import ${media.length} files',
-    action: 'Import',
-    initial: open == null || open.path == library.root.path ? null : open,
+    subtitle: media.length == 1
+        ? null
+        : [for (final s in media) s.name].join(', '),
   );
   if (choice == null || !context.mounted) return;
 
@@ -246,13 +244,15 @@ Future<void> importSources(
   if (!context.mounted) return;
   Navigator.of(context, rootNavigator: true).pop();
 
+  for (final file in imported) {
+    session.imports.add(library.describe(file).relPath, choice.plan);
+  }
   if (imported.isNotEmpty) {
     await session.open(library.describe(imported.first));
   }
   if (!context.mounted) return;
   final skipped = sources.length - media.length;
-  _showMessage(
-    context,
+  showNotice(
     failure ??
         'Imported ${imported.length} '
             '${imported.length == 1 ? 'file' : 'files'}'
@@ -266,12 +266,12 @@ Future<void> createFolder(BuildContext context, Session session) async {
   try {
     session.library.createFolder(name);
   } on LibraryException catch (e) {
-    _showMessage(context, e.message);
+    showNotice(e.message);
   }
 }
 
 bool _blockedByJob(BuildContext context, bool busy) {
-  if (busy) _showMessage(context, 'Wait for the running job to finish');
+  if (busy) showNotice('Wait for the running job to finish');
   return busy;
 }
 
@@ -290,11 +290,15 @@ Future<void> renameRecording(
   if (name == null || !context.mounted) return;
   try {
     final renamed = session.library.renameRecording(recording.file, name);
+    session.imports.moved(
+      recording.relPath,
+      session.library.describe(renamed).relPath,
+    );
     if (session.recording?.relPath == recording.relPath) {
       await session.reopenAt(renamed);
     }
   } on LibraryException catch (e) {
-    if (context.mounted) _showMessage(context, e.message);
+    showNotice(e.message);
   }
 }
 
@@ -316,11 +320,12 @@ Future<void> moveRecording(
   if (choice == null || !context.mounted) return;
   try {
     final moved = library.moveRecording(recording.file, choice.folder);
+    session.imports.moved(recording.relPath, library.describe(moved).relPath);
     if (session.recording?.relPath == recording.relPath) {
       await session.reopenAt(moved);
     }
   } on LibraryException catch (e) {
-    if (context.mounted) _showMessage(context, e.message);
+    showNotice(e.message);
   }
 }
 
@@ -334,9 +339,9 @@ Future<void> trashRecording(
   if (_blockedByJob(context, session.recordingBusy(recording.relPath))) return;
   if (session.recording?.relPath == recording.relPath) await session.close();
   final trash = Trash(session.library)..trashRecording(recording.file);
+  session.imports.moved(recording.relPath, null);
   if (!context.mounted) return;
-  _showMessage(
-    context,
+  showNotice(
     'Moved ${recording.name} to trash',
     action: (
       label: 'Undo',
@@ -368,13 +373,14 @@ Future<void> renameFolder(
   final openInside = open != null && open.file.parent.path == folder.path;
   try {
     final renamed = session.library.renameFolder(folder, name);
+    session.imports.moved(p.basename(folder.path), p.basename(renamed.path));
     if (openInside) {
       await session.reopenAt(
         File(p.join(renamed.path, p.basename(open.file.path))),
       );
     }
   } on LibraryException catch (e) {
-    if (context.mounted) _showMessage(context, e.message);
+    showNotice(e.message);
   }
 }
 
@@ -389,9 +395,9 @@ Future<void> trashFolder(
   if (session.recording?.file.parent.path == folder.path) await session.close();
   final name = p.basename(folder.path);
   final trash = Trash(session.library)..trashFolder(folder);
+  session.imports.moved(name, null);
   if (!context.mounted) return;
-  _showMessage(
-    context,
+  showNotice(
     'Moved $name to trash',
     action: (
       label: 'Undo',

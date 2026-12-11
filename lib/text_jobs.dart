@@ -229,6 +229,7 @@ Future<void> summarizeRecording(
   TextGenerator generator,
   LanguageList languages, {
   String lang = englishLang,
+  String instructions = '',
   bool live = true,
 }) async {
   final input = summaryInput(library, recording, lang: lang);
@@ -242,10 +243,14 @@ Future<void> summarizeRecording(
     job,
     generator,
     prompt: _aboutRecording(
-      summaryPromptFor(
-        notes: input.hasNotes,
-        pictures: input.images.isNotEmpty,
-        language: lang == englishLang ? null : languages.resolve(lang),
+      withInstructions(
+        summaryPromptFor(
+          notes: input.hasNotes,
+          pictures: input.images.isNotEmpty,
+          language: lang == englishLang ? null : languages.resolve(lang),
+        ),
+        instructions,
+        summary: true,
       ),
       library,
       recording,
@@ -318,6 +323,7 @@ class SummaryJob extends Job {
     required this.generator,
     required this.languages,
     this.lang = englishLang,
+    this.instructions = '',
     super.clientFactory,
   });
 
@@ -326,6 +332,9 @@ class SummaryJob extends Job {
   final TextGenerator generator;
   final LanguageList languages;
   final String lang;
+
+  /// The user's notes for this summary.
+  final String instructions;
 
   @override
   Future<void> perform() async {
@@ -349,6 +358,7 @@ class SummaryJob extends Job {
       generator,
       languages,
       lang: lang,
+      instructions: instructions,
     );
   }
 }

@@ -10,12 +10,14 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'import_steps.dart';
 import 'library_screen.dart';
 import 'font_store.dart';
 import 'job_keeper.dart';
 import 'library.dart';
 import 'media_session.dart';
 import 'media_tools.dart';
+import 'notice.dart';
 import 'pip.dart';
 import 'playback.dart';
 import 'recording_meta.dart';
@@ -26,7 +28,6 @@ import 'theme.dart';
 import 'updates.dart';
 import 'video_export.dart';
 import 'video_playback.dart';
-import 'notice.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -89,8 +90,17 @@ Future<void> main() async {
     const AndroidBackgroundKeeper(),
     isOnScreen: () =>
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
-    showMessage: showNotice,
+    showMessage: (heading, detail) => showNotice(heading, detail: detail),
+    stepOf: (target) {
+      final run = session.imports.of(target);
+      return run?.runningAt == null ? null : runPosition(run!);
+    },
   ).attach(session);
+  session.onImportStepFailed = (run, index) => showFailure(
+    'Step ${index + 1} of ${run.steps.length} failed',
+    detail: '${p.basenameWithoutExtension(run.relPath)}: ${run.error}',
+    action: (label: 'Retry', onPressed: () => session.imports.retry(run)),
+  );
   runApp(
     ThothApp(session: session, pip: PipController(const AndroidPipWindow())),
   );
@@ -134,8 +144,14 @@ class ThothApp extends StatelessWidget {
               ),
               themeMode: session.settings.themeMode,
               navigatorKey: appNavigator,
-              builder: (context, child) =>
-                  NoticeHost(notices: appNotices, child: child!),
+              builder: (context, child) => ListenableBuilder(
+                listenable: pip,
+                builder: (context, _) => NoticeHost(
+                  notices: appNotices,
+                  hidden: pip.inPip,
+                  child: child!,
+                ),
+              ),
               navigatorObservers: [pipRouteObserver],
               home: LibraryScreen(session: session, pip: pip),
             );

@@ -113,6 +113,10 @@ void main() {
       withInstructions('<prompt>\n', ' Line one.\nLine two. '),
       fixture('instructions_prompt'),
     );
+    expect(
+      withInstructions('<prompt>\n', ' Line one.\nLine two. ', summary: true),
+      fixture('summary_instructions_prompt'),
+    );
     expect(withInstructions('<prompt>\n', ' \n '), '<prompt>\n');
     expect(
       withBackground('<prompt>\n', title: 'Title', note: '  '),

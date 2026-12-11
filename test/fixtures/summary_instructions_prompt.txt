@@ -1,0 +1,7 @@
+Instructions from the person who asked for this summary. Follow them where they apply:
+"""
+Line one.
+Line two.
+"""
+
+<prompt>

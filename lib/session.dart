@@ -11,6 +11,7 @@ import 'combine.dart';
 import 'durations.dart';
 import 'font_catalog.dart';
 import 'font_store.dart';
+import 'import_steps.dart';
 import 'job.dart';
 import 'language_lookup.dart';
 import 'languages.dart';
@@ -20,6 +21,7 @@ import 'media_tools.dart';
 import 'share_video.dart';
 import 'craig.dart';
 import 'craig_import.dart';
+import 'import_plan.dart';
 import 'notes.dart';
 import 'speaker_match.dart';
 import 'speaker_names.dart';
@@ -528,15 +530,22 @@ class Session extends ChangeNotifier {
     return languages.contains(code) ? code : defaultLang;
   }
 
+  /// The setting transcription still needs, as a message, or null when it
+  /// has what it needs.
+  String? get transcriptionSetupProblem {
+    if (settings.geminiKey.isEmpty) return 'Add a Gemini API key in Settings';
+    if (settings.geminiModel.isEmpty) {
+      return 'Choose a Gemini model in Settings';
+    }
+    return null;
+  }
+
   /// Starts transcribing [r] in [lang], first saving [context] as the note
   /// about it when given. Returns a message instead when a setting is
   /// missing or a folder summary is working through [r]'s folder. Does
   /// nothing while [r] is being transcribed.
   String? startTranscription(Recording r, String lang, {String? context}) {
-    if (settings.geminiKey.isEmpty) return 'Add a Gemini API key in Settings';
-    if (settings.geminiModel.isEmpty) {
-      return 'Choose a Gemini model in Settings';
-    }
+    if (transcriptionSetupProblem case final problem?) return problem;
     if (isRunning(JobKind.transcribe, r.relPath)) return null;
     if (_folderSummaryOn(r.file.parent)) return busyMessage;
     if (context != null) library.writeContext(r.file, context);
@@ -591,8 +600,9 @@ class Session extends ChangeNotifier {
   /// Starts summarizing [r] in [lang], translating it first when needed.
   /// Returns a message instead when a setting is missing or a folder
   /// summary is working through [r]'s folder. Does nothing while a summary
-  /// of [r] in [lang] runs.
-  String? startSummary(Recording r, String lang) {
+  /// of [r] in [lang] runs. [instructions] are the user's notes for this
+  /// summary.
+  String? startSummary(Recording r, String lang, {String instructions = ''}) {
     final (generator, problem) = TextGenerator.fromSettings(settings);
     if (generator == null) return problem;
     if (runningLangs(JobKind.summary, r.relPath).contains(lang)) return null;
@@ -606,11 +616,50 @@ class Session extends ChangeNotifier {
         generator: generator,
         languages: languages,
         lang: lang,
+        instructions: instructions,
       ),
       lang: lang,
     );
     return null;
   }
+
+  /// The steps chosen at import that are still being worked through.
+  late final imports = ImportRuns(
+    recordingAt: (relPath) {
+      final file = library.recordingAt(relPath);
+      return file == null ? null : library.describe(file);
+    },
+    startStep: (r, run, step) => switch (step.kind) {
+      StepKind.transcribe => startTranscription(
+        r,
+        step.lang,
+        context: run.plan.context.trim().isEmpty ? null : run.plan.context,
+      ),
+      StepKind.translate => startTranslation(
+        r,
+        step.lang,
+        instructions: run.plan.translateInstructions,
+      ),
+      StepKind.summarize => startSummary(
+        r,
+        step.lang,
+        instructions: run.plan.summaryInstructions,
+      ),
+    },
+    jobOf: (r, step) => switch (step.kind) {
+      StepKind.transcribe => jobFor(JobKind.transcribe, r.relPath),
+      StepKind.translate => jobFor(
+        JobKind.translate,
+        r.relPath,
+        lang: step.lang,
+      ),
+      StepKind.summarize => jobFor(JobKind.summary, r.relPath, lang: step.lang),
+    },
+    onFailed: (run, index) => onImportStepFailed?.call(run, index),
+  )..addListener(notifyListeners);
+
+  /// Called when a step chosen at import fails.
+  void Function(ImportRun run, int index)? onImportStepFailed;
 
   /// Starts asking a model for names for the open recording's unnamed
   /// speakers. Returns a message instead when a setting is missing or
@@ -750,12 +799,13 @@ class Session extends ChangeNotifier {
   }
 
   /// Starts importing the Craig recording at [link] into [folder] as
-  /// [outputStem].
+  /// [outputStem], then working through [plan] on it.
   CraigImportJob startCraigImport(
     CraigLink link,
     Directory folder,
-    String outputStem,
-  ) {
+    String outputStem, {
+    ImportPlan plan = const ImportPlan(),
+  }) {
     final job = CraigImportJob(
       library: library,
       link: link,
@@ -770,6 +820,16 @@ class Session extends ChangeNotifier {
       p.split(p.relative(planned, from: library.root.path)).join('/'),
       job,
     );
+    void ended() {
+      if (job.state == JobState.running) return;
+      job.removeListener(ended);
+      final imported = job.result;
+      if (job.state == JobState.done && imported != null) {
+        imports.add(library.describe(imported).relPath, plan);
+      }
+    }
+
+    job.addListener(ended);
     return job;
   }
 

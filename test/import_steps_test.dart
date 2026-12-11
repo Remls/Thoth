@@ -1,0 +1,228 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thoth/import_plan.dart';
+import 'package:thoth/import_steps.dart';
+import 'package:thoth/job.dart';
+import 'package:thoth/library.dart';
+
+class _StepJob extends Job {
+  final finish = Completer<void>();
+
+  @override
+  Future<void> perform() => finish.future;
+}
+
+const _plan = ImportPlan(
+  transcribe: true,
+  lang: 'ja',
+  translate: true,
+  translateInto: ['dv'],
+  summarize: true,
+  summarizeIn: ['en'],
+);
+
+void main() {
+  late Directory root;
+  late Library library;
+  late Map<String, _StepJob> jobs;
+  late List<String> started;
+  late List<String> failures;
+  late ImportRuns runs;
+  String? refuse;
+
+  Recording? recordingAt(String relPath) {
+    final file = library.recordingAt(relPath);
+    return file == null ? null : library.describe(file);
+  }
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('import_steps_test');
+    library = Library(root);
+    for (final name in ['a.mp3', 'b.mp3']) {
+      File('${root.path}/$name').writeAsStringSync(name);
+    }
+    jobs = {};
+    started = [];
+    failures = [];
+    refuse = null;
+    runs = ImportRuns(
+      recordingAt: recordingAt,
+      startStep: (r, run, step) {
+        if (refuse != null) return refuse;
+        final key = '${r.relPath} $step';
+        started.add(key);
+        jobs[key] = _StepJob()..run();
+        return null;
+      },
+      jobOf: (r, step) => jobs['${r.relPath} $step'],
+      onFailed: (run, index) => failures.add('${run.relPath} $index'),
+    );
+  });
+
+  tearDown(() => root.deleteSync(recursive: true));
+
+  Future<void> finish(String key) async {
+    jobs[key]!.finish.complete();
+    await pumpEventQueue();
+  }
+
+  Future<void> fail(String key, String why) async {
+    jobs[key]!.finish.completeError(JobFailure(why));
+    await pumpEventQueue();
+  }
+
+  test('steps run one after another and the run then ends', () async {
+    runs.add('a.mp3', _plan);
+    final run = runs.of('a.mp3')!;
+    expect(started, ['a.mp3 transcribe:ja']);
+    expect(run.runningAt, 0);
+    expect(runPosition(run), '1 of 4');
+
+    await finish('a.mp3 transcribe:ja');
+    expect(started.last, 'a.mp3 translate:en');
+    expect(runStatus(run, (code) => code), 'Step 2 of 4: translating into en');
+
+    await finish('a.mp3 translate:en');
+    await finish('a.mp3 translate:dv');
+    expect(started.last, 'a.mp3 summarize:en');
+    expect(runs.jobOf(run, 3), jobs['a.mp3 summarize:en']);
+
+    await finish('a.mp3 summarize:en');
+    expect(runs.all, isEmpty);
+    expect(run.states, everyElement(StepStatus.done));
+    expect(failures, isEmpty);
+  });
+
+  test('one step runs at a time across recordings', () async {
+    runs
+      ..add('a.mp3', const ImportPlan(transcribe: true, lang: 'ja'))
+      ..add('b.mp3', const ImportPlan(transcribe: true, lang: 'ja'));
+    expect(started, ['a.mp3 transcribe:ja']);
+    expect(runStatus(runs.of('b.mp3')!, (code) => code), 'Step 1 of 1 waiting');
+
+    await finish('a.mp3 transcribe:ja');
+    expect(started, ['a.mp3 transcribe:ja', 'b.mp3 transcribe:ja']);
+  });
+
+  test('a failed step waits for a retry while other runs carry on', () async {
+    runs
+      ..add('a.mp3', _plan)
+      ..add('b.mp3', const ImportPlan(transcribe: true, lang: 'ja'));
+    await finish('a.mp3 transcribe:ja');
+    await fail('a.mp3 translate:en', 'Network error');
+
+    final run = runs.of('a.mp3')!;
+    expect(run.failedAt, 1);
+    expect(run.error, 'Network error');
+    expect(failures, ['a.mp3 1']);
+    expect(runStatus(run, (code) => code), 'Step 2 of 4 failed');
+    expect(started.last, 'b.mp3 transcribe:ja');
+    await finish('b.mp3 transcribe:ja');
+
+    runs.retry(run);
+    expect(run.error, isNull);
+    expect(started.last, 'a.mp3 translate:en');
+    await finish('a.mp3 translate:en');
+    expect(run.states.take(2), everyElement(StepStatus.done));
+    expect(started.last, 'a.mp3 translate:dv');
+  });
+
+  test('skipping a failed step also skips what needs it', () async {
+    runs.add('a.mp3', _plan);
+    final run = runs.of('a.mp3')!;
+    await finish('a.mp3 transcribe:ja');
+    await fail('a.mp3 translate:en', 'Network error');
+
+    runs.skip(run);
+    expect(run.states, [
+      StepStatus.done,
+      StepStatus.skipped,
+      StepStatus.running,
+      StepStatus.skipped,
+    ]);
+    expect(started.last, 'a.mp3 translate:dv');
+    await finish('a.mp3 translate:dv');
+    expect(runs.all, isEmpty);
+  });
+
+  test('stopping drops the steps that have not started', () async {
+    runs.add('a.mp3', _plan);
+    final run = runs.of('a.mp3')!;
+    runs.stop(run);
+    expect(runs.all, isEmpty);
+    await finish('a.mp3 transcribe:ja');
+    expect(started, ['a.mp3 transcribe:ja']);
+  });
+
+  test('cancelling a step ends its run without a failure', () async {
+    runs
+      ..add('a.mp3', _plan)
+      ..add('b.mp3', _plan);
+    jobs['a.mp3 transcribe:ja']!.cancel();
+    await fail('a.mp3 transcribe:ja', 'cancelled');
+    expect(runs.of('a.mp3'), isNull);
+    expect(failures, isEmpty);
+    expect(started.last, 'b.mp3 transcribe:ja');
+  });
+
+  test('a step that cannot start fails with the reason', () async {
+    refuse = 'Add a Gemini API key in Settings';
+    runs.add('a.mp3', const ImportPlan(transcribe: true, lang: 'ja'));
+    final run = runs.of('a.mp3')!;
+    expect(run.failedAt, 0);
+    expect(run.error, 'Add a Gemini API key in Settings');
+  });
+
+  test('a run follows its recording and ends when it is gone', () async {
+    Directory('${root.path}/set').createSync();
+    File('${root.path}/a.mp3').renameSync('${root.path}/set/c.mp3');
+    runs
+      ..add('b.mp3', _plan)
+      ..add('a.mp3', _plan)
+      ..moved('a.mp3', 'set/c.mp3');
+    expect(runs.of('set/c.mp3'), isNotNull);
+
+    runs.moved('set', 'other');
+    expect(runs.of('other/c.mp3'), isNotNull);
+
+    runs.add('gone.mp3', _plan);
+    await finish('b.mp3 transcribe:ja');
+    await fail('b.mp3 translate:en', 'Network error');
+    runs.stop(runs.of('b.mp3')!);
+    expect(runs.of('other/c.mp3'), isNull);
+    expect(runs.of('gone.mp3'), isNull);
+    expect(failures, ['b.mp3 1']);
+  });
+
+  test('a plan with no steps starts nothing', () {
+    runs.add('a.mp3', const ImportPlan());
+    expect(runs.all, isEmpty);
+    expect(started, isEmpty);
+  });
+
+  test('steps are named by what they do and how far they are', () {
+    const step = PlanStep(StepKind.translate, 'en');
+    expect(
+      stepLabel(step, StepStatus.waiting, 'English'),
+      'Translate into English',
+    );
+    expect(
+      stepLabel(step, StepStatus.running, 'English'),
+      'Translating into English',
+    );
+    expect(
+      stepLabel(step, StepStatus.done, 'English'),
+      'Translated into English',
+    );
+    expect(
+      stepLabel(
+        const PlanStep(StepKind.summarize, 'ja'),
+        StepStatus.failed,
+        'Japanese',
+      ),
+      'Summarize in Japanese',
+    );
+  });
+}

@@ -72,26 +72,41 @@ String _doing(JobKind kind, String? language) => switch (kind) {
   JobKind.speakerNames => 'Suggesting speaker names',
 };
 
-/// What a finished model job did, for its message.
-const _done = {
-  JobKind.transcribe: 'Transcribed',
-  JobKind.translate: 'Translated',
-  JobKind.summary: 'Summarized',
-  JobKind.folderFlat: 'Summarized',
-  JobKind.folderHierarchical: 'Summarized',
-};
+/// What a finished model job did, in the [language] it worked in when
+/// known, as the heading of its message.
+String? _did(JobKind kind, String? language) {
+  final verb = switch (kind) {
+    .transcribe => 'Transcribed',
+    .translate => 'Translated',
+    .summary || .folderFlat || .folderHierarchical => 'Summarized',
+    _ => null,
+  };
+  if (verb == null || language == null) return verb;
+  return '$verb ${kind == .translate ? 'into' : 'in'} $language';
+}
 
 /// Holds the background service for as long as any job runs, mirrors each
 /// job's status into its notification, and announces jobs that end. A
 /// failure always gets a notification. A finished job gets one while the
 /// app is off screen, else a message through [_showMessage].
 class JobKeeper {
-  JobKeeper(this._keeper, {required this._isOnScreen, this._showMessage});
+  JobKeeper(
+    this._keeper, {
+    required this._isOnScreen,
+    this._showMessage,
+    this._stepOf,
+  });
 
   final BackgroundKeeper _keeper;
   final bool Function() _isOnScreen;
-  final void Function(String text)? _showMessage;
+
+  final void Function(String heading, String detail)? _showMessage;
+
+  /// Which of the steps chosen at import a job starting on a recording is,
+  /// as "2 of 4", or null when it is not one of them.
+  final String? Function(String target)? _stepOf;
   final _running = <Job, String>{};
+  final _languages = <Job, String?>{};
   List<JobNote>? _shown;
 
   void attach(Session session) {
@@ -121,8 +136,11 @@ class JobKeeper {
   }
 
   void _started(JobKind kind, String target, Job job, {String? language}) {
+    final step = _stepOf?.call(target);
     _running[job] =
-        '${_doing(kind, language)}: ${p.basenameWithoutExtension(target)}';
+        '${_doing(kind, language)}: ${p.basenameWithoutExtension(target)}'
+        '${step == null ? '' : ' (step $step)'}';
+    _languages[job] = language;
     job.addListener(_refresh);
     _refresh();
   }
@@ -130,6 +148,7 @@ class JobKeeper {
   void _finished(JobKind kind, String target, Job job) {
     job.removeListener(_refresh);
     _running.remove(job);
+    final language = _languages.remove(job);
     if (_running.isEmpty) {
       _shown = null;
       _keeper.release();
@@ -145,7 +164,7 @@ class JobKeeper {
       );
       return;
     }
-    final verb = _done[kind];
+    final verb = _did(kind, language);
     final took = job.took;
     final detail = [
       if (took != null) formatClock(took.inSeconds.toDouble()),
@@ -153,7 +172,7 @@ class JobKeeper {
     ].join(', ');
     if (_isOnScreen()) {
       if (verb != null && detail.isNotEmpty) {
-        _showMessage?.call('$verb $name in $detail');
+        _showMessage?.call(verb, '$name, $detail');
       }
       return;
     }

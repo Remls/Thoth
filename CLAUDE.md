@@ -56,7 +56,9 @@ State is plain `ChangeNotifier` objects.
 - `LanguageList` (`languages.dart`) is the user's language list, stored in `<library>/.languages.json`. Direction, font, font size, prompt notes and where subtitle lines are cut come from it. Do not hardcode language checks elsewhere.
 - Jobs extend `Job` (`job.dart`): a status line, streamed output, cancel.
 - Pickers and action lists are bottom sheets built from `showSheet`, `SheetBody` and `SheetOption` (`sheet.dart`). Overflow menus use `MenuButton` (`menu.dart`).
-- Messages are notices (`notice.dart`), not snackbars: `showNotice()` and `showFailure()` put a card over the top of the screen through the `NoticeHost` around the app, clear of the controls at the bottom. A notice leaves after `noticeDuration`. A failure stays until it is dismissed.
+- Imports go through the import sheet (`import_sheet.dart`), which returns the folder and an `ImportPlan` (`import_plan.dart`). `ImportPlan.steps` is the order the steps run in. Links go through `LinkField` (`link_field.dart`).
+- `Session.imports` (`ImportRuns`, `import_steps.dart`) runs each imported recording's steps as ordinary jobs, one at a time across all recordings, and keeps runs in memory only. A failed step holds its run until it is retried, skipped or stopped. `showImportSteps` (`import_steps_sheet.dart`) shows a run.
+- Messages are notices (`notice.dart`), not snackbars: `showNotice()` and `showFailure()` show a card at the top of the screen through the `NoticeHost` around the app. A notice leaves after `noticeDuration`. A failure stays until it is dismissed.
 - Pure logic stays out of widgets so it can be tested with temp directories and fakes.
 - `MainActivity.kt` extends `AudioServiceActivity` and hosts the share, save-as, job service and PiP channels.
 

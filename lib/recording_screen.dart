@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'confirm_dialog.dart';
 import 'fullscreen_video.dart';
 import 'furigana_icon.dart';
+import 'import_steps.dart';
+import 'import_steps_sheet.dart';
 import 'library_list.dart';
 import 'job.dart';
 import 'job_panel.dart';
@@ -19,6 +21,7 @@ import 'line_selection.dart';
 import 'markdown_view.dart';
 import 'note_editor.dart';
 import 'notes.dart';
+import 'notice.dart';
 import 'pip.dart';
 import 'playback.dart';
 import 'recording_actions.dart';
@@ -39,7 +42,6 @@ import 'updates.dart';
 import 'video_panel.dart';
 import 'transcription_job.dart';
 import 'menu.dart';
-import 'notice.dart';
 
 enum _Tab {
   transcript('Transcript', 'transcript', JobKind.transcribe),
@@ -1130,6 +1132,22 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                   ),
                 ]
               : [
+                  if (_session.imports.of(recording.relPath) case final run?)
+                    FilledButton.tonalIcon(
+                      onPressed: () => showImportSteps(
+                        context,
+                        _session,
+                        relPath: recording.relPath,
+                        name: recording.name,
+                      ),
+                      icon: run.failedAt != null
+                          ? const Icon(Symbols.error, size: 18)
+                          : const SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                      label: Text(runPosition(run)),
+                    ),
                   if (recording.isVideo && !_session.pictureUnavailable)
                     IconButton(
                       tooltip: _showVideo ? 'Hide video' : 'Show video',

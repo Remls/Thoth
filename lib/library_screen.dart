@@ -6,10 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import 'folder_screen.dart';
+import 'import_steps.dart';
+import 'import_steps_sheet.dart';
 import 'job.dart';
 import 'library.dart';
-import 'craig.dart';
-import 'craig_icon.dart';
 import 'craig_import.dart';
 import 'craig_import_dialog.dart';
 import 'library_actions.dart' as actions;
@@ -17,6 +17,7 @@ import 'library_list.dart';
 import 'library_search.dart';
 import 'library_search_screen.dart';
 import 'mini_player.dart';
+import 'notice.dart';
 import 'pip.dart';
 import 'recording_actions.dart';
 import 'recording_screen.dart';
@@ -30,7 +31,6 @@ import 'sort_sheet.dart';
 import 'srt.dart';
 import 'updates.dart';
 import 'menu.dart';
-import 'notice.dart';
 
 /// The app's first screen: every folder and recording in the library.
 class LibraryScreen extends StatefulWidget {
@@ -157,17 +157,14 @@ class _LibraryScreenState extends State<LibraryScreen>
     await _open(_session.library.describe(file));
   }
 
-  /// Imports the Craig recording linked in text another app shared.
+  /// Opens the link import with the [text] another app shared.
   Future<void> _importSharedText(String text) async {
-    if (findCraigLink(text) == null) {
-      showNotice('The shared text has no Craig recording link');
-      return;
-    }
-    await _importCraig(text: text);
+    if (!mounted) return;
+    await _importLink(text: text.trim());
   }
 
-  Future<void> _importCraig({String text = ''}) async {
-    final job = await importCraigLink(
+  Future<void> _importLink({String text = ''}) async {
+    final job = await importLink(
       context,
       _session,
       text: text,
@@ -294,8 +291,8 @@ class _LibraryScreenState extends State<LibraryScreen>
         await _search();
       case LibraryAction.import:
         await _importPicked();
-      case LibraryAction.importCraig:
-        await _importCraig();
+      case LibraryAction.importLink:
+        await _importLink();
       case LibraryAction.newFolder:
         await actions.createFolder(context, _session);
       case LibraryAction.settings:
@@ -429,10 +426,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                 groups: [
                   [
                     menuEntry(
-                      null,
-                      'Import Craig link',
-                      () => _onLibraryAction(LibraryAction.importCraig),
-                      leading: const CraigIcon(),
+                      Symbols.link,
+                      'Import link',
+                      () => _onLibraryAction(LibraryAction.importLink),
                     ),
                     menuEntry(
                       Symbols.create_new_folder,
@@ -460,8 +456,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           body: sections.isEmpty
               ? EmptyLibrary(
                   onImport: () => _onLibraryAction(LibraryAction.import),
-                  onImportCraig: () =>
-                      _onLibraryAction(LibraryAction.importCraig),
+                  onImportLink: () =>
+                      _onLibraryAction(LibraryAction.importLink),
                 )
               : LibraryList(
                   sections: sections,
@@ -470,6 +466,22 @@ class _LibraryScreenState extends State<LibraryScreen>
                       if (job.folder.path == (section.folder ?? root).path) job,
                   ],
                   onImportTap: (job) => showCraigImportProgress(context, job),
+                  stepsOf: (r) => switch (_session.imports.of(r.relPath)) {
+                    final run? => (
+                      status: runStatus(
+                        run,
+                        (code) => _session.languages.resolve(code).name,
+                      ),
+                      failed: run.failedAt != null,
+                    ),
+                    null => null,
+                  },
+                  onStepsTap: (r) => showImportSteps(
+                    context,
+                    _session,
+                    relPath: r.relPath,
+                    name: r.name,
+                  ),
                   folderTotal: switch (sort) {
                     LibrarySort.name => null,
                     LibrarySort.size => (s) => formatBytes(s.size),
@@ -506,11 +518,11 @@ class EmptyLibrary extends StatelessWidget {
   const EmptyLibrary({
     super.key,
     required this.onImport,
-    required this.onImportCraig,
+    required this.onImportLink,
   });
 
   final VoidCallback onImport;
-  final VoidCallback onImportCraig;
+  final VoidCallback onImportLink;
 
   @override
   Widget build(BuildContext context) {
@@ -545,9 +557,9 @@ class EmptyLibrary extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             TextButton.icon(
-              onPressed: onImportCraig,
-              icon: const CraigIcon(),
-              label: const Text('Import a Craig link'),
+              onPressed: onImportLink,
+              icon: const Icon(Symbols.link),
+              label: const Text('Import a link'),
             ),
           ],
         ),

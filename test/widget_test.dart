@@ -68,7 +68,7 @@ void main() {
     expect(tapped?.relPath, 'second/gamma.mp4');
   });
 
-  testWidgets('an empty library offers to import files or a Craig link', (
+  testWidgets('an empty library offers to import files or a link', (
     tester,
   ) async {
     var imported = false;
@@ -78,7 +78,7 @@ void main() {
         home: Scaffold(
           body: EmptyLibrary(
             onImport: () => imported = true,
-            onImportCraig: () => craig = true,
+            onImportLink: () => craig = true,
           ),
         ),
       ),
@@ -86,7 +86,7 @@ void main() {
     expect(find.text('No recordings yet'), findsOneWidget);
     await tester.tap(find.text('Import files'));
     expect(imported, isTrue);
-    await tester.tap(find.text('Import a Craig link'));
+    await tester.tap(find.text('Import a link'));
     expect(craig, isTrue);
   });
 

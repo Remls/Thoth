@@ -1,0 +1,151 @@
+import 'languages.dart';
+
+/// What a step of an [ImportPlan] does.
+enum StepKind { transcribe, translate, summarize }
+
+/// One piece of model work on an imported recording: a transcription in
+/// [lang], or a translation into or a summary in it.
+class PlanStep {
+  const PlanStep(this.kind, this.lang);
+
+  final StepKind kind;
+  final String lang;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlanStep && other.kind == kind && other.lang == lang;
+
+  @override
+  int get hashCode => Object.hash(kind, lang);
+
+  @override
+  String toString() => '${kind.name}:$lang';
+}
+
+/// What to do with a recording once it is imported, as chosen in the import
+/// sheet.
+class ImportPlan {
+  const ImportPlan({
+    this.transcribe = false,
+    this.lang = defaultLang,
+    this.context = '',
+    this.translate = false,
+    this.translateInto = const [],
+    this.translateInstructions = '',
+    this.summarize = false,
+    this.summarizeIn = const [],
+    this.summaryInstructions = '',
+  });
+
+  /// Whether to transcribe the recording, in [lang].
+  final bool transcribe;
+
+  /// The language spoken in the recording.
+  final String lang;
+
+  /// The user's note about the recording, saved with it.
+  final String context;
+
+  /// Whether to translate the transcript.
+  final bool translate;
+
+  /// The languages chosen to translate into, in the order chosen. English
+  /// is added ahead of them when the recording is in another language.
+  final List<String> translateInto;
+
+  /// The user's notes for these translations.
+  final String translateInstructions;
+
+  /// Whether to summarize the recording.
+  final bool summarize;
+
+  /// The languages chosen to summarize in. Those not in [summaryChoices]
+  /// are left out.
+  final List<String> summarizeIn;
+
+  /// The user's notes for these summaries.
+  final String summaryInstructions;
+
+  /// Whether nothing runs after the import.
+  bool get isEmpty => steps.isEmpty;
+
+  /// The languages the recording is translated into, in the order the
+  /// translations run: English first when the recording is in another
+  /// language. Never the spoken language itself.
+  List<String> get translations {
+    if (!transcribe || !translate) return const [];
+    return {
+      if (lang != englishLang) englishLang,
+      for (final code in translateInto)
+        if (code != lang) code,
+    }.toList();
+  }
+
+  /// Whether English is translated into first whatever else is chosen.
+  bool get englishFirst => lang != englishLang;
+
+  /// The languages a summary can be written in: the spoken language and
+  /// each language translated into.
+  List<String> get summaryChoices =>
+      transcribe ? [lang, ...translations] : const [];
+
+  /// The steps to run, in order. A translation needs the transcript, and a
+  /// summary needs the transcript or the translation in its language, so
+  /// steps without what they need are left out.
+  List<PlanStep> get steps {
+    if (!transcribe) return const [];
+    final choices = summaryChoices;
+    return [
+      PlanStep(.transcribe, lang),
+      for (final code in translations) PlanStep(.translate, code),
+      if (summarize)
+        for (final code in choices)
+          if (summarizeIn.contains(code)) PlanStep(.summarize, code),
+    ];
+  }
+
+  ImportPlan copyWith({
+    bool? transcribe,
+    String? lang,
+    String? context,
+    bool? translate,
+    List<String>? translateInto,
+    String? translateInstructions,
+    bool? summarize,
+    List<String>? summarizeIn,
+    String? summaryInstructions,
+  }) => ImportPlan(
+    transcribe: transcribe ?? this.transcribe,
+    lang: lang ?? this.lang,
+    context: context ?? this.context,
+    translate: translate ?? this.translate,
+    translateInto: translateInto ?? this.translateInto,
+    translateInstructions: translateInstructions ?? this.translateInstructions,
+    summarize: summarize ?? this.summarize,
+    summarizeIn: summarizeIn ?? this.summarizeIn,
+    summaryInstructions: summaryInstructions ?? this.summaryInstructions,
+  );
+}
+
+/// Why [kind] cannot be switched on in [plan], or null when it can.
+/// [transcription] and [text] are what transcription and the text model
+/// still need in Settings, when they need anything.
+String? lockedReason(
+  ImportPlan plan,
+  StepKind kind, {
+  String? transcription,
+  String? text,
+}) => switch (kind) {
+  .transcribe => transcription,
+  .translate ||
+  .summarize => plan.transcribe ? text : 'Turn on Transcribe first',
+};
+
+/// Whether [step] cannot run once [failed] has not: a translation or a
+/// summary after a failed transcription, or a summary in the language of a
+/// failed translation. Other translations still run, from the transcript.
+bool dependsOn(PlanStep step, PlanStep failed) => switch (failed.kind) {
+  .transcribe => step.kind != .transcribe,
+  .translate => step.kind == .summarize && step.lang == failed.lang,
+  .summarize => false,
+};

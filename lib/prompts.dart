@@ -57,13 +57,21 @@ String withBackground(
 }
 
 /// [prompt] after the user's [instructions] for this one translation, or
-/// [prompt] alone when there are none.
-String withInstructions(String prompt, String instructions) {
+/// for this one [summary], or [prompt] alone when there are none.
+String withInstructions(
+  String prompt,
+  String instructions, {
+  bool summary = false,
+}) {
   final trimmed = instructions.trim();
   if (trimmed.isEmpty) return prompt;
   return [
-    'Instructions from the person who asked for this translation. Follow '
-        'them where they apply, without changing the SRT structure:',
+    summary
+        ? 'Instructions from the person who asked for this summary. Follow '
+              'them where they apply:'
+        : 'Instructions from the person who asked for this translation. '
+              'Follow them where they apply, without changing the SRT '
+              'structure:',
     '"""',
     trimmed,
     '"""',

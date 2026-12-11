@@ -1,0 +1,120 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thoth/import_plan.dart';
+import 'package:thoth/import_sheet.dart';
+
+void main() {
+  List<String> steps(ImportPlan plan) => [for (final s in plan.steps) '$s'];
+
+  test('nothing runs without a transcript', () {
+    const plan = ImportPlan(
+      lang: 'ja',
+      translate: true,
+      translateInto: ['dv'],
+      summarize: true,
+      summarizeIn: ['ja'],
+    );
+    expect(plan.isEmpty, isTrue);
+    expect(plan.translations, isEmpty);
+    expect(plan.summaryChoices, isEmpty);
+    expect(lockedReason(plan, StepKind.transcribe), isNull);
+    expect(lockedReason(plan, StepKind.translate), 'Turn on Transcribe first');
+    expect(lockedReason(plan, StepKind.summarize), 'Turn on Transcribe first');
+  });
+
+  test('a step without its settings is locked with what it needs', () {
+    const plan = ImportPlan(transcribe: true, lang: 'ja');
+    const key = 'Add a Gemini API key in Settings';
+    const model = 'Choose a text model in Settings';
+    expect(lockedReason(plan, .transcribe, transcription: key), key);
+    expect(lockedReason(plan, .translate, text: model), model);
+    expect(lockedReason(plan, .summarize, text: model), model);
+    expect(
+      lockedReason(plan.copyWith(transcribe: false), .translate, text: model),
+      'Turn on Transcribe first',
+    );
+  });
+
+  test('English is translated first from another language', () {
+    const plan = ImportPlan(
+      transcribe: true,
+      lang: 'ja',
+      translate: true,
+      translateInto: ['dv', 'en'],
+    );
+    expect(plan.englishFirst, isTrue);
+    expect(plan.translations, ['en', 'dv']);
+    expect(steps(plan), ['transcribe:ja', 'translate:en', 'translate:dv']);
+    expect(lockedReason(plan, StepKind.translate), isNull);
+
+    const englishOnly = ImportPlan(
+      transcribe: true,
+      lang: 'ja',
+      translate: true,
+    );
+    expect(englishOnly.translations, ['en']);
+  });
+
+  test('an English recording has no English translation', () {
+    const plan = ImportPlan(
+      transcribe: true,
+      lang: 'en',
+      translate: true,
+      translateInto: ['en', 'ja'],
+    );
+    expect(plan.englishFirst, isFalse);
+    expect(plan.translations, ['ja']);
+    expect(steps(plan), ['transcribe:en', 'translate:ja']);
+
+    const none = ImportPlan(transcribe: true, lang: 'en', translate: true);
+    expect(none.translations, isEmpty);
+    expect(steps(none), ['transcribe:en']);
+  });
+
+  test('summaries are only in the spoken or translated languages', () {
+    const plan = ImportPlan(
+      transcribe: true,
+      lang: 'ja',
+      translate: true,
+      translateInto: ['dv'],
+      summarize: true,
+      summarizeIn: ['dv', 'fr', 'en'],
+    );
+    expect(plan.summaryChoices, ['ja', 'en', 'dv']);
+    expect(steps(plan), [
+      'transcribe:ja',
+      'translate:en',
+      'translate:dv',
+      'summarize:en',
+      'summarize:dv',
+    ]);
+    expect(steps(plan.copyWith(translate: false)), ['transcribe:ja']);
+    expect(steps(plan.copyWith(summarize: false)), hasLength(3));
+  });
+
+  test('a failed step takes the steps that need it', () {
+    const transcribe = PlanStep(StepKind.transcribe, 'ja');
+    const english = PlanStep(StepKind.translate, 'en');
+    const dhivehi = PlanStep(StepKind.translate, 'dv');
+    const summary = PlanStep(StepKind.summarize, 'en');
+    expect(dependsOn(english, transcribe), isTrue);
+    expect(dependsOn(summary, transcribe), isTrue);
+    expect(dependsOn(summary, english), isTrue);
+    expect(dependsOn(dhivehi, english), isFalse);
+    expect(dependsOn(summary, dhivehi), isFalse);
+    expect(dependsOn(dhivehi, summary), isFalse);
+  });
+
+  test('the import button says what will run', () {
+    expect(importButtonLabel(const ImportPlan()), 'Import only');
+    expect(
+      importButtonLabel(const ImportPlan(transcribe: true)),
+      'Import and transcribe',
+    );
+    expect(
+      importButtonLabel(
+        const ImportPlan(transcribe: true, lang: 'ja', translate: true),
+      ),
+      'Import and run 2 steps',
+    );
+  });
+}

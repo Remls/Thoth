@@ -12,7 +12,7 @@ import 'menu.dart';
 import 'progress_text.dart';
 import 'sheet.dart';
 
-enum LibraryAction { search, import, importCraig, newFolder, settings }
+enum LibraryAction { search, import, importLink, newFolder, settings }
 
 enum FolderAction { summary, combine, shareZip, rename, trash }
 
@@ -71,6 +71,8 @@ class LibraryList extends StatefulWidget {
     this.folderTotal,
     this.importsIn,
     this.onImportTap,
+    this.stepsOf,
+    this.onStepsTap,
   });
 
   final List<LibrarySection> sections;
@@ -99,6 +101,13 @@ class LibraryList extends StatefulWidget {
   /// The Craig imports running into a section's folder.
   final List<CraigImportJob> Function(LibrarySection section)? importsIn;
   final ValueChanged<CraigImportJob>? onImportTap;
+
+  /// Where the steps chosen at import have got to on a recording, and
+  /// whether one failed, or null when it has none left.
+  final ({String status, bool failed})? Function(Recording recording)? stepsOf;
+
+  /// Called to show a recording's steps.
+  final ValueChanged<Recording>? onStepsTap;
 
   @override
   State<LibraryList> createState() => _LibraryListState();
@@ -145,6 +154,8 @@ class _LibraryListState extends State<LibraryList> {
                 recording: r,
                 duration: widget.durationOf(r),
                 busy: widget.isBusy(r),
+                steps: widget.stepsOf?.call(r),
+                onSteps: () => widget.onStepsTap?.call(r),
                 selected: r.relPath == widget.selected,
                 onTap: () => widget.onSelect(r),
                 onLongPress: () => _showRecordingActions(context, r),
@@ -346,6 +357,8 @@ class _RecordingRow extends StatelessWidget {
     required this.recording,
     required this.duration,
     required this.busy,
+    required this.steps,
+    required this.onSteps,
     required this.selected,
     required this.onTap,
     required this.onLongPress,
@@ -354,6 +367,11 @@ class _RecordingRow extends StatelessWidget {
   final Recording recording;
   final double? duration;
   final bool busy;
+
+  /// Where the steps chosen at import have got to, shown in place of the
+  /// length and size, or null when there are none left.
+  final ({String status, bool failed})? steps;
+  final VoidCallback onSteps;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
@@ -412,13 +430,18 @@ class _RecordingRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      [
-                        if (duration != null) formatClock(duration!),
-                        formatBytes(recording.size),
-                      ].join('   '),
+                      steps?.status ??
+                          [
+                            if (duration != null) formatClock(duration!),
+                            formatBytes(recording.size),
+                          ].join('   '),
+                      maxLines: 1,
+                      overflow: .ellipsis,
                       style: theme.textTheme.labelSmall
                           ?.copyWith(
-                            color: muted,
+                            color: steps?.failed ?? false
+                                ? scheme.error
+                                : muted,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           )
                           .merge(_level),
@@ -426,7 +449,19 @@ class _RecordingRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (busy) ...[const _Spinner(), const SizedBox(width: 4)],
+              if (steps case final steps?)
+                IconButton(
+                  tooltip: 'Steps',
+                  visualDensity: .compact,
+                  onPressed: onSteps,
+                  icon: steps.failed
+                      ? Icon(Symbols.error, size: 18, color: scheme.error)
+                      : const _Spinner(),
+                )
+              else if (busy) ...[
+                const _Spinner(),
+                const SizedBox(width: 4),
+              ],
               status(Symbols.subject, 'Transcript', recording.hasTranscript),
               status(
                 Symbols.translate,

@@ -33,7 +33,7 @@ void main() {
   late _FakeKeeper keeper;
   late bool onScreen;
   late JobKeeper jobs;
-  late List<String> messages;
+  late List<(String, String)> messages;
 
   void start(JobKind kind, String target, Job job, {String? language}) =>
       jobs.debugStarted(kind, target, job, language: language);
@@ -47,7 +47,7 @@ void main() {
     jobs = JobKeeper(
       keeper,
       isOnScreen: () => onScreen,
-      showMessage: messages.add,
+      showMessage: (heading, detail) => messages.add((heading, detail)),
     );
   });
 
@@ -170,9 +170,9 @@ void main() {
       ..tokens = 12345
       ..took = const Duration(minutes: 2, seconds: 14)
       ..end(JobState.done);
-    start(JobKind.transcribe, 'set/talk.mp3', seen);
+    start(JobKind.transcribe, 'set/talk.mp3', seen, language: 'Dhivehi');
     finish(JobKind.transcribe, 'set/talk.mp3', seen);
-    expect(messages, ['Transcribed talk in 2:14, 12.3k tokens']);
+    expect(messages, [('Transcribed in Dhivehi', 'talk, 2:14, 12.3k tokens')]);
 
     onScreen = false;
     final away = _FakeJob()

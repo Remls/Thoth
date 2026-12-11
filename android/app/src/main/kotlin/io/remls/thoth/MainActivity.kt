@@ -60,7 +60,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        VideoDownloads(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        VideoDownloads(this, flutterEngine.dartExecutor.binaryMessenger)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/share").also {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {

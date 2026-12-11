@@ -85,6 +85,37 @@ class FakeVideoDownloader implements VideoDownloader {
   @override
   bool busy = false;
 
+  /// What [signIn] resolves to.
+  bool signInWorks = true;
+
+  /// The hosts the last [writeCookies] wrote, or null after [signOutAll].
+  List<String>? written;
+  bool hasImport = false;
+
+  @override
+  Future<bool> signIn(String url) async {
+    calls.add('signIn $url');
+    return signInWorks;
+  }
+
+  @override
+  Future<void> writeCookies(List<String> hosts) async => written = hosts;
+
+  @override
+  Future<void> signOut(String host) async => calls.add('signOut $host');
+
+  @override
+  Future<void> signOutAll() async {
+    written = null;
+    hasImport = false;
+  }
+
+  @override
+  Future<bool> importCookies(String path) async => hasImport = true;
+
+  @override
+  Future<void> forgetImport() async => hasImport = false;
+
   @override
   Future<String?> update() async {
     final next = latest;

@@ -1,6 +1,9 @@
 package io.remls.thoth
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.webkit.CookieManager
 import android.os.Handler
 import android.os.Looper
 import com.yausername.ffmpeg.FFmpeg
@@ -16,7 +19,13 @@ import kotlin.concurrent.thread
 
 // yt-dlp on the thoth/ytdlp channel. Each call runs on its own thread, and
 // the first one unpacks yt-dlp, Python and FFmpeg.
-class VideoDownloads(private val context: Context, messenger: BinaryMessenger) {
+class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger) {
+    private val context: Context = activity.applicationContext
+
+    // The cookies yt-dlp sends: those from signing in, then the imported file.
+    private val cookies = File(context.noBackupFilesDir, "ytdlp-cookies.txt")
+    private val imported = File(context.noBackupFilesDir, "ytdlp-cookies-imported.txt")
+
     private val channel = MethodChannel(messenger, "thoth/ytdlp")
     private val main = Handler(Looper.getMainLooper())
 
@@ -49,6 +58,20 @@ class VideoDownloads(private val context: Context, messenger: BinaryMessenger) {
                 }
                 "version" -> run { version() }
                 "update" -> run { update() }
+                "signIn" -> {
+                    val url = call.argument<String>("url")!!
+                    SignInActivity.onClosed = { done ->
+                        result.success(done && !CookieManager.getInstance().getCookie(url).isNullOrEmpty())
+                    }
+                    activity.startActivity(
+                        Intent(activity, SignInActivity::class.java).putExtra(SignInActivity.EXTRA_URL, url),
+                    )
+                }
+                "writeCookies" -> run { writeCookies(call.argument<List<String>>("hosts")!!) }
+                "signOut" -> run { signOut(call.argument<String>("host")!!) }
+                "signOutAll" -> run { signOutAll() }
+                "importCookies" -> run { importCookies(File(call.argument<String>("path")!!)) }
+                "forgetImport" -> run { imported.delete() }
                 else -> result.notImplemented()
             }
         }
@@ -93,6 +116,72 @@ class VideoDownloads(private val context: Context, messenger: BinaryMessenger) {
         .addOption("--no-playlist")
         .addOption("-S", "res:480,vcodec:h264,acodec:aac")
         .addOption("--merge-output-format", "mp4")
+        .apply { if (cookies.exists()) addOption("--cookies", cookies.absolutePath) }
+
+    // Writes the cookies the WebView holds for [hosts], then the imported
+    // file, in the Netscape format yt-dlp reads. Deletes the file when there
+    // are none.
+    private fun writeCookies(hosts: List<String>) {
+        val manager = CookieManager.getInstance()
+        val expires = System.currentTimeMillis() / 1000 + 365L * 24 * 60 * 60
+        val lines = buildList {
+            for (host in hosts) {
+                val header = manager.getCookie("https://$host") ?: continue
+                for (pair in header.split(";")) {
+                    val name = pair.substringBefore("=").trim()
+                    if (name.isEmpty()) continue
+                    val value = pair.substringAfter("=", "").trim()
+                    add(".$host\tTRUE\t/\tTRUE\t$expires\t$name\t$value")
+                }
+            }
+            if (imported.exists()) {
+                addAll(imported.readLines().filter { it.isNotBlank() && !it.startsWith("# ") && it != "#" })
+            }
+        }
+        if (lines.isEmpty()) {
+            cookies.delete()
+        } else {
+            cookies.writeText((listOf("# Netscape HTTP Cookie File") + lines).joinToString("\n", postfix = "\n"))
+        }
+    }
+
+    // Expires the WebView's cookies for [host].
+    private fun signOut(host: String) {
+        val manager = CookieManager.getInstance()
+        for (url in listOf("https://$host", "https://www.$host")) {
+            val header = manager.getCookie(url) ?: continue
+            for (pair in header.split(";")) {
+                val name = pair.substringBefore("=").trim()
+                if (name.isEmpty()) continue
+                for (domain in listOf("", "; Domain=.$host")) {
+                    manager.setCookie(url, "$name=; Max-Age=0; Path=/$domain")
+                }
+            }
+        }
+        manager.flush()
+    }
+
+    // Clears every WebView cookie and both cookie files.
+    private fun signOutAll() {
+        val manager = CookieManager.getInstance()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        main.post { manager.removeAllCookies { latch.countDown() } }
+        latch.await()
+        manager.flush()
+        cookies.delete()
+        imported.delete()
+    }
+
+    // Keeps a copy of the cookies file at [source]. Returns whether it holds
+    // any cookies.
+    private fun importCookies(source: File): Boolean {
+        val rows = source.readLines().filter { line ->
+            !line.startsWith("#") || line.startsWith("#HttpOnly_")
+        }.filter { it.split("\t").size == 7 }
+        if (rows.isEmpty()) return false
+        imported.writeText(rows.joinToString("\n", postfix = "\n"))
+        return true
+    }
 
     // Downloads the recording at [url] into [dir] and returns its path.
     private fun download(url: String, dir: File, id: String): String {

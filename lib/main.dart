@@ -115,10 +115,7 @@ Future<void> main() async {
     ThothApp(session: session, pip: PipController(const AndroidPipWindow())),
   );
   void openAbout() => appNavigator.currentState?.push(
-    MaterialPageRoute<void>(
-      builder: (_) =>
-          AboutScreen(settings: settings, downloader: session.downloader),
-    ),
+    MaterialPageRoute<void>(builder: (_) => AboutScreen(settings: settings)),
   );
   Future<void> openTapped() async {
     final tapped = await takeNotificationTap();

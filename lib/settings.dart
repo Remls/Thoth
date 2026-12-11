@@ -56,6 +56,7 @@ const _updateCheckedPref = 'updateChecked';
 const _updateLatestPref = 'updateLatest';
 const _updateNotifiedPref = 'updateNotified';
 const _ytdlpCheckedPref = 'ytdlpChecked';
+const _cookieSitesPref = 'cookieSites';
 const _importSettingsPref = 'importSettings';
 
 class Settings extends ChangeNotifier {
@@ -219,6 +220,16 @@ class Settings extends ChangeNotifier {
 
   Future<void> setYtdlpChecked(DateTime value) =>
       _prefs.setInt(_ytdlpCheckedPref, value.millisecondsSinceEpoch);
+
+  /// The sites signed in to for yt-dlp as JSON, or null when none.
+  String? get cookieSites => _prefs.getString(_cookieSitesPref);
+
+  Future<void> setCookieSites(String? json) async {
+    await (json == null
+        ? _prefs.remove(_cookieSitesPref)
+        : _prefs.setString(_cookieSitesPref, json));
+    notifyListeners();
+  }
 
   /// The import sheet's saved settings as JSON, or null when none are saved.
   String? get importSettings => _prefs.getString(_importSettingsPref);

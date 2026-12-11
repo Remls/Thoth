@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -11,10 +12,12 @@ import 'package:url_launcher/url_launcher.dart';
 import 'anthropic.dart';
 import 'backup_section.dart';
 import 'confirm_dialog.dart';
+import 'cookie_sites.dart';
 import 'gemini.dart';
 import 'job_panel.dart';
 import 'languages.dart';
 import 'languages_screen.dart';
+import 'library_actions.dart';
 import 'markdown_view.dart';
 import 'notice.dart';
 import 'openai.dart';
@@ -186,6 +189,38 @@ class SettingsScreen extends StatelessWidget {
                   onChanged: _settings.setTextProvider,
                 ),
               ]),
+              const SettingsHeading('Video downloader'),
+              SettingsGroup([
+                _Row(
+                  icon: Symbols.cookie,
+                  title: 'Cookies',
+                  value: switch (CookieSites(
+                    _settings,
+                    session.downloader,
+                  ).count) {
+                    0 => 'None',
+                    1 => 'Signed in to 1 site',
+                    final n => 'Signed in to $n sites',
+                  },
+                  page: true,
+                  onTap: () => _push(
+                    context,
+                    _CookiesScreen(
+                      sites: CookieSites(_settings, session.downloader),
+                    ),
+                  ),
+                ),
+                _YtdlpRow(
+                  downloader: session.downloader,
+                  onTap: () => _push(
+                    context,
+                    _YtdlpScreen(
+                      settings: _settings,
+                      downloader: session.downloader,
+                    ),
+                  ),
+                ),
+              ]),
               const SettingsHeading('Appearance'),
               SettingsGroup([
                 _Choice<ThemeMode>(
@@ -233,13 +268,8 @@ class SettingsScreen extends StatelessWidget {
                     title: 'About',
                     value: version.hasData ? 'Version ${version.data}' : null,
                     page: true,
-                    onTap: () => _push(
-                      context,
-                      AboutScreen(
-                        settings: session.settings,
-                        downloader: session.downloader,
-                      ),
-                    ),
+                    onTap: () =>
+                        _push(context, AboutScreen(settings: session.settings)),
                   ),
                 ),
               ]),
@@ -548,14 +578,9 @@ class _ModelSheetState extends State<_ModelSheet> {
 /// The app's version, a check for a newer release, its licenses, and who
 /// made it.
 class AboutScreen extends StatefulWidget {
-  const AboutScreen({
-    super.key,
-    required this.settings,
-    required this.downloader,
-  });
+  const AboutScreen({super.key, required this.settings});
 
   final Settings settings;
-  final VideoDownloader downloader;
 
   @override
   State<AboutScreen> createState() => _AboutScreenState();
@@ -568,10 +593,6 @@ class _AboutScreenState extends State<AboutScreen> {
   String? _failure;
   String? _version;
 
-  /// The version of yt-dlp in use, once known.
-  String? _ytdlp;
-  bool _updatingYtdlp = false;
-
   @override
   void initState() {
     super.initState();
@@ -579,26 +600,6 @@ class _AboutScreenState extends State<AboutScreen> {
       if (mounted) setState(() => _version = v);
     });
     if (appUpdates.available != null && _latest == null) _check();
-    widget.downloader.version().then((v) {
-      if (mounted) setState(() => _ytdlp = v);
-    }, onError: (_) {});
-  }
-
-  Future<void> _updateYtdlp() async {
-    setState(() => _updatingYtdlp = true);
-    try {
-      final updated = await widget.downloader.update();
-      if (updated == null) {
-        showNotice('yt-dlp is up to date');
-      } else {
-        if (mounted) setState(() => _ytdlp = updated);
-        showNotice('Updated to yt-dlp $updated');
-      }
-    } on DownloadFailure catch (e) {
-      showFailure('Could not update yt-dlp', detail: e.message);
-    } finally {
-      if (mounted) setState(() => _updatingYtdlp = false);
-    }
   }
 
   Future<void> _check() async {
@@ -820,22 +821,6 @@ class _AboutScreenState extends State<AboutScreen> {
               onTap: _checking ? () {} : _check,
             ),
             _Row(
-              icon: Symbols.download,
-              title: 'Video downloader',
-              value: switch (_ytdlp) {
-                null => null,
-                final v when _updatingYtdlp => 'Updating yt-dlp $v',
-                final v => 'yt-dlp $v',
-              },
-              trailing: _updatingYtdlp
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : null,
-              onTap: _updatingYtdlp ? () {} : _updateYtdlp,
-            ),
-            _Row(
               icon: Symbols.description,
               title: 'Open-source licenses',
               page: true,
@@ -869,6 +854,280 @@ class _AboutScreenState extends State<AboutScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The settings row for yt-dlp, with its version once known.
+class _YtdlpRow extends StatefulWidget {
+  const _YtdlpRow({required this.downloader, required this.onTap});
+
+  final VideoDownloader downloader;
+  final VoidCallback onTap;
+
+  @override
+  State<_YtdlpRow> createState() => _YtdlpRowState();
+}
+
+class _YtdlpRowState extends State<_YtdlpRow> {
+  String? _version;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.downloader.version().then((v) {
+      if (mounted) setState(() => _version = v);
+    }, onError: (_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) => _Row(
+    icon: Symbols.info,
+    title: 'About yt-dlp',
+    value: _version == null ? null : 'Version $_version',
+    page: true,
+    onTap: widget.onTap,
+  );
+}
+
+/// yt-dlp's version and a check for a newer one.
+class _YtdlpScreen extends StatefulWidget {
+  const _YtdlpScreen({required this.settings, required this.downloader});
+
+  final Settings settings;
+  final VideoDownloader downloader;
+
+  @override
+  State<_YtdlpScreen> createState() => _YtdlpScreenState();
+}
+
+class _YtdlpScreenState extends State<_YtdlpScreen> {
+  String? _version;
+  bool _updating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.downloader.version().then((v) {
+      if (mounted) setState(() => _version = v);
+    }, onError: (_) {});
+  }
+
+  Future<void> _update() async {
+    setState(() => _updating = true);
+    try {
+      final updated = await widget.downloader.update();
+      await widget.settings.setYtdlpChecked(DateTime.now());
+      if (updated == null) {
+        showNotice('yt-dlp is up to date');
+      } else {
+        if (mounted) setState(() => _version = updated);
+        showNotice('Updated to yt-dlp $updated');
+      }
+    } on DownloadFailure catch (e) {
+      showFailure('Could not update yt-dlp', detail: e.message);
+    } finally {
+      if (mounted) setState(() => _updating = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final checked = widget.settings.ytdlpChecked;
+    return Scaffold(
+      appBar: AppBar(title: const Text('About yt-dlp')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        children: [
+          SettingsGroup([
+            _Row(
+              icon: Symbols.info,
+              title: 'Version',
+              value: _version,
+              onTap: () {},
+            ),
+            _Row(
+              icon: Symbols.system_update,
+              title: 'Check for updates',
+              value: _updating
+                  ? 'Checking'
+                  : checked == null
+                  ? null
+                  : 'Last checked ${shortDate(checked, DateTime.now())}',
+              trailing: _updating
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : null,
+              onTap: _updating ? () {} : _update,
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+/// The sites yt-dlp has cookies for, signing in to more, and importing a
+/// cookies file.
+class _CookiesScreen extends StatelessWidget {
+  const _CookiesScreen({required this.sites});
+
+  final CookieSites sites;
+
+  Future<void> _signIn(BuildContext context) async {
+    const other = '';
+    final url = await showSheet<String>(
+      context,
+      builder: (context) => SheetBody(
+        title: 'Sign in to',
+        children: [
+          for (final (name, url) in cookieSiteChoices)
+            SheetOption(
+              leading: const Icon(Symbols.public),
+              title: name,
+              onTap: () => Navigator.pop(context, url),
+            ),
+          const SheetDivider(),
+          SheetOption(
+            leading: const Icon(Symbols.add),
+            title: 'Other site',
+            onTap: () => Navigator.pop(context, other),
+          ),
+        ],
+      ),
+    );
+    if (url == null || !context.mounted) return;
+    var address = url;
+    if (url == other) {
+      final typed = await promptName(
+        context,
+        title: 'Site address',
+        action: 'Open',
+      );
+      final host = typed == null ? null : siteHost(typed);
+      if (typed == null) return;
+      if (host == null) {
+        showFailure('That is not a site address');
+        return;
+      }
+      address = 'https://$host';
+    }
+    try {
+      if (!await sites.signIn(address)) return;
+      showNotice('Signed in to ${cookieHostFor(address)}');
+    } on DownloadFailure catch (e) {
+      showFailure('Could not sign in', detail: e.message);
+    }
+  }
+
+  Future<void> _import() async {
+    final picked = await FilePicker.pickFile();
+    final path = picked?.path;
+    try {
+      if (path == null) return;
+      if (await sites.importFile(path)) {
+        showNotice('Cookies imported');
+      } else {
+        showFailure('That file has no cookies in it');
+      }
+    } on DownloadFailure catch (e) {
+      showFailure('Could not import the cookies', detail: e.message);
+    } finally {
+      await FilePicker.clearTemporaryFiles();
+    }
+  }
+
+  Future<void> _signOutAll(BuildContext context) async {
+    final go = await confirmAction(
+      context,
+      title: 'Sign out of all sites?',
+      body: 'yt-dlp will download as if signed out everywhere.',
+      action: 'Sign out',
+      destructive: true,
+    );
+    if (go) await sites.signOutAll();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Cookies')),
+      body: ListenableBuilder(
+        listenable: sites.settings,
+        builder: (context, _) {
+          final now = DateTime.now();
+          final signedIn = sites.sites;
+          final imported = sites.imported;
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            children: [
+              if (signedIn.isNotEmpty || imported != null) ...[
+                const SettingsHeading('Signed in'),
+                SettingsGroup([
+                  for (final site in signedIn)
+                    _Row(
+                      icon: Symbols.public,
+                      title: site.host,
+                      value: 'Signed in ${shortDate(site.at, now)}',
+                      trailing: IconButton(
+                        tooltip: 'Sign out',
+                        icon: const Icon(Symbols.logout),
+                        onPressed: () => sites.signOut(site.host),
+                      ),
+                      onTap: () {},
+                    ),
+                  if (imported != null)
+                    _Row(
+                      icon: Symbols.description,
+                      title: 'Imported cookies file',
+                      value: 'Imported ${shortDate(imported, now)}',
+                      trailing: IconButton(
+                        tooltip: 'Remove',
+                        icon: const Icon(Symbols.logout),
+                        onPressed: sites.forgetImport,
+                      ),
+                      onTap: () {},
+                    ),
+                ]),
+              ],
+              const SettingsHeading('Add'),
+              SettingsGroup([
+                _Row(
+                  icon: Symbols.login,
+                  title: 'Sign in to a site',
+                  page: true,
+                  onTap: () => _signIn(context),
+                ),
+                _Row(
+                  icon: Symbols.upload_file,
+                  title: 'Import cookies.txt',
+                  onTap: _import,
+                ),
+              ]),
+              if (signedIn.isNotEmpty || imported != null) ...[
+                const SizedBox(height: 24),
+                SettingsGroup([
+                  ListTile(
+                    leading: Icon(
+                      Symbols.delete,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    title: Text(
+                      'Sign out of all sites',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                    onTap: () => _signOutAll(context),
+                  ),
+                ]),
+              ],
+            ],
+          );
+        },
       ),
     );
   }

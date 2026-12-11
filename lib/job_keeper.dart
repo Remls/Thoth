@@ -20,8 +20,9 @@ abstract class BackgroundKeeper {
   /// Ends the ongoing notification.
   Future<void> release();
 
-  /// Posts a one-off notification that a job has ended.
-  Future<void> announce(String title, String text);
+  /// Posts a one-off notification that a job has ended, opening [recording]
+  /// when tapped if given.
+  Future<void> announce(String title, String text, {String? recording});
 }
 
 class AndroidBackgroundKeeper implements BackgroundKeeper {
@@ -41,8 +42,12 @@ class AndroidBackgroundKeeper implements BackgroundKeeper {
   Future<void> release() => _channel.invokeMethod('release');
 
   @override
-  Future<void> announce(String title, String text) =>
-      _channel.invokeMethod('announce', {'title': title, 'text': text});
+  Future<void> announce(String title, String text, {String? recording}) =>
+      _channel.invokeMethod('announce', {
+        'title': title,
+        'text': text,
+        'recording': recording,
+      });
 }
 
 const _labels = {
@@ -56,6 +61,12 @@ const _labels = {
   JobKind.video: 'Video',
   JobKind.craigImport: 'Craig import',
   JobKind.speakerNames: 'Speaker names',
+};
+
+/// Whether a job of [kind] works on one recording, named by its target.
+bool _onRecording(JobKind kind) => switch (kind) {
+  .folderFlat || .folderHierarchical || .combine => false,
+  _ => true,
 };
 
 /// What a running job does, before its recording's name, given the language
@@ -100,7 +111,9 @@ class JobKeeper {
   final BackgroundKeeper _keeper;
   final bool Function() _isOnScreen;
 
-  final void Function(String heading, String detail)? _showMessage;
+  /// Shows a finished job's message, with the [recording] it worked on.
+  final void Function(String heading, String detail, String? recording)?
+  _showMessage;
 
   /// Which of the steps chosen at import a job starting on a recording is,
   /// as "2 of 4", or null when it is not one of them.
@@ -157,10 +170,12 @@ class JobKeeper {
     }
     if (job.state == JobState.cancelled) return;
     final name = p.basenameWithoutExtension(target);
+    final recording = _onRecording(kind) ? target : null;
     if (job.state != JobState.done) {
       _keeper.announce(
         '${_labels[kind]} failed',
         '$name: ${_capped(job.error ?? '')}',
+        recording: recording,
       );
       return;
     }
@@ -172,13 +187,14 @@ class JobKeeper {
     ].join(', ');
     if (_isOnScreen()) {
       if (verb != null && detail.isNotEmpty) {
-        _showMessage?.call(verb, '$name, $detail');
+        _showMessage?.call(verb, '$name, $detail', recording);
       }
       return;
     }
     _keeper.announce(
       '${_labels[kind]} finished',
       verb != null && detail.isNotEmpty ? '$name, $detail' : name,
+      recording: recording,
     );
   }
 }

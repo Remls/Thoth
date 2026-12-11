@@ -72,6 +72,7 @@ class JobService : Service() {
         const val STATUS_CHANNEL = "jobs"
         const val RESULT_CHANNEL = "results"
         const val UPDATE_CHANNEL = "updates"
+        const val EXTRA_OPEN = "io.remls.thoth.OPEN"
         private const val NOTIFICATION_ID = 1
         private const val MAX_AWAKE_MS = 6L * 60 * 60 * 1000
 
@@ -134,14 +135,34 @@ class JobService : Service() {
                 .build()
         }
 
-        fun resultNotification(context: Context, title: String, text: String): Notification =
+        // Opens the recording at [recording], a path in the library, through
+        // a pending intent of its own numbered [id].
+        private fun openRecording(context: Context, id: Int, recording: String): PendingIntent =
+            PendingIntent.getActivity(
+                context,
+                id,
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(EXTRA_OPEN, "recording:$recording"),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+
+        fun resultNotification(
+            context: Context,
+            id: Int,
+            title: String,
+            text: String,
+            recording: String?,
+        ): Notification =
             Notification.Builder(context, RESULT_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_thoth)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText(text))
                 .setAutoCancel(true)
-                .setContentIntent(openApp(context))
+                .setContentIntent(
+                    if (recording == null) openApp(context) else openRecording(context, id, recording),
+                )
                 .build()
     }
 }

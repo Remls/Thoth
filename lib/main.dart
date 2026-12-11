@@ -18,6 +18,7 @@ import 'library.dart';
 import 'media_session.dart';
 import 'media_tools.dart';
 import 'notice.dart';
+import 'notification_taps.dart';
 import 'pip.dart';
 import 'playback.dart';
 import 'recording_meta.dart';
@@ -90,7 +91,13 @@ Future<void> main() async {
     const AndroidBackgroundKeeper(),
     isOnScreen: () =>
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
-    showMessage: (heading, detail) => showNotice(heading, detail: detail),
+    showMessage: (heading, detail, recording) => showNotice(
+      heading,
+      detail: detail,
+      action: recording == null
+          ? null
+          : (label: 'View', onPressed: () => openRecording?.call(recording)),
+    ),
     stepOf: (target) {
       final run = session.imports.of(target);
       return run?.runningAt == null ? null : runPosition(run!);
@@ -107,13 +114,22 @@ Future<void> main() async {
   void openAbout() => appNavigator.currentState?.push(
     MaterialPageRoute<void>(builder: (_) => AboutScreen(settings: settings)),
   );
+  Future<void> openTapped() async {
+    final tapped = await takeNotificationTap();
+    if (tapped == aboutTap) {
+      openAbout();
+    } else if (tapped != null && tapped.startsWith(recordingTap)) {
+      await openRecording?.call(tapped.substring(recordingTap.length));
+    }
+  }
+
   Future<void> resumed() async {
     fetchFonts();
-    if (await updater.takeOpen()) openAbout();
+    await openTapped();
     await appUpdates.checkIfDue();
   }
 
-  updater.listen(openAbout);
+  listenForNotificationTaps(openTapped);
   AppLifecycleListener(onResume: resumed);
   WidgetsBinding.instance.addPostFrameCallback((_) => resumed());
 }

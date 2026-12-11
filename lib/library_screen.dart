@@ -32,6 +32,10 @@ import 'srt.dart';
 import 'updates.dart';
 import 'menu.dart';
 
+/// Opens the recording at a path in the library over the library screen.
+/// Set while the library screen is up.
+Future<void> Function(String relPath)? openRecording;
+
 /// The app's first screen: every folder and recording in the library.
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.session, required this.pip});
@@ -50,8 +54,11 @@ class _LibraryScreenState extends State<LibraryScreen>
   /// The titles of the sections the user has open.
   final _expanded = <String>{};
 
-  /// Whether the recording screen is open above this one.
-  bool _recordingOpen = false;
+  /// The recording screen's route while it is open above this one.
+  Route<void>? _recordingRoute;
+
+  /// Ends when the recording that was open last is open again.
+  late final Future<void> _restored;
 
   Session get _session => widget.session;
 
@@ -69,9 +76,10 @@ class _LibraryScreenState extends State<LibraryScreen>
     WidgetsBinding.instance.addObserver(this);
     _sections = _session.library.scan();
     _probeDurations();
-    _session.restore();
+    _restored = _session.restore();
     listenForShares(onFiles: _importShared, onText: _importSharedText);
     _session.addListener(_onSessionChanged);
+    openRecording = _openPath;
   }
 
   /// The open recording's path when the library was last scanned.
@@ -102,6 +110,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     WidgetsBinding.instance.removeObserver(this);
     pipRouteObserver.unsubscribe(this);
     _session.removeListener(_onSessionChanged);
+    if (openRecording == _openPath) openRecording = null;
     super.dispose();
   }
 
@@ -132,23 +141,40 @@ class _LibraryScreenState extends State<LibraryScreen>
     await _showRecording(hit: hit, query: query);
   }
 
+  /// Opens the recording at [relPath] over whatever is showing, or says it
+  /// is gone.
+  Future<void> _openPath(String relPath) async {
+    await _restored;
+    if (!mounted) return;
+    if (_session.recording?.relPath == relPath &&
+        (_recordingRoute?.isCurrent ?? false)) {
+      return;
+    }
+    final file = _session.library.recordingAt(relPath);
+    if (file == null) {
+      showNotice('That recording is no longer in the library');
+      return;
+    }
+    Navigator.popUntil(context, (route) => route.isFirst);
+    _recordingRoute = null;
+    await _open(_session.library.describe(file));
+  }
+
   /// Pushes the recording screen for the open recording, unless it is open.
   Future<void> _showRecording({LibraryHit? hit, String query = ''}) async {
-    if (_recordingOpen || _session.recording == null) return;
-    _recordingOpen = true;
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => RecordingScreen(
-          session: _session,
-          pip: widget.pip,
-          onLibraryChanged: _rescan,
-          hit: hit,
-          query: query,
-        ),
+    if (_recordingRoute != null || _session.recording == null) return;
+    final route = MaterialPageRoute<void>(
+      builder: (_) => RecordingScreen(
+        session: _session,
+        pip: widget.pip,
+        onLibraryChanged: _rescan,
+        hit: hit,
+        query: query,
       ),
     );
-    _recordingOpen = false;
+    _recordingRoute = route;
+    await Navigator.push(context, route);
+    if (_recordingRoute == route) _recordingRoute = null;
   }
 
   /// Opens [file] when a flow produced it.

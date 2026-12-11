@@ -14,9 +14,13 @@ class _FakeKeeper implements BackgroundKeeper {
   @override
   Future<void> release() async => calls.add('release');
 
+  final opens = <String?>[];
+
   @override
-  Future<void> announce(String title, String text) async =>
-      calls.add('announce: $title | $text');
+  Future<void> announce(String title, String text, {String? recording}) async {
+    calls.add('announce: $title | $text');
+    opens.add(recording);
+  }
 }
 
 class _FakeJob extends Job {
@@ -34,6 +38,7 @@ void main() {
   late bool onScreen;
   late JobKeeper jobs;
   late List<(String, String)> messages;
+  late List<String?> viewed;
 
   void start(JobKind kind, String target, Job job, {String? language}) =>
       jobs.debugStarted(kind, target, job, language: language);
@@ -44,10 +49,14 @@ void main() {
     keeper = _FakeKeeper();
     onScreen = true;
     messages = [];
+    viewed = [];
     jobs = JobKeeper(
       keeper,
       isOnScreen: () => onScreen,
-      showMessage: (heading, detail) => messages.add((heading, detail)),
+      showMessage: (heading, detail, recording) {
+        messages.add((heading, detail));
+        viewed.add(recording);
+      },
     );
   });
 
@@ -195,5 +204,28 @@ void main() {
       keeper.calls.last,
       'announce: Transcription failed | talk: ${'x' * maxFailureReason}…',
     );
+  });
+
+  test('a finished job on a recording opens it, a folder job does not', () {
+    Job done() => _FakeJob()
+      ..tokens = 10
+      ..took = const Duration(seconds: 5)
+      ..end(JobState.done);
+    final summary = done();
+    start(JobKind.summary, 'set/talk.mp3', summary, language: 'English');
+    finish(JobKind.summary, 'set/talk.mp3', summary);
+    final folder = done();
+    start(JobKind.folderFlat, '/library/set', folder, language: 'English');
+    finish(JobKind.folderFlat, '/library/set', folder);
+    expect(viewed, ['set/talk.mp3', null]);
+
+    onScreen = false;
+    final away = done();
+    start(JobKind.translate, 'set/talk.mp3', away);
+    finish(JobKind.translate, 'set/talk.mp3', away);
+    final failed = _FakeJob()..end(JobState.failed, 'boom');
+    start(JobKind.combine, '/library/set', failed);
+    finish(JobKind.combine, '/library/set', failed);
+    expect(keeper.opens, ['set/talk.mp3', null]);
   });
 }

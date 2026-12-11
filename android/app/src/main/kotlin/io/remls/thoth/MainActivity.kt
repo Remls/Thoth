@@ -65,7 +65,7 @@ class MainActivity : AudioServiceActivity() {
 
     // Where a notification asked the app to open, waiting for Dart to take it.
     private var pendingOpen: String? = null
-    private var updatesChannel: MethodChannel? = null
+    private var openChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -84,13 +84,19 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
         }
-        updatesChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/updates")
-        updatesChannel!!.setMethodCallHandler { call, result ->
+        openChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/open").also {
+            it.setMethodCallHandler { call, result ->
+                if (call.method == "take") {
+                    result.success(pendingOpen)
+                    pendingOpen = null
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/updates")
+            .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "takeOpen" -> {
-                        result.success(pendingOpen)
-                        pendingOpen = null
-                    }
                     "notify" -> {
                         val update = call.argument<String>("title")!! to call.argument<String>("text")!!
                         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
@@ -172,12 +178,15 @@ class MainActivity : AudioServiceActivity() {
                         result.success(null)
                     }
                     "announce" -> {
+                        val id = nextResultId++
                         getSystemService(NotificationManager::class.java).notify(
-                            nextResultId++,
+                            id,
                             JobService.resultNotification(
                                 this,
+                                id,
                                 call.argument<String>("title")!!,
                                 call.argument<String>("text")!!,
+                                call.argument<String>("recording"),
                             ),
                         )
                         result.success(null)
@@ -301,7 +310,7 @@ class MainActivity : AudioServiceActivity() {
             1,
             Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_OPEN, "about"),
+                .putExtra(JobService.EXTRA_OPEN, "about"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         getSystemService(NotificationManager::class.java).notify(
@@ -356,10 +365,10 @@ class MainActivity : AudioServiceActivity() {
 
     private fun receive(intent: Intent?) {
         if (intent == null || intent.getBooleanExtra(EXTRA_HANDLED, false)) return
-        intent.getStringExtra(EXTRA_OPEN)?.let { open ->
+        intent.getStringExtra(JobService.EXTRA_OPEN)?.let { open ->
             intent.putExtra(EXTRA_HANDLED, true)
             pendingOpen = open
-            updatesChannel?.invokeMethod("open", null)
+            openChannel?.invokeMethod("tapped", null)
             return
         }
         val uris = sharedUris(intent)
@@ -408,7 +417,6 @@ class MainActivity : AudioServiceActivity() {
         const val REQUEST_NOTIFY = 2
         const val ACTION_PIP = "io.remls.thoth.PIP_ACTION"
         const val EXTRA_PIP_ACTION = "action"
-        const val EXTRA_OPEN = "io.remls.thoth.OPEN"
         const val UPDATE_NOTIFICATION_ID = 3
     }
 }

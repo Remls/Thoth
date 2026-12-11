@@ -98,12 +98,6 @@ abstract class UpdateInstaller {
 
   /// Posts a notification that opens the About page when tapped.
   Future<void> notify(String title, String text);
-
-  /// Whether a tap on that notification is waiting to open the About page.
-  Future<bool> takeOpen();
-
-  /// Calls [onOpen] when that notification is tapped while the app runs.
-  void listen(VoidCallback onOpen);
 }
 
 class AndroidUpdateInstaller implements UpdateInstaller {
@@ -122,16 +116,6 @@ class AndroidUpdateInstaller implements UpdateInstaller {
   @override
   Future<void> notify(String title, String text) =>
       _channel.invokeMethod('notify', {'title': title, 'text': text});
-
-  @override
-  Future<bool> takeOpen() async =>
-      await _channel.invokeMethod<String>('takeOpen') != null;
-
-  @override
-  void listen(VoidCallback onOpen) =>
-      _channel.setMethodCallHandler((call) async {
-        if (call.method == 'open') onOpen();
-      });
 }
 
 /// The app's [UpdateWatcher], set up when the app starts.

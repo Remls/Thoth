@@ -473,6 +473,8 @@ void main() {
           ),
         ];
         touch('set/other.mp3');
+        markImported(library, parts[0].file, DateTime.utc(2025, 3, 2));
+        markImported(library, parts[1].file, DateTime.utc(2025, 3, 1));
         final j = job(parts, 'talk');
         await j.run();
 
@@ -494,6 +496,7 @@ void main() {
         expect(meta.lang, 'ja');
         expect(meta.speakerNames, {'1': 'Host'});
         expect(meta.speakerOverrides, isEmpty);
+        expect(meta.importedAt, DateTime.utc(2025, 3, 1));
         expect(read('set/.talk/summary.md'), isNull);
 
         expect(
@@ -632,7 +635,9 @@ void main() {
 
       expect(j.state, JobState.done, reason: j.error);
       expect(read('ab.mp3'), 'aaabb');
-      expect(Directory(at('.ab')).existsSync(), isFalse);
+      expect(Directory(at('.ab')).listSync().map((e) => p.basename(e.path)), [
+        'metadata.json',
+      ]);
     });
 
     test('mixes the sound and keeps notes and context only', () async {

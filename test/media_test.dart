@@ -341,6 +341,12 @@ void main() {
       touch('set/talk_2.mp3', 'b' * 12);
       touch('set/.talk/summary.md', 'old');
       touch('set/other.mp3', 'zzz');
+      markImported(library, a, DateTime.utc(2025, 3, 2));
+      markImported(
+        library,
+        File(at('set/talk_2.mp3')),
+        DateTime.utc(2025, 3, 1),
+      );
 
       final j = job(a);
       await j.run();
@@ -360,9 +366,12 @@ void main() {
         'talk_1.mp3',
         'talk_2.mp3',
       ]);
+      for (final chunk in j.chunks) {
+        expect(readMeta(library, chunk).importedAt, DateTime.utc(2025, 3, 1));
+      }
       expect(
         Directory(at('set')).listSync().map((e) => p.basename(e.path)).toSet(),
-        {'talk_1.mp3', 'talk_2.mp3', 'other.mp3'},
+        {'talk_1.mp3', 'talk_2.mp3', 'other.mp3', '.talk_1', '.talk_2'},
       );
       final trashed = Trash(library).items();
       expect(trashed.map((i) => i.name).toSet(), {'talk', 'talk_2'});

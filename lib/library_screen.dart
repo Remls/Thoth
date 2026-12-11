@@ -509,6 +509,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                     LibrarySort.name => null,
                     LibrarySort.size => (s) => formatBytes(s.size),
                     LibrarySort.duration => (s) => _totalDuration(s),
+                    LibrarySort.imported => null,
                   },
                   selected: _session.recording?.relPath,
                   expanded: _expanded,

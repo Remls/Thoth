@@ -35,6 +35,13 @@ const _options = [
     'Shortest first',
     'Longest first',
   ),
+  (
+    LibrarySort.imported,
+    Symbols.calendar_today,
+    'Date imported',
+    'Oldest first',
+    'Newest first',
+  ),
 ];
 
 class _SortSheet extends StatelessWidget {

@@ -7,6 +7,7 @@ import 'craig.dart';
 import 'craig_import.dart';
 import 'job.dart';
 import 'library.dart';
+import 'recording_meta.dart';
 import 'srt.dart';
 import 'video_downloader.dart';
 
@@ -197,7 +198,9 @@ class VideoImportJob extends LinkImportJob {
           'A recording with that name already exists here',
         );
       }
-      result = file.renameSync(p.join(folder.path, '$stem$ext'));
+      final target = file.renameSync(p.join(folder.path, '$stem$ext'));
+      markImported(library, target);
+      result = target;
     } finally {
       if (dir.existsSync()) dir.deleteSync(recursive: true);
     }

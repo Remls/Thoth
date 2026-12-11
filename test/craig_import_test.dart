@@ -116,6 +116,7 @@ void main() {
     expect(j.result!.path, p.join(folder.path, 'call.opus'));
     expect(media.calls, contains('mix speech 1-a.opus+2-b.opus'));
     expect(j.result!.readAsStringSync(), 'b' * 10);
+    expect(readMeta(library, j.result!).importedAt, isNotNull);
     final tracks = readMeta(library, j.result!).tracks;
     expect(
       {for (final t in tracks) t.name: t.speech},

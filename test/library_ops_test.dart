@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:thoth/library.dart';
+import 'package:thoth/recording_meta.dart';
 import 'package:thoth/trash.dart';
 
 void main() {
@@ -70,6 +71,7 @@ void main() {
       expect(imported.path, at('set/talk.m4a'));
       expect(imported.readAsStringSync(), 'audio');
       expect(source.existsSync(), isTrue);
+      expect(readMeta(library, imported).importedAt, isNotNull);
     });
 
     test('picks a free name when the stem is taken', () async {

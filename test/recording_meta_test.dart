@@ -356,6 +356,20 @@ void main() {
     expect(library.sidecarDir(recording).existsSync(), isFalse);
   });
 
+  test('importedAt reads an ISO time and drops anything else', () {
+    writeRaw({'importedAt': '2025-03-01T10:00:00+05:00'});
+    expect(read().importedAt, DateTime.utc(2025, 3, 1, 5));
+    writeRaw({'importedAt': 'soon'});
+    expect(read().importedAt, isNull);
+    writeRaw({'importedAt': 12});
+    expect(read().importedAt, isNull);
+    markImported(library, recording, DateTime.utc(2025, 3, 1, 5, 0, 0, 123));
+    expect(
+      jsonDecode(metaFile().readAsStringSync())['importedAt'],
+      '2025-03-01T05:00:00Z',
+    );
+  });
+
   group('migrateSidecars', () {
     File old(String rel, String content) => File(p.join(root.path, rel))
       ..parent.createSync(recursive: true)
@@ -365,6 +379,21 @@ void main() {
       for (final f in Directory(p.join(root.path, rel)).listSync())
         p.basename(f.path),
     ]..sort();
+
+    test('gives recordings without importedAt their modified time', () {
+      final when = DateTime(2024, 1, 2, 3, 4, 5);
+      recording.setLastModifiedSync(when);
+      final other = File(p.join(root.path, 'set', 'b.mp3'))
+        ..createSync(recursive: true);
+      markImported(library, other, DateTime.utc(2020));
+      File(p.join(root.path, 'notes.txt')).writeAsStringSync('x');
+
+      migrateSidecars(root.path);
+
+      expect(read().importedAt, when.toUtc());
+      expect(readMeta(library, other).importedAt, DateTime.utc(2020));
+      expect(Directory(p.join(root.path, '.notes')).existsSync(), isFalse);
+    });
 
     test('moves every old file into metadata.json', () {
       old('.a/lang', 'ja\n');
@@ -426,6 +455,7 @@ void main() {
     });
 
     test('old files with nothing in them leave no metadata.json', () {
+      recording.deleteSync();
       old('.a/speakers.json', '{}');
       old('.a/context.txt', '  \n');
       migrateSidecars(root.path);
@@ -448,6 +478,7 @@ void main() {
     });
 
     test('does nothing for a library without old files', () {
+      recording.deleteSync();
       old('.a/transcript.srt', 'srt');
       migrateSidecars(root.path);
       expect(filesIn('.a'), ['transcript.srt']);

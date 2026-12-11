@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:thoth/backup.dart';
 import 'package:thoth/library.dart';
+import 'package:thoth/recording_meta.dart';
 import 'package:thoth/trash.dart';
 
 void main() {
@@ -25,6 +26,10 @@ void main() {
     final f = File(p.joinAll([root.path, ...rel.split('/')]));
     return f.existsSync() ? f.readAsStringSync() : null;
   }
+
+  /// The metadata at [rel] in [root] without its `importedAt`.
+  Object? metaAt(Directory root, String rel) =>
+      (jsonDecode(read(root, rel)!) as Map)..remove('importedAt');
 
   /// A zip holding [entries], mapping entry names to their text.
   void writeZip(Map<String, String> entries) {
@@ -106,13 +111,16 @@ void main() {
       read(target, 'set/.long/transcript.srt'),
       '1\n00:00:01,000 --> 00:00:02,000\nދިވެހި\n',
     );
-    expect(
-      read(target, 'set/.long/metadata.json'),
-      '{"speakerNames": {"1": "Name"}}',
-    );
+    expect(metaAt(target, 'set/.long/metadata.json'), {
+      'version': 1,
+      'speakerNames': {'1': 'Name'},
+    });
     expect(read(target, 'set/.summary-flat.md'), 'flat');
     expect(read(target, 'loose.m4a'), 'loose audio');
-    expect(read(target, '.loose/metadata.json'), '{"lang": "ja"}');
+    expect(metaAt(target, '.loose/metadata.json'), {
+      'version': 1,
+      'lang': 'ja',
+    });
     expect(Directory(p.join(target.path, '.trash')).existsSync(), isFalse);
     expect(read(target, '.DS_Store'), isNull);
   });
@@ -160,7 +168,10 @@ void main() {
     final result = restore();
     expect(result.added, 2);
     expect(read(target, 'set/a.mp3'), 'audio');
-    expect(read(target, 'set/.a/metadata.json'), '{"lang": "ko"}');
+    expect(metaAt(target, 'set/.a/metadata.json'), {
+      'version': 1,
+      'lang': 'ko',
+    });
     expect(Directory(p.join(target.path, 'audios')).existsSync(), isFalse);
     expect(Directory(p.join(target.path, '__MACOSX')).existsSync(), isFalse);
   });
@@ -174,7 +185,7 @@ void main() {
     restore();
     expect(read(target, '.a/lang'), isNull);
     expect(read(target, '.a/speakers.json'), isNull);
-    expect(jsonDecode(read(target, '.a/metadata.json')!), {
+    expect(metaAt(target, '.a/metadata.json'), {
       'version': 1,
       'lang': 'ko',
       'speakerNames': {'1': 'Host'},
@@ -190,7 +201,10 @@ void main() {
     final result = restore(RestoreMode.merge, false);
     expect(result.added, 2);
     expect(read(target, 'audios/a.mp3'), 'audio');
-    expect(read(target, 'audios/.a/metadata.json'), '{"lang": "ko"}');
+    expect(metaAt(target, 'audios/.a/metadata.json'), {
+      'version': 1,
+      'lang': 'ko',
+    });
   });
 
   test('a zip with files beside the audios folder has no wrapper', () {
@@ -372,5 +386,20 @@ void main() {
 
   test('backupFileName carries the date', () {
     expect(backupFileName(DateTime(2026, 3, 7)), 'thoth-backup-2026-03-07.zip');
+  });
+
+  test('restored files keep their times from the zip', () {
+    final staged = touch(tmp, 'staged/a.mp3');
+    final when = DateTime(2024, 5, 6, 7, 8, 10);
+    staged.setLastModifiedSync(when);
+    final encoder = ZipFileEncoder()..create(zipPath);
+    encoder.addFileSync(staged, 'a.mp3');
+    encoder.closeSync();
+
+    restore();
+
+    final restored = File(p.join(target.path, 'a.mp3'));
+    expect(restored.lastModifiedSync(), when);
+    expect(readMeta(Library(target), restored).importedAt, when.toUtc());
   });
 }

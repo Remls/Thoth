@@ -314,6 +314,7 @@ RestoreResult restoreBackup(
         } finally {
           output.closeSync();
         }
+        target.setLastModifiedSync(entry.lastModDateTime);
         added++;
         if (p.extension(target.path) == '.srt' && repairSrtFile(target)) {
           repaired++;

@@ -49,13 +49,16 @@ const metaVersion = 1;
 ///   names for this recording.
 /// - `trackNamesHidden`: whether the user closed the bar offering track names
 ///   as speaker names.
+/// - `importedAt`: when the recording came into the library, as an ISO time
+///   in UTC to the second.
 ///
 /// Every key is optional, and empty values are left out. A missing file, an
 /// unparseable one, or a key of the wrong type reads as the default. A map
 /// entry that is not a string, a note without a string `id` and numeric
 /// `time`, a track without a nonempty string `name`, a speech pair that is
 /// not two numbers with the end after the start, a name suggestion without
-/// a nonempty string `name`, and an invalid `lang` are dropped. Keys this app does not know are
+/// a nonempty string `name`, an invalid `lang` and an `importedAt` that is
+/// not an ISO time are dropped. Keys this app does not know are
 /// kept as they are.
 class RecordingMeta {
   const RecordingMeta({
@@ -69,6 +72,7 @@ class RecordingMeta {
     this.nameSuggestions = const {},
     this.nameHintHidden = false,
     this.trackNamesHidden = false,
+    this.importedAt,
     this.unknown = const {},
   });
 
@@ -80,6 +84,7 @@ class RecordingMeta {
     final notes = json['notes'];
     final tracks = json['tracks'];
     final suggestions = json['nameSuggestions'];
+    final importedAt = json['importedAt'];
     return RecordingMeta(
       version: version is int ? max(version, metaVersion) : metaVersion,
       lang: lang is String && isValidLangCode(lang) ? lang : null,
@@ -101,6 +106,9 @@ class RecordingMeta {
       },
       nameHintHidden: json['nameHintHidden'] == true,
       trackNamesHidden: json['trackNamesHidden'] == true,
+      importedAt: importedAt is String
+          ? DateTime.tryParse(importedAt)?.toUtc()
+          : null,
       unknown: {
         for (final MapEntry(:key, :value) in json.entries)
           if (key is String && !_known.contains(key)) key: value,
@@ -119,6 +127,7 @@ class RecordingMeta {
     'nameSuggestions',
     'nameHintHidden',
     'trackNamesHidden',
+    'importedAt',
   };
 
   final int version;
@@ -131,6 +140,7 @@ class RecordingMeta {
   final Map<String, NameSuggestion> nameSuggestions;
   final bool nameHintHidden;
   final bool trackNamesHidden;
+  final DateTime? importedAt;
 
   /// Keys from the file this app does not read, with their values.
   final Map<String, Object?> unknown;
@@ -146,6 +156,7 @@ class RecordingMeta {
       nameSuggestions.isEmpty &&
       !nameHintHidden &&
       !trackNamesHidden &&
+      importedAt == null &&
       unknown.isEmpty;
 
   RecordingMeta copyWith({
@@ -158,6 +169,7 @@ class RecordingMeta {
     Map<String, NameSuggestion>? nameSuggestions,
     bool? nameHintHidden,
     bool? trackNamesHidden,
+    DateTime? importedAt,
   }) => RecordingMeta(
     version: version,
     lang: lang ?? this.lang,
@@ -169,6 +181,7 @@ class RecordingMeta {
     nameSuggestions: nameSuggestions ?? this.nameSuggestions,
     nameHintHidden: nameHintHidden ?? this.nameHintHidden,
     trackNamesHidden: trackNamesHidden ?? this.trackNamesHidden,
+    importedAt: importedAt ?? this.importedAt,
     unknown: unknown,
   );
 
@@ -189,7 +202,21 @@ class RecordingMeta {
       },
     if (nameHintHidden) 'nameHintHidden': true,
     if (trackNamesHidden) 'trackNamesHidden': true,
+    if (importedAt case final at?) 'importedAt': isoSeconds(at),
   };
+}
+
+/// [time] as an ISO time in UTC to the second.
+String isoSeconds(DateTime time) {
+  final utc = time.toUtc();
+  return DateTime.utc(
+    utc.year,
+    utc.month,
+    utc.day,
+    utc.hour,
+    utc.minute,
+    utc.second,
+  ).toIso8601String().replaceFirst('.000Z', 'Z');
 }
 
 /// How sure a model is of a name it suggested.
@@ -317,6 +344,25 @@ RecordingMeta updateMeta(
   return next;
 }
 
+/// When [recording] came into the library: its `importedAt`, else when the
+/// file was last modified.
+DateTime importedAtOf(Library library, File recording) =>
+    readMeta(library, recording).importedAt ??
+    recording.lastModifiedSync().toUtc();
+
+/// The earliest [importedAtOf] among [recordings].
+DateTime earliestImport(Library library, Iterable<File> recordings) =>
+    [for (final file in recordings) importedAtOf(library, file)]
+        .reduce((a, b) => a.isBefore(b) ? a : b);
+
+/// Records [at], or now, as when [recording] came into the library.
+void markImported(Library library, File recording, [DateTime? at]) =>
+    updateMeta(
+      library,
+      recording,
+      (m) => m.copyWith(importedAt: at ?? DateTime.now()),
+    );
+
 RecordingMeta _read(File file) {
   if (!file.existsSync()) return const RecordingMeta();
   try {
@@ -367,6 +413,27 @@ void migrateSidecars(String root) {
   };
   for (final folder in folders) {
     _migrateFolder(folder);
+  }
+  _fillImportedAt(Library(dir));
+}
+
+/// Gives each recording in [library] without an `importedAt` the time its
+/// file was last modified.
+void _fillImportedAt(Library library) {
+  final root = library.root;
+  final dirs = [
+    root,
+    for (final entity in root.listSync())
+      if (entity is Directory && !p.basename(entity.path).startsWith('.'))
+        entity,
+  ];
+  for (final dir in dirs) {
+    for (final file in dir.listSync().whereType<File>()) {
+      final name = p.basename(file.path);
+      if (name.startsWith('.') || !library.isMediaName(name)) continue;
+      if (readMeta(library, file).importedAt != null) continue;
+      markImported(library, file, file.lastModifiedSync());
+    }
   }
 }
 

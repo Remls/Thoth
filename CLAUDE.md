@@ -95,7 +95,8 @@ Folders are one level deep. `furigana.srt` is the transcript with readings in Ao
   "tracks": [{"name": "1-name", "speech": [[0, 5.2], [20, 25.75]]}],
   "nameSuggestions": {"2": {"name": "Name", "confidence": "likely", "reason": "…", "time": 4}},
   "nameHintHidden": true,
-  "trackNamesHidden": true
+  "trackNamesHidden": true,
+  "importedAt": "2025-03-01T05:00:00Z"
 }
 ```
 
@@ -109,6 +110,7 @@ Folders are one level deep. `furigana.srt` is the transcript with readings in Ao
 - `nameSuggestions` maps a speaker number to the name the text model suggested (`SpeakerNamesJob`, `speaker_names.dart`): its confidence (`sure`, `likely` or `guess`), the reason, and the time of the line that shows it. Deleting the transcript clears it.
 - `nameHintHidden` is set when the user turns down the offer to suggest names for the recording, asks for names, or dismisses them.
 - `trackNamesHidden` is set when the user closes the track names bar.
+- `importedAt` is when the recording came into the library, in UTC to the second. Imports and link imports set it to the time of import, split gives every piece the earliest date among the originals, and combine gives the result the earliest date among its parts. `migrateSidecars()` gives each recording without it the file's last-modified time, and restore sets each file's last-modified time from its zip entry first. The "Date imported" sort reads it.
 
 Every key is optional and empty values are left out. The file is deleted when nothing is left. Reads never throw: a missing or unparseable file, or a key of the wrong type, reads as the default, and bad map entries, bad notes, bad tracks and speech pairs, and invalid language codes are dropped. Unknown keys are kept through writes. Writes go to `.metadata.tmp.json` and are renamed into place.
 

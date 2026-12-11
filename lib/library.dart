@@ -55,6 +55,7 @@ class Recording {
     required this.translations,
     required this.summaries,
     required this.size,
+    required this.importedAt,
   });
 
   final File file;
@@ -73,6 +74,9 @@ class Recording {
   /// The recording file's size in bytes.
   final int size;
 
+  /// When the recording came into the library.
+  final DateTime importedAt;
+
   bool get hasTranslation => translations.isNotEmpty;
 
   /// Every language the recording has text in.
@@ -87,7 +91,8 @@ class Recording {
 enum LibrarySort {
   name(ascending: true),
   size(ascending: false),
-  duration(ascending: false);
+  duration(ascending: false),
+  imported(ascending: false);
 
   const LibrarySort({required this.ascending});
 
@@ -96,32 +101,39 @@ enum LibrarySort {
 }
 
 /// [sections] with each one's recordings ordered by [sort], smallest first
-/// when [ascending]. Recordings of equal value stay in path order, and
-/// those whose [durationOf] is unknown go last when ordering by duration.
+/// when [ascending]. Recordings of equal value go A to Z by path, ignoring
+/// case, and those whose [durationOf] is unknown go last when ordering by
+/// duration.
 List<LibrarySection> sortSections(
   List<LibrarySection> sections,
   LibrarySort sort, {
   required bool ascending,
   required double? Function(Recording recording) durationOf,
 }) {
-  if (sort == LibrarySort.name && ascending) return sections;
+  int byName(Recording a, Recording b) {
+    final order = a.relPath.toLowerCase().compareTo(b.relPath.toLowerCase());
+    return order != 0 ? order : a.relPath.compareTo(b.relPath);
+  }
+
   int compare(Recording a, Recording b) {
     final int order;
     switch (sort) {
       case LibrarySort.name:
-        order = a.relPath.compareTo(b.relPath);
+        order = byName(a, b);
       case LibrarySort.size:
         order = a.size.compareTo(b.size);
       case LibrarySort.duration:
         final x = durationOf(a);
         final y = durationOf(b);
         if (x == null || y == null) {
-          return x == y ? a.relPath.compareTo(b.relPath) : (x == null ? 1 : -1);
+          return x == y ? byName(a, b) : (x == null ? 1 : -1);
         }
         order = x.compareTo(y);
+      case LibrarySort.imported:
+        order = a.importedAt.compareTo(b.importedAt);
     }
     if (order != 0) return ascending ? order : -order;
-    return a.relPath.compareTo(b.relPath);
+    return byName(a, b);
   }
 
   return [
@@ -250,10 +262,12 @@ class Library {
   }
 
   Recording describe(File file) {
+    final meta = readMeta(this, file);
     return Recording(
       file: file,
       relPath: p.split(p.relative(file.path, from: root.path)).join('/'),
-      lang: langOf(file),
+      lang: meta.lang ?? defaultLang,
+      importedAt: meta.importedAt ?? file.lastModifiedSync().toUtc(),
       hasTranscript: sidecarFile(file, Sidecar.transcriptSrt).existsSync(),
       translations: translationLangs(file),
       summaries: summaryLangs(file),
@@ -365,7 +379,9 @@ class Library {
     final dir = folder ?? root;
     dir.createSync(recursive: true);
     final stem = freeStem(dir, checkName(p.basenameWithoutExtension(fileName)));
-    return source.copy(p.join(dir.path, '$stem$ext'));
+    final copy = await source.copy(p.join(dir.path, '$stem$ext'));
+    markImported(this, copy);
+    return copy;
   }
 
   /// Moves [recording] and its sidecar folder to [dir] under [stem].

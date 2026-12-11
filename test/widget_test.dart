@@ -18,6 +18,7 @@ Recording _recording(
   String relPath, {
   bool hasTranscript = false,
   int size = 0,
+  DateTime? importedAt,
 }) {
   return Recording(
     file: File('/library/$relPath'),
@@ -27,6 +28,7 @@ Recording _recording(
     translations: const [],
     summaries: const [],
     size: size,
+    importedAt: importedAt ?? DateTime.utc(2025),
   );
 }
 
@@ -464,6 +466,45 @@ void main() {
       'a/x.mp3',
       'a/z.mp3',
       'a/y.mp3',
+    ]);
+  });
+
+  test('sortSections orders by date imported, ties A to Z by name', () {
+    final sections = [
+      LibrarySection('a', [
+        _recording('a/b.mp3', importedAt: DateTime.utc(2025, 2)),
+        _recording('a/C.mp3', importedAt: DateTime.utc(2025, 1)),
+        _recording('a/a.mp3', importedAt: DateTime.utc(2025, 2)),
+      ]),
+    ];
+    List<String> order(LibrarySort sort, {required bool ascending}) => [
+      for (final r in sortSections(
+        sections,
+        sort,
+        ascending: ascending,
+        durationOf: (_) => null,
+      ).single.recordings)
+        r.relPath,
+    ];
+    expect(order(LibrarySort.imported, ascending: false), [
+      'a/a.mp3',
+      'a/b.mp3',
+      'a/C.mp3',
+    ]);
+    expect(order(LibrarySort.imported, ascending: true), [
+      'a/C.mp3',
+      'a/a.mp3',
+      'a/b.mp3',
+    ]);
+    expect(order(LibrarySort.name, ascending: true), [
+      'a/a.mp3',
+      'a/b.mp3',
+      'a/C.mp3',
+    ]);
+    expect(order(LibrarySort.duration, ascending: false), [
+      'a/a.mp3',
+      'a/b.mp3',
+      'a/C.mp3',
     ]);
   });
 

@@ -29,13 +29,6 @@ import kotlin.concurrent.thread
 class MainActivity : AudioServiceActivity() {
     private var channel: MethodChannel? = null
 
-    // Paths of shared files copied into the cache, waiting for Dart to take them.
-    // An empty string stands for a file that could not be read.
-    private val pending = mutableListOf<String>()
-
-    // Text shared into the app, waiting for Dart to take it.
-    private var pendingText: String? = null
-
     // The file being saved through the system dialog, and the Dart call waiting on it.
     private var saveSource: File? = null
     private var saveResult: MethodChannel.Result? = null
@@ -63,8 +56,6 @@ class MainActivity : AudioServiceActivity() {
     // Whether keepAlive has started the job service since the last release.
     private var jobServiceStarted = false
 
-    // Where a notification asked the app to open, waiting for Dart to take it.
-    private var pendingOpen: String? = null
     private var openChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -413,6 +404,16 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private companion object {
+        // Paths of shared files copied into the cache, waiting for Dart to take
+        // them. An empty string stands for a file that could not be read.
+        val pending = mutableListOf<String>()
+
+        // Text shared into the app, waiting for Dart to take it.
+        var pendingText: String? = null
+
+        // Where a notification asked the app to open, waiting for Dart to take it.
+        var pendingOpen: String? = null
+
         const val EXTRA_HANDLED = "io.remls.thoth.HANDLED"
         const val REQUEST_SAVE = 1
         const val REQUEST_NOTIFY = 2

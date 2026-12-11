@@ -55,6 +55,7 @@ const _librarySortAscendingPref = 'librarySortAscending';
 const _updateCheckedPref = 'updateChecked';
 const _updateLatestPref = 'updateLatest';
 const _updateNotifiedPref = 'updateNotified';
+const _ytdlpCheckedPref = 'ytdlpChecked';
 
 class Settings extends ChangeNotifier {
   Settings._(
@@ -207,6 +208,16 @@ class Settings extends ChangeNotifier {
     await _prefs.setInt(_updateCheckedPref, value.millisecondsSinceEpoch);
     notifyListeners();
   }
+
+  /// When the app last updated yt-dlp or found it up to date, or null before
+  /// it has.
+  DateTime? get ytdlpChecked {
+    final ms = _prefs.getInt(_ytdlpCheckedPref);
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  Future<void> setYtdlpChecked(DateTime value) =>
+      _prefs.setInt(_ytdlpCheckedPref, value.millisecondsSinceEpoch);
 
   /// The version of the latest release the last check found, or null.
   String? get updateLatest => _prefs.getString(_updateLatestPref);

@@ -53,6 +53,9 @@ abstract class VideoDownloader {
   /// Installs the latest yt-dlp, and returns its version, or null when the
   /// one in use is the latest.
   Future<String?> update();
+
+  /// Whether a check or a download is running.
+  bool get busy;
 }
 
 class AndroidVideoDownloader implements VideoDownloader {
@@ -60,6 +63,10 @@ class AndroidVideoDownloader implements VideoDownloader {
   final _progress = <String, void Function(double)>{};
   final _lines = <String, void Function(String)>{};
   bool _listening = false;
+  int _running = 0;
+
+  @override
+  bool get busy => _running > 0;
 
   void _listen() {
     if (_listening) return;
@@ -95,9 +102,11 @@ class AndroidVideoDownloader implements VideoDownloader {
     _listen();
     if (onLine != null) _lines[id] = onLine;
     final Map info;
+    _running++;
     try {
       info = await _call<Map>('info', {'url': url, 'id': id}) ?? const {};
     } finally {
+      _running--;
       _lines.remove(id);
     }
     final seconds = (info['duration'] as num?)?.toDouble() ?? 0;
@@ -122,6 +131,7 @@ class AndroidVideoDownloader implements VideoDownloader {
     _listen();
     if (onProgress != null) _progress[id] = onProgress;
     if (onLine != null) _lines[id] = onLine;
+    _running++;
     try {
       final path = await _call<String>('download', {
         'url': url,
@@ -130,6 +140,7 @@ class AndroidVideoDownloader implements VideoDownloader {
       });
       return File(path!);
     } finally {
+      _running--;
       _progress.remove(id);
       _lines.remove(id);
     }

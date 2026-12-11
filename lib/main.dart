@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:io';
 
 import 'package:dynamic_color/dynamic_color.dart';
@@ -29,6 +31,7 @@ import 'theme.dart';
 import 'updates.dart';
 import 'video_export.dart';
 import 'video_playback.dart';
+import 'ytdlp_updates.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -126,8 +129,13 @@ Future<void> main() async {
     }
   }
 
+  final ytdlp = YtdlpUpdater(
+    settings: settings,
+    downloader: session.downloader,
+  );
   Future<void> resumed() async {
     fetchFonts();
+    unawaited(ytdlp.updateIfDue());
     await openTapped();
     await appUpdates.checkIfDue();
   }

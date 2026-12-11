@@ -83,6 +83,9 @@ class FakeVideoDownloader implements VideoDownloader {
   Future<String> version() async => installed;
 
   @override
+  bool busy = false;
+
+  @override
   Future<String?> update() async {
     final next = latest;
     if (next != null) installed = next;

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'languages.dart';
 
 /// What a step of an import does.
@@ -104,6 +106,49 @@ class ImportPlan {
           if (summarizeIn.contains(code)) PlanStep(.summarize, code),
     ];
   }
+
+  /// The plan read from [json], or null when it is not a plan. Language
+  /// codes are kept as they are.
+  static ImportPlan? fromJson(Object? json) {
+    if (json is! Map) return null;
+    List<String> codes(Object? list) => [
+      if (list is List)
+        for (final code in list)
+          if (code is String) code,
+    ];
+    String text(Object? value) => value is String ? value : '';
+    final lang = json['lang'];
+    return ImportPlan(
+      transcribe: json['transcribe'] == true,
+      lang: lang is String ? lang : defaultLang,
+      context: text(json['context']),
+      translate: json['translate'] == true,
+      translateInto: codes(json['translateInto']),
+      translateInstructions: text(json['translateInstructions']),
+      summarize: json['summarize'] == true,
+      summarizeIn: codes(json['summarizeIn']),
+      summaryInstructions: text(json['summaryInstructions']),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'transcribe': transcribe,
+    'lang': lang,
+    'context': context,
+    'translate': translate,
+    'translateInto': translateInto,
+    'translateInstructions': translateInstructions,
+    'summarize': summarize,
+    'summarizeIn': summarizeIn,
+    'summaryInstructions': summaryInstructions,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ImportPlan && jsonEncode(toJson()) == jsonEncode(other.toJson());
+
+  @override
+  int get hashCode => jsonEncode(toJson()).hashCode;
 
   ImportPlan copyWith({
     bool? transcribe,

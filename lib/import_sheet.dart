@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_symbols_icons/symbols.dart';
@@ -12,6 +14,7 @@ import 'library_actions.dart';
 import 'link_field.dart';
 import 'link_import.dart';
 import 'session.dart';
+import 'settings_group.dart';
 import 'sheet.dart';
 import 'text_generator.dart';
 
@@ -22,6 +25,32 @@ typedef ImportChoice = ({
   ImportPlan plan,
   CheckedLink? link,
   String name,
+});
+
+/// The import sheet's saved settings: the name of the folder, or null for
+/// no folder, and the plan.
+typedef SavedImport = ({String? folder, ImportPlan plan});
+
+/// The settings saved as [json], or null when none are or they cannot be
+/// read.
+SavedImport? readSavedImport(String? json) {
+  if (json == null) return null;
+  try {
+    final map = jsonDecode(json);
+    if (map is! Map) return null;
+    final plan = ImportPlan.fromJson(map['plan']);
+    if (plan == null) return null;
+    final folder = map['folder'];
+    return (folder: folder is String ? folder : null, plan: plan);
+  } on FormatException {
+    return null;
+  }
+}
+
+/// [folder] and [plan] as saved settings.
+String savedImportJson(Directory? folder, ImportPlan plan) => jsonEncode({
+  'folder': folder == null ? null : p.basename(folder.path),
+  'plan': plan.toJson(),
 });
 
 /// What the import sheet's button says for [plan].
@@ -79,11 +108,19 @@ class _ImportSheet extends StatefulWidget {
 class _ImportSheetState extends State<_ImportSheet> {
   late final String? _transcription = _session.transcriptionSetupProblem;
   late final String? _text = TextGenerator.fromSettings(_session.settings).$2;
-  late ImportPlan _plan = ImportPlan(
+  late final _defaults = ImportPlan(
     transcribe: _transcription == null,
     lang: _session.transcribeLang,
   );
-  late Directory? _folder = _openFolder();
+  late final SavedImport? _saved = readSavedImport(
+    _session.settings.importSettings,
+  );
+  late ImportPlan _plan = switch (_saved) {
+    final saved? => _usable(saved.plan),
+    null => _defaults,
+  };
+  late Directory? _folder = _savedFolder(_saved?.folder);
+  late bool _save = _saved != null;
 
   /// The link to import, once it has been checked.
   CheckedLink? _link;
@@ -119,13 +156,40 @@ class _ImportSheetState extends State<_ImportSheet> {
   Session get _session => widget.session;
   LanguageList get _languages => _session.languages;
 
-  /// The folder of the open recording, or null when none is open or it is
-  /// in no folder.
-  Directory? _openFolder() {
-    final open = _session.recording?.file.parent;
-    final root = _session.library.root;
-    return open == null || open.path == root.path ? null : open;
+  /// The library folder called [name], or null when there is none.
+  Directory? _savedFolder(String? name) {
+    if (name == null) return null;
+    final dir = Directory(p.join(_session.library.root.path, name));
+    return dir.existsSync() ? dir : null;
   }
+
+  /// [plan] without the languages no longer in the language list, and
+  /// without transcription when it is not set up.
+  ImportPlan _usable(ImportPlan plan) {
+    List<String> known(List<String> codes) => [
+      for (final code in codes)
+        if (_languages.contains(code)) code,
+    ];
+    return plan.copyWith(
+      transcribe: plan.transcribe && _transcription == null,
+      lang: _languages.contains(plan.lang) ? plan.lang : _defaults.lang,
+      translateInto: known(plan.translateInto),
+      summarizeIn: known(plan.summarizeIn),
+    );
+  }
+
+  bool get _atDefaults => _folder == null && _plan == _defaults;
+
+  void _reset() => setState(() {
+    _plan = _defaults;
+    _folder = null;
+  });
+
+  void _remember() => unawaited(
+    _session.settings.setImportSettings(
+      _save && !_atDefaults ? savedImportJson(_folder, _plan) : null,
+    ),
+  );
 
   void _set(ImportPlan plan) => setState(() => _plan = plan);
 
@@ -141,34 +205,17 @@ class _ImportSheetState extends State<_ImportSheet> {
     setState(() => _folder = choice.folder);
   }
 
-  /// Asks for one more language to translate into. Resolves to whether one
-  /// was added.
-  Future<bool> _addTranslation() async {
-    final code = await pickLanguage(
-      context,
-      _languages,
-      _session.languageLookup,
-      exclude: {
-        _plan.lang,
-        if (_plan.englishFirst) englishLang,
-        ..._plan.translateInto,
-      },
-    );
-    if (code == null || !mounted) return false;
-    _set(
-      _plan.copyWith(
-        translate: true,
-        translateInto: [..._plan.translateInto, code],
-      ),
-    );
-    return true;
-  }
-
   Future<void> _setTranslate(bool on) async {
     if (!on) return _set(_plan.copyWith(translate: false));
     final turnedOn = _plan.copyWith(translate: true);
     if (turnedOn.translations.isNotEmpty) return _set(turnedOn);
-    await _addTranslation();
+    final picked = await _pickLanguages(
+      'Language',
+      _translationChoices,
+      const [],
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    _set(turnedOn.copyWith(translateInto: picked));
   }
 
   void _setSummarize(bool on) {
@@ -189,27 +236,143 @@ class _ImportSheetState extends State<_ImportSheet> {
     );
   }
 
-  void _toggleSummary(String code) {
-    final chosen = _plan.summarizeIn;
-    _set(
-      _plan.copyWith(
-        summarizeIn: chosen.contains(code)
-            ? [
-                for (final c in chosen)
-                  if (c != code) c,
-              ]
-            : [...chosen, code],
+  String _langName(String code) => _languages.resolve(code).name;
+
+  /// Asks for the languages to choose from [choices], starting with
+  /// [chosen]. [fixed] stays chosen. Resolves to null when cancelled.
+  Future<List<String>?> _pickLanguages(
+    String title,
+    List<String> choices,
+    List<String> chosen, {
+    Set<String> fixed = const {},
+  }) {
+    var picked = [...chosen];
+    return showSheet<List<String>>(
+      context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheet) => SheetBody(
+          title: title,
+          children: [
+            for (final code in choices)
+              SheetOption(
+                title: _langName(code),
+                selected: fixed.contains(code) || picked.contains(code),
+                onTap: fixed.contains(code)
+                    ? null
+                    : () => setSheet(
+                        () => picked = picked.contains(code)
+                            ? [
+                                for (final c in picked)
+                                  if (c != code) c,
+                              ]
+                            : [...picked, code],
+                      ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context, picked),
+                child: const Text('Done'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  String _langName(String code) => _languages.resolve(code).name;
+  /// The languages a translation can go into: every listed language but
+  /// the spoken one.
+  List<String> get _translationChoices => [
+    for (final l in sortedLanguages(_languages.all))
+      if (l.code != _plan.lang) l.code,
+  ];
+
+  Future<void> _pickTranslations() async {
+    final picked = await _pickLanguages(
+      'Language',
+      _translationChoices,
+      _plan.translateInto,
+      fixed: {if (_plan.englishFirst) englishLang},
+    );
+    if (picked == null || !mounted) return;
+    _set(_plan.copyWith(translateInto: picked));
+  }
+
+  Future<void> _pickSummaries() async {
+    final picked = await _pickLanguages(
+      'Language',
+      _plan.summaryChoices,
+      _plan.summarizeIn,
+    );
+    if (picked == null || !mounted) return;
+    _set(_plan.copyWith(summarizeIn: picked));
+  }
+
+  Future<void> _pickSpokenLanguage() async {
+    final code = await pickLanguage(
+      context,
+      _languages,
+      _session.languageLookup,
+      current: _plan.lang,
+    );
+    if (code == null || !mounted) return;
+    _set(_plan.copyWith(lang: code));
+  }
+
+  /// Asks for a note called [title], starting from [text]. Resolves to null
+  /// when cancelled.
+  Future<String?> _editNote(String title, String hint, String text) {
+    var typed = text;
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ContextField(
+            initialText: text,
+            label: title,
+            hint: hint,
+            onChanged: (value) => typed = value,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, typed.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _names(List<String> codes) =>
+      codes.isEmpty ? 'None' : codes.map(_langName).join(', ');
+
+  void _submit() {
+    _remember();
+    Navigator.pop<ImportChoice>(context, (
+      folder: _folder,
+      plan: _plan,
+      link: _link,
+      name: _name.text.trim(),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final subtitle = widget.subtitle;
     final folder = _folder;
+    final translateLock = lockedReason(_plan, .translate, text: _text);
+    final summarizeLock = lockedReason(_plan, .summarize, text: _text);
+    final translating = _plan.translate && translateLock == null;
+    final summarizing = _plan.summarize && summarizeLock == null;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
@@ -242,170 +405,174 @@ class _ImportSheetState extends State<_ImportSheet> {
           Flexible(
             child: ListView(
               shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
               children: [
                 if (widget.askLink) ...[
-                  const SizedBox(height: 4),
-                  LinkField(
-                    craig: CraigClient(_client),
-                    downloader: _session.downloader,
-                    text: widget.linkText,
-                    onChecked: _onLinkChecked,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                    child: LinkField(
+                      craig: CraigClient(_client),
+                      downloader: _session.downloader,
+                      text: widget.linkText,
+                      onChecked: _onLinkChecked,
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _name,
-                    enabled: _link != null,
-                    textCapitalization: .sentences,
-                    decoration: InputDecoration(
-                      labelText: 'Name',
-                      errorText: _nameProblem,
-                      border: const OutlineInputBorder(),
-                      suffixText: _link?.ext,
-                      suffixStyle: theme.textTheme.bodyLarge?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    onChanged: (_) => setState(() => _nameEdited = true),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                Row(
-                  children: [
-                    Text('Folder', style: theme.textTheme.labelLarge),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: PickerButton(
-                        label: folder == null
-                            ? 'No folder'
-                            : p.basename(folder.path),
-                        onPressed: _pickFolder,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _StepCard(
-                  title: 'Transcribe',
-                  on: _plan.transcribe,
-                  lockedReason: _transcription,
-                  onChanged: (on) => _set(_plan.copyWith(transcribe: on)),
-                  children: [
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: LanguageDropdown(
-                        languages: _languages,
-                        lookup: _session.languageLookup,
-                        value: _plan.lang,
-                        onChanged: (code) => _set(_plan.copyWith(lang: code)),
-                      ),
-                    ),
-                    ContextField(
-                      initialText: _plan.context,
-                      onChanged: (text) =>
-                          _plan = _plan.copyWith(context: text),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _StepCard(
-                  title: 'Translate',
-                  on: _plan.transcribe && _plan.translate && _text == null,
-                  lockedReason: lockedReason(_plan, .translate, text: _text),
-                  onChanged: _setTranslate,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        for (final (i, code) in _plan.translations.indexed)
-                          if (code == englishLang && _plan.englishFirst)
-                            Tooltip(
-                              message: 'English is translated first',
-                              child: Chip(
-                                avatar: const Icon(Symbols.lock, size: 16),
-                                label: Text('${i + 1}  ${_langName(code)}'),
-                              ),
-                            )
-                          else
-                            InputChip(
-                              label: Text('${i + 1}  ${_langName(code)}'),
-                              onDeleted: () => _set(
-                                _plan.copyWith(
-                                  translateInto: [
-                                    for (final c in _plan.translateInto)
-                                      if (c != code) c,
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ActionChip(
-                          avatar: const Icon(Symbols.add, size: 16),
-                          label: const Text('Add'),
-                          onPressed: _addTranslation,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+                    child: TextField(
+                      controller: _name,
+                      enabled: _link != null,
+                      textCapitalization: .sentences,
+                      decoration: InputDecoration(
+                        labelText: 'Name',
+                        errorText: _nameProblem,
+                        border: const OutlineInputBorder(),
+                        suffixText: _link?.ext,
+                        suffixStyle: theme.textTheme.bodyLarge?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
-                      ],
+                      ),
+                      onChanged: (_) => setState(() => _nameEdited = true),
                     ),
-                    ContextField(
-                      initialText: _plan.translateInstructions,
-                      label: 'Instructions (optional)',
-                      hint: 'Tone, names to keep, terms',
-                      onChanged: (text) =>
-                          _plan = _plan.copyWith(translateInstructions: text),
+                  ),
+                ],
+                SettingsGroup([
+                  _Row(
+                    icon: Symbols.folder,
+                    title: 'Folder',
+                    value: folder == null
+                        ? 'No folder'
+                        : p.basename(folder.path),
+                    page: true,
+                    onTap: _pickFolder,
+                  ),
+                ]),
+                const SettingsHeading('Transcribe'),
+                SettingsGroup([
+                  _Switch(
+                    icon: Symbols.subject,
+                    title: 'Transcribe',
+                    on: _plan.transcribe,
+                    lockedReason: _transcription,
+                    onChanged: (on) => _set(_plan.copyWith(transcribe: on)),
+                  ),
+                  if (_plan.transcribe && _transcription == null) ...[
+                    _Row(
+                      icon: Symbols.language,
+                      title: 'Language',
+                      value: _langName(_plan.lang),
+                      onTap: _pickSpokenLanguage,
+                    ),
+                    _Row(
+                      icon: Symbols.sticky_note_2,
+                      title: 'Context',
+                      value: _plan.context.isEmpty ? 'None' : _plan.context,
+                      onTap: () async {
+                        final text = await _editNote(
+                          'Context',
+                          'Names, topics or terms that come up',
+                          _plan.context,
+                        );
+                        if (text != null) _set(_plan.copyWith(context: text));
+                      },
                     ),
                   ],
-                ),
-                const SizedBox(height: 12),
-                _StepCard(
-                  title: 'Summarize',
-                  on: _plan.transcribe && _plan.summarize && _text == null,
-                  lockedReason: lockedReason(_plan, .summarize, text: _text),
-                  onChanged: _setSummarize,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
+                ]),
+                const SettingsHeading('Translate'),
+                SettingsGroup([
+                  _Switch(
+                    icon: Symbols.translate,
+                    title: 'Translate',
+                    on: translating,
+                    lockedReason: translateLock,
+                    onChanged: _setTranslate,
+                  ),
+                  if (translating) ...[
+                    _Row(
+                      icon: Symbols.language,
+                      title: 'Language',
+                      value: _names(_plan.translations),
+                      onTap: _pickTranslations,
+                    ),
+                    _Row(
+                      icon: Symbols.sticky_note_2,
+                      title: 'Instructions',
+                      value: _plan.translateInstructions.isEmpty
+                          ? 'None'
+                          : _plan.translateInstructions,
+                      onTap: () async {
+                        final text = await _editNote(
+                          'Instructions',
+                          'Tone, names to keep, terms',
+                          _plan.translateInstructions,
+                        );
+                        if (text != null) {
+                          _set(_plan.copyWith(translateInstructions: text));
+                        }
+                      },
+                    ),
+                  ],
+                ]),
+                const SettingsHeading('Summarize'),
+                SettingsGroup([
+                  _Switch(
+                    icon: Symbols.summarize,
+                    title: 'Summarize',
+                    on: summarizing,
+                    lockedReason: summarizeLock,
+                    onChanged: _setSummarize,
+                  ),
+                  if (summarizing) ...[
+                    _Row(
+                      icon: Symbols.language,
+                      title: 'Language',
+                      value: _names([
                         for (final code in _plan.summaryChoices)
-                          FilterChip(
-                            label: Text(_langName(code)),
-                            selected: _plan.summarizeIn.contains(code),
-                            onSelected: (_) => _toggleSummary(code),
-                          ),
-                      ],
+                          if (_plan.summarizeIn.contains(code)) code,
+                      ]),
+                      onTap: _pickSummaries,
                     ),
-                    ContextField(
-                      initialText: _plan.summaryInstructions,
-                      label: 'Instructions (optional)',
-                      hint: 'Length, focus, format',
-                      onChanged: (text) =>
-                          _plan = _plan.copyWith(summaryInstructions: text),
+                    _Row(
+                      icon: Symbols.sticky_note_2,
+                      title: 'Instructions',
+                      value: _plan.summaryInstructions.isEmpty
+                          ? 'None'
+                          : _plan.summaryInstructions,
+                      onTap: () async {
+                        final text = await _editNote(
+                          'Instructions',
+                          'Length, focus, format',
+                          _plan.summaryInstructions,
+                        );
+                        if (text != null) {
+                          _set(_plan.copyWith(summaryInstructions: text));
+                        }
+                      },
                     ),
                   ],
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
-            child: Row(
-              mainAxisAlignment: .end,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: _ready
-                      ? () => Navigator.pop<ImportChoice>(context, (
-                          folder: _folder,
-                          plan: _plan,
-                          link: _link,
-                          name: _name.text.trim(),
-                        ))
-                      : null,
-                  child: Text(importButtonLabel(_plan)),
+                ]),
+                if (!_atDefaults) ...[
+                  const SettingsHeading('Next time'),
+                  SettingsGroup([
+                    _Switch(
+                      icon: Symbols.bookmark,
+                      title: 'Save these settings',
+                      on: _save,
+                      onChanged: (on) => setState(() => _save = on),
+                    ),
+                    _Row(
+                      icon: Symbols.restart_alt,
+                      title: 'Reset to defaults',
+                      onTap: _reset,
+                    ),
+                  ]),
+                ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
+                  child: FilledButton(
+                    onPressed: _ready ? _submit : null,
+                    child: Text(importButtonLabel(_plan)),
+                  ),
                 ),
               ],
             ),
@@ -416,87 +583,60 @@ class _ImportSheetState extends State<_ImportSheet> {
   }
 }
 
-/// One step of the import sheet: its [title] and a switch, with [children]
-/// below while it is [on]. A step with a [lockedReason] is greyed out and
-/// says why when it is tapped.
-class _StepCard extends StatefulWidget {
-  const _StepCard({
+/// A row of the import sheet: [title] with [value] below it.
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.icon,
+    required this.title,
+    this.value,
+    this.page = false,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? value;
+  final bool page;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: Icon(icon),
+    title: Text(title),
+    subtitle: value == null
+        ? null
+        : Text(value!, maxLines: 1, overflow: .ellipsis),
+    trailing: page ? const Icon(Symbols.chevron_right) : null,
+    onTap: onTap,
+  );
+}
+
+/// A row of the import sheet with a switch. A row with a [lockedReason] is
+/// greyed out and says why.
+class _Switch extends StatelessWidget {
+  const _Switch({
+    required this.icon,
     required this.title,
     required this.on,
     required this.onChanged,
-    required this.children,
     this.lockedReason,
   });
 
+  final IconData icon;
   final String title;
   final bool on;
   final ValueChanged<bool> onChanged;
-  final List<Widget> children;
   final String? lockedReason;
 
   @override
-  State<_StepCard> createState() => _StepCardState();
-}
-
-class _StepCardState extends State<_StepCard> {
-  final _reason = GlobalKey<TooltipState>();
-
-  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final locked = widget.lockedReason != null;
-    final header = Row(
-      children: [
-        Expanded(
-          child: Text(
-            widget.title,
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: locked ? scheme.onSurface.withValues(alpha: 0.38) : null,
-            ),
-          ),
-        ),
-        Switch(value: widget.on, onChanged: locked ? null : widget.onChanged),
-      ],
-    );
-    return Material(
-      color: locked ? scheme.surfaceContainerHighest : scheme.surface,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: scheme.outlineVariant),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      clipBehavior: .antiAlias,
-      child: InkWell(
-        onTap: locked
-            ? () => _reason.currentState?.ensureTooltipVisible()
-            : null,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-          child: Column(
-            crossAxisAlignment: .stretch,
-            children: [
-              if (locked)
-                Tooltip(
-                  key: _reason,
-                  message: widget.lockedReason,
-                  triggerMode: .manual,
-                  child: header,
-                )
-              else
-                header,
-              if (widget.on && !locked)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8, bottom: 12),
-                  child: Column(
-                    crossAxisAlignment: .stretch,
-                    spacing: 12,
-                    children: widget.children,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+    final reason = lockedReason;
+    return SwitchListTile(
+      secondary: Icon(icon),
+      title: Text(title),
+      subtitle: reason == null ? null : Text(reason),
+      value: on && reason == null,
+      onChanged: reason == null ? onChanged : null,
     );
   }
 }

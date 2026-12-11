@@ -56,6 +56,7 @@ const _updateCheckedPref = 'updateChecked';
 const _updateLatestPref = 'updateLatest';
 const _updateNotifiedPref = 'updateNotified';
 const _ytdlpCheckedPref = 'ytdlpChecked';
+const _importSettingsPref = 'importSettings';
 
 class Settings extends ChangeNotifier {
   Settings._(
@@ -218,6 +219,13 @@ class Settings extends ChangeNotifier {
 
   Future<void> setYtdlpChecked(DateTime value) =>
       _prefs.setInt(_ytdlpCheckedPref, value.millisecondsSinceEpoch);
+
+  /// The import sheet's saved settings as JSON, or null when none are saved.
+  String? get importSettings => _prefs.getString(_importSettingsPref);
+
+  Future<void> setImportSettings(String? json) => json == null
+      ? _prefs.remove(_importSettingsPref)
+      : _prefs.setString(_importSettingsPref, json);
 
   /// The version of the latest release the last check found, or null.
   String? get updateLatest => _prefs.getString(_updateLatestPref);

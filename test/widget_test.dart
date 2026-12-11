@@ -19,6 +19,7 @@ Recording _recording(
   bool hasTranscript = false,
   int size = 0,
   DateTime? importedAt,
+  String? importedFrom,
 }) {
   return Recording(
     file: File('/library/$relPath'),
@@ -29,6 +30,7 @@ Recording _recording(
     summaries: const [],
     size: size,
     importedAt: importedAt ?? DateTime.utc(2025),
+    importedFrom: importedFrom,
   );
 }
 
@@ -467,6 +469,21 @@ void main() {
       'a/z.mp3',
       'a/y.mp3',
     ]);
+  });
+
+  test('Open link shows only for a recording with a link', () {
+    List<RecordingAction> actions(Recording r) => [
+      for (final group in recordingActionsFor(r))
+        for (final (action, _, _) in group) action,
+    ];
+    expect(
+      actions(_recording('a.mp3')),
+      isNot(contains(RecordingAction.openLink)),
+    );
+    expect(
+      actions(_recording('a.mp3', importedFrom: 'https://example.com/v')),
+      RecordingAction.values,
+    );
   });
 
   test('sortSections orders by date imported, ties A to Z by name', () {

@@ -342,6 +342,7 @@ class RechunkJob extends Job {
 
       setStatus('Moving the originals to the trash');
       final importedAt = earliestImport(library, members);
+      final importedFrom = sharedImportLink(library, members);
       final trash = Trash(library);
       for (final m in members) {
         trash.trashRecording(m);
@@ -354,7 +355,7 @@ class RechunkJob extends Job {
       for (final (i, chunk) in chunks.indexed) {
         final end = i < count - 1 ? start(i + 1) : null;
         _writeSidecars(chunk, carry, start(i), end, pictures);
-        markImported(library, chunk, importedAt);
+        markImported(library, chunk, at: importedAt, from: importedFrom);
       }
     } finally {
       for (final f in [merged, ...pieces]) {

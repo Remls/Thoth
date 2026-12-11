@@ -103,6 +103,10 @@ void main() {
       expect(job.result?.path, p.join(folder.path, 'Clip.mp4'));
       expect(job.result?.readAsStringSync(), 'video');
       expect(readMeta(library, job.result!).importedAt, isNotNull);
+      expect(
+        readMeta(library, job.result!).importedFrom,
+        'https://example.com/v',
+      );
       expect(progress, containsAllInOrder([0.5, 1.0]));
       expect(folder.listSync().map((e) => p.basename(e.path)).toSet(), {
         'Clip.mp4',

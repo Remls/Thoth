@@ -199,7 +199,7 @@ class VideoImportJob extends LinkImportJob {
         );
       }
       final target = file.renameSync(p.join(folder.path, '$stem$ext'));
-      markImported(library, target);
+      markImported(library, target, from: url);
       result = target;
     } finally {
       if (dir.existsSync()) dir.deleteSync(recursive: true);

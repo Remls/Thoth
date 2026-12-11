@@ -341,11 +341,13 @@ void main() {
       touch('set/talk_2.mp3', 'b' * 12);
       touch('set/.talk/summary.md', 'old');
       touch('set/other.mp3', 'zzz');
-      markImported(library, a, DateTime.utc(2025, 3, 2));
+      const from = 'https://example.com/talk';
+      markImported(library, a, at: DateTime.utc(2025, 3, 2), from: from);
       markImported(
         library,
         File(at('set/talk_2.mp3')),
-        DateTime.utc(2025, 3, 1),
+        at: DateTime.utc(2025, 3, 1),
+        from: from,
       );
 
       final j = job(a);
@@ -368,6 +370,7 @@ void main() {
       ]);
       for (final chunk in j.chunks) {
         expect(readMeta(library, chunk).importedAt, DateTime.utc(2025, 3, 1));
+        expect(readMeta(library, chunk).importedFrom, from);
       }
       expect(
         Directory(at('set')).listSync().map((e) => p.basename(e.path)).toSet(),

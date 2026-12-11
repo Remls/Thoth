@@ -51,6 +51,7 @@ const metaVersion = 1;
 ///   as speaker names.
 /// - `importedAt`: when the recording came into the library, as an ISO time
 ///   in UTC to the second.
+/// - `importedFrom`: the web link the recording was downloaded from.
 ///
 /// Every key is optional, and empty values are left out. A missing file, an
 /// unparseable one, or a key of the wrong type reads as the default. A map
@@ -58,7 +59,8 @@ const metaVersion = 1;
 /// `time`, a track without a nonempty string `name`, a speech pair that is
 /// not two numbers with the end after the start, a name suggestion without
 /// a nonempty string `name`, an invalid `lang` and an `importedAt` that is
-/// not an ISO time are dropped. Keys this app does not know are
+/// not an ISO time and an `importedFrom` that is not an http or https link are
+/// dropped. Keys this app does not know are
 /// kept as they are.
 class RecordingMeta {
   const RecordingMeta({
@@ -73,6 +75,7 @@ class RecordingMeta {
     this.nameHintHidden = false,
     this.trackNamesHidden = false,
     this.importedAt,
+    this.importedFrom,
     this.unknown = const {},
   });
 
@@ -85,6 +88,7 @@ class RecordingMeta {
     final tracks = json['tracks'];
     final suggestions = json['nameSuggestions'];
     final importedAt = json['importedAt'];
+    final importedFrom = json['importedFrom'];
     return RecordingMeta(
       version: version is int ? max(version, metaVersion) : metaVersion,
       lang: lang is String && isValidLangCode(lang) ? lang : null,
@@ -109,6 +113,9 @@ class RecordingMeta {
       importedAt: importedAt is String
           ? DateTime.tryParse(importedAt)?.toUtc()
           : null,
+      importedFrom: importedFrom is String && isWebLink(importedFrom)
+          ? importedFrom
+          : null,
       unknown: {
         for (final MapEntry(:key, :value) in json.entries)
           if (key is String && !_known.contains(key)) key: value,
@@ -128,6 +135,7 @@ class RecordingMeta {
     'nameHintHidden',
     'trackNamesHidden',
     'importedAt',
+    'importedFrom',
   };
 
   final int version;
@@ -141,6 +149,7 @@ class RecordingMeta {
   final bool nameHintHidden;
   final bool trackNamesHidden;
   final DateTime? importedAt;
+  final String? importedFrom;
 
   /// Keys from the file this app does not read, with their values.
   final Map<String, Object?> unknown;
@@ -157,6 +166,7 @@ class RecordingMeta {
       !nameHintHidden &&
       !trackNamesHidden &&
       importedAt == null &&
+      importedFrom == null &&
       unknown.isEmpty;
 
   RecordingMeta copyWith({
@@ -170,6 +180,7 @@ class RecordingMeta {
     bool? nameHintHidden,
     bool? trackNamesHidden,
     DateTime? importedAt,
+    String? importedFrom,
   }) => RecordingMeta(
     version: version,
     lang: lang ?? this.lang,
@@ -182,6 +193,7 @@ class RecordingMeta {
     nameHintHidden: nameHintHidden ?? this.nameHintHidden,
     trackNamesHidden: trackNamesHidden ?? this.trackNamesHidden,
     importedAt: importedAt ?? this.importedAt,
+    importedFrom: importedFrom ?? this.importedFrom,
     unknown: unknown,
   );
 
@@ -203,6 +215,7 @@ class RecordingMeta {
     if (nameHintHidden) 'nameHintHidden': true,
     if (trackNamesHidden) 'trackNamesHidden': true,
     if (importedAt case final at?) 'importedAt': isoSeconds(at),
+    'importedFrom': ?importedFrom,
   };
 }
 
@@ -355,13 +368,35 @@ DateTime earliestImport(Library library, Iterable<File> recordings) =>
     [for (final file in recordings) importedAtOf(library, file)]
         .reduce((a, b) => a.isBefore(b) ? a : b);
 
-/// Records [at], or now, as when [recording] came into the library.
-void markImported(Library library, File recording, [DateTime? at]) =>
-    updateMeta(
-      library,
-      recording,
-      (m) => m.copyWith(importedAt: at ?? DateTime.now()),
-    );
+/// The link every one of [recordings] was downloaded from, or null when
+/// they do not all share one.
+String? sharedImportLink(Library library, Iterable<File> recordings) {
+  final links = {
+    for (final file in recordings) readMeta(library, file).importedFrom,
+  };
+  return links.length == 1 ? links.single : null;
+}
+
+/// Records [at], or now, as when [recording] came into the library, and
+/// [from] as the link it was downloaded from.
+void markImported(
+  Library library,
+  File recording, {
+  DateTime? at,
+  String? from,
+}) => updateMeta(
+  library,
+  recording,
+  (m) => m.copyWith(importedAt: at ?? DateTime.now(), importedFrom: from),
+);
+
+/// Whether [text] is an http or https link.
+bool isWebLink(String text) {
+  final uri = Uri.tryParse(text);
+  return uri != null &&
+      (uri.isScheme('http') || uri.isScheme('https')) &&
+      uri.host.isNotEmpty;
+}
 
 RecordingMeta _read(File file) {
   if (!file.existsSync()) return const RecordingMeta();
@@ -432,7 +467,7 @@ void _fillImportedAt(Library library) {
       final name = p.basename(file.path);
       if (name.startsWith('.') || !library.isMediaName(name)) continue;
       if (readMeta(library, file).importedAt != null) continue;
-      markImported(library, file, file.lastModifiedSync());
+      markImported(library, file, at: file.lastModifiedSync());
     }
   }
 }

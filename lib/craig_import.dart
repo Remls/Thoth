@@ -136,6 +136,7 @@ class CraigImportJob extends LinkImportJob {
         target,
         (m) => m.copyWith(
           importedAt: DateTime.now(),
+          importedFrom: craigUrl(link),
           tracks: [
             for (final (i, f) in files.indexed)
               Track(

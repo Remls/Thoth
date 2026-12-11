@@ -29,11 +29,26 @@ enum LibraryAction { search, import, importLink, newFolder, settings }
 
 enum FolderAction { summary, combine, shareZip, rename, trash }
 
-enum RecordingAction { share, split, combine, rename, move, trash }
+enum RecordingAction { share, openLink, split, combine, rename, move, trash }
 
-/// The actions on a recording, in menu order, with the groups they fall in.
-const recordingActionGroups = [
-  [(RecordingAction.share, Symbols.ios_share, 'Export and share')],
+/// The actions on [recording], in menu order, with the groups they fall in.
+List<List<(RecordingAction, IconData, String)>> recordingActionsFor(
+  Recording recording,
+) => [
+  for (final group in _recordingActionGroups)
+    [
+      for (final entry in group)
+        if (entry.$1 != RecordingAction.openLink ||
+            recording.importedFrom != null)
+          entry,
+    ],
+];
+
+const _recordingActionGroups = [
+  [
+    (RecordingAction.share, Symbols.ios_share, 'Export and share'),
+    (RecordingAction.openLink, Symbols.open_in_new, 'Open link'),
+  ],
   [
     (RecordingAction.split, Symbols.call_split, 'Split into chunks'),
     (RecordingAction.combine, Symbols.merge, 'Combine with others'),
@@ -190,7 +205,7 @@ class _LibraryListState extends State<LibraryList> {
       builder: (context) => SheetBody(
         title: recording.name,
         children: [
-          for (final (i, group) in recordingActionGroups.indexed) ...[
+          for (final (i, group) in recordingActionsFor(recording).indexed) ...[
             if (i > 0) const SheetDivider(),
             for (final (action, icon, label) in group)
               SheetOption(

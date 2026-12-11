@@ -363,10 +363,35 @@ void main() {
     expect(read().importedAt, isNull);
     writeRaw({'importedAt': 12});
     expect(read().importedAt, isNull);
-    markImported(library, recording, DateTime.utc(2025, 3, 1, 5, 0, 0, 123));
+    markImported(
+      library,
+      recording,
+      at: DateTime.utc(2025, 3, 1, 5, 0, 0, 123),
+    );
     expect(
       jsonDecode(metaFile().readAsStringSync())['importedAt'],
       '2025-03-01T05:00:00Z',
+    );
+  });
+
+  test('importedFrom keeps web links and drops anything else', () {
+    writeRaw({'importedFrom': 'https://example.com/v?id=1'});
+    expect(read().importedFrom, 'https://example.com/v?id=1');
+    for (final bad in ['file:///sdcard/a.mp3', 'not a link', 'https://', 7]) {
+      writeRaw({'importedFrom': bad});
+      expect(read().importedFrom, isNull, reason: '$bad');
+    }
+  });
+
+  test('sharedImportLink needs one link on every recording', () {
+    final other = File(p.join(root.path, 'b.mp3'))..writeAsStringSync('x');
+    expect(sharedImportLink(library, [recording, other]), isNull);
+    markImported(library, recording, from: 'https://example.com/a');
+    expect(sharedImportLink(library, [recording, other]), isNull);
+    markImported(library, other, from: 'https://example.com/a');
+    expect(
+      sharedImportLink(library, [recording, other]),
+      'https://example.com/a',
     );
   });
 
@@ -385,7 +410,7 @@ void main() {
       recording.setLastModifiedSync(when);
       final other = File(p.join(root.path, 'set', 'b.mp3'))
         ..createSync(recursive: true);
-      markImported(library, other, DateTime.utc(2020));
+      markImported(library, other, at: DateTime.utc(2020));
       File(p.join(root.path, 'notes.txt')).writeAsStringSync('x');
 
       migrateSidecars(root.path);

@@ -473,8 +473,18 @@ void main() {
           ),
         ];
         touch('set/other.mp3');
-        markImported(library, parts[0].file, DateTime.utc(2025, 3, 2));
-        markImported(library, parts[1].file, DateTime.utc(2025, 3, 1));
+        markImported(
+          library,
+          parts[0].file,
+          at: DateTime.utc(2025, 3, 2),
+          from: 'https://example.com/a',
+        );
+        markImported(
+          library,
+          parts[1].file,
+          at: DateTime.utc(2025, 3, 1),
+          from: 'https://example.com/b',
+        );
         final j = job(parts, 'talk');
         await j.run();
 
@@ -497,6 +507,7 @@ void main() {
         expect(meta.speakerNames, {'1': 'Host'});
         expect(meta.speakerOverrides, isEmpty);
         expect(meta.importedAt, DateTime.utc(2025, 3, 1));
+        expect(meta.importedFrom, isNull);
         expect(read('set/.talk/summary.md'), isNull);
 
         expect(

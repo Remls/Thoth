@@ -56,6 +56,7 @@ class Recording {
     required this.summaries,
     required this.size,
     required this.importedAt,
+    this.importedFrom,
   });
 
   final File file;
@@ -76,6 +77,9 @@ class Recording {
 
   /// When the recording came into the library.
   final DateTime importedAt;
+
+  /// The web link the recording was downloaded from.
+  final String? importedFrom;
 
   bool get hasTranslation => translations.isNotEmpty;
 
@@ -268,6 +272,7 @@ class Library {
       relPath: p.split(p.relative(file.path, from: root.path)).join('/'),
       lang: meta.lang ?? defaultLang,
       importedAt: meta.importedAt ?? file.lastModifiedSync().toUtc(),
+      importedFrom: meta.importedFrom,
       hasTranscript: sidecarFile(file, Sidecar.transcriptSrt).existsSync(),
       translations: translationLangs(file),
       summaries: summaryLangs(file),

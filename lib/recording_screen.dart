@@ -850,7 +850,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
         tooltip: 'More options',
         dot: appUpdates.available != null,
         groups: [
-          for (final group in recordingActionGroups)
+          for (final group in recordingActionsFor(recording))
             [
               for (final (action, icon, label) in group)
                 menuEntry(

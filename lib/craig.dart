@@ -31,6 +31,10 @@ class CraigCancelled implements Exception {
 /// A Craig recording's address: its id and the key that opens it.
 typedef CraigLink = ({String id, String key});
 
+/// The web address of the Craig recording [link].
+String craigUrl(CraigLink link) =>
+    Uri.https('craig.horse', '/rec/${link.id}', {'key': link.key}).toString();
+
 final _recordingId = RegExp(r'^[A-Za-z0-9]{10,12}$');
 
 /// The first Craig recording link in [text], or null when it has none.

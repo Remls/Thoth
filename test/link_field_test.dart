@@ -168,6 +168,36 @@ void main() {
     expect(find.text('Unsupported URL'), findsOneWidget);
   });
 
+  testWidgets('keeps checking while scrolled out of view', (tester) async {
+    final downloader = FakeVideoDownloader()..hold = Completer();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            children: [
+              LinkField(
+                craig: craigAnswering(),
+                downloader: downloader,
+                text: 'https://example.com/v/1',
+                onChecked: checked.add,
+              ),
+              const SizedBox(height: 3000),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.drag(find.byType(ListView), const Offset(0, -2000));
+    await tester.pump();
+    await tester.drag(find.byType(ListView), const Offset(0, 2000));
+    await tester.pump();
+    downloader.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(downloader.calls, ['info https://example.com/v/1']);
+    expect(checked.single, isA<VideoLink>());
+  });
+
   testWidgets('shows why a link cannot be imported', (tester) async {
     for (final (craig, message) in [
       (craigAnswering(live: true), 'This recording is still going'),

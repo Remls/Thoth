@@ -38,7 +38,8 @@ class LinkField extends StatefulWidget {
   State<LinkField> createState() => _LinkFieldState();
 }
 
-class _LinkFieldState extends State<LinkField> {
+class _LinkFieldState extends State<LinkField>
+    with AutomaticKeepAliveClientMixin {
   late final _text = TextEditingController(text: widget.text);
 
   /// The Craig link or the web link being checked or checked last.
@@ -209,7 +210,11 @@ class _LinkFieldState extends State<LinkField> {
   }
 
   @override
+  bool get wantKeepAlive => true;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     final link = _link;
     return TextField(
       controller: _text,

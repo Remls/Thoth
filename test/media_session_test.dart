@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
@@ -40,6 +41,61 @@ void main() {
     await pumpEventQueue();
     expect(handler.playbackState.value.playing, isTrue);
     expect(handler.playbackState.value.controls, contains(MediaControl.pause));
+  });
+
+  test('shows the picture for the file once it is made', () async {
+    final asked = <String>[];
+    final made = Completer<Uri>();
+    final withArt = MediaSessionPlayback(
+      audioPlayback: inner,
+      videoPlayback: videoInner,
+      handler: handler,
+      isVideo: (file) => file.path.endsWith('.mp4'),
+      artwork: (file, {required video}) {
+        asked.add('${file.path} $video');
+        return made.future;
+      },
+    );
+    await withArt.load(
+      File('clip.mp4'),
+      label: (id: 'set/clip.mp4', title: 'clip', album: 'set'),
+    );
+    expect(asked, ['clip.mp4 true']);
+    expect(handler.mediaItem.value?.artUri, isNull);
+
+    final art = Uri.file('/cache/art/a.jpg');
+    made.complete(art);
+    await pumpEventQueue();
+    expect(handler.mediaItem.value?.title, 'clip');
+    expect(handler.mediaItem.value?.artUri, art);
+
+    await withArt.stop();
+    await withArt.play();
+    expect(handler.mediaItem.value?.artUri, art);
+  });
+
+  test('a picture made late is not shown on another recording', () async {
+    final first = Completer<Uri>();
+    final withArt = MediaSessionPlayback(
+      audioPlayback: inner,
+      videoPlayback: videoInner,
+      handler: handler,
+      isVideo: (file) => false,
+      artwork: (file, {required video}) => file.path == 'a.mp3'
+          ? first.future
+          : Future.value(Uri.file('/cache/art/b.jpg')),
+    );
+    await withArt.load(
+      File('a.mp3'),
+      label: (id: 'a.mp3', title: 'a', album: null),
+    );
+    await withArt.load(
+      File('b.mp3'),
+      label: (id: 'b.mp3', title: 'b', album: null),
+    );
+    first.complete(Uri.file('/cache/art/a.jpg'));
+    await pumpEventQueue();
+    expect(handler.mediaItem.value?.artUri, Uri.file('/cache/art/b.jpg'));
   });
 
   test(

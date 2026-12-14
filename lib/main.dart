@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'artwork.dart';
 import 'import_steps.dart';
 import 'library_screen.dart';
 import 'font_store.dart';
@@ -68,6 +69,10 @@ Future<void> main() async {
       handler: handler,
       isVideo: (file) =>
           videoExts.contains(p.extension(file.path).toLowerCase()),
+      artwork: Artwork(
+        Directory(p.join((await getApplicationCacheDirectory()).path, 'art')),
+        const PlatformArtworkSource(),
+      ).of,
     ),
   );
   void fetchFonts() => session.fonts.fetch(fontsOf(session.languages.all));

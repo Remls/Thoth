@@ -14,7 +14,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
@@ -128,6 +131,20 @@ class MainActivity : AudioServiceActivity() {
                 if (call.method == "linkStamp") result.success(copiedLinkStamp()) else result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/artwork")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "extract") {
+                    val path = call.argument<String>("path")!!
+                    val output = File(call.argument<String>("output")!!)
+                    val video = call.argument<Boolean>("video")!!
+                    thread {
+                        val written = extractArtwork(path, output, video)
+                        runOnUiThread { result.success(written) }
+                    }
+                } else {
+                    result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/files")
             .setMethodCallHandler { call, result ->
                 if (call.method == "saveAs") {
@@ -221,6 +238,38 @@ class MainActivity : AudioServiceActivity() {
             registerReceiver(pipReceiver, filter)
         }
         receive(intent)
+    }
+
+    // Writes a picture from the file at [path] to [output] as a JPEG at most
+    // ARTWORK_SIDE pixels on its longer side: the frame a tenth of the way
+    // into a video, or the cover inside a sound file. False when it has none
+    // or cannot be read.
+    private fun extractArtwork(path: String, output: File, video: Boolean): Boolean {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(path)
+            val bitmap = if (video) {
+                val ms = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+                retriever.getScaledFrameAtTime(
+                    ms * 100,
+                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    ARTWORK_SIDE,
+                    ARTWORK_SIDE,
+                )
+            } else {
+                retriever.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.let {
+                    val scale = ARTWORK_SIDE.toFloat() / maxOf(it.width, it.height)
+                    if (scale >= 1) it
+                    else Bitmap.createScaledBitmap(it, (it.width * scale).toInt(), (it.height * scale).toInt(), true)
+                }
+            } ?: return false
+            output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            return true
+        } catch (e: RuntimeException) {
+            return false
+        } finally {
+            retriever.release()
+        }
     }
 
     // When the clip on the clipboard was copied, if the system classified it
@@ -441,6 +490,7 @@ class MainActivity : AudioServiceActivity() {
         var pendingOpen: String? = null
 
         const val EXTRA_HANDLED = "io.remls.thoth.HANDLED"
+        const val ARTWORK_SIDE = 640
         const val REQUEST_SAVE = 1
         const val REQUEST_NOTIFY = 2
         const val ACTION_PIP = "io.remls.thoth.PIP_ACTION"

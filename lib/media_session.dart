@@ -12,8 +12,9 @@ class PlaybackHandler extends BaseAudioHandler {
   Playback? _playback;
   final _subscriptions = <StreamSubscription<Object?>>[];
 
-  /// Shows [playback] in the media session, with [label] and its length.
-  void show(Playback playback, PlaybackLabel label) {
+  /// Shows [playback] in the media session, with [label], its length and
+  /// the picture at [art].
+  void show(Playback playback, PlaybackLabel label, {Uri? art}) {
     _detach();
     _playback = playback;
     mediaItem.add(
@@ -22,6 +23,7 @@ class PlaybackHandler extends BaseAudioHandler {
         title: label.title,
         album: label.album,
         duration: playback.duration,
+        artUri: art,
       ),
     );
     _subscriptions
@@ -37,6 +39,15 @@ class PlaybackHandler extends BaseAudioHandler {
         }),
       );
     _broadcast();
+  }
+
+  /// Gives the item shown the picture at [art], while it is still the one
+  /// with [id].
+  void setArt(String id, Uri art) {
+    final item = mediaItem.value;
+    if (item != null && item.id == id) {
+      mediaItem.add(item.copyWith(artUri: art));
+    }
   }
 
   /// Takes the media session down.
@@ -127,6 +138,7 @@ class MediaSessionPlayback implements Playback {
     required this.videoPlayback,
     required this.handler,
     required this.isVideo,
+    this.artwork,
   }) {
     _follow(audioPlayback);
   }
@@ -137,6 +149,9 @@ class MediaSessionPlayback implements Playback {
 
   /// Whether a file is played with [videoPlayback].
   final bool Function(File file) isVideo;
+
+  /// The picture the media session shows for a file, or null to show none.
+  final Future<Uri> Function(File file, {required bool video})? artwork;
 
   late Playback _current;
   final _subscriptions = <StreamSubscription<Object?>>[];
@@ -201,6 +216,14 @@ class MediaSessionPlayback implements Playback {
     }
     await _current.load(file, label: label, position: position);
     handler.show(this, label);
+    if (artwork case final artwork?) {
+      unawaited(
+        artwork(
+          file,
+          video: isVideo(file),
+        ).then((art) => handler.setArt(label.id, art)),
+      );
+    }
   }
 
   /// Resolves when playback stops for `just_audio`, or once started for
@@ -211,7 +234,11 @@ class MediaSessionPlayback implements Playback {
     if (handler.playbackState.value.processingState ==
             AudioProcessingState.idle &&
         item != null) {
-      handler.show(this, (id: item.id, title: item.title, album: item.album));
+      handler.show(this, (
+        id: item.id,
+        title: item.title,
+        album: item.album,
+      ), art: item.artUri);
     }
     return _current.play();
   }

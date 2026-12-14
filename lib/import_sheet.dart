@@ -137,7 +137,18 @@ class _ImportSheetState extends State<_ImportSheet> {
 
   void _onLinkChecked(CheckedLink? link) {
     setState(() => _link = link);
-    if (link != null && !_nameEdited) _name.text = link.suggestedName;
+    _suggestName();
+  }
+
+  /// Fills in a free name for the link in the folder chosen, unless the
+  /// name has been typed over.
+  void _suggestName() {
+    final link = _link;
+    if (link == null || _nameEdited) return;
+    _name.text = _session.freeLinkImportName(
+      _folder ?? _session.library.root,
+      link.suggestedName,
+    );
   }
 
   /// Why the name typed cannot be used, or null when it can or no link is
@@ -183,6 +194,7 @@ class _ImportSheetState extends State<_ImportSheet> {
   void _reset() => setState(() {
     _plan = _defaults;
     _folder = null;
+    _suggestName();
   });
 
   void _remember() => unawaited(
@@ -202,7 +214,10 @@ class _ImportSheetState extends State<_ImportSheet> {
       initial: _folder,
     );
     if (choice == null || !mounted) return;
-    setState(() => _folder = choice.folder);
+    setState(() {
+      _folder = choice.folder;
+      _suggestName();
+    });
   }
 
   Future<void> _setTranslate(bool on) async {

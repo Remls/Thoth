@@ -189,6 +189,13 @@ void main() {
     expect(s.linkImportProblem(calls, ' new '), taken);
     expect(s.linkImportProblem(root, 'new'), isNull);
 
+    expect(s.freeLinkImportName(calls, 'fresh'), 'fresh');
+    expect(s.freeLinkImportName(calls, 'old'), 'old (2)');
+    expect(s.freeLinkImportName(calls, 'new'), 'new (2)');
+    File(p.join(calls.path, 'old (2).mp4')).writeAsStringSync('x');
+    expect(s.freeLinkImportName(calls, 'old'), 'old (3)');
+    expect(s.freeLinkImportName(calls, '.new'), '.new');
+
     answer.complete(http.Response('', 500));
     await pumpEventQueue();
     expect(s.linkImportProblem(calls, 'new'), taken);

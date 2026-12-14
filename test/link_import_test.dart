@@ -134,6 +134,19 @@ void main() {
       expect(downloader.calls, isEmpty);
     });
 
+    test('takes the next free name when its own is taken meanwhile', () async {
+      downloader.hold = Completer<void>();
+      final job = importing('Clip');
+      final done = job.run();
+      await pumpEventQueue();
+      File(p.join(folder.path, 'Clip.mp3')).writeAsStringSync('x');
+      downloader.hold!.complete();
+      await done;
+
+      expect(job.state, JobState.done);
+      expect(job.result?.path, p.join(folder.path, 'Clip (2).mp4'));
+    });
+
     test('refuses a file the app cannot open', () async {
       downloader.details = (
         title: 'Clip',

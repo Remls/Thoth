@@ -145,7 +145,8 @@ abstract class LinkImportJob extends Job {
 }
 
 /// Downloads the video or sound at [url] with yt-dlp into [folder] as
-/// [outputStem].
+/// [outputStem], or as the next free name when that one is taken by the
+/// time the download ends.
 class VideoImportJob extends LinkImportJob {
   VideoImportJob({
     required super.library,
@@ -193,12 +194,8 @@ class VideoImportJob extends LinkImportJob {
       if (!audioExts.contains(ext) && !videoExts.contains(ext)) {
         throw JobFailure('The app cannot open the downloaded $ext file');
       }
-      if (library.stemTaken(folder, stem)) {
-        throw const JobFailure(
-          'A recording with that name already exists here',
-        );
-      }
-      final target = file.renameSync(p.join(folder.path, '$stem$ext'));
+      final free = library.freeStem(folder, stem);
+      final target = file.renameSync(p.join(folder.path, '$free$ext'));
       markImported(library, target, from: url);
       result = target;
     } finally {

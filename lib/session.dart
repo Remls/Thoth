@@ -810,6 +810,22 @@ class Session extends ChangeNotifier {
     return null;
   }
 
+  /// [stem], or the first of "stem (2)", "stem (3)" and so on that a
+  /// recording from a link can be imported into [folder] as. [stem] itself
+  /// when it is not a usable name.
+  String freeLinkImportName(Directory folder, String stem) {
+    try {
+      library.checkName(stem);
+    } on LibraryException {
+      return stem;
+    }
+    if (linkImportProblem(folder, stem) == null) return stem;
+    for (var n = 2; ; n++) {
+      final candidate = '$stem ($n)';
+      if (linkImportProblem(folder, candidate) == null) return candidate;
+    }
+  }
+
   /// Starts importing the recording at [link] into [folder] as
   /// [outputStem], then working through [plan] on it. Returns the download.
   LinkImportJob startLinkImport(

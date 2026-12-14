@@ -7,9 +7,11 @@ import 'craig.dart';
 import 'craig_import.dart';
 import 'job.dart';
 import 'library.dart';
+import 'progress_text.dart';
 import 'recording_meta.dart';
 import 'srt.dart';
 import 'video_downloader.dart';
+import 'video_part.dart';
 
 /// A link that has been checked and can be imported.
 sealed class CheckedLink {
@@ -48,10 +50,26 @@ final class CraigCheckedLink extends CheckedLink {
 
 /// A video or sound on a site yt-dlp can download from.
 final class VideoLink extends CheckedLink {
-  const VideoLink(this.url, this.info);
+  const VideoLink(this.url, this.info, {this.part});
 
   final String url;
   final VideoInfo info;
+
+  /// The part of the video to import, or null for all of it.
+  final VideoPart? part;
+
+  /// About how many bytes [part] is, or null when the site does not say
+  /// how big or how long the video is.
+  int? get partBytes {
+    final part = this.part;
+    final bytes = info.bytes;
+    final length = info.duration;
+    if (part == null || bytes == null || length == null) return null;
+    return bytesOfPart(bytes, part, length);
+  }
+
+  /// This link with [part] as the part to import.
+  VideoLink withPart(VideoPart? part) => VideoLink(url, info, part: part);
 
   @override
   String get ext {
@@ -144,9 +162,9 @@ abstract class LinkImportJob extends Job {
   }
 }
 
-/// Downloads the video or sound at [url] with yt-dlp into [folder] as
-/// [outputStem], or as the next free name when that one is taken by the
-/// time the download ends.
+/// Downloads the video or sound at [url], or only [part] of it, with
+/// yt-dlp into [folder] as [outputStem], or as the next free name when
+/// that one is taken by the time the download ends.
 class VideoImportJob extends LinkImportJob {
   VideoImportJob({
     required super.library,
@@ -154,11 +172,24 @@ class VideoImportJob extends LinkImportJob {
     required super.folder,
     required super.outputStem,
     required this.downloader,
+    this.part,
+    this.partBytes,
+    this.sizeEvery = const Duration(seconds: 1),
   }) {
     onCancel = () => unawaited(downloader.cancel(_id).catchError((_) {}));
   }
 
   final String url;
+  final VideoPart? part;
+
+  /// About how many bytes [part] is, when known.
+  final int? partBytes;
+
+  /// How much of a part is downloaded so far, as text, once any is.
+  String? downloaded;
+
+  /// How often the size of a part's download is read.
+  final Duration sizeEvery;
   final VideoDownloader downloader;
 
   late final _id = 'download-${identityHashCode(this)}';
@@ -167,6 +198,20 @@ class VideoImportJob extends LinkImportJob {
   Future<void> perform() async {
     final stem = checkedStem();
     final dir = Directory(p.join(folder.path, '.$stem.download.tmp'));
+    Timer? sizes;
+    if (part != null) {
+      sizes = Timer.periodic(sizeEvery, (_) {
+        if (!dir.existsSync()) return;
+        var bytes = 0;
+        for (final file in dir.listSync().whereType<File>()) {
+          bytes += file.lengthSync();
+        }
+        if (bytes == 0) return;
+        downloaded = formatBytes(bytes);
+        final shown = partProgress(bytes, partBytes);
+        setStatus(shown.status, progress: shown.progress);
+      });
+    }
     try {
       setStatus('Starting yt-dlp');
       final File file;
@@ -175,6 +220,7 @@ class VideoImportJob extends LinkImportJob {
           url,
           dir,
           id: _id,
+          part: part,
           onLine: (line) {
             if (downloaderStage(line) case final stage?) {
               setStatus(stage, progress: progress);
@@ -199,6 +245,7 @@ class VideoImportJob extends LinkImportJob {
       markImported(library, target, from: url);
       result = target;
     } finally {
+      sizes?.cancel();
       if (dir.existsSync()) dir.deleteSync(recursive: true);
     }
   }

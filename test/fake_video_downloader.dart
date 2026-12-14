@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:thoth/video_downloader.dart';
+import 'package:thoth/video_part.dart';
 
 /// A [VideoDownloader] that prints [lines], then writes a small file in
 /// place of a download, or fails with [failure]. A check or a download waits
@@ -14,6 +15,7 @@ class FakeVideoDownloader implements VideoDownloader {
       duration: const Duration(seconds: 42),
       ext: 'mp4',
       site: 'Example',
+      bytes: null,
     ),
     this.failure,
     this.hold,
@@ -53,10 +55,13 @@ class FakeVideoDownloader implements VideoDownloader {
     String url,
     Directory dir, {
     required String id,
+    VideoPart? part,
     void Function(double progress)? onProgress,
     void Function(String line)? onLine,
   }) async {
-    calls.add('download $url');
+    calls.add(
+      part == null ? 'download $url' : 'download $url ${downloadSection(part)}',
+    );
     lines.forEach(onLine ?? (_) {});
     onProgress?.call(0.5);
     await hold?.future;

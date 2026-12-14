@@ -45,6 +45,10 @@ void main() {
       downloaderStage('[Merger] Merging formats into "/data/x/video.mp4"'),
       'Merging formats into',
     );
+    expect(
+      downloaderStage('[info] Abc: Downloading 1 time ranges: 60.0-80.0'),
+      'Downloading the part',
+    );
     expect(downloaderStage("[info] Writing '%()j' to: /data/x.json"), isNull);
     expect(downloaderStage('   '), isNull);
   });

@@ -159,6 +159,7 @@ void main() {
         duration: null,
         ext: 'mp4',
         site: null,
+        bytes: null,
       )),
       calls,
       'Clip',

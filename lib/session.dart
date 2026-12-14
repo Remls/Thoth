@@ -856,9 +856,11 @@ class Session extends ChangeNotifier {
         media: media.fresh(),
         clientFactory: httpClient,
       ),
-      VideoLink(:final url) => VideoImportJob(
+      VideoLink(:final url, :final part, :final partBytes) => VideoImportJob(
         library: library,
         url: url,
+        part: part,
+        partBytes: partBytes,
         folder: folder,
         outputStem: stem,
         downloader: downloader,

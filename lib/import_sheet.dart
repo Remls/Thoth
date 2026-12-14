@@ -16,7 +16,9 @@ import 'link_import.dart';
 import 'session.dart';
 import 'settings_group.dart';
 import 'sheet.dart';
+import 'srt.dart';
 import 'text_generator.dart';
+import 'video_part.dart';
 
 /// Where an import goes and what runs on it afterwards, with the link to
 /// import and the name to give it when the sheet asked for a link.
@@ -124,6 +126,15 @@ class _ImportSheetState extends State<_ImportSheet> {
 
   /// The link to import, once it has been checked.
   CheckedLink? _link;
+
+  /// The part of the linked video to import, or null for all of it.
+  VideoPart? _part;
+
+  /// The length of the linked video, when the link is one and says so.
+  Duration? get _videoLength => switch (_link) {
+    VideoLink(:final info) => info.duration,
+    _ => null,
+  };
   final _name = TextEditingController();
   bool _nameEdited = false;
   late final _client = _session.httpClient();
@@ -136,7 +147,10 @@ class _ImportSheetState extends State<_ImportSheet> {
   }
 
   void _onLinkChecked(CheckedLink? link) {
-    setState(() => _link = link);
+    setState(() {
+      _link = link;
+      _part = null;
+    });
     _suggestName();
   }
 
@@ -366,6 +380,15 @@ class _ImportSheetState extends State<_ImportSheet> {
     );
   }
 
+  Future<void> _pickPart(Duration length) async {
+    final choice = await showDialog<({VideoPart? part})>(
+      context: context,
+      builder: (context) => _PartDialog(length: length, part: _part),
+    );
+    if (choice == null || !mounted) return;
+    setState(() => _part = choice.part);
+  }
+
   String _names(List<String> codes) =>
       codes.isEmpty ? 'None' : codes.map(_langName).join(', ');
 
@@ -374,7 +397,10 @@ class _ImportSheetState extends State<_ImportSheet> {
     Navigator.pop<ImportChoice>(context, (
       folder: _folder,
       plan: _plan,
-      link: _link,
+      link: switch (_link) {
+        final VideoLink video => video.withPart(_part),
+        final other => other,
+      },
       name: _name.text.trim(),
     ));
   }
@@ -452,6 +478,13 @@ class _ImportSheetState extends State<_ImportSheet> {
                   ),
                 ],
                 SettingsGroup([
+                  if (_videoLength case final length?)
+                    _Row(
+                      icon: Symbols.content_cut,
+                      title: 'Part',
+                      value: partLabel(_part, length),
+                      onTap: () => _pickPart(length),
+                    ),
                   _Row(
                     icon: Symbols.folder,
                     title: 'Folder',
@@ -652,6 +685,118 @@ class _Switch extends StatelessWidget {
       subtitle: reason == null ? null : Text(reason),
       value: on && reason == null,
       onChanged: reason == null ? onChanged : null,
+    );
+  }
+}
+
+/// Asks which part of a video [length] long to import, starting from
+/// [part]. Pops with the part chosen, null for the whole video.
+class _PartDialog extends StatefulWidget {
+  const _PartDialog({required this.length, required this.part});
+
+  final Duration length;
+  final VideoPart? part;
+
+  @override
+  State<_PartDialog> createState() => _PartDialogState();
+}
+
+class _PartDialogState extends State<_PartDialog> {
+  late final _from = TextEditingController(
+    text: partFieldText(widget.part?.start),
+  );
+  late final _to = TextEditingController(text: partFieldText(widget.part?.end));
+  String? _problem;
+
+  @override
+  void dispose() {
+    _from.dispose();
+    _to.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final read = readPart(_from.text, _to.text, widget.length);
+    if (read.problem != null) {
+      setState(() => _problem = read.problem);
+      return;
+    }
+    Navigator.pop(context, (part: read.part));
+  }
+
+  Widget _field(TextEditingController controller, String label, String hint) =>
+      Expanded(
+        child: TextField(
+          controller: controller,
+          keyboardType: .datetime,
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+            floatingLabelBehavior: .always,
+            border: const OutlineInputBorder(),
+          ),
+          onChanged: (_) => setState(() => _problem = null),
+          onSubmitted: (_) => _save(),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('Part'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
+          children: [
+            Row(
+              children: [
+                _field(_from, 'From', '0:00'),
+                const SizedBox(width: 12),
+                _field(
+                  _to,
+                  'To',
+                  formatClock(widget.length.inMilliseconds / 1000),
+                ),
+              ],
+            ),
+            if (_problem case final problem?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  problem,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                'The cut is not exact. It can land a few seconds off these '
+                "times. Use it to save data when you don't need the whole "
+                'video.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, (part: null)),
+          child: const Text('Whole video'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(onPressed: _save, child: const Text('Save')),
+      ],
     );
   }
 }

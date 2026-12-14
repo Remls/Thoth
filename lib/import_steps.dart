@@ -318,12 +318,13 @@ String runPosition(ImportRun run) {
 }
 
 /// Where [run] has got to, as one line: the step running, with its
-/// [progress] when known, or the step failed, or the step it waits to
-/// start. [languageOf] names a language code.
+/// [progress] and the [size] downloaded when known, or the step failed, or
+/// the step it waits to start. [languageOf] names a language code.
 String runStatus(
   ImportRun run,
   String Function(String code) languageOf, {
   double? progress,
+  String? size,
 }) {
   final total = run.steps.length;
   if (run.failedAt case final failed?) {
@@ -332,9 +333,14 @@ String runStatus(
   if (run.runningAt case final running?) {
     final step = run.steps[running];
     final label = stepLabel(step, .running, languageOf(step.lang));
-    final percent = progress == null ? '' : ', ${(progress * 100).floor()}%';
+    final percent = progress == null ? null : '${(progress * 100).floor()}%';
+    final detail = switch ((percent, size)) {
+      (final percent?, final size?) => ', $percent ($size)',
+      (final one?, null) || (null, final one?) => ', $one',
+      (null, null) => '',
+    };
     return 'Step ${running + 1} of $total: '
-        '${label[0].toLowerCase()}${label.substring(1)}$percent';
+        '${label[0].toLowerCase()}${label.substring(1)}$detail';
   }
   final next = run.nextAt ?? total - 1;
   return 'Step ${next + 1} of $total waiting';

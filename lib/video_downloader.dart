@@ -3,13 +3,17 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'video_part.dart';
+
 /// A video's details as the site gives them: its [title], [duration], the
-/// extension of the file a download makes, and the [site]'s name.
+/// extension of the file a download makes, the [site]'s name, and about
+/// how many [bytes] the download is.
 typedef VideoInfo = ({
   String? title,
   Duration? duration,
   String? ext,
   String? site,
+  int? bytes,
 });
 
 /// Why yt-dlp could not do what it was asked.
@@ -33,13 +37,15 @@ abstract class VideoDownloader {
     void Function(String line)? onLine,
   });
 
-  /// Downloads the video at [url] into [dir], reporting [onProgress] from 0
-  /// to 1 and passing the other lines yt-dlp prints to [onLine], and returns
-  /// the file. [id] names the download for [cancel].
+  /// Downloads the video at [url] into [dir], or only [part] of it,
+  /// reporting [onProgress] from 0 to 1 and passing the other lines yt-dlp
+  /// prints to [onLine], and returns the file. [id] names the download for
+  /// [cancel].
   Future<File> download(
     String url,
     Directory dir, {
     required String id,
+    VideoPart? part,
     void Function(double progress)? onProgress,
     void Function(String line)? onLine,
   });
@@ -138,6 +144,7 @@ class AndroidVideoDownloader implements VideoDownloader {
           : null,
       ext: info['ext'] as String?,
       site: info['site'] as String?,
+      bytes: (info['bytes'] as num?)?.toInt(),
     );
   }
 
@@ -146,6 +153,7 @@ class AndroidVideoDownloader implements VideoDownloader {
     String url,
     Directory dir, {
     required String id,
+    VideoPart? part,
     void Function(double progress)? onProgress,
     void Function(String line)? onLine,
   }) async {
@@ -158,6 +166,7 @@ class AndroidVideoDownloader implements VideoDownloader {
         'url': url,
         'dir': dir.path,
         'id': id,
+        'section': part == null ? null : downloadSection(part),
       });
       return File(path!);
     } finally {
@@ -201,6 +210,7 @@ class AndroidVideoDownloader implements VideoDownloader {
 final _tags = RegExp(r'^(\[[^\]]+\]\s*)+');
 final _itemId = RegExp(r'^[^\s:]+:\s+');
 final _path = RegExp(r'\s+"?/\S.*$');
+final _timeRanges = RegExp(r'^Downloading \d+ time ranges');
 
 /// What a line yt-dlp printed says it is doing, without the site's tag, the
 /// item's ID, a link or a file path, or null when the line says nothing to
@@ -210,6 +220,7 @@ String? downloaderStage(String line) {
   if (stage.startsWith("Writing '")) return null;
   stage = stage.replaceFirst(_itemId, '');
   if (stage.startsWith('Extracting URL')) return 'Extracting URL';
+  if (_timeRanges.hasMatch(stage)) return 'Downloading the part';
   stage = stage.replaceFirst(_path, '').trim();
   return stage.isEmpty ? null : stage;
 }

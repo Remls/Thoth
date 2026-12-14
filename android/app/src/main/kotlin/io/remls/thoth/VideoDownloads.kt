@@ -50,6 +50,7 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
                         call.argument<String>("url")!!,
                         File(call.argument<String>("dir")!!),
                         call.argument<String>("id")!!,
+                        call.argument<String>("section"),
                     )
                 }
                 "cancel" -> {
@@ -99,9 +100,13 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
             YoutubeDL.execute(request, id) { _, _, line -> sendLine(id, line) }
             val info = JSONObject(file.readText())
             fun text(key: String) = info.optString(key).ifEmpty { null }
+            fun number(key: String) = info.optDouble(key).takeUnless { it.isNaN() }
+            val bytes = number("filesize") ?: number("filesize_approx")
+                ?: number("tbr")?.let { kbps -> number("duration")?.let { kbps * 125 * it } }
             return mapOf(
                 "title" to (text("title") ?: text("fulltitle")),
-                "duration" to info.optDouble("duration").takeUnless { it.isNaN() },
+                "duration" to number("duration"),
+                "bytes" to bytes?.toLong(),
                 "ext" to text("ext"),
                 "site" to text("extractor_key"),
             )
@@ -183,14 +188,16 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
         return true
     }
 
-    // Downloads the recording at [url] into [dir] and returns its path.
-    private fun download(url: String, dir: File, id: String): String {
+    // Downloads the recording at [url] into [dir] and returns its path. With
+    // a [section], downloads only that part, as --download-sections takes it.
+    private fun download(url: String, dir: File, id: String, section: String?): String {
         ready()
         dir.mkdirs()
         val request = choosing(YoutubeDLRequest(url))
             .addOption("--no-mtime")
             .addOption("--newline")
             .addOption("-o", File(dir, "video.%(ext)s").absolutePath)
+            .apply { if (section != null) addOption("--download-sections", section) }
         var sent = -1
         YoutubeDL.execute(request, id) { progress, _, line ->
             if (!line.startsWith("[download]")) sendLine(id, line)

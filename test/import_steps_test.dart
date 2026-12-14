@@ -43,6 +43,7 @@ const _link = VideoLink('https://example.com/v', (
   duration: null,
   ext: 'mp4',
   site: null,
+  bytes: null,
 ));
 
 const _plan = ImportPlan(
@@ -244,6 +245,14 @@ void main() {
     expect(
       runStatus(run, (code) => code, progress: 0.42),
       'Step 1 of 5: downloading, 42%',
+    );
+    expect(
+      runStatus(run, (code) => code, progress: 0.42, size: '3.1 MB'),
+      'Step 1 of 5: downloading, 42% (3.1 MB)',
+    );
+    expect(
+      runStatus(run, (code) => code, size: '3.1 MB'),
+      'Step 1 of 5: downloading, 3.1 MB',
     );
     expect(started, ['a.mp3 transcribe:ja']);
 

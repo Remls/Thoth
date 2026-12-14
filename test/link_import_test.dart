@@ -17,6 +17,7 @@ VideoLink _video({String? title, String? ext, String? site, int? seconds}) =>
       duration: seconds == null ? null : Duration(seconds: seconds),
       ext: ext,
       site: site,
+      bytes: null,
     ));
 
 void main() {
@@ -64,6 +65,18 @@ void main() {
     expect(_video(ext: 'm4a').ext, '.m4a');
     expect(_video(ext: 'mhtml').ext, '.mp4');
     expect(_video(title: 'A: b').suggestedName, 'A b');
+    final sized = VideoLink('https://example.com/v', (
+      title: null,
+      duration: const Duration(minutes: 10),
+      ext: 'mp4',
+      site: null,
+      bytes: 6000,
+    ));
+    expect(sized.partBytes, isNull);
+    expect(
+      sized.withPart((start: const Duration(minutes: 1), end: null)).partBytes,
+      5400,
+    );
   });
 
   group('VideoImportJob', () {
@@ -147,12 +160,56 @@ void main() {
       expect(job.result?.path, p.join(folder.path, 'Clip (2).mp4'));
     });
 
+    test('downloads only the part asked for', () async {
+      final job = VideoImportJob(
+        library: library,
+        url: 'https://example.com/v',
+        folder: folder,
+        outputStem: 'Clip',
+        downloader: downloader,
+        part: (start: const Duration(minutes: 1), end: null),
+      );
+      await job.run();
+
+      expect(job.state, JobState.done);
+      expect(downloader.calls, ['download https://example.com/v *60-inf']);
+    });
+
+    test('shows how much of a part is downloaded', () async {
+      downloader.hold = Completer<void>();
+      final job = VideoImportJob(
+        library: library,
+        url: 'https://example.com/v',
+        folder: folder,
+        outputStem: 'Clip',
+        downloader: downloader,
+        part: (start: null, end: const Duration(seconds: 20)),
+        partBytes: 2048,
+        sizeEvery: const Duration(milliseconds: 5),
+      );
+      final done = job.run();
+      await pumpEventQueue();
+      final dir = Directory(p.join(folder.path, '.Clip.download.tmp'))
+        ..createSync(recursive: true);
+      File(p.join(dir.path, 'video.mp4.part'))
+          .writeAsBytesSync(List.filled(512, 0));
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      expect(job.status, '512 B of about 2.0 KB');
+      expect(job.progress, 0.25);
+      expect(job.downloaded, '512 B');
+
+      downloader.hold!.complete();
+      await done;
+      expect(job.state, JobState.done);
+    });
+
     test('refuses a file the app cannot open', () async {
       downloader.details = (
         title: 'Clip',
         duration: null,
         ext: 'mhtml',
         site: null,
+        bytes: null,
       );
       final job = importing('Clip');
       await job.run();

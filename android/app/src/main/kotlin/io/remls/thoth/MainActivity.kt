@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
 import android.content.BroadcastReceiver
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -17,6 +19,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.util.Rational
+import android.view.textclassifier.TextClassifier
 import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
 import com.ryanheise.audioservice.R as AudioServiceR
@@ -57,6 +60,8 @@ class MainActivity : AudioServiceActivity() {
     private var jobServiceStarted = false
 
     private var openChannel: MethodChannel? = null
+
+    private var clipboardChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -118,6 +123,11 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+        clipboardChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/clipboard").also {
+            it.setMethodCallHandler { call, result ->
+                if (call.method == "linkStamp") result.success(copiedLinkStamp()) else result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/files")
             .setMethodCallHandler { call, result ->
                 if (call.method == "saveAs") {
@@ -211,6 +221,22 @@ class MainActivity : AudioServiceActivity() {
             registerReceiver(pipReceiver, filter)
         }
         receive(intent)
+    }
+
+    // When the clip on the clipboard was copied, if the system classified it
+    // as a link. Null otherwise, and before Android 12, which cannot tell
+    // without reading the clip.
+    private fun copiedLinkStamp(): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+        val description = getSystemService(ClipboardManager::class.java).primaryClipDescription ?: return null
+        if (description.classificationStatus != ClipDescription.CLASSIFICATION_COMPLETE) return null
+        if (description.getConfidenceScore(TextClassifier.TYPE_URL) < 0.5f) return null
+        return description.timestamp.toString()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) clipboardChannel?.invokeMethod("focused", null)
     }
 
     override fun onDestroy() {

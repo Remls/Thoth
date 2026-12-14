@@ -58,6 +58,7 @@ const _updateNotifiedPref = 'updateNotified';
 const _ytdlpCheckedPref = 'ytdlpChecked';
 const _cookieSitesPref = 'cookieSites';
 const _importSettingsPref = 'importSettings';
+const _copiedLinkSeenPref = 'copiedLinkSeen';
 
 class Settings extends ChangeNotifier {
   Settings._(
@@ -237,6 +238,13 @@ class Settings extends ChangeNotifier {
   Future<void> setImportSettings(String? json) => json == null
       ? _prefs.remove(_importSettingsPref)
       : _prefs.setString(_importSettingsPref, json);
+
+  /// What tells apart the copied link that was last imported or turned
+  /// down, or null when there is none.
+  String? get copiedLinkSeen => _prefs.getString(_copiedLinkSeenPref);
+
+  Future<void> setCopiedLinkSeen(String stamp) =>
+      _prefs.setString(_copiedLinkSeenPref, stamp);
 
   /// The version of the latest release the last check found, or null.
   String? get updateLatest => _prefs.getString(_updateLatestPref);

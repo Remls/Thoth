@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import 'copied_link.dart';
 import 'folder_screen.dart';
 import 'import_steps.dart';
 import 'import_steps_sheet.dart';
@@ -61,6 +62,11 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   Session get _session => widget.session;
 
+  late final _copiedLink = CopiedLinkOffer(
+    const PlatformLinkClipboard(),
+    _session.settings,
+  );
+
   /// How far the loaded recording has played, from 0 to 1.
   late final Stream<double> _progress = _session.player.positionStream.map((
     position,
@@ -79,6 +85,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     listenForShares(onFiles: _importShared, onText: _importSharedText);
     _session.addListener(_onSessionChanged);
     openRecording = _openPath;
+    _copiedLink.check();
   }
 
   /// The open recording's path when the library was last scanned.
@@ -117,6 +124,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     pipRouteObserver.unsubscribe(this);
     _session.removeListener(_onSessionChanged);
     if (openRecording == _openPath) openRecording = null;
+    _copiedLink.dispose();
     super.dispose();
   }
 
@@ -194,6 +202,13 @@ class _LibraryScreenState extends State<LibraryScreen>
   Future<void> _importSharedText(String text) async {
     if (!mounted) return;
     await _importLink(text: text.trim());
+  }
+
+  /// Opens the link import with the link on the clipboard.
+  Future<void> _importCopiedLink() async {
+    final text = await _copiedLink.take();
+    if (!mounted) return;
+    await _importLink(text: text?.trim() ?? '');
   }
 
   Future<void> _importLink({String text = ''}) async {
@@ -354,6 +369,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         _session.durations,
         _session.settings,
         appUpdates,
+        _copiedLink,
       ]),
       builder: (context, _) {
         final (sort, ascending) = librarySortOf(_session.settings);
@@ -403,10 +419,23 @@ class _LibraryScreenState extends State<LibraryScreen>
           },
           floatingActionButton: sections.isEmpty
               ? null
-              : FloatingActionButton.extended(
-                  onPressed: () => _onLibraryAction(LibraryAction.import),
-                  icon: const Icon(Symbols.add),
-                  label: const Text('Import'),
+              : Column(
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .end,
+                  children: [
+                    if (_copiedLink.available) ...[
+                      CopiedLinkPill(
+                        onImport: _importCopiedLink,
+                        onDismiss: _copiedLink.dismiss,
+                      ),
+                      const SizedBox(height: copiedLinkPillGap),
+                    ],
+                    FloatingActionButton.extended(
+                      onPressed: () => _onLibraryAction(LibraryAction.import),
+                      icon: const Icon(Symbols.add),
+                      label: const Text('Import'),
+                    ),
+                  ],
                 ),
           appBar: AppBar(
             title: Row(
@@ -472,8 +501,14 @@ class _LibraryScreenState extends State<LibraryScreen>
                   onImport: () => _onLibraryAction(LibraryAction.import),
                   onImportLink: () =>
                       _onLibraryAction(LibraryAction.importLink),
+                  onImportCopiedLink: _copiedLink.available
+                      ? _importCopiedLink
+                      : null,
                 )
               : LibraryList(
+                  bottomPadding: _copiedLink.available
+                      ? 88 + copiedLinkPillHeight + copiedLinkPillGap
+                      : 88,
                   sections: sections,
                   importsIn: (section) => [
                     for (final import in imports)
@@ -543,10 +578,15 @@ class EmptyLibrary extends StatelessWidget {
     super.key,
     required this.onImport,
     required this.onImportLink,
+    this.onImportCopiedLink,
   });
 
   final VoidCallback onImport;
   final VoidCallback onImportLink;
+
+  /// Imports the link on the clipboard, or null when it holds none on
+  /// offer.
+  final VoidCallback? onImportCopiedLink;
 
   @override
   Widget build(BuildContext context) {
@@ -585,6 +625,12 @@ class EmptyLibrary extends StatelessWidget {
               icon: const Icon(Symbols.link),
               label: const Text('Import a link'),
             ),
+            if (onImportCopiedLink case final onImportCopiedLink?)
+              TextButton.icon(
+                onPressed: onImportCopiedLink,
+                icon: const Icon(Symbols.content_paste_go),
+                label: const Text('Import copied link'),
+              ),
           ],
         ),
       ),

@@ -101,7 +101,11 @@ class LibraryList extends StatefulWidget {
     this.onImportTap,
     this.stepsOf,
     this.onStepsTap,
+    this.bottomPadding = 88,
   });
+
+  /// The empty space under the last row.
+  final double bottomPadding;
 
   final List<LibrarySection> sections;
 
@@ -159,7 +163,7 @@ class _LibraryListState extends State<LibraryList> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.only(bottom: 88),
+      padding: EdgeInsets.only(bottom: widget.bottomPadding),
       children: [
         for (final (section, imports) in [
           for (final section in widget.sections)

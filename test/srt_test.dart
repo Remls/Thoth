@@ -240,5 +240,30 @@ void main() {
       expect(cut('ތިޔަވާހަކަ', 5), 'ތިޔަވާހަކަ');
       expect(cut('ތިޔަވާހަކަ', 3), 'ތިޔަ|ވާހަކަ');
     });
+
+    test('does not cut inside a number or an abbreviation', () {
+      String cut(String text, int max) => splitLongCues([
+        Cue(0, 1, [CueItem(null, text)]),
+      ], maxChars: max).map((c) => c.items.single.text).join('|');
+
+      expect(
+        cut('It cost about 3.75 dollars in all', 20),
+        'It cost about|3.75 dollars in all',
+      );
+      expect(
+        cut('They hold 852,500 coins in total', 20),
+        'They hold 852,500|coins in total',
+      );
+      expect(
+        cut('We met at 10:30 in the morning', 20),
+        'We met at 10:30|in the morning',
+      );
+      expect(
+        cut('He moved to the U.S. last year', 20),
+        'He moved to the U.S.|last year',
+      );
+      expect(cut('費用は12345円でした', 6), '費用は|12345|円でした');
+      expect(cut('これはペンです。あれはほんです', 8), 'これはペンです。|あれはほんです');
+    });
   });
 }

@@ -237,8 +237,10 @@ String cleanModelSrt(String raw) {
   );
 }
 
-final _sentenceEnd = RegExp(r'[.!?。！？؟]+["”’)」』]*\s*');
-final _clauseEnd = RegExp(r'[,;:，、；：،]+\s*');
+final _sentenceEnd = RegExp(r'(?:[.!?]+["”’)」』]*(?=\s)|[。！？؟]+["”’)」』]*)\s*');
+final _clauseEnd = RegExp(r'(?:[,;:]+(?=\s)|[，、；：،]+)\s*');
+final _digit = RegExp(r'\p{Nd}', unicode: true);
+final _numberMark = RegExp(r'[.,:]');
 final _space = RegExp(r'\s+');
 final _kanji = RegExp(r'[㐀-䶿一-鿿豈-﫿々〆ヶ]');
 
@@ -249,6 +251,17 @@ final _mark = RegExp(r'\p{M}', unicode: true);
 bool _joins(String unit) {
   final code = unit.codeUnitAt(0);
   return (code >= 0xDC00 && code <= 0xDFFF) || _mark.hasMatch(unit);
+}
+
+/// Whether position [p] of [text] is inside a number: between two digits,
+/// or beside a point, comma or colon that has a digit on each side.
+bool _inNumber(String text, int p) {
+  bool digit(int i) => i >= 0 && i < text.length && _digit.hasMatch(text[i]);
+  bool mark(int i) =>
+      i >= 0 && i < text.length && _numberMark.hasMatch(text[i]);
+  if (digit(p - 1) && digit(p)) return true;
+  if (digit(p - 2) && mark(p - 1) && digit(p)) return true;
+  return digit(p - 1) && mark(p) && digit(p + 1);
 }
 
 /// How many characters [text] has, not counting combining marks.
@@ -299,8 +312,9 @@ List<Cue> splitLongCues(List<Cue> cues, {required int maxChars}) {
 /// [text] cut into pieces of at most [maxChars] characters where possible,
 /// each cut at the sentence end, clause break or space nearest the middle,
 /// in that order of preference, and nearest the middle when there is none.
-/// Never cuts through a reading's base, between two kanji, or before a
-/// combining mark.
+/// A full stop, comma or other Latin mark counts only with a space after
+/// it. Never cuts through a reading's base, inside a number, between two
+/// kanji, or before a combining mark.
 List<String> _splitText(String text, int maxChars) {
   final segments = parseRuby(text);
   final plain = segments.map((s) => s.base).join();
@@ -320,6 +334,7 @@ List<String> _splitText(String text, int maxChars) {
       p < plain.length &&
       !inBase[p] &&
       !_joins(plain[p]) &&
+      !_inNumber(plain, p) &&
       !(_kanji.hasMatch(plain[p - 1]) && _kanji.hasMatch(plain[p]));
   final before = [0];
   for (var p = 0; p < plain.length; p++) {

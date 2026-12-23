@@ -18,6 +18,7 @@ import 'ruby_text.dart';
 import 'session.dart';
 import 'sheet.dart';
 import 'srt.dart';
+import 'swipe.dart';
 import 'theme.dart';
 import 'video_panel.dart';
 
@@ -57,6 +58,24 @@ List<SubtitleChoice> subtitleChoices({
     for (final lang in translations) (SubtitleMode.translation, lang),
   ],
 ];
+
+/// The choice [step] along from [shown] in [choices], leaving out off and
+/// stopping at the first and last. The first when subtitles are off, and
+/// null when there is nothing to show.
+SubtitleChoice? swipedSubtitles(
+  List<SubtitleChoice> choices,
+  SubtitleChoice shown,
+  int step,
+) {
+  final on = [
+    for (final choice in choices)
+      if (choice.$1 != .off) choice,
+  ];
+  if (on.isEmpty) return null;
+  if (shown.$1 == .off) return on.first;
+  final at = max(0, on.indexOf(shown));
+  return on[(at + step).clamp(0, on.length - 1)];
+}
 
 /// The text lines of [cue], without speaker labels. When the lines come
 /// from more than one speaker, each starts with a dash.
@@ -302,6 +321,12 @@ class _FullscreenVideoState extends State<FullscreenVideo>
   Timer? skipIntervalTimer;
   double _doubleTapX = 0;
 
+  final _swipe = SwipeTracker();
+
+  /// The name of the subtitles last swiped to, while its marker shows.
+  String? _swipedTo;
+  Timer? _swipedTimer;
+
   Session get _session => widget.session;
 
   @override
@@ -348,6 +373,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     WidgetsBinding.instance.removeObserver(this);
     _hideTimer?.cancel();
     skipIntervalTimer?.cancel();
+    _swipedTimer?.cancel();
     _playingSub?.cancel();
     _hold
       ..end()
@@ -454,6 +480,76 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     });
   }
 
+  /// The subtitles the open recording has, in the menu's order.
+  List<SubtitleChoice> get _choices => subtitleChoices(
+    hasTranscript: _session.cues.isNotEmpty,
+    translations: _session.languages.sorted(
+      _session.recording?.translations ?? const [],
+    ),
+  );
+
+  SubtitleChoice get _shownChoice => (
+    _subtitleMode,
+    _subtitleMode == .translation ? _session.translationLang : null,
+  );
+
+  String _choiceName(SubtitleChoice choice) {
+    final languages = _session.languages;
+    return switch (choice.$1) {
+      .off => 'Off',
+      .transcript =>
+        'Transcript (${languages.resolve(_session.recording?.lang ?? defaultLang).name})',
+      .translation => 'Translation (${languages.resolve(choice.$2!).name})',
+    };
+  }
+
+  void _showChoice(SubtitleChoice choice) {
+    final (mode, lang) = choice;
+    if (lang != null) _session.showTranslation(lang);
+    final split = _session.subtitleSplit;
+    if (mode != .off &&
+        split != null &&
+        split.lang != _subtitleLanguage(mode).code) {
+      _session.subtitleSplit = null;
+    }
+    setState(() => _subtitleMode = mode);
+  }
+
+  void _swipeEnd(DragEndDetails details) {
+    final step = _swipe.end(details);
+    if (step == 0 || _exiting || !_entered) return;
+    final choice = swipedSubtitles(_choices, _shownChoice, step);
+    if (choice == null) return;
+    _showChoice(choice);
+    _swipedTimer?.cancel();
+    setState(() => _swipedTo = _choiceName(choice));
+    _swipedTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _swipedTo = null);
+    });
+  }
+
+  Widget _swipedMarker(String name) => Align(
+    alignment: const Alignment(0, -0.6),
+    child: IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Text(
+            name,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
   Widget _subtitlesButton() {
     return Builder(
       builder: (buttonContext) => IconButton(
@@ -474,16 +570,8 @@ class _FullscreenVideoState extends State<FullscreenVideo>
   /// theme.
   Future<void> _pickSubtitles(BuildContext context) async {
     _hideTimer?.cancel();
-    final languages = _session.languages;
-    final recording = _session.recording;
-    final choices = subtitleChoices(
-      hasTranscript: _session.cues.isNotEmpty,
-      translations: languages.sorted(recording?.translations ?? const []),
-    );
-    final shown = (
-      _subtitleMode,
-      _subtitleMode == .translation ? _session.translationLang : null,
-    );
+    final choices = _choices;
+    final shown = _shownChoice;
     final shownLanguage = _subtitleLanguage(_subtitleMode);
     final choice = await showSheet<SubtitleChoice>(
       context,
@@ -513,13 +601,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                   .transcript => Symbols.subject,
                   .translation => Symbols.translate,
                 }),
-                title: switch (choice.$1) {
-                  .off => 'Off',
-                  .transcript =>
-                    'Transcript (${languages.resolve(recording?.lang ?? defaultLang).name})',
-                  .translation =>
-                    'Translation (${languages.resolve(choice.$2!).name})',
-                },
+                title: _choiceName(choice),
                 selected: choice == shown,
                 onTap: () => Navigator.pop(context, choice),
               ),
@@ -527,17 +609,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
         ),
       ),
     );
-    if (choice != null && mounted) {
-      final (mode, lang) = choice;
-      if (lang != null) _session.showTranslation(lang);
-      final split = _session.subtitleSplit;
-      if (mode != .off &&
-          split != null &&
-          split.lang != _subtitleLanguage(mode).code) {
-        _session.subtitleSplit = null;
-      }
-      setState(() => _subtitleMode = mode);
-    }
+    if (choice != null && mounted) _showChoice(choice);
     _scheduleHide();
   }
 
@@ -580,6 +652,9 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                                 onVerticalDragStart: _dragStart,
                                 onVerticalDragUpdate: _dragUpdate,
                                 onVerticalDragEnd: _dragEnd,
+                                onHorizontalDragStart: _swipe.start,
+                                onHorizontalDragUpdate: _swipe.update,
+                                onHorizontalDragEnd: _swipeEnd,
                                 onLongPressStart: (_) => _hold.start(),
                                 onLongPressEnd: (_) => _hold.end(),
                                 onLongPressCancel: _hold.end,
@@ -607,6 +682,8 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                               if (skipIntervalSide != null)
                                 skipIntervalMarker(skipIntervalSide!),
                               _controls(context),
+                              if (_swipedTo case final name?)
+                                _swipedMarker(name),
                             ],
                           ],
                         );

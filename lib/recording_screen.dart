@@ -248,6 +248,14 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     _updatePip();
   }
 
+  /// Moves [step] tabs along, stopping at the first and last.
+  void _swipeTab(int step) {
+    final controller = _tabController;
+    if (controller == null) return;
+    final to = controller.index + step;
+    if (to >= 0 && to < controller.length) controller.animateTo(to);
+  }
+
   /// Keeps [_tabIndex] current for the tab controller of [key].
   void _rememberTabs(TabController controller, String key) {
     if (identical(controller, _tabController)) return;
@@ -1197,6 +1205,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                       session: _session,
                       picture: picture,
                       pip: widget.pip,
+                      onSwipe: _swipeTab,
                       subtitles: () => firstSubtitles(
                         switch (tabs[_tabIndex.clamp(0, tabs.length - 1)]) {
                           _Tab.transcript => [SubtitleMode.transcript],

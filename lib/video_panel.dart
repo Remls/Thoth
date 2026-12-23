@@ -6,6 +6,7 @@ import 'fullscreen_video.dart';
 import 'hold_speed.dart';
 import 'pip.dart';
 import 'session.dart';
+import 'swipe.dart';
 
 /// The picture of the open video recording, and whether the fullscreen
 /// video screen is open.
@@ -42,7 +43,8 @@ class VideoPicture extends ChangeNotifier {
 }
 
 /// The video of [picture] above the transcript, with a fullscreen button.
-/// Dragging it up opens fullscreen, following the finger.
+/// Dragging it up opens fullscreen, following the finger, and swiping it
+/// sideways calls [onSwipe].
 class VideoPanel extends StatefulWidget {
   const VideoPanel({
     super.key,
@@ -50,6 +52,7 @@ class VideoPanel extends StatefulWidget {
     required this.picture,
     required this.pip,
     required this.subtitles,
+    required this.onSwipe,
   });
 
   final Session session;
@@ -58,6 +61,9 @@ class VideoPanel extends StatefulWidget {
 
   /// The subtitles fullscreen opens with.
   final SubtitleMode Function() subtitles;
+
+  /// Called with 1 for a swipe to the next tab and -1 for the one before.
+  final ValueChanged<int> onSwipe;
 
   @override
   State<VideoPanel> createState() => _VideoPanelState();
@@ -72,6 +78,7 @@ class _VideoPanelState extends State<VideoPanel>
   );
   OverlayEntry? _preview;
   late final _hold = HoldSpeed(widget.session.player);
+  final _swipe = SwipeTracker();
 
   @override
   void dispose() {
@@ -160,6 +167,12 @@ class _VideoPanelState extends State<VideoPanel>
           onVerticalDragStart: _dragStart,
           onVerticalDragUpdate: _dragUpdate,
           onVerticalDragEnd: _dragEnd,
+          onHorizontalDragStart: _swipe.start,
+          onHorizontalDragUpdate: _swipe.update,
+          onHorizontalDragEnd: (d) {
+            final step = _swipe.end(d);
+            if (step != 0) widget.onSwipe(step);
+          },
           onLongPressStart: (_) => _hold.start(),
           onLongPressEnd: (_) => _hold.end(),
           onLongPressCancel: _hold.end,

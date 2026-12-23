@@ -62,19 +62,19 @@ class HoldSpeedBadge extends StatelessWidget {
                 child: Row(
                   mainAxisSize: .min,
                   children: [
-                    const Icon(
-                      Symbols.fast_forward,
-                      fill: 1,
-                      size: 18,
-                      color: Colors.white,
-                    ),
-                    const SizedBox(width: 6),
                     Text(
                       '${speed.toStringAsFixed(0)}×',
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w600,
                       ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Icon(
+                      Symbols.fast_forward,
+                      fill: 1,
+                      size: 18,
+                      color: Colors.white,
                     ),
                   ],
                 ),

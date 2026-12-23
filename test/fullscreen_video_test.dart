@@ -180,4 +180,26 @@ void main() {
     expect(dropped.center.dy, 300 + 120);
     expect(dropped.width, lessThan(800));
   });
+
+  test('a swipe moves through the subtitles, past off, to each end', () {
+    const transcript = (SubtitleMode.transcript, null);
+    const english = (SubtitleMode.translation, 'en');
+    const korean = (SubtitleMode.translation, 'ko');
+    final choices = subtitleChoices(
+      hasTranscript: true,
+      translations: ['en', 'ko'],
+    );
+    expect(swipedSubtitles(choices, transcript, 1), english);
+    expect(swipedSubtitles(choices, english, 1), korean);
+    expect(swipedSubtitles(choices, korean, 1), korean);
+    expect(swipedSubtitles(choices, english, -1), transcript);
+    expect(swipedSubtitles(choices, transcript, -1), transcript);
+    for (final step in [1, -1]) {
+      expect(
+        swipedSubtitles(choices, (SubtitleMode.off, null), step),
+        transcript,
+      );
+    }
+    expect(swipedSubtitles(const [], transcript, 1), isNull);
+  });
 }

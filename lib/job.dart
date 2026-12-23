@@ -114,10 +114,12 @@ abstract class Job extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Adds [chunk] to [output]. Listeners hear of new output at most every
-  /// [_outputEvery], so a fast stream does not rebuild them on every chunk.
-  void appendOutput(String chunk) {
+  /// Adds [chunk] to [output], with [progress] when it is known. Listeners
+  /// hear of new output at most every [_outputEvery], so a fast stream does
+  /// not rebuild them on every chunk.
+  void appendOutput(String chunk, {double? progress}) {
     output.write(chunk);
+    this.progress = progress ?? this.progress;
     thought = null;
     _outputTimer ??= Timer(_outputEvery, () {
       _outputTimer = null;

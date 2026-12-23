@@ -13,6 +13,7 @@ import 'ruby.dart';
 import 'srt.dart';
 import 'text_generator.dart';
 import 'transcription_job.dart';
+import 'writing_progress.dart';
 
 /// The cue text of [srt], one of [recording]'s SRT files, as "Name: text"
 /// lines, with speaker overrides and custom names applied. [notes] are
@@ -133,7 +134,7 @@ String _aboutRecording(String prompt, Library library, File recording) =>
 
 /// The model's answer to [prompt] about [input], streamed into [job]'s
 /// output when [live], else gathered apart so other work can share the
-/// job.
+/// job. [writing] estimates how far a live answer is.
 Future<String> _generate(
   Job job,
   TextGenerator generator, {
@@ -141,6 +142,7 @@ Future<String> _generate(
   required String input,
   List<PromptImage> images = const [],
   bool live = true,
+  WritingProgress? writing,
 }) async {
   if (live) job.resetOutput();
   final apart = StringBuffer();
@@ -153,7 +155,9 @@ Future<String> _generate(
     onTokens: job.addTokens,
   );
   await for (final chunk in chunks) {
-    live ? job.appendOutput(chunk) : apart.write(chunk);
+    live
+        ? job.appendOutput(chunk, progress: writing?.add(chunk))
+        : apart.write(chunk);
   }
   final text = (live ? job.output : apart).toString().trim();
   if (text.isEmpty) throw const JobFailure('empty response from the model');
@@ -182,6 +186,7 @@ Future<void> translateRecording(
   final english = library.translationFile(recording, englishLang);
   final viaEnglish =
       to != englishLang && lang != englishLang && english.existsSync();
+  final source = (viaEnglish ? english : srt).readAsStringSync();
   final out = await _generate(
     job,
     generator,
@@ -202,10 +207,9 @@ Future<void> translateRecording(
       library,
       recording,
     ),
-    input: viaEnglish
-        ? withOriginal(english.readAsStringSync(), srt.readAsStringSync())
-        : srt.readAsStringSync(),
+    input: viaEnglish ? withOriginal(source, srt.readAsStringSync()) : source,
     live: live,
+    writing: WritingProgress.ofCues(parseSrt(source).length),
   );
   final withReadings = stripCodeFence(out);
   if (parseSrt(withReadings).isEmpty) throw noSubtitlesIn(out);

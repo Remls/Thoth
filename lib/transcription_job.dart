@@ -17,6 +17,7 @@ import 'rechunk.dart';
 import 'ruby.dart';
 import 'srt.dart';
 import 'temporary_files.dart';
+import 'writing_progress.dart';
 
 /// The audio formats Gemini takes as they are.
 const _mimeTypes = {
@@ -152,22 +153,29 @@ double _cutNear(double mark, List<Silence> silences) {
 }
 
 /// The part starts for [audio], from its length and its [silences], found
-/// here when not given.
-Future<List<double>> _partStarts(
+/// here when not given, and that length when it is known.
+Future<({List<double> starts, double? total})> _partStarts(
   Job job,
   _Status status,
   File audio,
   MediaTools? media,
   List<Silence>? silences,
 ) async {
-  if (media == null) return const [0];
+  if (media == null) return (starts: const [0.0], total: null);
   final total = await media.duration(audio);
-  if (total == null || total <= chunkMaxMinutes * 60) return const [0];
-  if (silences != null) return planParts(total, silences);
+  if (total == null || total <= chunkMaxMinutes * 60) {
+    return (starts: const [0.0], total: total);
+  }
+  if (silences != null) {
+    return (starts: planParts(total, silences), total: total);
+  }
   status('Finding pauses to cut at');
   job.onCancel = media.cancel;
   try {
-    return planParts(total, await media.silences(audio));
+    return (
+      starts: planParts(total, await media.silences(audio)),
+      total: total,
+    );
   } finally {
     job.onCancel = null;
   }
@@ -303,7 +311,7 @@ Future<void> transcribeRecording(
     final audio = upload.file;
     final ext = p.extension(audio.path).toLowerCase();
     final mimeType = _mimeTypes[ext]!;
-    final starts = await _partStarts(
+    final (:starts, :total) = await _partStarts(
       job,
       labelled(null),
       audio,
@@ -375,6 +383,9 @@ Future<void> transcribeRecording(
                     ),
             ),
             part: part,
+            seconds: i + 1 < starts.length
+                ? starts[i + 1] - starts[i]
+                : (total ?? 0) - starts[i],
             pollInterval: pollInterval,
           ),
         ),
@@ -408,7 +419,8 @@ Future<void> transcribeRecording(
 
 /// Uploads [file], transcribes it with [prompt] and returns the cleaned SRT,
 /// readings included. [part] is this part's number from 1 and the count,
-/// when the audio is cut into parts.
+/// when the audio is cut into parts. [seconds] is how long [file] is, or
+/// not above zero when that is not known.
 Future<String> _transcribePart(
   Job job,
   _Status report,
@@ -420,6 +432,7 @@ Future<String> _transcribePart(
   required Language language,
   required String prompt,
   required (int, int)? part,
+  required double seconds,
   required Duration pollInterval,
 }) async {
   GeminiFile? remote;
@@ -443,6 +456,7 @@ Future<String> _transcribePart(
     remote = await gemini.waitUntilActive(remote, interval: pollInterval);
 
     report('Writing with $model');
+    final writing = WritingProgress.ofAudio(seconds);
     await for (final chunk in gemini.generateStream(
       model: model,
       prompt: prompt,
@@ -450,7 +464,7 @@ Future<String> _transcribePart(
       onThought: job.setThought,
       onTokens: job.addTokens,
     )) {
-      job.appendOutput(chunk);
+      job.appendOutput(chunk, progress: writing.add(chunk));
     }
     final reply = job.output.toString();
     final srt = cleanModelSrt(reply);

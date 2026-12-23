@@ -558,6 +558,23 @@ void main() {
     expect(read('.a/summary.md'), 'from claude\n');
   });
 
+  test('the bar follows the cues while a translation is written', () async {
+    final rec = touch('a.mp3');
+    touch('.a/transcript.srt', _srt);
+    final job = TranslationJob(
+      library: library,
+      recording: rec,
+      generator: _gemini,
+      languages: LanguageList(root),
+      clientFactory: () =>
+          MockClient((req) async => _geminiText('$_translated\n')),
+    );
+    await job.run();
+
+    expect(job.state, JobState.done, reason: job.error);
+    expect(job.progress, 0.5);
+  });
+
   group('folder summary', () {
     late Directory folder;
     late List<String> prompts;

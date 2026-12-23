@@ -663,12 +663,28 @@ void main() {
             continue;
           }
           expect(status, startsWith('Part ${done! + 1} of 3'));
-          if (!status.contains('ploading')) expect(value, isNull);
+          if (status.contains('aiting')) expect(value, isNull);
         }
         expect({for (final (_, done, _) in seen) ?done}, {0, 1, 2});
         expect([for (final (_, _, value) in seen) ?value], contains(1));
       },
     );
+
+    test('the bar follows the cues while the model writes', () async {
+      final file = File(p.join(root.path, 'folder', 'talk.mp3'))
+        ..writeAsStringSync('x' * 200);
+      recording = library.describe(file);
+      final media = FakeMediaTools()..bitratesByName['talk.mp3'] = 24000;
+      final j = job(
+        (req) => _sse('1\n00:00:01,000 --> 00:00:50,000\nSpeaker 1: hi\n'),
+        media: media,
+      );
+      await j.run();
+
+      expect(j.state, JobState.done, reason: j.error);
+      expect(j.partCount, isNull);
+      expect(j.progress, 0.25);
+    });
 
     test('each status names the part, after the recording when set', () async {
       final file = File(p.join(root.path, 'folder', 'talk.mp3'))

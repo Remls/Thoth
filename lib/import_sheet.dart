@@ -21,7 +21,8 @@ import 'text_generator.dart';
 import 'video_part.dart';
 
 /// Where an import goes and what runs on it afterwards, with the link to
-/// import and the name to give it when the sheet asked for a link.
+/// import and the name typed for it, if any, when the sheet asked for a
+/// link.
 typedef ImportChoice = ({
   Directory? folder,
   ImportPlan plan,
@@ -124,7 +125,7 @@ class _ImportSheetState extends State<_ImportSheet> {
   late Directory? _folder = _savedFolder(_saved?.folder);
   late bool _save = _saved != null;
 
-  /// The link to import, once it has been checked.
+  /// The link to import, once it can be.
   CheckedLink? _link;
 
   /// The part of the linked video to import, or null for all of it.
@@ -155,14 +156,17 @@ class _ImportSheetState extends State<_ImportSheet> {
   }
 
   /// Fills in a free name for the link in the folder chosen, unless the
-  /// name has been typed over.
+  /// name has been typed over. Leaves it empty until the link is read.
   void _suggestName() {
     final link = _link;
-    if (link == null || _nameEdited) return;
-    _name.text = _session.freeLinkImportName(
-      _folder ?? _session.library.root,
-      link.suggestedName,
-    );
+    if (_nameEdited) return;
+    _name.text = switch (link) {
+      null || ReadingLink() => '',
+      _ => _session.freeLinkImportName(
+        _folder ?? _session.library.root,
+        link.suggestedName,
+      ),
+    };
   }
 
   /// Why the name typed cannot be used, or null when it can or no link is
@@ -174,9 +178,7 @@ class _ImportSheetState extends State<_ImportSheet> {
   }
 
   /// Whether the sheet has what it needs to start the import.
-  bool get _ready =>
-      !widget.askLink ||
-      _link != null && _name.text.trim().isNotEmpty && _nameProblem == null;
+  bool get _ready => !widget.askLink || _link != null && _nameProblem == null;
 
   Session get _session => widget.session;
   LanguageList get _languages => _session.languages;
@@ -394,6 +396,7 @@ class _ImportSheetState extends State<_ImportSheet> {
 
   void _submit() {
     _remember();
+    if (_link case ReadingLink(:final read)) read.taken = true;
     Navigator.pop<ImportChoice>(context, (
       folder: _folder,
       plan: _plan,
@@ -466,14 +469,19 @@ class _ImportSheetState extends State<_ImportSheet> {
                       textCapitalization: .sentences,
                       decoration: InputDecoration(
                         labelText: 'Name',
+                        hintText: _link is ReadingLink
+                            ? 'From the video'
+                            : _link?.suggestedName,
+                        floatingLabelBehavior: _link == null ? null : .always,
                         errorText: _nameProblem,
                         border: const OutlineInputBorder(),
-                        suffixText: _link?.ext,
+                        suffixText: _link is ReadingLink ? null : _link?.ext,
                         suffixStyle: theme.textTheme.bodyLarge?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      onChanged: (_) => setState(() => _nameEdited = true),
+                      onChanged: (name) =>
+                          setState(() => _nameEdited = name.trim().isNotEmpty),
                     ),
                   ),
                 ],

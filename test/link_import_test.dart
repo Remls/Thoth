@@ -7,6 +7,7 @@ import 'package:thoth/job.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/recording_meta.dart';
 import 'package:thoth/link_import.dart';
+import 'package:thoth/link_read.dart';
 import 'package:thoth/video_downloader.dart';
 
 import 'fake_video_downloader.dart';
@@ -220,6 +221,74 @@ void main() {
 
       expect(job.state, JobState.failed);
       expect(downloader.calls, hasLength(2));
+    });
+
+    group('while the link is being read', () {
+      late LinkRead read;
+
+      setUp(() {
+        downloader.hold = Completer<void>();
+        read = LinkRead(downloader, 'https://example.com/v');
+      });
+
+      VideoImportJob reading({bool named = false}) => VideoImportJob(
+        library: library,
+        url: read.url,
+        read: read,
+        named: named,
+        folder: folder,
+        outputStem: 'example.com',
+        downloader: downloader,
+      );
+
+      test('waits for the details, then takes the name from them', () async {
+        final job = reading();
+        final done = job.run();
+        await pumpEventQueue();
+        expect(job.status, 'Downloading webpage');
+        expect(downloader.calls, ['info https://example.com/v']);
+
+        downloader.hold!.complete();
+        await done;
+        expect(job.state, JobState.done);
+        expect(job.title, 'Clip');
+        expect(p.basename(job.result!.path), 'Clip.mp4');
+        expect(downloader.calls, hasLength(2));
+      });
+
+      test('keeps the name the user gave', () async {
+        downloader.hold!.complete();
+        final job = reading(named: true);
+        await job.run();
+        expect(p.basename(job.result!.path), 'example.com.mp4');
+      });
+
+      test('fails with why the link could not be read, then can be '
+          'retried', () async {
+        downloader.failure = const DownloadFailure('Unsupported URL');
+        downloader.hold!.complete();
+        final job = reading();
+        await job.run();
+        expect(job.state, JobState.failed);
+        expect(job.error, 'Unsupported URL');
+
+        downloader.failure = null;
+        final again = reading();
+        await again.run();
+        expect(again.state, JobState.done);
+        expect(p.basename(again.result!.path), 'Clip.mp4');
+      });
+
+      test('cancelling stops the read', () async {
+        final job = reading();
+        final done = job.run();
+        await pumpEventQueue();
+        job.cancel();
+        await done;
+        expect(job.state, JobState.cancelled);
+        expect(downloader.calls, isNot(contains('download https')));
+        expect(folder.listSync(), isEmpty);
+      });
     });
 
     test('refuses a name in use', () async {

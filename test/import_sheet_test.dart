@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,11 +8,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/import_plan.dart';
 import 'package:thoth/import_sheet.dart';
 import 'package:thoth/library.dart';
+import 'package:thoth/link_import.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings.dart';
 
 import 'fake_media_tools.dart';
 import 'fake_playback.dart';
+import 'fake_video_downloader.dart';
 import 'settings_test.dart' show MemorySecretStore;
 
 void main() {
@@ -53,6 +56,7 @@ void main() {
         settings,
         FakeMediaTools(),
         player: FakePlayback(),
+        downloader: FakeVideoDownloader(),
       );
     });
 
@@ -83,6 +87,46 @@ void main() {
         return choice;
       };
     }
+
+    testWidgets('a link can be imported before its details are read', (
+      tester,
+    ) async {
+      final downloader = session.downloader as FakeVideoDownloader
+        ..hold = Completer<void>();
+      ImportChoice? choice;
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => choice = await showImportSheet(
+                context,
+                session,
+                title: 'Import link',
+                askLink: true,
+                linkText: 'https://example.com/v',
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('From the video'), findsOneWidget);
+
+      await tester.tap(find.text('Import only'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(choice?.name, '');
+      expect(choice?.link, isA<ReadingLink>());
+      expect(downloader.calls, ['info https://example.com/v']);
+      downloader.hold!.complete();
+      await tester.pumpAndSettle();
+    });
 
     testWidgets('hides the settings group at the defaults', (tester) async {
       await open(tester)();

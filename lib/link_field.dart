@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'craig.dart';
 import 'link_import.dart';
+import 'link_read.dart';
 import 'srt.dart';
 import 'video_downloader.dart';
 
@@ -19,7 +20,8 @@ String? linkProblem(String text) {
 /// A field for a link to import, starting with [text]. Once typing settles,
 /// checks a Craig link with [craig] and any other link with [downloader],
 /// and calls [onChecked] with the link when it can be imported, and with
-/// null when it no longer can.
+/// null when it no longer can. A link for [downloader] can be imported while
+/// it is still being checked.
 class LinkField extends StatefulWidget {
   const LinkField({
     super.key,
@@ -49,12 +51,9 @@ class _LinkFieldState extends State<LinkField>
   bool _checking = false;
   Timer? _wait;
 
-  /// The yt-dlp check running, with what it last said it was doing and a
-  /// timer that ticks each second it runs.
-  String? _checkId;
-  String? _stage;
+  /// The yt-dlp check running, with a timer that ticks each second it runs.
+  LinkRead? _read;
   Timer? _tick;
-  int _checks = 0;
 
   /// The link last passed to [LinkField.onChecked].
   CheckedLink? _reported;
@@ -84,12 +83,13 @@ class _LinkFieldState extends State<LinkField>
     widget.onChecked(value);
   }
 
-  /// Stops the yt-dlp check running, if any.
+  /// Stops the yt-dlp check running, if any, unless a download took it over.
   void _stopCheck() {
     _tick?.cancel();
-    final id = _checkId;
-    _checkId = null;
-    if (id != null) unawaited(widget.downloader.cancel(id).catchError((_) {}));
+    final read = _read;
+    _read = null;
+    read?.removeListener(_onRead);
+    if (read != null && !read.taken) read.cancel();
   }
 
   void _onLinkChanged({bool now = false}) {
@@ -118,7 +118,9 @@ class _LinkFieldState extends State<LinkField>
     });
     _report();
     if (now) {
-      _check(link);
+      scheduleMicrotask(() {
+        if (mounted && _checked == link) _check(link);
+      });
     } else {
       _wait = Timer(_settle, () => _check(link));
     }
@@ -133,11 +135,10 @@ class _LinkFieldState extends State<LinkField>
     _onLinkChanged(now: true);
   }
 
-  Future<void> _check(Object link) => switch (link) {
-    final CraigLink craig => _checkCraig(craig),
-    final String url => _checkVideo(url),
-    _ => Future.value(),
-  };
+  void _check(Object link) {
+    if (link is CraigLink) unawaited(_checkCraig(link));
+    if (link is String) _checkVideo(link);
+  }
 
   Future<void> _checkCraig(CraigLink link) async {
     try {
@@ -163,50 +164,42 @@ class _LinkFieldState extends State<LinkField>
     }
   }
 
-  Future<void> _checkVideo(String url) async {
-    final id = 'check-${identityHashCode(this)}-${++_checks}';
-    setState(() {
-      _checkId = id;
-      _stage = null;
-    });
+  void _checkVideo(String url) {
+    final read = LinkRead(widget.downloader, url);
+    _read = read;
+    read.addListener(_onRead);
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
-    bool current() => mounted && _checkId == id;
-    try {
-      final info = await widget.downloader.info(
-        url,
-        id: id,
-        onLine: (line) {
-          final stage = downloaderStage(line);
-          if (stage != null && current()) setState(() => _stage = stage);
-        },
-      );
-      if (!current()) return;
-      _tick?.cancel();
-      setState(() {
-        _checkId = null;
-        _checking = false;
-        _link = VideoLink(url, info);
-      });
-      _report();
-    } on Object catch (e) {
-      if (!current()) return;
-      _tick?.cancel();
-      setState(() {
-        _checkId = null;
-        _checking = false;
-        _problem = e is DownloadFailure ? e.message : 'Could not read the link';
-      });
-    }
+    setState(() => _link = ReadingLink(read));
+    _report();
+  }
+
+  void _onRead() {
+    final read = _read;
+    if (!mounted || read == null) return;
+    if (read.running) return setState(() {});
+    _tick?.cancel();
+    read.removeListener(_onRead);
+    setState(() {
+      _read = null;
+      _checking = false;
+      _problem = read.problem;
+      _link = switch (read.info) {
+        final info? => VideoLink(read.url, info),
+        null => null,
+      };
+    });
+    _report();
   }
 
   /// What the yt-dlp check is doing and how long it has taken, while it
   /// runs.
   String? get _progress {
-    if (_checkId == null) return null;
+    final read = _read;
+    if (read == null) return null;
     final seconds = _tick?.tick ?? 0;
-    return '${_stage ?? 'Starting yt-dlp'}, ${formatClock(seconds.toDouble())}';
+    return '${read.stage ?? 'Starting yt-dlp'}, ${formatClock(seconds.toDouble())}';
   }
 
   @override
@@ -223,7 +216,7 @@ class _LinkFieldState extends State<LinkField>
       decoration: InputDecoration(
         labelText: 'Link',
         errorText: _problem,
-        helperText: link?.description ?? _progress,
+        helperText: _progress ?? link?.description,
         border: const OutlineInputBorder(),
         suffixIcon: _checking
             ? const Padding(

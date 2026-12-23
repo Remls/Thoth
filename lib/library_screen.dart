@@ -378,7 +378,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           for (final run in _session.imports.downloading)
             (
               relPath: run.relPath,
-              name: p.basenameWithoutExtension(run.relPath),
+              name: run.name,
               craig: run.download is CraigCheckedLink,
               video: videoExts.contains(p.extension(run.relPath).toLowerCase()),
               status: () => runStatus(

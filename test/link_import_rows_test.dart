@@ -11,9 +11,11 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:thoth/craig.dart';
 import 'package:thoth/craig_import.dart';
 import 'package:thoth/job.dart';
+import 'package:thoth/job_keeper.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/library_list.dart';
 import 'package:thoth/link_import.dart';
+import 'package:thoth/link_read.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings.dart';
 
@@ -23,6 +25,22 @@ import 'fake_video_downloader.dart';
 import 'settings_test.dart' show MemorySecretStore;
 
 const link = (id: 'AbCdEf123456', key: 'k');
+
+class _Keeper implements BackgroundKeeper {
+  final titles = <String>[];
+  (String, String?)? announced;
+
+  @override
+  Future<void> keepAlive(List<JobNote> jobs) async =>
+      titles.addAll([for (final job in jobs) job.title]);
+
+  @override
+  Future<void> release() async {}
+
+  @override
+  Future<void> announce(String title, String text, {String? recording}) async =>
+      announced = (text, recording);
+}
 
 void main() {
   late Directory root;
@@ -170,6 +188,33 @@ void main() {
     expect(job.state, JobState.done);
     expect(File(p.join(calls.path, 'Clip.mp4')).existsSync(), isTrue);
     expect(s.imports.all, isEmpty);
+  });
+
+  test('a link still being read is named once its title is known', () async {
+    final s = await session(Completer<http.Response>().future);
+    final downloader = s.downloader as FakeVideoDownloader
+      ..hold = Completer<void>();
+    final read = LinkRead(downloader, 'https://www.example.com/v');
+    final notes = <String>[];
+    final keeper = _Keeper();
+    JobKeeper(keeper, isOnScreen: () => false).attach(s);
+    final job = s.startLinkImport(
+      ReadingLink(read),
+      root,
+      'example.com',
+      named: false,
+    );
+    final run = s.imports.downloading.single;
+    s.imports.addListener(() => notes.add(run.name));
+    expect(run.name, 'example.com');
+
+    downloader.hold!.complete();
+    await pumpEventQueue();
+    expect(job.state, JobState.done);
+    expect(notes, contains('Clip'));
+    expect(run.relPath, 'Clip.mp4');
+    expect(keeper.titles, contains('Downloading: Clip'));
+    expect(keeper.announced, ('Clip, 0:00', 'Clip.mp4'));
   });
 
   test('linkImportProblem refuses a name in use or being imported', () async {

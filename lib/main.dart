@@ -113,7 +113,7 @@ Future<void> main() async {
   ).attach(session);
   session.onImportStepFailed = (run, index) => showFailure(
     'Step ${index + 1} of ${run.steps.length} failed',
-    detail: '${p.basenameWithoutExtension(run.relPath)}: ${run.error}',
+    detail: '${run.name}: ${run.error}',
     action: (label: 'Retry', onPressed: () => session.imports.retry(run)),
   );
   runApp(

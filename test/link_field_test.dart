@@ -129,7 +129,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(downloader.calls, ['info https://example.com/v/1']);
     expect(find.text('Example video, 0:42'), findsOneWidget);
-    final link = checked.single! as VideoLink;
+    expect(checked.first, isA<ReadingLink>());
+    final link = checked.last! as VideoLink;
     expect(link.url, 'https://example.com/v/1');
     expect(link.suggestedName, 'Clip');
 
@@ -166,6 +167,28 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Unsupported URL'), findsOneWidget);
+    expect(checked.last, isNull);
+  });
+
+  testWidgets('a check a download took over goes on without the field', (
+    tester,
+  ) async {
+    final downloader = FakeVideoDownloader()..hold = Completer();
+    await show(
+      tester,
+      craigAnswering(),
+      text: 'https://www.example.com/v/1',
+      downloader: downloader,
+    );
+    await tester.pump();
+    final link = checked.single! as ReadingLink;
+    expect(link.suggestedName, 'example.com');
+    link.read.taken = true;
+    await tester.pumpWidget(const SizedBox());
+    expect(downloader.calls, isNot(contains('cancel')));
+
+    downloader.hold!.complete();
+    expect((await link.read.details()).title, 'Clip');
   });
 
   testWidgets('keeps checking while scrolled out of view', (tester) async {
@@ -195,7 +218,7 @@ void main() {
     downloader.hold!.complete();
     await tester.pumpAndSettle();
     expect(downloader.calls, ['info https://example.com/v/1']);
-    expect(checked.single, isA<VideoLink>());
+    expect(checked.last, isA<VideoLink>());
   });
 
   testWidgets('shows why a link cannot be imported', (tester) async {

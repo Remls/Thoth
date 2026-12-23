@@ -901,18 +901,22 @@ class Session extends ChangeNotifier {
   }
 
   /// Starts importing the recording at [link] into [folder] as
-  /// [outputStem], then working through [plan] on it. Returns the download.
+  /// [outputStem], then working through [plan] on it. When it is not
+  /// [named] and [link] is still being read, the name gives way to the one
+  /// from the link. Returns the download.
   LinkImportJob startLinkImport(
     CheckedLink link,
     Directory folder,
     String outputStem, {
     ImportPlan plan = const ImportPlan(),
+    bool named = true,
   }) {
     final planned = p.join(folder.path, '${outputStem.trim()}${link.ext}');
     return imports.addDownload(
       p.split(p.relative(planned, from: library.root.path)).join('/'),
       link,
       plan,
+      named: named,
     );
   }
 
@@ -929,6 +933,15 @@ class Session extends ChangeNotifier {
         outputStem: stem,
         media: media.fresh(),
         clientFactory: httpClient,
+      ),
+      ReadingLink(:final read) => VideoImportJob(
+        library: library,
+        url: read.url,
+        read: read,
+        named: run.named,
+        folder: folder,
+        outputStem: stem,
+        downloader: downloader,
       ),
       VideoLink(:final url, :final info, :final part, :final partBytes) =>
         VideoImportJob(

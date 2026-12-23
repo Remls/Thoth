@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import 'job.dart';
+import 'link_import.dart';
 import 'progress_text.dart';
 import 'session.dart';
 import 'srt.dart';
@@ -104,6 +105,14 @@ String? _did(JobKind kind, String? language) {
   return '$verb ${kind == .translate ? 'into' : 'in'} $language';
 }
 
+/// What [job]'s recording or folder at [target] is called.
+String _nameOf(String target, Job job) =>
+    p.basenameWithoutExtension(switch (job) {
+      LinkImportJob(:final result?) => result.path,
+      LinkImportJob(:final title?) => '$title.',
+      _ => target,
+    });
+
 /// Holds the background service for as long as any job runs, mirrors each
 /// job's status into its notification, and announces jobs that end. A
 /// failure always gets a notification. A finished job gets one while the
@@ -126,7 +135,7 @@ class JobKeeper {
   /// Which of the steps chosen at import a job starting on a recording is,
   /// as "2 of 4", or null when it is not one of them.
   final String? Function(String target)? _stepOf;
-  final _running = <Job, String>{};
+  final _running = <Job, String Function()>{};
   final _languages = <Job, String?>{};
   List<JobNote>? _shown;
 
@@ -146,7 +155,7 @@ class JobKeeper {
   List<JobNote> get _notes => [
     for (final MapEntry(key: job, value: title) in _running.entries)
       (
-        title: title,
+        title: title(),
         status: job.status,
         thought: job.thought,
         percent: switch (job.progress) {
@@ -166,8 +175,8 @@ class JobKeeper {
 
   void _started(JobKind kind, String target, Job job, {String? language}) {
     final step = _stepOf?.call(target);
-    _running[job] =
-        '${jobDoing(kind, language)}: ${p.basenameWithoutExtension(target)}'
+    _running[job] = () =>
+        '${jobDoing(kind, language)}: ${_nameOf(target, job)}'
         '${step == null ? '' : ' (step $step)'}';
     _languages[job] = language;
     job.addListener(_refresh);
@@ -185,8 +194,12 @@ class JobKeeper {
       _refresh();
     }
     if (job.state == JobState.cancelled) return;
-    final name = p.basenameWithoutExtension(target);
-    final recording = _onRecording(kind) ? target : null;
+    final name = _nameOf(target, job);
+    final recording = switch (job) {
+      LinkImportJob(:final result?, :final library) =>
+        p.split(p.relative(result.path, from: library.root.path)).join('/'),
+      _ => _onRecording(kind) ? target : null,
+    };
     if (job.state != JobState.done) {
       _keeper.announce(
         '${_labels[kind]} failed',

@@ -13,7 +13,7 @@ enum StepStatus { waiting, running, done, failed, skipped }
 /// The download of a recording, [download], and the steps of an
 /// [ImportPlan] being worked through on it.
 class ImportRun {
-  ImportRun(this.relPath, this.plan, {this.download})
+  ImportRun(this.relPath, this.plan, {this.download, this.named = true})
     : steps = [if (download != null) downloadStep, ...plan.steps] {
     states.addAll([for (final _ in steps) .waiting]);
   }
@@ -24,6 +24,16 @@ class ImportRun {
 
   /// The link the recording is downloaded from, when it is.
   final CheckedLink? download;
+
+  /// Whether the user gave the recording its name.
+  final bool named;
+
+  /// The name the recording will get once it is downloaded, when that is
+  /// not the one in [relPath].
+  String? title;
+
+  /// What the recording is called.
+  String get name => title ?? p.basenameWithoutExtension(relPath);
   final List<PlanStep> steps;
 
   /// The state of each of [steps].
@@ -128,9 +138,15 @@ class ImportRuns extends ChangeNotifier {
   }
 
   /// Starts downloading [link] to [relPath], then working through [plan]
-  /// on it. Returns the download.
-  LinkImportJob addDownload(String relPath, CheckedLink link, ImportPlan plan) {
-    final run = ImportRun(relPath, plan, download: link);
+  /// on it. [named] is whether the user gave the recording its name. Returns
+  /// the download.
+  LinkImportJob addDownload(
+    String relPath,
+    CheckedLink link,
+    ImportPlan plan, {
+    bool named = true,
+  }) {
+    final run = ImportRun(relPath, plan, download: link, named: named);
     _runs.add(run);
     notifyListeners();
     _pump();
@@ -231,6 +247,10 @@ class ImportRuns extends ChangeNotifier {
     _downloads[run] = job;
     notifyListeners();
     void ended() {
+      if (job.title != run.title) {
+        run.title = job.title;
+        notifyListeners();
+      }
       if (job.state == .running) return;
       job.removeListener(ended);
       _downloads.remove(run);
@@ -240,6 +260,7 @@ class ImportRuns extends ChangeNotifier {
         return;
       }
       if (job.result case final file?) {
+        run.title = null;
         run.relPath = p
             .split(p.relative(file.path, from: job.library.root.path))
             .join('/');

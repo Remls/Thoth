@@ -40,10 +40,17 @@ class _StepsSheet extends StatefulWidget {
 class _StepsSheetState extends State<_StepsSheet> {
   ImportRuns get _imports => widget.session.imports;
   bool _closed = false;
+  late final _opened = _imports.of(widget.relPath);
+
+  /// The run shown: the one opened, wherever its recording is now, or the
+  /// one that took its place.
+  ImportRun? get _run =>
+      _imports.all.contains(_opened) ? _opened : _imports.of(widget.relPath);
 
   @override
   void initState() {
     super.initState();
+    _opened;
     _imports.addListener(_closeWhenEnded);
   }
 
@@ -54,7 +61,7 @@ class _StepsSheetState extends State<_StepsSheet> {
   }
 
   void _closeWhenEnded() {
-    if (_closed || _imports.of(widget.relPath) != null) return;
+    if (_closed || _run != null) return;
     _closed = true;
     Navigator.pop(context);
   }
@@ -65,7 +72,7 @@ class _StepsSheetState extends State<_StepsSheet> {
     return ListenableBuilder(
       listenable: _imports,
       builder: (context, _) {
-        final run = _imports.of(widget.relPath);
+        final run = _run;
         if (run == null) return const SizedBox.shrink();
         final failed = run.failedAt != null;
         return Column(
@@ -74,7 +81,7 @@ class _StepsSheetState extends State<_StepsSheet> {
           children: [
             Flexible(
               child: SheetBody(
-                title: widget.name,
+                title: run.download == null ? widget.name : run.name,
                 children: [
                   for (final (i, step) in run.steps.indexed)
                     _StepRow(

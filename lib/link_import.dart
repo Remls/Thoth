@@ -7,13 +7,14 @@ import 'craig.dart';
 import 'craig_import.dart';
 import 'job.dart';
 import 'library.dart';
+import 'link_read.dart';
 import 'progress_text.dart';
 import 'recording_meta.dart';
 import 'srt.dart';
 import 'video_downloader.dart';
 import 'video_part.dart';
 
-/// A link that has been checked and can be imported.
+/// A link that can be imported.
 sealed class CheckedLink {
   const CheckedLink();
 
@@ -94,6 +95,26 @@ final class VideoLink extends CheckedLink {
   }
 }
 
+/// A link whose details yt-dlp is still reading.
+final class ReadingLink extends CheckedLink {
+  const ReadingLink(this.read);
+
+  final LinkRead read;
+
+  @override
+  String get ext => '.mp4';
+
+  /// The site's address, in place of the title.
+  @override
+  String get suggestedName {
+    final host = Uri.tryParse(read.url)?.host ?? '';
+    return videoRecordingName(host.replaceFirst(RegExp(r'^www\.'), ''));
+  }
+
+  @override
+  String get description => suggestedName;
+}
+
 /// Site names that yt-dlp spells differently from the site.
 const _siteNames = {'Youtube': 'YouTube'};
 
@@ -142,6 +163,10 @@ abstract class LinkImportJob extends Job {
   final Directory folder;
   final String outputStem;
 
+  /// The name the recording gets from its link, when that is read after the
+  /// import starts.
+  String? title;
+
   /// The imported recording, once the job is done.
   File? result;
 
@@ -166,7 +191,8 @@ abstract class LinkImportJob extends Job {
 /// yt-dlp into [folder] as [outputStem], or as the next free name when
 /// that one is taken by the time the download ends. Downloads from [saved],
 /// the details yt-dlp saved of the link, and reads the link again when
-/// nothing can be downloaded from them.
+/// nothing can be downloaded from them. With [read], waits for the details
+/// it reads first, and names the recording after them unless it is [named].
 class VideoImportJob extends LinkImportJob {
   VideoImportJob({
     required super.library,
@@ -175,15 +201,24 @@ class VideoImportJob extends LinkImportJob {
     required super.outputStem,
     required this.downloader,
     this.saved,
+    this.read,
+    this.named = true,
     this.part,
     this.partBytes,
     this.sizeEvery = const Duration(seconds: 1),
   }) {
-    onCancel = () => unawaited(downloader.cancel(_id).catchError((_) {}));
+    onCancel = () {
+      read?.cancel();
+      unawaited(downloader.cancel(_id).catchError((_) {}));
+    };
   }
 
   final String url;
   final String? saved;
+  final LinkRead? read;
+
+  /// Whether the user gave the recording its name.
+  final bool named;
   final VideoPart? part;
 
   /// About how many bytes [part] is, when known.
@@ -198,9 +233,34 @@ class VideoImportJob extends LinkImportJob {
 
   late final _id = 'download-${identityHashCode(this)}';
 
+  /// The details [read] reads, with what it is doing as the status.
+  Future<VideoInfo> _detailsFrom(LinkRead read) async {
+    void show() => setStatus(read.stage ?? 'Starting yt-dlp');
+    final details = read.details();
+    read.addListener(show);
+    show();
+    try {
+      return await details;
+    } on Object catch (e) {
+      if (isCancelled || e is DownloadFailure && e.cancelled) {
+        throw const JobFailure('cancelled');
+      }
+      throw JobFailure(read.problem ?? 'Could not read the link');
+    } finally {
+      read.removeListener(show);
+    }
+  }
+
   @override
   Future<void> perform() async {
     final stem = checkedStem();
+    var saved = this.saved;
+    if (read case final read?) {
+      final info = await _detailsFrom(read);
+      if (isCancelled) throw const JobFailure('cancelled');
+      saved = info.saved;
+      if (!named) title = videoRecordingName(info.title);
+    }
     final dir = Directory(p.join(folder.path, '.$stem.download.tmp'));
     var files = 1;
     var fileAt = 0;
@@ -281,7 +341,7 @@ class VideoImportJob extends LinkImportJob {
       if (!audioExts.contains(ext) && !videoExts.contains(ext)) {
         throw JobFailure('The app cannot open the downloaded $ext file');
       }
-      final free = library.freeStem(folder, stem);
+      final free = library.freeStem(folder, title ?? stem);
       final target = file.renameSync(p.join(folder.path, '$free$ext'));
       markImported(library, target, from: url);
       result = target;

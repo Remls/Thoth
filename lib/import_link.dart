@@ -23,19 +23,29 @@ Future<LinkImportJob?> importLink(
     linkText: text,
   );
   final link = choice?.link;
-  if (choice == null || link == null || !context.mounted) return null;
+  if (choice == null || link == null) return null;
+  if (!context.mounted) {
+    if (link case ReadingLink(:final read)) read.cancel();
+    return null;
+  }
 
   final folder = choice.folder ?? session.library.root;
-  final problem = session.linkImportProblem(folder, choice.name);
+  final named = choice.name.isNotEmpty;
+  final name = named
+      ? choice.name
+      : session.freeLinkImportName(folder, link.suggestedName);
+  final problem = session.linkImportProblem(folder, name);
   if (problem != null) {
+    if (link case ReadingLink(:final read)) read.cancel();
     showNotice(problem);
     return null;
   }
   final job = session.startLinkImport(
     link,
     folder,
-    choice.name,
+    name,
     plan: choice.plan,
+    named: named,
   );
   onStarted?.call(job);
   return job;

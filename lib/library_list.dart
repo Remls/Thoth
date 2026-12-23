@@ -251,6 +251,14 @@ class _LibraryListState extends State<LibraryList> {
       builder: (context) => SheetBody(
         title: recording.name,
         children: [
+          if (widget.onTick case final onTick?) ...[
+            SheetOption(
+              leading: const Icon(Symbols.checklist),
+              title: 'Select multiple',
+              onTap: () => Navigator.pop(context, () => onTick(recording)),
+            ),
+            const SheetDivider(),
+          ],
           for (final (i, group) in recordingActionsFor(recording).indexed) ...[
             if (i > 0) const SheetDivider(),
             for (final (action, icon, label) in group)
@@ -263,14 +271,6 @@ class _LibraryListState extends State<LibraryList> {
                   () => widget.onRecordingAction(recording, action),
                 ),
               ),
-          ],
-          if (widget.onTick case final onTick?) ...[
-            const SheetDivider(),
-            SheetOption(
-              leading: const Icon(Symbols.checklist),
-              title: 'Select multiple',
-              onTap: () => Navigator.pop(context, () => onTick(recording)),
-            ),
           ],
         ],
       ),

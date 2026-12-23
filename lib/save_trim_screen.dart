@@ -49,8 +49,8 @@ Future<File?> trimRecording(
 );
 
 /// Names the [range] of [recording] to keep, describes the outcome, and
-/// saves it, moving the original to the trash when asked. Pops with the new recording, or with nothing to pick the range
-/// again.
+/// saves it, moving the original to the trash when asked. Pops with the new
+/// recording, or with nothing to pick the range again.
 class SaveTrimScreen extends StatefulWidget {
   const SaveTrimScreen({
     super.key,

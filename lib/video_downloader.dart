@@ -40,10 +40,10 @@ abstract class VideoDownloader {
   });
 
   /// Downloads the video at [url] into [dir] in [quality], which is not
-  /// automatic, or only [part] of it,
-  /// reporting [onProgress] from 0 to 1 and passing the other lines yt-dlp
-  /// prints to [onLine], and returns the file. With [saved], a file [info]
-  /// made for [url], downloads from it without reading the link again.
+  /// automatic, or only [part] of it, reporting [onProgress] from 0 to 1 and
+  /// passing the other lines yt-dlp prints to [onLine], and returns the file.
+  /// With [saved], a file [info] made for [url], downloads from it without
+  /// reading the link again.
   /// [id] names the download for [cancel].
   Future<File> download(
     String url,

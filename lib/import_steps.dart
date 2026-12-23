@@ -340,8 +340,8 @@ String runPosition(ImportRun run) {
 }
 
 /// Where [run] has got to, as one line: the step running, with its
-/// [parts], [progress] and the [size] downloaded when known, or the step failed, or
-/// the step it waits to start. [languageOf] names a language code.
+/// [parts], [progress] and the [size] downloaded when known, or the step
+/// failed, or the step it waits to start. [languageOf] names a language code.
 String runStatus(
   ImportRun run,
   String Function(String code) languageOf, {

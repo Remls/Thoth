@@ -1,12 +1,15 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'playback.dart';
 
 /// Plays [player] faster while a finger holds the video: at 2×, or at 3×
-/// when it already plays at 2× or faster. Letting go puts back the speed it
-/// had and pauses it again if it was paused. Holds the faster speed while
-/// held, else null.
+/// when it already plays at 2× or faster, with a short vibration as it
+/// starts. Letting go puts back the speed it had and pauses it again if it
+/// was paused. Holds the faster speed while held, else null.
 class HoldSpeed extends ValueNotifier<double?> {
   HoldSpeed(this.player) : super(null);
 
@@ -20,6 +23,7 @@ class HoldSpeed extends ValueNotifier<double?> {
     _wasPlaying = player.playing;
     final fast = _speed >= 2 ? 3.0 : 2.0;
     value = fast;
+    unawaited(HapticFeedback.vibrate());
     await player.setSpeed(fast);
     if (!_wasPlaying) await player.play();
   }

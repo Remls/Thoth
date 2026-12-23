@@ -1,9 +1,31 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thoth/hold_speed.dart';
 
 import 'fake_playback.dart';
 
 void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  final calls = <String>[];
+
+  setUp(() {
+    calls.clear();
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        calls.add(call.method);
+        return null;
+      },
+    );
+  });
+
+  tearDown(
+    () => binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      null,
+    ),
+  );
+
   test(
     'holding plays at 2× and letting go puts back speed and pause',
     () async {
@@ -19,6 +41,7 @@ void main() {
       expect(hold.value, isNull);
       expect(player.speed, 1.25);
       expect(player.playing, isFalse);
+      expect(calls, ['HapticFeedback.vibrate']);
     },
   );
 

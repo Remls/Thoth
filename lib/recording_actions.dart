@@ -56,8 +56,8 @@ Directory? combineFolderOf(List<Recording> recordings) {
       : null;
 }
 
-/// Runs [action] on [recording]. Resolves to the recording a trim,
-/// split or combine produced, or null. [onChanged] is called when an undone trash
+/// Runs [action] on [recording]. Resolves to the recording a trim, split or
+/// combine produced, or null. [onChanged] is called when an undone trash
 /// changes the library. A shared video and the trim screen start with
 /// [subtitles].
 Future<File?> runRecordingAction(

@@ -38,6 +38,15 @@ void main() {
 
   tearDown(() => root.deleteSync(recursive: true));
 
+  test('ticked recordings come first once there are two', () {
+    final files = [for (final name in 'abcd'.split('')) File(name)];
+    String order(Set<String> ticked) =>
+        tickedFirst(files, ticked).map((f) => f.path).join();
+    expect(order({'d', 'b'}), 'bdac');
+    expect(order({'c'}), 'abcd');
+    expect(order(const {}), 'abcd');
+  });
+
   testWidgets('switching to mixed together changes what will happen', (
     tester,
   ) async {

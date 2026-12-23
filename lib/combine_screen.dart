@@ -16,6 +16,16 @@ import 'transcript_view.dart';
 
 const _newSpeaker = '\u0000new';
 
+/// [files] with those in [ticked] moved to the top, each group in the order
+/// it had. Unchanged when fewer than two are ticked.
+List<File> tickedFirst(List<File> files, Set<String> ticked) =>
+    ticked.length < 2
+    ? files
+    : [
+        ...files.where((f) => ticked.contains(f.path)),
+        ...files.where((f) => !ticked.contains(f.path)),
+      ];
+
 /// Chooses recordings from one folder, their order and how their speakers
 /// line up, describes the outcome, and combines them. Pops with the combined
 /// recording.
@@ -38,9 +48,11 @@ class CombineScreen extends StatefulWidget {
 }
 
 class _CombineScreenState extends State<CombineScreen> {
-  late final List<File> _files = [
-    for (final r in widget.session.library.recordingsIn(widget.folder)) r.file,
-  ]..sort(compareForCombining);
+  late final List<File> _files = tickedFirst(
+    [for (final r in widget.session.library.recordingsIn(widget.folder)) r.file]
+      ..sort(compareForCombining),
+    widget.preselected,
+  );
   late final Set<String> _selected = {...widget.preselected};
   final _durations = <String, double>{};
   final _name = TextEditingController();

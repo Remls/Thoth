@@ -289,24 +289,24 @@ class _FolderRow extends StatelessWidget {
                   color: scheme.onSurfaceVariant,
                 ),
               ),
-              SizedBox(
-                width: _iconBox,
-                child: Icon(
-                  section.folder == null
-                      ? Symbols.inbox
-                      : open
-                      ? Symbols.folder_open
-                      : Symbols.folder,
-                  fill: section.folder != null && !open ? 1 : 0,
-                  size: _iconBox,
-                  color: scheme.primary,
-                ),
+              SizedBox.square(
+                dimension: _iconBox,
+                child: busy
+                    ? const Center(child: _Spinner())
+                    : Icon(
+                        section.folder == null
+                            ? Symbols.inbox
+                            : open
+                            ? Symbols.folder_open
+                            : Symbols.folder,
+                        fill: section.folder != null && !open ? 1 : 0,
+                        size: _iconBox,
+                        color: scheme.primary,
+                      ),
               ),
               const SizedBox(width: _nameGap),
               Expanded(
                 child: Row(
-                  crossAxisAlignment: .baseline,
-                  textBaseline: .alphabetic,
                   children: [
                     Flexible(
                       child: Text(
@@ -326,7 +326,6 @@ class _FolderRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (busy) const _Spinner(),
               if (section.folder == null)
                 const SizedBox(width: _trailingWidth + _rightPad)
               else

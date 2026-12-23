@@ -35,6 +35,50 @@ Recording _recording(
 }
 
 void main() {
+  testWidgets('a busy folder shows a spinner in place of its icon', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LibraryList(
+            sections: [
+              LibrarySection('quiet', [
+                _recording('quiet/alpha.mp3'),
+              ], folder: Directory('/library/quiet')),
+              LibrarySection('calls', [
+                _recording('calls/beta.mp3'),
+              ], folder: Directory('/library/calls')),
+              LibrarySection('Other', [_recording('gamma.mp3')]),
+            ],
+            selected: null,
+            expanded: const {},
+            durationOf: (_) => null,
+            isBusy: (r) => !r.relPath.startsWith('quiet/'),
+            onSelect: (_) {},
+            onFolderAction: (_, _) {},
+            onRecordingAction: (_, _) {},
+          ),
+        ),
+      ),
+    );
+
+    final icon = tester.getCenter(find.byIcon(Symbols.folder));
+    expect(find.byIcon(Symbols.inbox), findsNothing);
+    final spinners = find.byType(CircularProgressIndicator);
+    expect(spinners, findsNWidgets(2));
+    for (final spinner in spinners.evaluate()) {
+      final box = spinner.renderObject! as RenderBox;
+      final center = box.localToGlobal(box.size.center(Offset.zero));
+      expect(center.dx, icon.dx);
+    }
+    final rows = [
+      for (final name in ['calls', 'Other']) tester.getCenter(find.text(name)),
+    ];
+    expect(tester.getCenter(spinners.first).dy, closeTo(rows[0].dy, 1));
+    expect(tester.getCenter(spinners.last).dy, closeTo(rows[1].dy, 1));
+  });
+
   testWidgets('the library opens the open recording folder and reports taps', (
     tester,
   ) async {

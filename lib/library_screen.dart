@@ -55,6 +55,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   /// The titles of the sections the user has open.
   final _expanded = <String>{};
 
+  /// The paths of the recordings ticked, or null when not selecting.
+  Set<String>? _ticked;
+
   /// The recording screen's route while it is open above this one.
   Route<void>? _recordingRoute;
 
@@ -137,9 +140,85 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (!mounted) return;
     _scannedWith = _session.recording?.relPath;
     _downloadingWith = _downloading;
-    setState(() => _sections = _session.library.scan());
+    setState(() {
+      _sections = _session.library.scan();
+      final paths = {for (final r in _recordings) r.relPath};
+      _setTicked(_ticked?.intersection(paths));
+    });
     _probeDurations();
   }
+
+  Iterable<Recording> get _recordings =>
+      _sections.expand((section) => section.recordings);
+
+  /// Ticks only [paths], and stops selecting when there are none.
+  void _setTicked(Set<String>? paths) =>
+      _ticked = paths == null || paths.isEmpty ? null : paths;
+
+  void _tick(Recording recording) => setState(() {
+    final ticked = {...?_ticked};
+    if (!ticked.remove(recording.relPath)) ticked.add(recording.relPath);
+    _setTicked(ticked);
+  });
+
+  /// Runs [action] on the ticked recordings, and stops selecting once it
+  /// has done something.
+  Future<void> _onTicked(
+    Future<bool> Function(List<Recording> recordings) action,
+  ) async {
+    final done = await action([
+      for (final r in _recordings)
+        if (_ticked?.contains(r.relPath) ?? false) r,
+    ]);
+    if (done && mounted) setState(() => _ticked = null);
+    _rescan();
+  }
+
+  /// The app bar while selecting. Select all ticks the recordings in the
+  /// open [sections].
+  AppBar _selectionBar(Set<String> ticked, List<LibrarySection> sections) =>
+      AppBar(
+        leading: IconButton(
+          tooltip: 'Stop selecting',
+          icon: const Icon(Symbols.close),
+          onPressed: () => setState(() => _ticked = null),
+        ),
+        title: Text('${ticked.length} selected'),
+        actions: [
+          IconButton(
+            tooltip: 'Select all in open folders',
+            icon: const Icon(Symbols.select_all),
+            onPressed: () => setState(
+              () => _ticked = {
+                ...ticked,
+                for (final section in sections)
+                  if (_expanded.contains(section.title))
+                    for (final r in section.recordings) r.relPath,
+              },
+            ),
+          ),
+          IconButton(
+            tooltip: 'Move to folder',
+            icon: const Icon(Symbols.drive_file_move),
+            onPressed: () => _onTicked(
+              (recordings) =>
+                  actions.moveRecordings(context, _session, recordings),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Move to trash',
+            icon: const Icon(Symbols.delete),
+            onPressed: () => _onTicked(
+              (recordings) => actions.trashRecordings(
+                context,
+                _session,
+                recordings,
+                _rescan,
+              ),
+            ),
+          ),
+        ],
+      );
 
   void _probeDurations() {
     _session.durations.probe([
@@ -417,7 +496,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           },
           root,
         );
-        return Scaffold(
+        final ticked = _ticked;
+        final scaffold = Scaffold(
           bottomNavigationBar: switch (_session.recording) {
             final recording? => MiniPlayer(
               recording: recording,
@@ -430,7 +510,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             ),
             null => null,
           },
-          floatingActionButton: sections.isEmpty
+          floatingActionButton: sections.isEmpty || ticked != null
               ? null
               : Column(
                   mainAxisSize: .min,
@@ -450,65 +530,67 @@ class _LibraryScreenState extends State<LibraryScreen>
                     ),
                   ],
                 ),
-          appBar: AppBar(
-            title: Row(
-              children: [
-                IconTheme(
-                  data: IconThemeData(
-                    size: 28,
-                    color: Theme.of(context).colorScheme.primary,
+          appBar: ticked != null
+              ? _selectionBar(ticked, sections)
+              : AppBar(
+                  title: Row(
+                    children: [
+                      IconTheme(
+                        data: IconThemeData(
+                          size: 28,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        child: const ThothMarkIcon(),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Thoth',
+                        style: brandNameStyle(
+                          Theme.of(context).colorScheme.onSurface,
+                          24,
+                        ),
+                      ),
+                    ],
                   ),
-                  child: const ThothMarkIcon(),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  'Thoth',
-                  style: brandNameStyle(
-                    Theme.of(context).colorScheme.onSurface,
-                    24,
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              IconButton(
-                tooltip: 'Search all recordings',
-                icon: const Icon(Symbols.search),
-                onPressed: () => _onLibraryAction(LibraryAction.search),
-              ),
-              MenuButton(
-                tooltip: 'More options',
-                dot: appUpdates.available != null,
-                groups: [
-                  [
-                    menuEntry(
-                      Symbols.link,
-                      'Import link',
-                      () => _onLibraryAction(LibraryAction.importLink),
+                  actions: [
+                    IconButton(
+                      tooltip: 'Search all recordings',
+                      icon: const Icon(Symbols.search),
+                      onPressed: () => _onLibraryAction(LibraryAction.search),
                     ),
-                    menuEntry(
-                      Symbols.create_new_folder,
-                      'New folder',
-                      () => _onLibraryAction(LibraryAction.newFolder),
-                    ),
-                    menuEntry(
-                      Symbols.sort,
-                      'Sort…',
-                      () => showSortSheet(context, _session.settings),
-                    ),
-                  ],
-                  [
-                    menuEntry(
-                      Symbols.settings,
-                      'Settings',
-                      () => _onLibraryAction(LibraryAction.settings),
+                    MenuButton(
+                      tooltip: 'More options',
                       dot: appUpdates.available != null,
+                      groups: [
+                        [
+                          menuEntry(
+                            Symbols.link,
+                            'Import link',
+                            () => _onLibraryAction(LibraryAction.importLink),
+                          ),
+                          menuEntry(
+                            Symbols.create_new_folder,
+                            'New folder',
+                            () => _onLibraryAction(LibraryAction.newFolder),
+                          ),
+                          menuEntry(
+                            Symbols.sort,
+                            'Sort…',
+                            () => showSortSheet(context, _session.settings),
+                          ),
+                        ],
+                        [
+                          menuEntry(
+                            Symbols.settings,
+                            'Settings',
+                            () => _onLibraryAction(LibraryAction.settings),
+                            dot: appUpdates.available != null,
+                          ),
+                        ],
+                      ],
                     ),
                   ],
-                ],
-              ),
-            ],
-          ),
+                ),
           body: sections.isEmpty
               ? EmptyLibrary(
                   onImport: () => _onLibraryAction(LibraryAction.import),
@@ -592,7 +674,16 @@ class _LibraryScreenState extends State<LibraryScreen>
                   onSelect: _open,
                   onFolderAction: _onFolderAction,
                   onRecordingAction: _onRecordingAction,
+                  ticked: ticked,
+                  onTick: _tick,
                 ),
+        );
+        return PopScope(
+          canPop: ticked == null,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) setState(() => _ticked = null);
+          },
+          child: scaffold,
         );
       },
     );

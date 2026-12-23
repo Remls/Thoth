@@ -76,9 +76,9 @@ Future<File?> runRecordingAction(
     case RecordingAction.rename:
       await actions.renameRecording(context, session, recording);
     case RecordingAction.move:
-      await actions.moveRecording(context, session, recording);
+      await actions.moveRecordings(context, session, [recording]);
     case RecordingAction.trash:
-      await actions.trashRecording(context, session, recording, onChanged);
+      await actions.trashRecordings(context, session, [recording], onChanged);
   }
   return null;
 }

@@ -53,7 +53,9 @@ class Trash {
     }
   }
 
-  void trashRecording(File recording) {
+  /// Moves [recording] and its sidecar folder to the trash. Returns the
+  /// trashed item's folder.
+  Directory trashRecording(File recording) {
     final origin = p.relative(recording.parent.path, from: library.root.path);
     final slot = _newSlot(origin == '.' ? '' : origin);
     final sidecar = library.sidecarDir(recording);
@@ -61,6 +63,7 @@ class Trash {
       sidecar.renameSync(p.join(slot.path, p.basename(sidecar.path)));
     }
     recording.renameSync(p.join(slot.path, p.basename(recording.path)));
+    return slot;
   }
 
   void trashFolder(Directory folder) {

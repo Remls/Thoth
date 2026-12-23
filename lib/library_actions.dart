@@ -302,58 +302,117 @@ Future<void> renameRecording(
   }
 }
 
-Future<void> moveRecording(
+/// What a move or trash of several recordings left where they were: [busy]
+/// with a job running, and [taken] whose name is in use at the destination.
+/// Null when it left none.
+String? skippedDetail({int busy = 0, int taken = 0}) {
+  final parts = [
+    if (busy > 0) '${recordingCount(busy)} with a running job',
+    if (taken > 0) '${recordingCount(taken)} whose name is taken there',
+  ];
+  return parts.isEmpty ? null : 'Skipped ${parts.join(' and ')}';
+}
+
+/// "[name]" for one recording, else the count of [recordings].
+String _named(List<Recording> recordings) => recordings.length == 1
+    ? recordings.single.name
+    : recordingCount(recordings.length);
+
+/// Asks for a folder and moves [recordings] there, leaving out those with a
+/// running job or whose name is taken. Resolves to false when nothing was
+/// done.
+Future<bool> moveRecordings(
   BuildContext context,
   Session session,
-  Recording recording,
+  List<Recording> recordings,
 ) async {
-  if (_blockedByJob(context, session.recordingBusy(recording.relPath))) return;
+  bool busy(Recording r) => session.recordingBusy(r.relPath);
+  if (_blockedByJob(context, recordings.every(busy))) return false;
   final library = session.library;
-  final current = recording.file.parent;
+  final parents = {for (final r in recordings) r.file.parent.path};
   final choice = await pickFolder(
     context,
     library,
-    title: 'Move ${recording.name}',
+    title: 'Move ${_named(recordings)}',
     action: 'Move',
-    initial: current.path == library.root.path ? null : current,
+    initial: parents.length > 1 || parents.single == library.root.path
+        ? null
+        : Directory(parents.single),
   );
-  if (choice == null || !context.mounted) return;
-  try {
-    final moved = library.moveRecording(recording.file, choice.folder);
-    session.imports.moved(recording.relPath, library.describe(moved).relPath);
-    if (session.recording?.relPath == recording.relPath) {
-      await session.reopenAt(moved);
+  if (choice == null || !context.mounted) return false;
+  final to = choice.folder ?? library.root;
+  var moved = 0;
+  var skipped = 0;
+  var taken = 0;
+  for (final recording in recordings) {
+    if (recording.file.parent.path == to.path) continue;
+    if (busy(recording)) {
+      skipped++;
+      continue;
     }
-  } on LibraryException catch (e) {
-    showNotice(e.message);
+    final File file;
+    try {
+      file = library.moveRecording(recording.file, choice.folder);
+    } on LibraryException catch (e) {
+      if (recordings.length == 1) showNotice(e.message);
+      taken++;
+      continue;
+    }
+    moved++;
+    session.imports.moved(recording.relPath, library.describe(file).relPath);
+    if (session.recording?.relPath == recording.relPath) {
+      await session.reopenAt(file);
+    }
   }
+  if (recordings.length > 1 && moved + skipped + taken > 0) {
+    final name = choice.folder == null
+        ? looseSectionTitle
+        : p.basename(to.path);
+    showNotice(
+      moved == 0
+          ? 'Nothing was moved'
+          : 'Moved ${recordingCount(moved)} to $name',
+      detail: skippedDetail(busy: skipped, taken: taken),
+    );
+  }
+  return true;
 }
 
-/// Moves [recording] to the trash and offers to undo it.
-Future<void> trashRecording(
+/// Moves [recordings] to the trash, leaving out those with a running job,
+/// and offers to undo it. Resolves to false when nothing was done.
+Future<bool> trashRecordings(
   BuildContext context,
   Session session,
-  Recording recording,
+  List<Recording> recordings,
   VoidCallback onChanged,
 ) async {
-  if (_blockedByJob(context, session.recordingBusy(recording.relPath))) return;
-  if (session.recording?.relPath == recording.relPath) await session.close();
-  final trash = Trash(session.library)..trashRecording(recording.file);
-  session.imports.moved(recording.relPath, null);
-  if (!context.mounted) return;
+  bool busy(Recording r) => session.recordingBusy(r.relPath);
+  if (_blockedByJob(context, recordings.every(busy))) return false;
+  final trash = Trash(session.library);
+  final trashed = <Recording>[];
+  final slots = <String>{};
+  for (final recording in recordings) {
+    if (busy(recording)) continue;
+    if (session.recording?.relPath == recording.relPath) await session.close();
+    slots.add(trash.trashRecording(recording.file).path);
+    trashed.add(recording);
+    session.imports.moved(recording.relPath, null);
+  }
+  if (!context.mounted) return true;
   showNotice(
-    'Moved ${recording.name} to trash',
+    'Moved ${_named(trashed)} to trash',
+    detail: skippedDetail(busy: recordings.length - trashed.length),
     action: (
       label: 'Undo',
       onPressed: () {
-        final item = trash.items().firstWhere(
-          (i) => !i.isFolder && i.name == recording.name,
-        );
-        trash.restore(item);
+        for (final item in trash.items()) {
+          if (slots.contains(item.dir.path)) trash.restore(item);
+        }
         onChanged();
       },
     ),
   );
+  return true;
 }
 
 Future<void> renameFolder(

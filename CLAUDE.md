@@ -47,7 +47,7 @@ Flutter 3.50, Dart 3.14.
 
 State is plain `ChangeNotifier` objects.
 
-- `LibraryScreen` (`library_screen.dart`) is the first screen: the folders and recordings, imports, shared files, library search and the mini player. It pushes `RecordingScreen` (`recording_screen.dart`) for the open recording.
+- `LibraryScreen` (`library_screen.dart`) is the first screen: the folders and recordings, imports, shared files, library search, selecting several recordings and the mini player. It pushes `RecordingScreen` (`recording_screen.dart`) for the open recording.
 - `Session` (`session.dart`) owns the open recording, its cues, its `Playback`, and the running jobs.
 - `Playback` (`playback.dart`) is the player interface. `MediaSessionPlayback` (`media_session.dart`) plays audio files with `JustAudioPlayback` and videos, picture and sound together, with `VideoPlayback` (`video_playback.dart`), and shows them in the system media session through `PlaybackHandler` (`audio_service`).
 - `playbackSource` (`playback_source.dart`) checks a recording's codecs with ffprobe. A file Android cannot play gets a converted copy in its sidecar folder, made once and left out of backups and zips.

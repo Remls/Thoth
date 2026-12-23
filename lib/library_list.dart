@@ -107,6 +107,8 @@ class LibraryList extends StatefulWidget {
     this.workOn,
     this.stepsOf,
     this.onStepsTap,
+    this.ticked,
+    this.onTick,
     this.bottomPadding = 88,
   });
 
@@ -151,6 +153,13 @@ class LibraryList extends StatefulWidget {
   /// Called to show a recording's steps.
   final ValueChanged<Recording>? onStepsTap;
 
+  /// The paths of the recordings ticked, relative to the library root, or
+  /// null when not selecting.
+  final Set<String>? ticked;
+
+  /// Called to tick or untick a recording, or to start selecting with it.
+  final ValueChanged<Recording>? onTick;
+
   @override
   State<LibraryList> createState() => _LibraryListState();
 }
@@ -183,6 +192,11 @@ class _LibraryListState extends State<LibraryList> {
             section: section,
             total: widget.folderTotal?.call(section),
             open: widget.expanded.contains(section.title),
+            ticked: widget.ticked == null
+                ? null
+                : section.recordings
+                      .where((r) => widget.ticked!.contains(r.relPath))
+                      .length,
             busy: imports.isNotEmpty || section.recordings.any(widget.isBusy),
             onToggle: () => _toggle(section.title),
             onAction: (action) => widget.onFolderAction(section, action),
@@ -202,9 +216,16 @@ class _LibraryListState extends State<LibraryList> {
                 work: widget.workOn?.call(r),
                 steps: widget.stepsOf?.call(r),
                 onSteps: () => widget.onStepsTap?.call(r),
-                selected: r.relPath == widget.selected,
-                onTap: () => widget.onSelect(r),
-                onLongPress: () => _showRecordingActions(context, r),
+                ticked: widget.ticked?.contains(r.relPath),
+                selected:
+                    widget.ticked?.contains(r.relPath) ??
+                    r.relPath == widget.selected,
+                onTap: () => widget.ticked == null
+                    ? widget.onSelect(r)
+                    : widget.onTick?.call(r),
+                onLongPress: () => widget.ticked == null
+                    ? _showRecordingActions(context, r)
+                    : widget.onTick?.call(r),
               ),
         ],
       ],
@@ -215,7 +236,7 @@ class _LibraryListState extends State<LibraryList> {
     BuildContext context,
     Recording recording,
   ) async {
-    final action = await showSheet<RecordingAction>(
+    final run = await showSheet<VoidCallback>(
       context,
       builder: (context) => SheetBody(
         title: recording.name,
@@ -227,13 +248,24 @@ class _LibraryListState extends State<LibraryList> {
                 leading: Icon(icon),
                 title: label,
                 destructive: action == RecordingAction.trash,
-                onTap: () => Navigator.pop(context, action),
+                onTap: () => Navigator.pop(
+                  context,
+                  () => widget.onRecordingAction(recording, action),
+                ),
               ),
+          ],
+          if (widget.onTick case final onTick?) ...[
+            const SheetDivider(),
+            SheetOption(
+              leading: const Icon(Symbols.checklist),
+              title: 'Select multiple',
+              onTap: () => Navigator.pop(context, () => onTick(recording)),
+            ),
           ],
         ],
       ),
     );
-    if (action != null) widget.onRecordingAction(recording, action);
+    run?.call();
   }
 }
 
@@ -268,6 +300,7 @@ class _FolderRow extends StatelessWidget {
     required this.section,
     required this.total,
     required this.open,
+    required this.ticked,
     required this.busy,
     required this.onToggle,
     required this.onAction,
@@ -276,6 +309,9 @@ class _FolderRow extends StatelessWidget {
   final LibrarySection section;
   final String? total;
   final bool open;
+
+  /// How many of its recordings are ticked, or null when not selecting.
+  final int? ticked;
   final bool busy;
   final VoidCallback onToggle;
   final ValueChanged<FolderAction> onAction;
@@ -329,7 +365,14 @@ class _FolderRow extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      ['${section.recordings.length}', ?total].join(', '),
+                      switch (ticked) {
+                        final ticked? when ticked > 0 =>
+                          '$ticked of ${section.recordings.length} selected',
+                        _ => [
+                          '${section.recordings.length}',
+                          ?total,
+                        ].join(', '),
+                      },
                       style: theme.textTheme.labelSmall
                           ?.copyWith(color: scheme.onSurfaceVariant)
                           .merge(_level),
@@ -337,7 +380,7 @@ class _FolderRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (section.folder == null)
+              if (section.folder == null || ticked != null)
                 const SizedBox(width: _trailingWidth + _rightPad)
               else
                 MenuButton(
@@ -405,6 +448,7 @@ class _RecordingRow extends StatelessWidget {
     required this.work,
     required this.steps,
     required this.onSteps,
+    required this.ticked,
     required this.selected,
     required this.onTap,
     required this.onLongPress,
@@ -422,6 +466,11 @@ class _RecordingRow extends StatelessWidget {
   /// length and size, or null when there are none left.
   final RowProgress? steps;
   final VoidCallback onSteps;
+
+  /// Whether it is ticked, or null when not selecting.
+  final bool? ticked;
+
+  /// Whether the row is highlighted.
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
@@ -454,11 +503,21 @@ class _RecordingRow extends StatelessWidget {
             children: [
               SizedBox(
                 width: _iconBox,
-                child: Icon(
-                  recording.isVideo ? Symbols.videocam : Symbols.graphic_eq,
-                  size: 16,
-                  color: muted,
-                ),
+                child: switch (ticked) {
+                  final ticked? => Icon(
+                    ticked
+                        ? Symbols.check_circle
+                        : Symbols.radio_button_unchecked,
+                    fill: ticked ? 1 : 0,
+                    size: _iconBox,
+                    color: ticked ? scheme.primary : muted,
+                  ),
+                  null => Icon(
+                    recording.isVideo ? Symbols.videocam : Symbols.graphic_eq,
+                    size: 16,
+                    color: muted,
+                  ),
+                },
               ),
               const SizedBox(width: _nameGap),
               Expanded(

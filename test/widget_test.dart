@@ -177,6 +177,60 @@ void main() {
     expect(tester.getCenter(spinners.last).dy, closeTo(rows[1].dy, 1));
   });
 
+  testWidgets('selecting starts from the menu and taps tick recordings', (
+    tester,
+  ) async {
+    Set<String>? ticked;
+    final opened = <Recording>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) => Scaffold(
+            body: LibraryList(
+              sections: [
+                LibrarySection('calls', [
+                  _recording('calls/alpha.mp3'),
+                  _recording('calls/beta.mp3'),
+                ], folder: Directory('/library/calls')),
+              ],
+              selected: null,
+              expanded: {'calls'},
+              durationOf: (_) => null,
+              isBusy: (_) => false,
+              onSelect: opened.add,
+              onFolderAction: (_, _) {},
+              onRecordingAction: (_, _) {},
+              ticked: ticked,
+              onTick: (r) => setState(() {
+                final paths = ticked ??= {};
+                if (!paths.remove(r.relPath)) paths.add(r.relPath);
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byTooltip('Folder actions'), findsOneWidget);
+    await tester.longPress(find.text('alpha'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Select multiple'));
+    await tester.tap(find.text('Select multiple'));
+    await tester.pumpAndSettle();
+    expect(ticked, {'calls/alpha.mp3'});
+    expect(find.text('1 of 2 selected'), findsOneWidget);
+    expect(find.byTooltip('Folder actions'), findsNothing);
+
+    await tester.tap(find.text('beta'));
+    await tester.pump();
+    expect(find.text('2 of 2 selected'), findsOneWidget);
+    await tester.longPress(find.text('alpha'));
+    await tester.pumpAndSettle();
+    expect(ticked, {'calls/beta.mp3'});
+    expect(find.text('Select multiple'), findsNothing);
+    expect(opened, isEmpty);
+  });
+
   testWidgets('the library opens the open recording folder and reports taps', (
     tester,
   ) async {

@@ -151,6 +151,26 @@ void main() {
       ]);
     });
 
+    test('says it is finishing once every file is downloaded', () async {
+      downloader
+        ..lines = const ['[info] abc: Downloading 1 format(s): 137+140']
+        ..steps = const [0.5, 1, 0.1, 1]
+        ..lastLines = const [
+          '[Merger] Merging formats into "/data/x/video.mp4"',
+          'Deleting original file /data/x/video.f137.mp4 (pass -k to keep)',
+        ];
+      final job = importing('Clip');
+      final seen = <(String, double?)>[];
+      job.addListener(() => seen.add((job.status, job.progress)));
+      await job.run();
+
+      expect(job.state, JobState.done);
+      final statuses = [for (final (status, _) in seen) status];
+      expect(seen, contains(('Finishing', null)));
+      expect(statuses, isNot(contains(startsWith('Merging'))));
+      expect(statuses, isNot(contains(startsWith('Deleting'))));
+    });
+
     test('fails with what yt-dlp said and leaves nothing', () async {
       downloader.failure = const DownloadFailure('Unsupported URL');
       final job = importing('Clip');

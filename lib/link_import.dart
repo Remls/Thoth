@@ -232,7 +232,11 @@ class VideoImportJob extends LinkImportJob {
               }
             }
             if (downloaderStage(line) case final stage?) {
-              setStatus(stage, progress: progress);
+              if (part == null && last >= 1 && fileAt == files - 1) {
+                setStatus('Finishing');
+              } else {
+                setStatus(stage, progress: progress);
+              }
             }
           },
           onProgress: (value) {

@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import 'craig_icon.dart';
 import 'job.dart';
+import 'job_ring.dart';
 import 'library.dart';
 import 'srt.dart';
 import 'menu.dart';
@@ -24,6 +25,10 @@ typedef PendingImport = ({
   bool failed,
   Job? job,
 });
+
+/// Where the steps chosen at import have got to on a recording, whether
+/// one [failed], and the [job] of the step that is running.
+typedef RunningSteps = ({String Function() status, bool failed, Job? job});
 
 enum LibraryAction { search, import, importLink, newFolder, settings }
 
@@ -136,7 +141,7 @@ class LibraryList extends StatefulWidget {
 
   /// Where the steps chosen at import have got to on a recording, and
   /// whether one failed, or null when it has none left.
-  final ({String status, bool failed})? Function(Recording recording)? stepsOf;
+  final RunningSteps? Function(Recording recording)? stepsOf;
 
   /// Called to show a recording's steps.
   final ValueChanged<Recording>? onStepsTap;
@@ -404,7 +409,7 @@ class _RecordingRow extends StatelessWidget {
 
   /// Where the steps chosen at import have got to, shown in place of the
   /// length and size, or null when there are none left.
-  final ({String status, bool failed})? steps;
+  final RunningSteps? steps;
   final VoidCallback onSteps;
   final bool selected;
   final VoidCallback onTap;
@@ -463,22 +468,27 @@ class _RecordingRow extends StatelessWidget {
                           .merge(_level),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      steps?.status ??
-                          [
-                            if (duration != null) formatClock(duration!),
-                            formatBytes(recording.size),
-                          ].join('   '),
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: theme.textTheme.labelSmall
-                          ?.copyWith(
-                            color: steps?.failed ?? false
-                                ? scheme.error
-                                : muted,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          )
-                          .merge(_level),
+                    ListenableBuilder(
+                      listenable: Listenable.merge([?steps?.job]),
+                      builder: (context, _) => Text(
+                        steps?.status() ??
+                            [
+                              if (duration != null) formatClock(duration!),
+                              formatBytes(recording.size),
+                            ].join('   '),
+                        maxLines: 1,
+                        overflow: .ellipsis,
+                        style: theme.textTheme.labelSmall
+                            ?.copyWith(
+                              color: steps?.failed ?? false
+                                  ? scheme.error
+                                  : muted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            )
+                            .merge(_level),
+                      ),
                     ),
                   ],
                 ),
@@ -490,7 +500,7 @@ class _RecordingRow extends StatelessWidget {
                   onPressed: onSteps,
                   icon: steps.failed
                       ? Icon(Symbols.error, size: 18, color: scheme.error)
-                      : const _Spinner(),
+                      : JobRing(steps.job),
                 )
               else if (busy) ...[
                 const _Spinner(),
@@ -574,13 +584,7 @@ class _ImportRow extends StatelessWidget {
               if (import.failed)
                 Icon(Symbols.error, size: 18, color: scheme.error)
               else
-                SizedBox.square(
-                  dimension: 16,
-                  child: CircularProgressIndicator(
-                    value: job?.progress,
-                    strokeWidth: 2,
-                  ),
-                ),
+                JobRing(job, size: 16),
             ],
           ),
         ),

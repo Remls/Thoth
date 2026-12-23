@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'import_steps.dart';
 import 'job.dart';
+import 'job_ring.dart';
 import 'session.dart';
 import 'sheet.dart';
 
@@ -155,10 +156,7 @@ class _StepRow extends StatelessWidget {
       .failed => Icon(Symbols.error, color: scheme.error),
       .skipped => const Icon(Symbols.block),
       .waiting => const Icon(Symbols.radio_button_unchecked),
-      .running => const SizedBox.square(
-        dimension: 20,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      ),
+      .running => JobRing(running, size: 20),
     };
     if (running == null) {
       return SheetOption(

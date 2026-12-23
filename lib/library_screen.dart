@@ -528,15 +528,22 @@ class _LibraryScreenState extends State<LibraryScreen>
                     relPath: import.relPath,
                     name: import.name,
                   ),
-                  stepsOf: (r) => switch (_session.imports.of(r.relPath)) {
-                    final run? => (
-                      status: runStatus(
+                  stepsOf: (r) {
+                    final run = _session.imports.of(r.relPath);
+                    if (run == null) return null;
+                    final job = switch (run.runningAt) {
+                      final at? => _session.imports.jobOf(run, at),
+                      null => null,
+                    };
+                    return (
+                      status: () => runStatus(
                         run,
                         (code) => _session.languages.resolve(code).name,
+                        progress: job?.progress,
                       ),
                       failed: run.failedAt != null,
-                    ),
-                    null => null,
+                      job: job,
+                    );
                   },
                   onStepsTap: (r) => showImportSteps(
                     context,

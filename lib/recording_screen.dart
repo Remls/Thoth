@@ -11,6 +11,7 @@ import 'import_steps.dart';
 import 'import_steps_sheet.dart';
 import 'library_list.dart';
 import 'job.dart';
+import 'job_ring.dart';
 import 'job_panel.dart';
 import 'language_editor.dart';
 import 'languages.dart';
@@ -1142,10 +1143,10 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                       ),
                       icon: run.failedAt != null
                           ? const Icon(Symbols.error, size: 18)
-                          : const SizedBox.square(
-                              dimension: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
+                          : JobRing(switch (run.runningAt) {
+                              final at? => _session.imports.jobOf(run, at),
+                              null => null,
+                            }, size: 16),
                       label: Text(runPosition(run)),
                     ),
                   if (recording.isVideo && !_session.pictureUnavailable)

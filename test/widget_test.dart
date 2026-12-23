@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:thoth/job.dart';
 import 'package:thoth/library_list.dart';
 import 'package:thoth/library_screen.dart';
 import 'package:thoth/mini_player.dart';
@@ -34,7 +35,63 @@ Recording _recording(
   );
 }
 
+class _StubJob extends Job {
+  @override
+  Future<void> perform() async {}
+}
+
 void main() {
+  testWidgets('a row with a running step shows the step\'s progress', (
+    tester,
+  ) async {
+    final job = _StubJob();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LibraryList(
+            sections: [
+              LibrarySection('a', [_recording('a/talk.mp3')]),
+            ],
+            selected: null,
+            expanded: const {'a'},
+            durationOf: (_) => null,
+            isBusy: (_) => true,
+            onSelect: (_) {},
+            onFolderAction: (_, _) {},
+            onRecordingAction: (_, _) {},
+            stepsOf: (_) => (
+              status: () => switch (job.progress) {
+                final progress? => 'Step 2 of 4, ${(progress * 100).floor()}%',
+                null => 'Step 2 of 4',
+              },
+              failed: false,
+              job: job,
+            ),
+          ),
+        ),
+      ),
+    );
+    CircularProgressIndicator ring() => tester.widget(
+      find.descendant(
+        of: find.byTooltip('Steps'),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+    );
+
+    expect(find.text('Step 2 of 4'), findsOneWidget);
+    expect(ring().value, isNull);
+
+    job.setStatus('Uploading', progress: 0);
+    await tester.pump();
+    expect(find.text('Step 2 of 4, 0%'), findsOneWidget);
+    expect(ring().value, isNull);
+
+    job.setStatus('Uploading', progress: 0.4);
+    await tester.pump();
+    expect(find.text('Step 2 of 4, 40%'), findsOneWidget);
+    expect(ring().value, 0.4);
+  });
+
   testWidgets('a busy folder shows a spinner in place of its icon', (
     tester,
   ) async {

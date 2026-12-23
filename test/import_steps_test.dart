@@ -43,7 +43,7 @@ const _link = VideoLink('https://example.com/v', (
   duration: null,
   ext: 'mp4',
   site: null,
-  bytes: null,
+  formats: [],
   saved: null,
 ));
 

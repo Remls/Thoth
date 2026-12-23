@@ -4,16 +4,17 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import 'video_part.dart';
+import 'video_quality.dart';
 
 /// A video's details as the site gives them: its [title], [duration], the
-/// extension of the file a download makes, the [site]'s name, about how many
-/// [bytes] the download is, and the path of the file yt-dlp [saved] them in.
+/// extension of the file a download makes, the [site]'s name, the
+/// [formats] it has, and the path of the file yt-dlp [saved] them in.
 typedef VideoInfo = ({
   String? title,
   Duration? duration,
   String? ext,
   String? site,
-  int? bytes,
+  List<VideoFormat> formats,
   String? saved,
 });
 
@@ -38,7 +39,8 @@ abstract class VideoDownloader {
     void Function(String line)? onLine,
   });
 
-  /// Downloads the video at [url] into [dir], or only [part] of it,
+  /// Downloads the video at [url] into [dir] in [quality], which is not
+  /// automatic, or only [part] of it,
   /// reporting [onProgress] from 0 to 1 and passing the other lines yt-dlp
   /// prints to [onLine], and returns the file. With [saved], a file [info]
   /// made for [url], downloads from it without reading the link again.
@@ -48,6 +50,7 @@ abstract class VideoDownloader {
     Directory dir, {
     required String id,
     String? saved,
+    QualityChoice quality = .p480,
     VideoPart? part,
     void Function(double progress)? onProgress,
     void Function(String line)? onLine,
@@ -134,7 +137,13 @@ class AndroidVideoDownloader implements VideoDownloader {
     final Map info;
     _running++;
     try {
-      info = await _call<Map>('info', {'url': url, 'id': id}) ?? const {};
+      info =
+          await _call<Map>('info', {
+            'url': url,
+            'id': id,
+            'options': qualityOptions(.p480),
+          }) ??
+          const {};
     } finally {
       _running--;
       _lines.remove(id);
@@ -147,7 +156,10 @@ class AndroidVideoDownloader implements VideoDownloader {
           : null,
       ext: info['ext'] as String?,
       site: info['site'] as String?,
-      bytes: (info['bytes'] as num?)?.toInt(),
+      formats: [
+        for (final format in info['formats'] as List? ?? const [])
+          VideoFormat.fromMap(format as Map),
+      ],
       saved: info['saved'] as String?,
     );
   }
@@ -158,6 +170,7 @@ class AndroidVideoDownloader implements VideoDownloader {
     Directory dir, {
     required String id,
     String? saved,
+    QualityChoice quality = .p480,
     VideoPart? part,
     void Function(double progress)? onProgress,
     void Function(String line)? onLine,
@@ -172,6 +185,7 @@ class AndroidVideoDownloader implements VideoDownloader {
         'dir': dir.path,
         'id': id,
         'saved': saved,
+        'options': qualityOptions(quality),
         'section': part == null ? null : downloadSection(part),
       });
       return File(path!);

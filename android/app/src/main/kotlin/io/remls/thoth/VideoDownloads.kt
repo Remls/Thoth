@@ -44,7 +44,13 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
                 }
             }
             when (call.method) {
-                "info" -> run { info(call.argument<String>("url")!!, call.argument<String>("id")!!) }
+                "info" -> run {
+                    info(
+                        call.argument<String>("url")!!,
+                        call.argument<String>("id")!!,
+                        call.argument<List<String>>("options")!!,
+                    )
+                }
                 "download" -> run {
                     download(
                         call.argument<String>("url")!!,
@@ -52,6 +58,7 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
                         call.argument<String>("id")!!,
                         call.argument<String>("section"),
                         call.argument<String>("saved")?.let(::File)?.takeIf { it.exists() },
+                        call.argument<List<String>>("options")!!,
                     )
                 }
                 "cancel" -> {
@@ -93,26 +100,24 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
     // The details of the recording at [url], sending each line yt-dlp prints.
     // Leaves all yt-dlp read in the file "saved" names, and deletes those
     // from earlier calls once they are old.
-    private fun info(url: String, id: String): Map<String, Any?> {
+    private fun info(url: String, id: String, options: List<String>): Map<String, Any?> {
         ready()
         val old = System.currentTimeMillis() - SAVED_FOR
         context.cacheDir.listFiles { it -> it.name.startsWith(SAVED_PREFIX) && it.lastModified() < old }
             ?.forEach { it.delete() }
         val file = File(context.cacheDir, "$SAVED_PREFIX${System.nanoTime()}.json")
         try {
-            val request = choosing(YoutubeDLRequest(url))
+            val request = choosing(YoutubeDLRequest(url), options)
                 .addOption("--simulate")
                 .addCommands(listOf("--print-to-file", "%()j", file.absolutePath))
             YoutubeDL.execute(request, id) { _, _, line -> sendLine(id, line) }
             val info = JSONObject(file.readText())
             fun text(key: String) = info.optString(key).ifEmpty { null }
             fun number(key: String) = info.optDouble(key).takeUnless { it.isNaN() }
-            val bytes = number("filesize") ?: number("filesize_approx")
-                ?: number("tbr")?.let { kbps -> number("duration")?.let { kbps * 125 * it } }
             return mapOf(
                 "title" to (text("title") ?: text("fulltitle")),
                 "duration" to number("duration"),
-                "bytes" to bytes?.toLong(),
+                "formats" to formats(info),
                 "ext" to text("ext"),
                 "site" to text("extractor_key"),
                 "saved" to file.absolutePath,
@@ -123,11 +128,38 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
         }
     }
 
-    // One recording of at most 480p, H.264 and AAC where the site has them,
-    // in MP4 when picture and sound are merged.
-    private fun choosing(request: YoutubeDLRequest): YoutubeDLRequest = request
+    // The files the site has of the recording [info] describes, without
+    // those that are only pictures or are protected.
+    private fun formats(info: JSONObject): List<Map<String, Any?>> {
+        val all = info.optJSONArray("formats") ?: return emptyList()
+        val length = info.optDouble("duration")
+        return (0 until all.length()).map { all.getJSONObject(it) }.mapNotNull { format ->
+            fun text(key: String) = if (format.isNull(key)) null else format.optString(key)
+            fun number(key: String) = format.optDouble(key).takeUnless { it.isNaN() }
+            if (text("vcodec") == "none" && text("acodec") == "none") return@mapNotNull null
+            if (format.opt("has_drm") == true) return@mapNotNull null
+            val bytes = number("filesize") ?: number("filesize_approx")
+                ?: number("tbr")?.let { it * 125 * length }?.takeUnless { it.isNaN() }
+            mapOf(
+                "ext" to text("ext"),
+                "width" to number("width"),
+                "height" to number("height"),
+                "vcodec" to text("vcodec"),
+                "acodec" to text("acodec"),
+                "fps" to number("fps"),
+                "channels" to number("audio_channels"),
+                "language" to number("language_preference"),
+                "rank" to number("quality"),
+                "bytes" to bytes?.toLong(),
+            )
+        }
+    }
+
+    // One recording, picked by [options], in MP4 when picture and sound are
+    // merged.
+    private fun choosing(request: YoutubeDLRequest, options: List<String>): YoutubeDLRequest = request
         .addOption("--no-playlist")
-        .addOption("-S", "res:480,vcodec:h264,acodec:aac")
+        .addCommands(options)
         .addOption("--merge-output-format", "mp4")
         .apply { if (cookies.exists()) addOption("--cookies", cookies.absolutePath) }
 
@@ -199,10 +231,18 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
     // Downloads the recording at [url] into [dir] and returns its path. With
     // a [section], downloads only that part, as --download-sections takes it.
     // With [saved], a file [info] left, does not read the link again.
-    private fun download(url: String, dir: File, id: String, section: String?, saved: File?): String {
+    private fun download(
+        url: String,
+        dir: File,
+        id: String,
+        section: String?,
+        saved: File?,
+        options: List<String>,
+    ): String {
         ready()
         dir.mkdirs()
-        val request = choosing(if (saved == null) YoutubeDLRequest(url) else YoutubeDLRequest(emptyList<String>()))
+        val target = if (saved == null) YoutubeDLRequest(url) else YoutubeDLRequest(emptyList<String>())
+        val request = choosing(target, options)
             .apply { if (saved != null) addOption("--load-info-json", saved.absolutePath) }
             .addOption("--no-mtime")
             .addOption("--newline")

@@ -13,6 +13,7 @@ import 'recording_meta.dart';
 import 'srt.dart';
 import 'video_downloader.dart';
 import 'video_part.dart';
+import 'video_quality.dart';
 
 /// A link that can be imported.
 sealed class CheckedLink {
@@ -51,7 +52,12 @@ final class CraigCheckedLink extends CheckedLink {
 
 /// A video or sound on a site yt-dlp can download from.
 final class VideoLink extends CheckedLink {
-  const VideoLink(this.url, this.info, {this.part});
+  const VideoLink(
+    this.url,
+    this.info, {
+    this.part,
+    this.quality = defaultQuality,
+  });
 
   final String url;
   final VideoInfo info;
@@ -59,21 +65,19 @@ final class VideoLink extends CheckedLink {
   /// The part of the video to import, or null for all of it.
   final VideoPart? part;
 
-  /// About how many bytes [part] is, or null when the site does not say
-  /// how big or how long the video is.
-  int? get partBytes {
-    final part = this.part;
-    final bytes = info.bytes;
-    final length = info.duration;
-    if (part == null || bytes == null || length == null) return null;
-    return bytesOfPart(bytes, part, length);
-  }
+  final VideoQuality quality;
 
-  /// This link with [part] as the part to import.
-  VideoLink withPart(VideoPart? part) => VideoLink(url, info, part: part);
+  /// Whether the link has a picture to choose the quality of.
+  bool get hasPicture => info.formats.isEmpty
+      ? !audioExts.contains(ext)
+      : info.formats.any((format) => format.hasPicture);
 
   @override
   String get ext {
+    if (quality.choice == .sound) {
+      final sound = '.${pickVideo(info, .sound).soundExt ?? ''}';
+      return audioExts.contains(sound) ? sound : '.m4a';
+    }
     final ext = '.${info.ext ?? ''}'.toLowerCase();
     return audioExts.contains(ext) || videoExts.contains(ext) ? ext : '.mp4';
   }
@@ -97,12 +101,13 @@ final class VideoLink extends CheckedLink {
 
 /// A link whose details yt-dlp is still reading.
 final class ReadingLink extends CheckedLink {
-  const ReadingLink(this.read);
+  const ReadingLink(this.read, {this.quality = defaultQuality});
 
   final LinkRead read;
+  final VideoQuality quality;
 
   @override
-  String get ext => '.mp4';
+  String get ext => quality.choice == .sound ? '.m4a' : '.mp4';
 
   /// The site's address, in place of the title.
   @override
@@ -189,9 +194,9 @@ abstract class LinkImportJob extends Job {
 
 /// Downloads the video or sound at [url], or only [part] of it, with
 /// yt-dlp into [folder] as [outputStem], or as the next free name when
-/// that one is taken by the time the download ends. Downloads from [saved],
-/// the details yt-dlp saved of the link, and reads the link again when
-/// nothing can be downloaded from them. With [read], waits for the details
+/// that one is taken by the time the download ends. Downloads from the
+/// details yt-dlp saved with [info], and reads the link again when nothing
+/// can be downloaded from them. With [read], waits for the details
 /// it reads first, and names the recording after them unless it is [named].
 class VideoImportJob extends LinkImportJob {
   VideoImportJob({
@@ -200,11 +205,11 @@ class VideoImportJob extends LinkImportJob {
     required super.folder,
     required super.outputStem,
     required this.downloader,
-    this.saved,
+    this.info,
     this.read,
     this.named = true,
     this.part,
-    this.partBytes,
+    this.quality = defaultQuality,
     this.sizeEvery = const Duration(seconds: 1),
   }) {
     onCancel = () {
@@ -214,15 +219,14 @@ class VideoImportJob extends LinkImportJob {
   }
 
   final String url;
-  final String? saved;
+  final VideoInfo? info;
   final LinkRead? read;
 
   /// Whether the user gave the recording its name.
   final bool named;
   final VideoPart? part;
 
-  /// About how many bytes [part] is, when known.
-  final int? partBytes;
+  final VideoQuality quality;
 
   /// How much of a part is downloaded so far, as text, once any is.
   String? downloaded;
@@ -254,13 +258,17 @@ class VideoImportJob extends LinkImportJob {
   @override
   Future<void> perform() async {
     final stem = checkedStem();
-    var saved = this.saved;
+    var info = this.info;
     if (read case final read?) {
-      final info = await _detailsFrom(read);
+      info = await _detailsFrom(read);
       if (isCancelled) throw const JobFailure('cancelled');
-      saved = info.saved;
       if (!named) title = videoRecordingName(info.title);
     }
+    final saved = info?.saved;
+    final settled = settleQuality(quality, info, part);
+    final partBytes = info == null
+        ? null
+        : pickVideo(info, settled, part).bytes;
     final dir = Directory(p.join(folder.path, '.$stem.download.tmp'));
     var files = 1;
     var fileAt = 0;
@@ -287,6 +295,7 @@ class VideoImportJob extends LinkImportJob {
           dir,
           id: _id,
           saved: saved,
+          quality: settled,
           part: part,
           onLine: (line) {
             if (part == null) {

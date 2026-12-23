@@ -13,12 +13,15 @@ import 'languages.dart';
 import 'library_actions.dart';
 import 'link_field.dart';
 import 'link_import.dart';
+import 'quality_sheet.dart';
 import 'session.dart';
 import 'settings_group.dart';
 import 'sheet.dart';
 import 'srt.dart';
 import 'text_generator.dart';
+import 'video_downloader.dart';
 import 'video_part.dart';
+import 'video_quality.dart';
 
 /// Where an import goes and what runs on it afterwards, with the link to
 /// import and the name typed for it, if any, when the sheet asked for a
@@ -31,8 +34,8 @@ typedef ImportChoice = ({
 });
 
 /// The import sheet's saved settings: the name of the folder, or null for
-/// no folder, and the plan.
-typedef SavedImport = ({String? folder, ImportPlan plan});
+/// no folder, the plan, and the quality of downloads.
+typedef SavedImport = ({String? folder, ImportPlan plan, VideoQuality quality});
 
 /// The settings saved as [json], or null when none are or they cannot be
 /// read.
@@ -44,16 +47,25 @@ SavedImport? readSavedImport(String? json) {
     final plan = ImportPlan.fromJson(map['plan']);
     if (plan == null) return null;
     final folder = map['folder'];
-    return (folder: folder is String ? folder : null, plan: plan);
+    return (
+      folder: folder is String ? folder : null,
+      plan: plan,
+      quality: readQuality(map['quality']),
+    );
   } on FormatException {
     return null;
   }
 }
 
-/// [folder] and [plan] as saved settings.
-String savedImportJson(Directory? folder, ImportPlan plan) => jsonEncode({
+/// [folder], [plan] and [quality] as saved settings.
+String savedImportJson(
+  Directory? folder,
+  ImportPlan plan, [
+  VideoQuality quality = defaultQuality,
+]) => jsonEncode({
   'folder': folder == null ? null : p.basename(folder.path),
   'plan': plan.toJson(),
+  'quality': qualityJson(quality),
 });
 
 /// What the import sheet's button says for [plan].
@@ -123,6 +135,7 @@ class _ImportSheetState extends State<_ImportSheet> {
     null => _defaults,
   };
   late Directory? _folder = _savedFolder(_saved?.folder);
+  late VideoQuality _quality = _saved?.quality ?? defaultQuality;
   late bool _save = _saved != null;
 
   /// The link to import, once it can be.
@@ -132,9 +145,19 @@ class _ImportSheetState extends State<_ImportSheet> {
   VideoPart? _part;
 
   /// The length of the linked video, when the link is one and says so.
-  Duration? get _videoLength => switch (_link) {
-    VideoLink(:final info) => info.duration,
+  Duration? get _videoLength => _info?.duration;
+
+  /// The details of the linked video, once they are read.
+  VideoInfo? get _info => switch (_link) {
+    VideoLink(:final info) => info,
     _ => null,
+  };
+
+  /// Whether the link has a quality to choose, or may have.
+  bool get _asksQuality => switch (_link) {
+    VideoLink(:final hasPicture) => hasPicture,
+    ReadingLink() => true,
+    _ => false,
   };
   final _name = TextEditingController();
   bool _nameEdited = false;
@@ -205,17 +228,19 @@ class _ImportSheetState extends State<_ImportSheet> {
     );
   }
 
-  bool get _atDefaults => _folder == null && _plan == _defaults;
+  bool get _atDefaults =>
+      _folder == null && _plan == _defaults && _quality == defaultQuality;
 
   void _reset() => setState(() {
     _plan = _defaults;
     _folder = null;
+    _quality = defaultQuality;
     _suggestName();
   });
 
   void _remember() => unawaited(
     _session.settings.setImportSettings(
-      _save && !_atDefaults ? savedImportJson(_folder, _plan) : null,
+      _save && !_atDefaults ? savedImportJson(_folder, _plan, _quality) : null,
     ),
   );
 
@@ -391,6 +416,14 @@ class _ImportSheetState extends State<_ImportSheet> {
     setState(() => _part = choice.part);
   }
 
+  Future<void> _pickQuality() => pickQuality(
+    context,
+    quality: _quality,
+    info: _info,
+    part: _part,
+    onChanged: (quality) => setState(() => _quality = quality),
+  );
+
   String _names(List<String> codes) =>
       codes.isEmpty ? 'None' : codes.map(_langName).join(', ');
 
@@ -401,7 +434,13 @@ class _ImportSheetState extends State<_ImportSheet> {
       folder: _folder,
       plan: _plan,
       link: switch (_link) {
-        final VideoLink video => video.withPart(_part),
+        VideoLink(:final url, :final info) => VideoLink(
+          url,
+          info,
+          part: _part,
+          quality: _quality,
+        ),
+        ReadingLink(:final read) => ReadingLink(read, quality: _quality),
         final other => other,
       },
       name: _name.text.trim(),
@@ -475,7 +514,15 @@ class _ImportSheetState extends State<_ImportSheet> {
                         floatingLabelBehavior: _link == null ? null : .always,
                         errorText: _nameProblem,
                         border: const OutlineInputBorder(),
-                        suffixText: _link is ReadingLink ? null : _link?.ext,
+                        suffixText: switch (_link) {
+                          VideoLink(:final url, :final info) => VideoLink(
+                            url,
+                            info,
+                            quality: _quality,
+                          ).ext,
+                          ReadingLink() => null,
+                          final link => link?.ext,
+                        },
                         suffixStyle: theme.textTheme.bodyLarge?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -486,6 +533,13 @@ class _ImportSheetState extends State<_ImportSheet> {
                   ),
                 ],
                 SettingsGroup([
+                  if (_asksQuality)
+                    _Row(
+                      icon: Symbols.high_quality,
+                      title: 'Quality',
+                      value: qualityLabel(_quality, _info, _part),
+                      onTap: _pickQuality,
+                    ),
                   if (_videoLength case final length?)
                     _Row(
                       icon: Symbols.content_cut,

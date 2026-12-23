@@ -11,6 +11,7 @@ import 'package:thoth/library.dart';
 import 'package:thoth/link_import.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings.dart';
+import 'package:thoth/video_quality.dart';
 
 import 'fake_media_tools.dart';
 import 'fake_playback.dart';
@@ -33,6 +34,9 @@ void main() {
     final saved = readSavedImport(savedImportJson(Directory('/l/set'), plan))!;
     expect(saved.folder, 'set');
     expect(saved.plan, plan);
+    expect(saved.quality, defaultQuality);
+    const sound = (choice: QualityChoice.sound, limitMb: 50);
+    expect(readSavedImport(savedImportJson(null, plan, sound))!.quality, sound);
     expect(readSavedImport(savedImportJson(null, plan))!.folder, isNull);
     for (final junk in [null, 'not json', '[]', '{"plan": 3}']) {
       expect(readSavedImport(junk), isNull, reason: junk);
@@ -118,11 +122,31 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('From the video'), findsOneWidget);
 
+      await tester.tap(find.text('Quality'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Limit for automatic'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('200 MB'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        find.text('1080p when it is under 200 MB, else 480p'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Sound only'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
       await tester.tap(find.text('Import only'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(choice?.name, '');
-      expect(choice?.link, isA<ReadingLink>());
+      expect((choice?.link as ReadingLink).quality, (
+        choice: QualityChoice.sound,
+        limitMb: 200,
+      ));
       expect(downloader.calls, ['info https://example.com/v']);
       downloader.hold!.complete();
       await tester.pumpAndSettle();

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:thoth/video_downloader.dart';
 import 'package:thoth/video_part.dart';
+import 'package:thoth/video_quality.dart';
 
 /// A [VideoDownloader] that prints [lines], then writes a small file in
 /// place of a download, or fails with [failure]. A check or a download waits
@@ -15,7 +16,7 @@ class FakeVideoDownloader implements VideoDownloader {
       duration: const Duration(seconds: 42),
       ext: 'mp4',
       site: 'Example',
-      bytes: null,
+      formats: const [],
       saved: null,
     ),
     this.failure,
@@ -36,6 +37,9 @@ class FakeVideoDownloader implements VideoDownloader {
   /// The version [update] installs, or null when [installed] is the latest.
   String? latest;
   final calls = <String>[];
+
+  /// The quality of each download.
+  final qualities = <QualityChoice>[];
 
   /// Whether a download from saved details fails, after reporting the
   /// progress in [stalled].
@@ -70,6 +74,7 @@ class FakeVideoDownloader implements VideoDownloader {
     Directory dir, {
     required String id,
     String? saved,
+    QualityChoice quality = .p480,
     VideoPart? part,
     void Function(double progress)? onProgress,
     void Function(String line)? onLine,
@@ -77,6 +82,7 @@ class FakeVideoDownloader implements VideoDownloader {
     calls.add(
       part == null ? 'download $url' : 'download $url ${downloadSection(part)}',
     );
+    qualities.add(quality);
     if (saved != null) calls.add('from $saved');
     if (saved != null && savedStale) {
       stalled.forEach(onProgress ?? (_) {});

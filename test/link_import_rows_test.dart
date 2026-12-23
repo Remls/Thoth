@@ -177,7 +177,7 @@ void main() {
         duration: null,
         ext: 'mp4',
         site: null,
-        bytes: null,
+        formats: [],
         saved: null,
       )),
       calls,

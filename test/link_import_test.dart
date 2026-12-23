@@ -9,6 +9,7 @@ import 'package:thoth/recording_meta.dart';
 import 'package:thoth/link_import.dart';
 import 'package:thoth/link_read.dart';
 import 'package:thoth/video_downloader.dart';
+import 'package:thoth/video_quality.dart';
 
 import 'fake_video_downloader.dart';
 
@@ -18,9 +19,22 @@ VideoLink _video({String? title, String? ext, String? site, int? seconds}) =>
       duration: seconds == null ? null : Duration(seconds: seconds),
       ext: ext,
       site: site,
-      bytes: null,
+      formats: const [],
       saved: null,
     ));
+
+VideoInfo _details({
+  String? saved,
+  int? seconds,
+  List<VideoFormat> formats = const [],
+}) => (
+  title: 'Clip',
+  duration: seconds == null ? null : Duration(seconds: seconds),
+  ext: 'mp4',
+  site: null,
+  formats: formats,
+  saved: saved,
+);
 
 void main() {
   late Directory root;
@@ -67,18 +81,13 @@ void main() {
     expect(_video(ext: 'm4a').ext, '.m4a');
     expect(_video(ext: 'mhtml').ext, '.mp4');
     expect(_video(title: 'A: b').suggestedName, 'A b');
-    final sized = VideoLink('https://example.com/v', (
-      title: null,
-      duration: const Duration(minutes: 10),
-      ext: 'mp4',
-      site: null,
-      bytes: 6000,
-      saved: null,
-    ));
-    expect(sized.partBytes, isNull);
     expect(
-      sized.withPart((start: const Duration(minutes: 1), end: null)).partBytes,
-      5400,
+      VideoLink(
+        'https://example.com/v',
+        _details(),
+        quality: (choice: QualityChoice.sound, limitMb: 100),
+      ).ext,
+      '.m4a',
     );
   });
 
@@ -86,10 +95,15 @@ void main() {
     late FakeVideoDownloader downloader;
     late Directory folder;
 
-    VideoImportJob importing(String stem, {String? saved}) => VideoImportJob(
+    VideoImportJob importing(
+      String stem, {
+      String? saved,
+      VideoQuality quality = defaultQuality,
+    }) => VideoImportJob(
       library: library,
       url: 'https://example.com/v',
-      saved: saved,
+      info: saved == null ? null : _details(saved: saved),
+      quality: quality,
       folder: folder,
       outputStem: stem,
       downloader: downloader,
@@ -291,6 +305,31 @@ void main() {
       });
     });
 
+    test('downloads the quality chosen', () async {
+      await importing('a').run();
+      await importing('b', quality: (choice: .highest, limitMb: 100)).run();
+      expect(downloader.qualities, [QualityChoice.p480, QualityChoice.highest]);
+    });
+
+    test('settles the automatic quality once the link is read', () async {
+      downloader.details = _details(
+        formats: const [
+          VideoFormat(lines: 480, bytes: 1000),
+          VideoFormat(lines: 1080, bytes: 3000),
+        ],
+      );
+      final job = VideoImportJob(
+        library: library,
+        url: 'https://example.com/v',
+        read: LinkRead(downloader, 'https://example.com/v'),
+        folder: folder,
+        outputStem: 'Clip',
+        downloader: downloader,
+      );
+      await job.run();
+      expect(downloader.qualities, [QualityChoice.p1080]);
+    });
+
     test('refuses a name in use', () async {
       folder.createSync();
       File(p.join(folder.path, 'Clip.mp3')).writeAsStringSync('x');
@@ -338,7 +377,10 @@ void main() {
         outputStem: 'Clip',
         downloader: downloader,
         part: (start: null, end: const Duration(seconds: 20)),
-        partBytes: 2048,
+        info: _details(
+          seconds: 40,
+          formats: const [VideoFormat(lines: 480, bytes: 4096)],
+        ),
         sizeEvery: const Duration(milliseconds: 5),
       );
       final done = job.run();
@@ -363,7 +405,7 @@ void main() {
         duration: null,
         ext: 'mhtml',
         site: null,
-        bytes: null,
+        formats: const [],
         saved: null,
       );
       final job = importing('Clip');

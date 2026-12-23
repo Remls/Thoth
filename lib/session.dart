@@ -934,22 +934,23 @@ class Session extends ChangeNotifier {
         media: media.fresh(),
         clientFactory: httpClient,
       ),
-      ReadingLink(:final read) => VideoImportJob(
+      ReadingLink(:final read, :final quality) => VideoImportJob(
         library: library,
         url: read.url,
         read: read,
+        quality: quality,
         named: run.named,
         folder: folder,
         outputStem: stem,
         downloader: downloader,
       ),
-      VideoLink(:final url, :final info, :final part, :final partBytes) =>
+      VideoLink(:final url, :final info, :final part, :final quality) =>
         VideoImportJob(
           library: library,
           url: url,
-          saved: info.saved,
+          info: info,
           part: part,
-          partBytes: partBytes,
+          quality: quality,
           folder: folder,
           outputStem: stem,
           downloader: downloader,

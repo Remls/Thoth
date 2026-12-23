@@ -217,24 +217,24 @@ void main() {
     expect(keeper.announced, ('Clip, 0:00', 'Clip.mp4'));
   });
 
-  test('linkImportProblem refuses a name in use or being imported', () async {
+  test('newNameProblem refuses a name in use or being imported', () async {
     final answer = Completer<http.Response>();
     final s = await session(answer.future);
     final calls = Directory(p.join(root.path, 'calls'))..createSync();
     File(p.join(calls.path, 'old.mp3')).writeAsStringSync('x');
 
-    expect(s.linkImportProblem(calls, 'new'), isNull);
-    expect(s.linkImportProblem(calls, '.new'), isNotNull);
+    expect(s.newNameProblem(calls, 'new'), isNull);
+    expect(s.newNameProblem(calls, '.new'), isNotNull);
     expect(
-      s.linkImportProblem(calls, 'old'),
+      s.newNameProblem(calls, 'old'),
       'A recording with that name already exists here',
     );
 
     s.startLinkImport(craig, calls, 'new');
     await pumpEventQueue();
     const taken = 'A recording with that name is already being imported here';
-    expect(s.linkImportProblem(calls, ' new '), taken);
-    expect(s.linkImportProblem(root, 'new'), isNull);
+    expect(s.newNameProblem(calls, ' new '), taken);
+    expect(s.newNameProblem(root, 'new'), isNull);
 
     expect(s.freeLinkImportName(calls, 'fresh'), 'fresh');
     expect(s.freeLinkImportName(calls, 'old'), 'old (2)');
@@ -245,9 +245,9 @@ void main() {
 
     answer.complete(http.Response('', 500));
     await pumpEventQueue();
-    expect(s.linkImportProblem(calls, 'new'), taken);
+    expect(s.newNameProblem(calls, 'new'), taken);
 
     s.imports.stop(s.imports.downloading.single);
-    expect(s.linkImportProblem(calls, 'new'), isNull);
+    expect(s.newNameProblem(calls, 'new'), isNull);
   });
 }

@@ -29,8 +29,8 @@ typedef TrimLines = ({String name, List<Cue> lines, Language language});
 /// and last line in one of [tracks], starting with [initialTrack]. Pops
 /// with the [TrimRange] picked. [player] plays the range, after loading
 /// [file] into it when [loadPlayer]. The app bar shows [title], and [done]
-/// on the button that pops, with a button for the whole recording when
-/// [canPickWhole].
+/// on the button that pops or, when given, calls [onDone] instead, with a
+/// button for the whole recording when [canPickWhole].
 class TrimScreen extends StatefulWidget {
   const TrimScreen({
     super.key,
@@ -45,6 +45,7 @@ class TrimScreen extends StatefulWidget {
     this.title = 'Trim',
     this.done = 'Done',
     this.canPickWhole = true,
+    this.onDone,
   });
 
   final File file;
@@ -61,6 +62,7 @@ class TrimScreen extends StatefulWidget {
   final String title;
   final String done;
   final bool canPickWhole;
+  final void Function(BuildContext context, TrimRange range)? onDone;
 
   @override
   State<TrimScreen> createState() => _TrimScreenState();
@@ -322,10 +324,33 @@ class _TrimScreenState extends State<TrimScreen> {
     });
   }
 
+  /// Whether the picked range is being handed over.
+  bool _finishing = false;
+
+  /// Applies a time still being typed, then hands over the range, unless a
+  /// typed time is wrong.
+  void _finish() {
+    _finishing = true;
+    _startFocus.unfocus();
+    _endFocus.unfocus();
+    FocusManager.instance.applyFocusChangesIfNeeded();
+    _finishing = false;
+    if (_startError != null || _endError != null) return;
+    _replay?.cancel();
+    if (_stopAt != null) unawaited(_stop());
+    final onDone = widget.onDone;
+    if (onDone == null) {
+      Navigator.pop(context, _range);
+    } else {
+      onDone(context, _range);
+    }
+  }
+
   /// Plays what [moved] changed once edits stop for a moment, or at once
   /// when not [settle].
   void _replayAfter(_Moved moved, {bool settle = false}) {
     _replay?.cancel();
+    if (_finishing) return;
     void play() => switch (moved) {
       _Moved.start => _preview(_range.start),
       _Moved.end => _preview(_range.end),
@@ -521,10 +546,7 @@ class _TrimScreenState extends State<TrimScreen> {
               onPressed: _range.isWhole ? null : _reset,
               icon: const Icon(Symbols.restart_alt),
             ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, _range),
-            child: Text(widget.done),
-          ),
+          TextButton(onPressed: _finish, child: Text(widget.done)),
           const SizedBox(width: 8),
         ],
       ),

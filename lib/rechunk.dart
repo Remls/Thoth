@@ -189,6 +189,28 @@ String _listed(List<String> items) => items.length < 2
     ? items.join()
     : '${items.take(items.length - 1).join(', ')} and ${items.last}';
 
+/// What [carry] brings along, with [notes] of its notes, as the start of a
+/// sentence, or null when it brings nothing. [languageName] gives a
+/// language's name from its code.
+({String text, bool plural})? carriedPhrase(
+  SplitCarry carry, {
+  required int notes,
+  required String Function(String code) languageName,
+}) {
+  final carried = [
+    if (carry.transcript != null) 'the transcript',
+    if (carry.translations.isNotEmpty)
+      translationsPhrase(carry.translations.keys.toList(), languageName),
+    if (notes > 0) 'your $notes ${notes == 1 ? 'note' : 'notes'}',
+  ];
+  if (carried.isEmpty) return null;
+  final text = _listed(carried);
+  return (
+    text: '${text[0].toUpperCase()}${text.substring(1)}',
+    plural: carried.length > 1 || text.endsWith('notes'),
+  );
+}
+
 /// A plain account of what splitting will do, one statement per entry.
 /// [members] are the family's recordings with their lengths in seconds.
 /// [languageName] gives a language's name from its code.
@@ -225,21 +247,16 @@ List<String> describeSplit(
       '${formatClock(last)}.',
     );
   }
-  final notes = carry.notes.length;
-  final carried = [
-    if (carry.transcript != null) 'the transcript',
-    if (carry.translations.isNotEmpty)
-      translationsPhrase(carry.translations.keys.toList(), languageName),
-    if (notes > 0) 'your $notes ${notes == 1 ? 'note' : 'notes'}',
-  ];
-  if (carried.isNotEmpty) {
-    final text = _listed(carried);
-    final plural = carried.length > 1 || text.endsWith('notes');
+  final carried = carriedPhrase(
+    carry,
+    notes: carry.notes.length,
+    languageName: languageName,
+  );
+  if (carried != null) {
     lines.add(
-      '${text[0].toUpperCase()}${text.substring(1)} '
-      '${plural ? 'are' : 'is'} cut at the same points and kept with the '
-      'chunks. A line that runs across a cut stays in the chunk where it '
-      'starts.',
+      '${carried.text} ${carried.plural ? 'are' : 'is'} cut at the same points '
+      'and kept with the chunks. A line that runs across a cut stays in the '
+      'chunk where it starts.',
     );
   }
   for (final MapEntry(key: lang, value: missing)
@@ -356,7 +373,15 @@ class RechunkJob extends Job {
       pieces.clear();
       for (final (i, chunk) in chunks.indexed) {
         final end = i < count - 1 ? start(i + 1) : null;
-        _writeSidecars(chunk, carry, start(i), end, pictures);
+        writeCarried(
+          library,
+          chunk,
+          carry,
+          start: start(i),
+          end: end,
+          pictures: pictures,
+          cut: (cues) => cuesBetween(cues, start(i), end),
+        );
         markImported(library, chunk, at: importedAt, from: importedFrom);
       }
     } finally {
@@ -366,59 +391,60 @@ class RechunkJob extends Job {
       if (pictures.existsSync()) pictures.deleteSync(recursive: true);
     }
   }
+}
 
-  /// Writes the part of [carry] between [start] and [end] seconds next to
-  /// [chunk].
-  void _writeSidecars(
-    File chunk,
-    SplitCarry carry,
-    double start,
-    double? end,
-    Directory pictures,
-  ) {
-    void write(Sidecar key, String content) {
-      library.sidecarFile(chunk, key)
-        ..parent.createSync(recursive: true)
-        ..writeAsStringSync(content);
-    }
+/// Writes the part of [carry] between [start] and [end] seconds next to
+/// [recording], with its lines cut by [cut] and its note images taken from
+/// [pictures]. A null [end] runs to the end.
+void writeCarried(
+  Library library,
+  File recording,
+  SplitCarry carry, {
+  required double start,
+  required double? end,
+  required Directory pictures,
+  required List<Cue> Function(List<Cue> cues) cut,
+}) {
+  void writeTo(File file, List<Cue> cues) => file
+    ..parent.createSync(recursive: true)
+    ..writeAsStringSync(formatSrt(cues));
 
-    final transcript = cuesBetween(carry.transcript ?? const [], start, end);
-    if (transcript.isNotEmpty) {
-      final srt = formatSrt(transcript);
-      write(Sidecar.transcriptSrt, srt);
-      write(Sidecar.transcriptTxt, srtToPlaintext(srt));
-    }
-    for (final MapEntry(key: lang, value: cues) in carry.translations.entries) {
-      final translation = cuesBetween(cues, start, end);
-      if (translation.isNotEmpty) {
-        library
-            .translationFile(chunk, lang)
-            .writeAsStringSync(formatSrt(translation));
-      }
-    }
-    for (final MapEntry(key: lang, value: cues)
-        in carry.translationFurigana.entries) {
-      final readings = cuesBetween(cues, start, end);
-      if (readings.isNotEmpty) {
-        library
-            .translationFuriganaFile(chunk, lang)
-            .writeAsStringSync(formatSrt(readings));
-      }
-    }
-    final furigana = cuesBetween(carry.furigana ?? const [], start, end);
-    if (furigana.isNotEmpty) write(Sidecar.furigana, formatSrt(furigana));
-    final notes = notesBetween(carry.notes, start, end);
-    updateMeta(
-      library,
-      chunk,
-      (m) => m.copyWith(
-        lang: transcript.isEmpty ? null : carry.lang,
-        context: carry.context,
-        speakerNames: transcript.isEmpty ? null : carry.names,
-        notes: notes,
-        tracks: tracksBetween(carry.tracks, start, end),
-      ),
-    );
-    claimNoteImages(library, chunk, notes, pictures);
+  final transcript = cut(carry.transcript ?? const []);
+  if (transcript.isNotEmpty) {
+    final srt = library.sidecarFile(recording, Sidecar.transcriptSrt);
+    writeTo(srt, transcript);
+    library
+        .sidecarFile(recording, Sidecar.transcriptTxt)
+        .writeAsStringSync(srtToPlaintext(formatSrt(transcript)));
   }
+  for (final MapEntry(key: lang, value: cues) in carry.translations.entries) {
+    final translation = cut(cues);
+    if (translation.isNotEmpty) {
+      writeTo(library.translationFile(recording, lang), translation);
+    }
+  }
+  for (final MapEntry(key: lang, value: cues)
+      in carry.translationFurigana.entries) {
+    final readings = cut(cues);
+    if (readings.isNotEmpty) {
+      writeTo(library.translationFuriganaFile(recording, lang), readings);
+    }
+  }
+  final furigana = cut(carry.furigana ?? const []);
+  if (furigana.isNotEmpty) {
+    writeTo(library.sidecarFile(recording, Sidecar.furigana), furigana);
+  }
+  final notes = notesBetween(carry.notes, start, end);
+  updateMeta(
+    library,
+    recording,
+    (m) => m.copyWith(
+      lang: transcript.isEmpty ? null : carry.lang,
+      context: carry.context,
+      speakerNames: transcript.isEmpty ? null : carry.names,
+      notes: notes,
+      tracks: tracksBetween(carry.tracks, start, end),
+    ),
+  );
+  claimNoteImages(library, recording, notes, pictures);
 }

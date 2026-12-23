@@ -92,6 +92,22 @@ List<SubtitleTrack> subtitleTracks(
     SubtitleTrack.translation(lang),
 ];
 
+/// The language [track] of [recording] is in.
+Language trackLanguage(
+  SubtitleTrack track,
+  Recording recording,
+  LanguageList languages,
+) => languages.resolve(track.lang ?? recording.lang);
+
+/// [track] of [recording] by name, with its language.
+String trackName(
+  SubtitleTrack track,
+  Recording recording,
+  LanguageList languages,
+) =>
+    '${track.isTranscript ? 'Transcript' : 'Translation'} '
+    '(${trackLanguage(track, recording, languages).name})';
+
 /// [wanted] when it is one of [tracks], else the first of them.
 SubtitleTrack? startingTrack(
   List<SubtitleTrack> tracks,

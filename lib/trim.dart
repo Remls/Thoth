@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 
 import 'media_tools.dart';
 import 'srt.dart';
@@ -89,6 +90,11 @@ int snapToLines(int ms, List<Cue> cues, {int within = 300}) {
   }
   return best;
 }
+
+/// The extension of a part cut from [recording]: MP4 with a [picture], else
+/// its own.
+String trimmedExtension(File recording, {required bool picture}) =>
+    picture ? '.mp4' : p.extension(recording.path);
 
 enum LineCover { outside, partly, inside }
 

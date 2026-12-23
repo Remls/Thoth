@@ -34,7 +34,16 @@ enum LibraryAction { search, import, importLink, newFolder, settings }
 
 enum FolderAction { summary, combine, shareZip, rename, trash }
 
-enum RecordingAction { share, openLink, split, combine, rename, move, trash }
+enum RecordingAction {
+  share,
+  openLink,
+  trim,
+  split,
+  combine,
+  rename,
+  move,
+  trash,
+}
 
 /// The actions on [recording], in menu order, with the groups they fall in.
 List<List<(RecordingAction, IconData, String)>> recordingActionsFor(
@@ -55,6 +64,7 @@ const _recordingActionGroups = [
     (RecordingAction.openLink, Symbols.open_in_new, 'Open link'),
   ],
   [
+    (RecordingAction.trim, Symbols.content_cut, 'Trim'),
     (RecordingAction.split, Symbols.call_split, 'Split into chunks'),
     (RecordingAction.combine, Symbols.merge, 'Combine with others'),
   ],

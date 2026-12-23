@@ -104,6 +104,24 @@ void main() {
     expect(find.text('0:18.7'), findsOneWidget);
   });
 
+  testWidgets('Done applies a time still being typed', (tester) async {
+    final (player, popped) = await open(tester);
+    await tester.enterText(find.widgetWithText(TextField, 'Start'), '05300');
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(popped.single, TrimRange(5300, 24000, 24000));
+    expect(player.playing, isFalse);
+  });
+
+  testWidgets('Done waits for a wrong time to be fixed', (tester) async {
+    final (_, popped) = await open(tester);
+    await tester.enterText(find.widgetWithText(TextField, 'End'), '175000');
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Seconds over 59'), findsOneWidget);
+    expect(popped, isEmpty);
+  });
+
   testWidgets('a time with seconds over 59 is not applied', (tester) async {
     await open(tester);
     await tester.enterText(find.widgetWithText(TextField, 'End'), '175000');

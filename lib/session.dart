@@ -34,6 +34,7 @@ import 'text_generator.dart';
 import 'text_jobs.dart';
 import 'transcript_edits.dart';
 import 'trim.dart';
+import 'trim_job.dart';
 import 'transcription_job.dart';
 import 'video_downloader.dart';
 
@@ -51,6 +52,7 @@ enum JobKind {
   folderHierarchical,
   rechunk,
   combine,
+  trim,
   video,
   linkImport,
   speakerNames,
@@ -842,6 +844,20 @@ class Session extends ChangeNotifier {
     return job;
   }
 
+  /// Starts saving [range] of [recording] as a new recording named
+  /// [outputStem].
+  TrimJob startTrim(Recording recording, TrimRange range, String outputStem) {
+    final job = TrimJob(
+      library: library,
+      recording: recording,
+      range: range,
+      outputStem: outputStem,
+      media: media.fresh(),
+    );
+    _start(JobKind.trim, recording.relPath, job);
+    return job;
+  }
+
   /// Starts joining [parts] into one recording named [outputStem].
   CombineJob startCombine(
     List<CombinePart> parts,
@@ -861,9 +877,9 @@ class Session extends ChangeNotifier {
     return job;
   }
 
-  /// Why a recording from a link cannot be imported into [folder] as
-  /// [stem], or null when it can.
-  String? linkImportProblem(Directory folder, String stem) {
+  /// Why a new recording cannot go into [folder] as [stem], or null when it
+  /// can.
+  String? newNameProblem(Directory folder, String stem) {
     final String name;
     try {
       name = library.checkName(stem);
@@ -893,10 +909,10 @@ class Session extends ChangeNotifier {
     } on LibraryException {
       return stem;
     }
-    if (linkImportProblem(folder, stem) == null) return stem;
+    if (newNameProblem(folder, stem) == null) return stem;
     for (var n = 2; ; n++) {
       final candidate = '$stem ($n)';
-      if (linkImportProblem(folder, candidate) == null) return candidate;
+      if (newNameProblem(folder, candidate) == null) return candidate;
     }
   }
 

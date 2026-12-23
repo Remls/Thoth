@@ -34,7 +34,7 @@ Future<LinkImportJob?> importLink(
   final name = named
       ? choice.name
       : session.freeLinkImportName(folder, link.suggestedName);
-  final problem = session.linkImportProblem(folder, name);
+  final problem = session.newNameProblem(folder, name);
   if (problem != null) {
     if (link case ReadingLink(:final read)) read.cancel();
     showNotice(problem);

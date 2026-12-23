@@ -11,6 +11,7 @@ import 'library_actions.dart' as actions;
 import 'library_list.dart';
 import 'notice.dart';
 import 'rechunk.dart';
+import 'save_trim_screen.dart';
 import 'session.dart';
 import 'share_sheet.dart';
 import 'share_video.dart';
@@ -55,9 +56,10 @@ Directory? combineFolderOf(List<Recording> recordings) {
       : null;
 }
 
-/// Runs [action] on [recording]. Resolves to the recording a split or
-/// combine produced, or null. [onChanged] is called when an undone trash
-/// changes the library. A shared video starts with [subtitles].
+/// Runs [action] on [recording]. Resolves to the recording a trim,
+/// split or combine produced, or null. [onChanged] is called when an undone trash
+/// changes the library. A shared video and the trim screen start with
+/// [subtitles].
 Future<File?> runRecordingAction(
   BuildContext context,
   Session session,
@@ -71,6 +73,8 @@ Future<File?> runRecordingAction(
       await showShareSheet(context, session, recording, subtitles: subtitles);
     case RecordingAction.openLink:
       if (recording.importedFrom case final url?) await _openLink(url);
+    case RecordingAction.trim:
+      return trimRecording(context, session, recording, track: subtitles);
     case RecordingAction.split:
       return Navigator.push<File>(
         context,

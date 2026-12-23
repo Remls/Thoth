@@ -215,6 +215,7 @@ void main() {
     await tester.longPress(find.text('alpha'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Select multiple'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Select multiple'));
     await tester.pumpAndSettle();
     expect(ticked, {'calls/alpha.mp3'});

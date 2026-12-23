@@ -35,7 +35,7 @@ Download the APK from the [latest release](https://github.com/Remls/Thoth/releas
 - Built-in audio and video player
   - Fullscreen, subtitles, playback speed, picture-in-picture, background playback
 - Notes (with photos) inline in a transcript
-- Line editing, speaker renaming, splitting and combining recordings
+- Line editing, speaker renaming, trimming, splitting and combining recordings
 - Speaker names suggested from the transcript
 - Search within a recording or across your library
 - Import files or a Craig link, then transcribe, translate and summarize in one step

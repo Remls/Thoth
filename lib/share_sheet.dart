@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,13 +20,11 @@ import 'share_preview.dart';
 import 'share_video.dart';
 import 'sheet.dart';
 import 'srt.dart';
-import 'playback.dart';
 import 'theme.dart';
 import 'trim.dart';
-import 'trim_screen.dart';
+import 'trim_picker.dart';
 import 'unknown_languages.dart';
 import 'video_export.dart';
-import 'video_playback.dart';
 
 const _zipMimeType = 'application/zip';
 
@@ -223,7 +220,7 @@ Future<void> _shareTrimmed(
   final out = File(
     p.join(
       (await _shareOutDir()).path,
-      '${recording.name}${picture ? '.mp4' : p.extension(recording.file.path)}',
+      '${recording.name}${trimmedExtension(recording.file, picture: picture)}',
     ),
   );
   if (!context.mounted) return;
@@ -479,7 +476,7 @@ class _ShareSheetState extends State<_ShareSheet> {
   }
 
   Language _trackLanguage(SubtitleTrack track) =>
-      widget.session.languages.resolve(track.lang ?? widget.recording.lang);
+      trackLanguage(track, widget.recording, widget.session.languages);
 
   /// Where [track]'s long lines are cut, or null when they are not. The
   /// chosen track follows the switch.
@@ -491,53 +488,17 @@ class _ShareSheetState extends State<_ShareSheet> {
     return split ? language.lineChars : null;
   }
 
-  String _trackName(SubtitleTrack track) => track.isTranscript
-      ? 'Transcript (${_name(widget.recording.lang)})'
-      : 'Translation (${_name(track.lang!)})';
+  String _trackName(SubtitleTrack track) =>
+      trackName(track, widget.recording, widget.session.languages);
 
   Future<void> _openTrim() async {
-    final session = widget.session;
-    final recording = widget.recording;
-    final seconds =
-        session.durations.of(recording) ??
-        await _previewMedia.duration(recording.file);
-    if (seconds == null || !mounted) return;
-    final open = session.recording?.file.path == recording.file.path;
-    final tracks = subtitleTracks(
-      session.library,
-      recording.file,
-      session.languages,
-    );
-    final picked = await Navigator.push<TrimRange>(
+    final picked = await openTrimScreen<TrimRange>(
       context,
-      MaterialPageRoute(
-        builder: (_) => TrimScreen(
-          file: recording.file,
-          initial: _trim ?? TrimRange.whole(seconds),
-          tracks: [
-            for (final track in tracks)
-              (
-                name: _trackName(track),
-                lines: subtitleCues(
-                  session.library,
-                  recording.file,
-                  track,
-                  splitAt: _splitAt(track),
-                ),
-                language: _trackLanguage(track),
-              ),
-          ],
-          initialTrack: math.max(0, tracks.indexWhere((t) => t == _subtitles)),
-          media: FfmpegMediaTools(),
-          player: open
-              ? session.player
-              : recording.isVideo
-              ? VideoPlayback()
-              : JustAudioPlayback(),
-          loadPlayer: !open,
-          picture: recording.isVideo,
-        ),
-      ),
+      widget.session,
+      widget.recording,
+      initial: _trim,
+      track: _subtitles,
+      splitAt: _splitAt,
     );
     if (picked != null && mounted) {
       setState(() => _trim = picked.isWhole ? null : picked);

@@ -74,7 +74,13 @@ Future<File?> runRecordingAction(
     case RecordingAction.openLink:
       if (recording.importedFrom case final url?) await _openLink(url);
     case RecordingAction.trim:
-      return trimRecording(context, session, recording, track: subtitles);
+      return trimRecording(
+        context,
+        session,
+        recording,
+        onChanged,
+        track: subtitles,
+      );
     case RecordingAction.split:
       return Navigator.push<File>(
         context,

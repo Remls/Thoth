@@ -7,6 +7,7 @@ import 'combine.dart';
 import 'job.dart';
 import 'job_panel.dart';
 import 'library.dart';
+import 'library_actions.dart';
 import 'notice.dart';
 import 'rechunk.dart';
 import 'session.dart';
@@ -17,11 +18,13 @@ import 'trim_picker.dart';
 
 /// Asks for the part of [recording] to keep, then for its name, and saves it
 /// as a new recording. The part is picked with the lines of [track] first.
-/// Resolves to the new recording, or null when none was made.
+/// Resolves to the new recording, or null when none was made. [onChanged] is
+/// called when moving the original to the trash is undone.
 Future<File?> trimRecording(
   BuildContext context,
   Session session,
-  Recording recording, {
+  Recording recording,
+  VoidCallback onChanged, {
   SubtitleTrack? track,
 }) => openTrimScreen<File>(
   context,
@@ -37,6 +40,7 @@ Future<File?> trimRecording(
           session: session,
           recording: recording,
           range: range,
+          onChanged: onChanged,
         ),
       ),
     );
@@ -45,7 +49,7 @@ Future<File?> trimRecording(
 );
 
 /// Names the [range] of [recording] to keep, describes the outcome, and
-/// saves it. Pops with the new recording, or with nothing to pick the range
+/// saves it, moving the original to the trash when asked. Pops with the new recording, or with nothing to pick the range
 /// again.
 class SaveTrimScreen extends StatefulWidget {
   const SaveTrimScreen({
@@ -53,11 +57,15 @@ class SaveTrimScreen extends StatefulWidget {
     required this.session,
     required this.recording,
     required this.range,
+    required this.onChanged,
   });
 
   final Session session;
   final Recording recording;
   final TrimRange range;
+
+  /// Called when moving the original to the trash is undone.
+  final VoidCallback onChanged;
 
   @override
   State<SaveTrimScreen> createState() => _SaveTrimScreenState();
@@ -79,6 +87,8 @@ class _SaveTrimScreenState extends State<SaveTrimScreen> {
     ),
   ]);
 
+  bool _trashOriginal = false;
+
   @override
   void dispose() {
     _name.dispose();
@@ -96,12 +106,27 @@ class _SaveTrimScreenState extends State<SaveTrimScreen> {
     if (!mounted) return;
     switch (job.state) {
       case JobState.done:
-        Navigator.pop(context, job.result);
+        final result = job.result!;
+        if (_trashOriginal) await _trash(result);
+        if (mounted) Navigator.pop(context, result);
       case JobState.failed:
         showFailure('Trim failed', detail: job.error);
       default:
         showNotice('Trim cancelled');
     }
+  }
+
+  /// Moves the original to the trash, opening [result] in its place when it
+  /// is the open recording.
+  Future<void> _trash(File result) async {
+    final session = widget.session;
+    if (session.recording?.relPath == widget.recording.relPath) {
+      await session.open(session.library.describe(result));
+    }
+    if (!mounted) return;
+    await trashRecordings(context, session, [
+      widget.recording,
+    ], widget.onChanged);
   }
 
   @override
@@ -157,12 +182,19 @@ class _SaveTrimScreenState extends State<SaveTrimScreen> {
               widget.recording,
               range,
               carry: _carry,
+              trashOriginal: _trashOriginal,
               languageName: (code) =>
                   widget.session.languages.resolve(code).name,
             ))
               BulletLine(line),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              title: const Text('Move original to trash'),
+              value: _trashOriginal,
+              onChanged: (on) => setState(() => _trashOriginal = on),
+            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: FilledButton(
                 onPressed: nameProblem == null ? _run : null,
                 child: const Text('Trim'),

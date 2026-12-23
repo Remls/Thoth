@@ -12,11 +12,13 @@ import 'recording_meta.dart';
 import 'trim.dart';
 
 /// A plain account of what trimming [recording] to [range] will do, one
-/// statement per entry. [languageName] gives a language's name from its code.
+/// statement per entry. With [trashOriginal], the original goes to the trash
+/// afterwards. [languageName] gives a language's name from its code.
 List<String> describeTrim(
   Recording recording,
   TrimRange range, {
   required SplitCarry carry,
+  bool trashOriginal = false,
   required String Function(String code) languageName,
 }) {
   final (:start, :length) = range.clip;
@@ -34,7 +36,9 @@ List<String> describeTrim(
       'It keeps the context you wrote for the recording.',
     if (carry.summaries > 0)
       'The summary is not carried over. Generate a new one afterwards.',
-    'The original stays as it is.',
+    trashOriginal
+        ? 'The original moves to the trash. You can restore it from there.'
+        : 'The original stays as it is.',
   ];
 }
 

@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/library.dart';
+import 'package:thoth/notice.dart';
 import 'package:thoth/recording_meta.dart';
 import 'package:thoth/save_trim_screen.dart';
 import 'package:thoth/session.dart';
@@ -152,6 +153,7 @@ void main() {
           session: session,
           recording: recording,
           range: range,
+          onChanged: () {},
         ),
       ),
     );
@@ -167,6 +169,20 @@ void main() {
       expect(find.textContaining(text, findRichText: true), findsOneWidget);
     }
 
+    await tester.tap(find.text('Move original to trash'));
+    await tester.pump();
+    expect(
+      find.textContaining(
+        'The original moves to the trash',
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('The original stays', findRichText: true),
+      findsNothing,
+    );
+
     FilledButton button() => tester.widget(find.byType(FilledButton));
     expect(button().onPressed, isNotNull);
     await tester.enterText(find.byType(TextField), 'taken');
@@ -180,10 +196,70 @@ void main() {
           session: session,
           recording: recording,
           range: TrimRange.whole(20),
+          onChanged: () {},
         ),
       ),
     );
     expect(find.textContaining('Pick a part shorter'), findsOneWidget);
     expect(find.byType(FilledButton), findsNothing);
+  });
+
+  testWidgets('the switch opens the part, trashes the original and undoes', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(appNotices.dismiss);
+    final recording = talk();
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final session = Session(
+      library,
+      prefs,
+      await Settings.load(prefs, MemorySecretStore()),
+      media,
+      player: FakePlayback(),
+    );
+    await session.open(recording);
+    final popped = <File?>[];
+    var changes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => popped.add(
+              await Navigator.push<File>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => SaveTrimScreen(
+                    session: session,
+                    recording: recording,
+                    range: range,
+                    onChanged: () => changes++,
+                  ),
+                ),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Move original to trash'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Trim'));
+    await tester.pumpAndSettle();
+
+    expect(p.basename(popped.single!.path), 'talk (trimmed).mp3');
+    expect(session.recording?.relPath, 'set/talk (trimmed).mp3');
+    expect(names(), {'talk (trimmed).mp3', '.talk (trimmed)'});
+    expect(appNotices.current!.text, 'Moved talk to trash');
+
+    appNotices.current!.action!.onPressed();
+    expect(names(), containsAll(['talk.mp3', '.talk']));
+    expect(changes, 1);
   });
 }

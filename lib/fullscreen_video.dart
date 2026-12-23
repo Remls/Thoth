@@ -325,6 +325,9 @@ class _FullscreenVideoState extends State<FullscreenVideo>
 
   /// The name of the subtitles last swiped to, while its marker shows.
   String? _swipedTo;
+
+  /// The step of the swipe that chose the subtitles, or 0 when the menu did.
+  int _swipedStep = 0;
   Timer? _swipedTimer;
 
   Session get _session => widget.session;
@@ -503,7 +506,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     };
   }
 
-  void _showChoice(SubtitleChoice choice) {
+  void _showChoice(SubtitleChoice choice, {int step = 0}) {
     final (mode, lang) = choice;
     if (lang != null) _session.showTranslation(lang);
     final split = _session.subtitleSplit;
@@ -512,7 +515,10 @@ class _FullscreenVideoState extends State<FullscreenVideo>
         split.lang != _subtitleLanguage(mode).code) {
       _session.subtitleSplit = null;
     }
-    setState(() => _subtitleMode = mode);
+    setState(() {
+      _subtitleMode = mode;
+      _swipedStep = step;
+    });
   }
 
   void _swipeEnd(DragEndDetails details) {
@@ -520,7 +526,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     if (step == 0 || _exiting || !_entered) return;
     final choice = swipedSubtitles(_choices, _shownChoice, step);
     if (choice == null) return;
-    _showChoice(choice);
+    _showChoice(choice, step: step);
     _swipedTimer?.cancel();
     setState(() => _swipedTo = _choiceName(choice));
     _swipedTimer = Timer(const Duration(milliseconds: 1200), () {
@@ -529,6 +535,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
   }
 
   Widget _swipedMarker(String name) => Align(
+    key: ValueKey(name),
     alignment: const Alignment(0, -0.6),
     child: IgnorePointer(
       child: DecoratedBox(
@@ -682,8 +689,13 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                               if (skipIntervalSide != null)
                                 skipIntervalMarker(skipIntervalSide!),
                               _controls(context),
-                              if (_swipedTo case final name?)
-                                _swipedMarker(name),
+                              AnimatedSwitcher(
+                                duration: _fade,
+                                child: switch (_swipedTo) {
+                                  final name? => _swipedMarker(name),
+                                  null => const SizedBox.shrink(),
+                                },
+                              ),
                             ],
                           ],
                         );
@@ -740,6 +752,8 @@ class _FullscreenVideoState extends State<FullscreenVideo>
           language: language,
           splitAt: _session.subtitleSplitAt(language),
           raised: _controlsShown,
+          choice: _shownChoice,
+          step: _swipedStep,
           aspectRatio: widget.picture.controller.value.aspectRatio,
           speakerOverrides: translated ? const {} : _session.speakerOverrides,
         );
@@ -884,7 +898,8 @@ class _FullscreenVideoState extends State<FullscreenVideo>
 }
 
 /// The subtitle for the cue at [index] in [cues], above the bottom edge and
-/// raised while the controls show. Empty [cues] show nothing.
+/// raised while the controls show. Empty [cues] show nothing. A change of
+/// [choice] slides the old subtitle out and the new one in.
 class SubtitleLayer extends StatelessWidget {
   const SubtitleLayer({
     super.key,
@@ -896,6 +911,8 @@ class SubtitleLayer extends StatelessWidget {
     this.readings,
     this.aspectRatio = 16 / 9,
     this.speakerOverrides = const {},
+    this.choice,
+    this.step = 0,
   });
 
   final List<Cue> cues;
@@ -917,8 +934,16 @@ class SubtitleLayer extends StatelessWidget {
   /// Speaker ids keyed by "cueIndex:itemIndex", replacing the SRT's own label.
   final Map<String, String> speakerOverrides;
 
+  /// Which subtitles [cues] are.
+  final SubtitleChoice? choice;
+
+  /// The way a change of [choice] slides: 1 to the left, -1 to the right, and
+  /// 0 to fade in place.
+  final int step;
+
   @override
   Widget build(BuildContext context) {
+    final key = ValueKey(choice);
     final screen = MediaQuery.sizeOf(context);
     final videoHeight = min(screen.height, screen.width / aspectRatio);
     final videoShorterSide = min(videoHeight, videoHeight * aspectRatio);
@@ -935,18 +960,37 @@ class SubtitleLayer extends StatelessWidget {
       bottom: raised ? 112 : 24,
       child: SafeArea(
         top: false,
-        child: ValueListenableBuilder<double>(
-          valueListenable: seconds,
-          builder: (context, at, _) {
-            final i = activeCueIndex(shown, at);
-            return i < 0
-                ? const SizedBox.shrink()
-                : _SubtitleText(
-                    lines: subtitleLines(shown[i]),
-                    language: language,
-                    fontSize: (videoShorterSide * 0.045).clamp(14, 30),
-                  );
-          },
+        child: AnimatedSwitcher(
+          duration: _fade,
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          layoutBuilder: (current, previous) => Stack(
+            alignment: .bottomCenter,
+            fit: .passthrough,
+            clipBehavior: .none,
+            children: [...previous, ?current],
+          ),
+          transitionBuilder: (child, animation) => SlideTransition(
+            position: Tween(
+              begin: Offset((child.key == key ? step : -step).toDouble(), 0),
+              end: Offset.zero,
+            ).animate(animation),
+            child: FadeTransition(opacity: animation, child: child),
+          ),
+          child: ValueListenableBuilder<double>(
+            key: key,
+            valueListenable: seconds,
+            builder: (context, at, _) {
+              final i = activeCueIndex(shown, at);
+              return i < 0
+                  ? const SizedBox.shrink()
+                  : _SubtitleText(
+                      lines: subtitleLines(shown[i]),
+                      language: language,
+                      fontSize: (videoShorterSide * 0.045).clamp(14, 30),
+                    );
+            },
+          ),
         ),
       ),
     );

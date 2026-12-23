@@ -144,6 +144,53 @@ void main() {
     expect(find.text('a line'), findsOneWidget);
   });
 
+  testWidgets('swiped subtitles slide in as the old ones slide out', (
+    tester,
+  ) async {
+    Future<void> show(String text, SubtitleChoice choice, int step) =>
+        tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Stack(
+                children: [
+                  SubtitleLayer(
+                    cues: [
+                      Cue(0, 4, [CueItem('1', text)]),
+                    ],
+                    seconds: ValueNotifier(1),
+                    language: shipped('en'),
+                    splitAt: 80,
+                    raised: false,
+                    choice: choice,
+                    step: step,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+    double middle(String text) => tester.getCenter(find.text(text)).dx;
+
+    await show('first', (SubtitleMode.transcript, null), 0);
+    await tester.pumpAndSettle();
+    expect(middle('first'), 400);
+
+    await show('second', (SubtitleMode.translation, 'en'), 1);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(middle('first'), lessThan(400));
+    expect(middle('second'), greaterThan(400));
+    await tester.pumpAndSettle();
+    expect(find.text('first'), findsNothing);
+    expect(middle('second'), 400);
+
+    await show('first', (SubtitleMode.transcript, null), -1);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(middle('second'), greaterThan(400));
+    expect(middle('first'), lessThan(400));
+    await tester.pumpAndSettle();
+    expect(find.text('second'), findsNothing);
+  });
+
   testWidgets('the frame grows the video from the panel to fill the screen', (
     tester,
   ) async {

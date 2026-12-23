@@ -472,7 +472,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     final recording = _session.library.describe(file);
     final position = Duration(milliseconds: (hit.time * 1000).round());
     if (_session.recording?.relPath == recording.relPath) {
-      await _session.player.seek(position);
+      await _session.seek(position);
     } else {
       await _session.open(recording, position: position);
     }

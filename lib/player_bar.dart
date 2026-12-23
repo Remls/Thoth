@@ -26,6 +26,7 @@ class PlayerBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final playable = session.playable;
     return Material(
       color: scheme.surfaceContainer,
       child: SafeArea(
@@ -35,7 +36,7 @@ class PlayerBar extends StatelessWidget {
           child: Column(
             mainAxisSize: .min,
             children: [
-              PositionBar(player: _player),
+              PositionBar(player: _player, enabled: session.playable),
               Row(
                 children: [
                   SizedBox(width: 72, child: SpeedButton(session: session)),
@@ -43,7 +44,9 @@ class PlayerBar extends StatelessWidget {
                   IconButton(
                     tooltip: 'Back 10 seconds',
                     icon: const Icon(Symbols.replay_10),
-                    onPressed: () => session.seekBy(-skipInterval),
+                    onPressed: playable
+                        ? () => session.seekBy(-skipInterval)
+                        : null,
                   ),
                   const SizedBox(width: 8),
                   StreamBuilder<bool>(
@@ -57,7 +60,11 @@ class PlayerBar extends StatelessWidget {
                           playing ? Symbols.pause : Symbols.play_arrow,
                           fill: 1,
                         ),
-                        onPressed: playing ? _player.pause : _player.play,
+                        onPressed: !playable
+                            ? null
+                            : playing
+                            ? _player.pause
+                            : _player.play,
                       );
                     },
                   ),
@@ -65,7 +72,9 @@ class PlayerBar extends StatelessWidget {
                   IconButton(
                     tooltip: 'Forward 10 seconds',
                     icon: const Icon(Symbols.forward_10),
-                    onPressed: () => session.seekBy(skipInterval),
+                    onPressed: playable
+                        ? () => session.seekBy(skipInterval)
+                        : null,
                   ),
                   const Spacer(),
                   SizedBox(
@@ -75,7 +84,7 @@ class PlayerBar extends StatelessWidget {
                       child: IconButton(
                         tooltip: 'Add note here',
                         icon: const Icon(Symbols.note_add),
-                        onPressed: onAddNote,
+                        onPressed: playable ? onAddNote : null,
                       ),
                     ),
                   ),
@@ -90,10 +99,12 @@ class PlayerBar extends StatelessWidget {
 }
 
 /// The seek bar of [player], with the elapsed and total time on either side.
+/// Reads zero while not [enabled].
 class PositionBar extends StatefulWidget {
-  const PositionBar({super.key, required this.player});
+  const PositionBar({super.key, required this.player, this.enabled = true});
 
   final Playback player;
+  final bool enabled;
 
   @override
   State<PositionBar> createState() => _PositionBarState();
@@ -115,10 +126,11 @@ class _PositionBarState extends State<PositionBar> {
     return StreamBuilder<Duration?>(
       stream: _player.durationStream,
       builder: (context, durationSnap) {
-        final total =
-            (durationSnap.data ?? _player.duration ?? Duration.zero)
-                .inMilliseconds /
-            1000;
+        final total = widget.enabled
+            ? (durationSnap.data ?? _player.duration ?? Duration.zero)
+                      .inMilliseconds /
+                  1000
+            : 0.0;
         return StreamBuilder<Duration>(
           stream: _player.positionStream,
           builder: (context, positionSnap) {

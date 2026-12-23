@@ -14,6 +14,7 @@ class MiniPlayer extends StatelessWidget {
     required this.onPlay,
     required this.onPause,
     required this.onOpen,
+    this.playable = true,
   });
 
   final Recording recording;
@@ -26,6 +27,9 @@ class MiniPlayer extends StatelessWidget {
   final VoidCallback onPlay;
   final VoidCallback onPause;
   final VoidCallback onOpen;
+
+  /// Whether the recording can be played now.
+  final bool playable;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +51,7 @@ class MiniPlayer extends StatelessWidget {
                 stream: progress,
                 builder: (context, snap) => LinearProgressIndicator(
                   minHeight: 2,
-                  value: snap.data ?? 0,
+                  value: playable ? snap.data ?? 0 : 0,
                 ),
               ),
               Padding(
@@ -93,7 +97,11 @@ class MiniPlayer extends StatelessWidget {
                             now ? Symbols.pause : Symbols.play_arrow,
                             fill: 1,
                           ),
-                          onPressed: now ? onPause : onPlay,
+                          onPressed: !playable
+                              ? null
+                              : now
+                              ? onPause
+                              : onPlay,
                         );
                       },
                     ),

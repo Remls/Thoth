@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -31,6 +32,9 @@ class FakeMediaTools implements MediaTools {
     return (format: 'mov,mp4,m4a,3gp,3g2,mj2', audio: 'aac', video: 'h264');
   }
 
+  /// Holds [convertForPlayback] until it completes, when set.
+  Completer<void>? convertHold;
+
   @override
   Future<void> convertForPlayback(
     File input,
@@ -42,6 +46,7 @@ class FakeMediaTools implements MediaTools {
     _record(
       'convert ${p.basename(input.path)} ${keepPicture ? 'picture' : 'sound'}',
     );
+    await convertHold?.future;
     output.writeAsStringSync('playable ${input.readAsStringSync()}');
   }
 

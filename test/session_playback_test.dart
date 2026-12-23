@@ -21,6 +21,7 @@ void main() {
   late Directory root;
   late Library library;
   late FakePlayback playback;
+  late FakeMediaTools media;
   late Session session;
 
   setUp(() async {
@@ -29,11 +30,12 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     playback = FakePlayback();
+    media = FakeMediaTools();
     session = Session(
       library,
       prefs,
       await Settings.load(prefs, MemorySecretStore()),
-      FakeMediaTools(),
+      media,
       player: playback,
     );
   });
@@ -63,6 +65,74 @@ void main() {
 
     await session.open(recording('loose.mp3'));
     expect(playback.label!.album, isNull);
+  });
+
+  group('a recording that needs converting', () {
+    late Completer<void> hold;
+
+    setUp(() {
+      hold = media.convertHold = Completer<void>();
+      media.streamsByName['old.wma'] = (
+        format: 'asf',
+        audio: 'wmav2',
+        video: null,
+      );
+    });
+
+    test('opens before it is converted, with the last one unloaded', () async {
+      await session.open(recording('a.mp3'));
+      await playback.play();
+      await session.open(recording('old.wma'));
+
+      expect(session.recording!.relPath, 'old.wma');
+      expect(session.preparing, isTrue);
+      expect(session.playable, isFalse);
+      expect(playback.loaded, isNull);
+      expect(playback.playing, isFalse);
+
+      hold.complete();
+      await pumpEventQueue();
+      expect(session.playable, isTrue);
+      expect(playback.label!.id, 'old.wma');
+    });
+
+    test('starts where it was moved to meanwhile, without playing', () async {
+      await session.open(
+        recording('old.wma'),
+        position: const Duration(seconds: 3),
+      );
+      expect(session.position, const Duration(seconds: 3));
+      session.seekAndPlay(9);
+      expect(session.position, const Duration(seconds: 9));
+
+      hold.complete();
+      await pumpEventQueue();
+      expect(playback.position, const Duration(seconds: 9));
+      expect(playback.playing, isFalse);
+    });
+
+    test('does not load over a recording opened meanwhile', () async {
+      await session.open(recording('old.wma'));
+      await session.open(recording('a.mp3'));
+      expect(session.playable, isTrue);
+
+      hold.complete();
+      await pumpEventQueue();
+      expect(playback.label!.id, 'a.mp3');
+    });
+
+    test('is converted once when opened again meanwhile', () async {
+      final old = recording('old.wma');
+      await session.open(old);
+      await session.open(recording('a.mp3'));
+      await session.open(old);
+      expect(session.preparing, isTrue);
+
+      hold.complete();
+      await pumpEventQueue();
+      expect(playback.label!.id, 'old.wma');
+      expect(media.calls.where((c) => c.startsWith('convert')), hasLength(1));
+    });
   });
 
   test(

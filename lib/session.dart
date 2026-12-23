@@ -221,8 +221,70 @@ class Session extends ChangeNotifier {
 
   double get speed => prefs.getDouble(_speedKey) ?? 1.0;
 
-  Future<void> open(Recording r, {Duration position = Duration.zero}) async {
+  /// Opens [r] at [position]. Resolves once it is loaded, or once it starts
+  /// converting when Android cannot play it as it is.
+  Future<void> open(Recording r, {Duration position = Duration.zero}) {
+    final opening = _opening = Completer<void>();
+    return Future.any([_load(r, position, opening), opening.future]);
+  }
+
+  /// The current [open], completed when its recording starts converting.
+  Completer<void>? _opening;
+
+  /// How far each running playback conversion is, by recording path.
+  final _converting = <String, double?>{};
+
+  /// The files to play being found or made, by recording path.
+  final _sources = <String, Future<PlaybackSource>>{};
+
+  /// Where the recording being converted starts once it can play.
+  Duration _startAt = Duration.zero;
+
+  /// The unloading of the recording that was open before the one being
+  /// converted.
+  Future<void>? _unloading;
+
+  /// Where the open recording is, or starts once it is converted.
+  Duration get position => preparing ? _startAt : player.position;
+
+  /// Whether the open recording can be played now.
+  bool get playable => !preparing && loadError == null;
+
+  void _onConverting(String relPath, double? done) {
+    _converting[relPath] = done;
+    if (recording?.relPath == relPath) _showPreparing(done);
+  }
+
+  void _showPreparing(double? done) {
+    preparingProgress.value = done;
+    if (preparing) return;
+    preparing = true;
+    _unloading = player.stop();
+    _updateActive(_startAt);
+    notifyListeners();
+    if (_opening case final opening? when !opening.isCompleted) {
+      opening.complete();
+    }
+  }
+
+  Future<PlaybackSource> _sourceOf(Recording r) => _sources[r.relPath] ??=
+      playbackSource(
+        library,
+        media.fresh(),
+        r.file,
+        onConverting: (done) => _onConverting(r.relPath, done),
+      ).whenComplete(() {
+        _sources.remove(r.relPath);
+        _converting.remove(r.relPath);
+      });
+
+  Future<void> _load(
+    Recording r,
+    Duration position,
+    Completer<void> opening,
+  ) async {
     recording = r;
+    _startAt = position;
     subtitleSplit = null;
     final translating = runningLangs(JobKind.translate, r.relPath);
     translationLang = translating.isNotEmpty
@@ -246,20 +308,16 @@ class Session extends ChangeNotifier {
     notifyListeners();
     await prefs.setString(_lastAudioKey, r.relPath);
     await prefs.setInt(_lastPositionKey, position.inMilliseconds);
+    bool isCurrent() =>
+        identical(_opening, opening) && recording?.relPath == r.relPath;
     try {
-      final source = await playbackSource(
-        library,
-        media.fresh(),
-        r.file,
-        onConverting: (done) {
-          if (recording?.relPath != r.relPath) return;
-          preparingProgress.value = done;
-          if (preparing) return;
-          preparing = true;
-          notifyListeners();
-        },
-      );
-      if (recording?.relPath != r.relPath) return;
+      if (_converting.containsKey(r.relPath)) {
+        _showPreparing(_converting[r.relPath]);
+      }
+      final source = await _sourceOf(r);
+      if (!isCurrent()) return;
+      if (preparing) await _unloading;
+      if (!isCurrent()) return;
       preparing = false;
       pictureUnavailable = source.pictureUnavailable;
       await player.load(
@@ -271,7 +329,7 @@ class Session extends ChangeNotifier {
               ? null
               : p.basename(r.file.parent.path),
         ),
-        position: position,
+        position: _startAt,
       );
       await player.setSpeed(speed);
       notifyListeners();
@@ -279,7 +337,7 @@ class Session extends ChangeNotifier {
       loadError = e.message;
       notifyListeners();
     } on MediaException {
-      if (recording?.relPath != r.relPath) return;
+      if (!isCurrent()) return;
       preparing = false;
       loadError = 'This file could not be converted for playback';
       notifyListeners();
@@ -353,7 +411,7 @@ class Session extends ChangeNotifier {
     };
     nameHintHidden = meta.nameHintHidden;
     trackNamesHidden = meta.trackNamesHidden;
-    _updateActive(player.position);
+    _updateActive(position);
   }
 
   List<Cue> _readCues(File recording, Sidecar key) {
@@ -380,7 +438,7 @@ class Session extends ChangeNotifier {
   /// Reopens the open recording at [file], its location after a rename or
   /// move, keeping the playback position.
   Future<void> reopenAt(File file) {
-    return open(library.describe(file), position: player.position);
+    return open(library.describe(file), position: position);
   }
 
   /// Applies [change] to the open recording's stored files, then reloads
@@ -970,12 +1028,20 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Moves to [position], or starts there once the recording is converted.
+  Future<void> seek(Duration position) async {
+    if (!preparing) return player.seek(position);
+    _startAt = position;
+    _updateActive(position);
+  }
+
   void seekAndPlay(double seconds) {
-    player.seek(Duration(milliseconds: (seconds * 1000).round()));
-    player.play();
+    seek(Duration(milliseconds: (seconds * 1000).round()));
+    if (playable) player.play();
   }
 
   void seekBy(Duration delta) {
+    if (!playable) return;
     final max = player.duration ?? Duration.zero;
     var target = player.position + delta;
     if (target < Duration.zero) target = Duration.zero;
@@ -984,7 +1050,7 @@ class Session extends ChangeNotifier {
   }
 
   void persistPosition() {
-    if (recording == null) return;
+    if (recording == null || preparing) return;
     prefs.setInt(_lastPositionKey, player.position.inMilliseconds);
   }
 
@@ -996,6 +1062,7 @@ class Session extends ChangeNotifier {
   }
 
   void _onPosition(Duration position) {
+    if (preparing) return;
     _updateActive(position);
     final now = DateTime.now();
     if (player.playing &&

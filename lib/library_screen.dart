@@ -420,6 +420,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               onPlay: _session.player.play,
               onPause: _session.player.pause,
               onOpen: _showRecording,
+              playable: _session.playable,
             ),
             null => null,
           },

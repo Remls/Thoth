@@ -340,7 +340,7 @@ class RechunkJob extends Job {
         await media.split(joined, piece, start: start(i), length: length(i));
       }
 
-      setStatus('Moving the originals to the trash');
+      setStatus('Moving the originals to the trash', progress: 1);
       final importedAt = earliestImport(library, members);
       final importedFrom = sharedImportLink(library, members);
       final trash = Trash(library);

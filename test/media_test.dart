@@ -336,6 +336,27 @@ void main() {
       );
     }
 
+    test('the bar counts the chunks done and ends full', () async {
+      final a = touch('set/talk.mp3', 'a' * 24);
+      final j = job(a);
+      final seen = <(String, double?)>[];
+      j.addListener(() {
+        if (j.state == JobState.running) seen.add((j.status, j.progress));
+      });
+      await j.run();
+
+      expect(j.state, JobState.done, reason: j.error);
+      final cutting = [
+        for (final (status, value) in seen)
+          if (status.startsWith('Cutting chunk')) value,
+      ];
+      expect(cutting, [
+        for (var i = 0; i < cutting.length; i++) i / cutting.length,
+      ]);
+      expect(cutting.length, greaterThan(1));
+      expect(seen.last, ('Moving the originals to the trash', 1.0));
+    });
+
     test('joins the family, cuts chunks and trashes the originals', () async {
       final a = touch('set/talk.mp3', 'a' * 12);
       touch('set/talk_2.mp3', 'b' * 12);

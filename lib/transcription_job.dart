@@ -420,10 +420,8 @@ Future<String> _transcribePart(
   required (int, int)? part,
   required Duration pollInterval,
 }) async {
-  void status(String text, {double? done}) => report(
-    text,
-    progress: part == null ? done : (part.$1 - 1 + (done ?? 0)) / part.$2,
-  );
+  void status(String text, {double? done}) =>
+      report(text, progress: part == null ? done : (part.$1 - 1) / part.$2);
   GeminiFile? remote;
   try {
     final size = await file.length();

@@ -211,30 +211,18 @@ class _LibraryScreenState extends State<LibraryScreen>
               },
             ),
           ),
-          IconButton(
-            tooltip: 'Move to folder',
-            icon: const Icon(Symbols.drive_file_move),
-            onPressed: () => _onTicked(
-              (recordings) =>
-                  actions.moveRecordings(context, _session, recordings),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Move to trash',
-            icon: const Icon(Symbols.delete),
-            onPressed: () => _onTicked(
-              (recordings) => actions.trashRecordings(
-                context,
-                _session,
-                recordings,
-                _rescan,
-              ),
-            ),
-          ),
           MenuButton(
             tooltip: 'More actions',
             groups: [
               [
+                menuEntry(
+                  Symbols.drive_file_move,
+                  'Move to folder',
+                  () => _onTicked(
+                    (recordings) =>
+                        actions.moveRecordings(context, _session, recordings),
+                  ),
+                ),
                 menuEntry(Symbols.merge, 'Combine', switch (combineFolderOf(
                   _tickedRecordings,
                 )) {
@@ -248,6 +236,21 @@ class _LibraryScreenState extends State<LibraryScreen>
                     (recordings) =>
                         shareRecordingsZip(context, _session, recordings),
                   ),
+                ),
+              ],
+              [
+                menuEntry(
+                  Symbols.delete,
+                  'Move to trash',
+                  () => _onTicked(
+                    (recordings) => actions.trashRecordings(
+                      context,
+                      _session,
+                      recordings,
+                      _rescan,
+                    ),
+                  ),
+                  destructive: true,
                 ),
               ],
             ],

@@ -20,6 +20,7 @@ import android.graphics.drawable.Icon
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.OpenableColumns
 import android.util.Rational
 import android.view.textclassifier.TextClassifier
@@ -395,6 +396,18 @@ class MainActivity : AudioServiceActivity() {
                 .setContentIntent(open)
                 .build(),
         )
+    }
+
+    // Opens the system share sheet in a task of its own, so the app picked
+    // there stays out of this one. Android then reports a cancelled result
+    // straight away.
+    @Deprecated("Deprecated in Java")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        if (intent.action == Intent.ACTION_CHOOSER) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        }
+        @Suppress("DEPRECATION")
+        super.startActivityForResult(intent, requestCode, options)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

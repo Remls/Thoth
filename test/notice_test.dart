@@ -86,4 +86,25 @@ void main() {
     notices.dismiss();
     expect(notices.current, isNull);
   });
+
+  testWidgets('a slow share shows a notice until its files are in', (
+    tester,
+  ) async {
+    await show(tester);
+    final receiving = ReceivingNotice(notices)..update(1);
+    await tester.pump(const Duration(milliseconds: 300));
+    receiving.update(0);
+    await tester.pump(noticeDuration);
+    expect(notices.current, isNull);
+
+    receiving.update(2);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(noticeDuration * 2);
+    expect(find.text('Receiving 2 files'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    receiving.update(0);
+    await tester.pump();
+    expect(find.text('Receiving 2 files'), findsNothing);
+  });
 }

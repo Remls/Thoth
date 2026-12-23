@@ -17,6 +17,7 @@ class Notice {
     this.rich,
     this.action,
     this.failure = false,
+    this.busy = false,
   });
 
   /// The message, or its heading when there is a [detail].
@@ -33,6 +34,39 @@ class Notice {
   /// Whether this reports something that went wrong. A failure stays up
   /// until it is dismissed.
   final bool failure;
+
+  /// Whether this names something still going on. It shows a spinner and
+  /// stays up until it is taken down.
+  final bool busy;
+}
+
+/// The notice that shared files are being copied in, shown on [notices]
+/// when that takes longer than [_after].
+class ReceivingNotice {
+  ReceivingNotice(this.notices);
+
+  static const _after = Duration(milliseconds: 400);
+
+  final Notices notices;
+  Timer? _timer;
+  Notice? _shown;
+
+  /// Shows or takes down the notice, with [count] files still being copied.
+  void update(int count) {
+    _timer?.cancel();
+    _timer = null;
+    if (_shown case final shown?) notices.dismiss(shown);
+    _shown = null;
+    if (count == 0) return;
+    _timer = Timer(_after, () {
+      final notice = Notice(
+        count == 1 ? 'Receiving file' : 'Receiving $count files',
+        busy: true,
+      );
+      _shown = notice;
+      notices.show(notice);
+    });
+  }
 }
 
 /// The notice on screen, if any. A new notice takes the place of the one
@@ -126,12 +160,12 @@ class _NoticeHostState extends State<NoticeHost> {
   }
 
   /// Starts the countdown that takes down the notice showing, unless it is
-  /// a failure.
+  /// a failure or still going on.
   void _schedule() {
     _timer?.cancel();
     _timer = null;
     final notice = widget.notices.current;
-    if (notice == null || notice.failure) return;
+    if (notice == null || notice.failure || notice.busy) return;
     _timer = Timer(noticeDuration, () => widget.notices.dismiss(notice));
   }
 
@@ -201,11 +235,23 @@ class NoticeCard extends StatelessWidget {
           padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8),
           child: Row(
             children: [
-              Icon(
-                failure ? Symbols.error : Symbols.check_circle,
-                size: 22,
-                color: accent,
-              ),
+              if (notice.busy)
+                SizedBox.square(
+                  dimension: 22,
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: accent,
+                    ),
+                  ),
+                )
+              else
+                Icon(
+                  failure ? Symbols.error : Symbols.check_circle,
+                  size: 22,
+                  color: accent,
+                ),
               const SizedBox(width: 12),
               Expanded(
                 child: Padding(

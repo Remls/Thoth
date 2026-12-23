@@ -83,7 +83,11 @@ class _LibraryScreenState extends State<LibraryScreen>
     _sections = _session.library.scan();
     _probeDurations();
     _restored = _session.restore();
-    listenForShares(onFiles: _importShared, onText: _importSharedText);
+    listenForShares(
+      onFiles: _importShared,
+      onText: _importSharedText,
+      onCopying: _receiving.update,
+    );
     _session.addListener(_onSessionChanged);
     openRecording = _openPath;
     _copiedLink.check();
@@ -198,6 +202,8 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (file == null || !mounted) return;
     await _open(_session.library.describe(file));
   }
+
+  final _receiving = ReceivingNotice(appNotices);
 
   /// Opens the link import with the [text] another app shared.
   Future<void> _importSharedText(String text) async {

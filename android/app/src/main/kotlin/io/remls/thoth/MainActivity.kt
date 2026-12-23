@@ -76,6 +76,7 @@ class MainActivity : AudioServiceActivity() {
                         result.success(pending.toList())
                         pending.clear()
                     }
+                    "copying" -> result.success(copying)
                     "takeText" -> {
                         result.success(pendingText)
                         pendingText = null
@@ -452,9 +453,12 @@ class MainActivity : AudioServiceActivity() {
         }
         if (uris.isEmpty()) return
         intent.putExtra(EXTRA_HANDLED, true)
+        copying += uris.size
+        channel?.invokeMethod("shared", null)
         thread {
             val paths = uris.map { copyToCache(it) ?: "" }
             runOnUiThread {
+                copying -= uris.size
                 pending.addAll(paths)
                 channel?.invokeMethod("shared", null)
             }
@@ -486,6 +490,9 @@ class MainActivity : AudioServiceActivity() {
         // Paths of shared files copied into the cache, waiting for Dart to take
         // them. An empty string stands for a file that could not be read.
         val pending = mutableListOf<String>()
+
+        // How many shared files are being copied into the cache.
+        var copying = 0
 
         // Text shared into the app, waiting for Dart to take it.
         var pendingText: String? = null

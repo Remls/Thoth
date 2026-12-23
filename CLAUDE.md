@@ -58,8 +58,9 @@ State is plain `ChangeNotifier` objects.
 - Pickers and action lists are bottom sheets built from `showSheet`, `SheetBody` and `SheetOption` (`sheet.dart`). Overflow menus use `MenuButton` (`menu.dart`).
 - Imports go through the import sheet (`import_sheet.dart`), which returns the folder and an `ImportPlan` (`import_plan.dart`). `ImportPlan.steps` is the order the steps run in. Links go through `LinkField` (`link_field.dart`). yt-dlp reads a link's details in a `LinkRead` (`link_read.dart`), which the download takes over when the import starts first. `video_quality.dart` holds the download qualities, their yt-dlp options, and the sizes worked out from the formats yt-dlp lists.
 - `Session.imports` (`ImportRuns`, `import_steps.dart`) runs each imported recording's steps as ordinary jobs, one at a time across all recordings, and keeps runs in memory only. A failed step holds its run until it is retried, skipped or stopped. `showImportSteps` (`import_steps_sheet.dart`) shows a run.
-- Messages are notices (`notice.dart`), not snackbars: `showNotice()` and `showFailure()` show a card at the top of the screen through the `NoticeHost` around the app. A notice leaves after `noticeDuration`. A failure stays until it is dismissed.
+- Messages are notices (`notice.dart`), not snackbars: `showNotice()` and `showFailure()` show a card at the top of the screen through the `NoticeHost` around the app. A notice leaves after `noticeDuration`. A failure stays until it is dismissed, and a `busy` one until it is taken down.
 - Pure logic stays out of widgets so it can be tested with temp directories and fakes.
+- `ShareActivity.kt` takes what other apps share and passes it to `MainActivity`. There must only ever be one `MainActivity`, since every copy draws with the same Flutter engine.
 - `MainActivity.kt` extends `AudioServiceActivity` and hosts the share, save-as, job service and PiP channels.
 
 ## Library layout

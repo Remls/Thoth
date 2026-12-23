@@ -16,6 +16,7 @@ class FakeVideoDownloader implements VideoDownloader {
       ext: 'mp4',
       site: 'Example',
       bytes: null,
+      saved: null,
     ),
     this.failure,
     this.hold,
@@ -35,6 +36,11 @@ class FakeVideoDownloader implements VideoDownloader {
   /// The version [update] installs, or null when [installed] is the latest.
   String? latest;
   final calls = <String>[];
+
+  /// Whether a download from saved details fails, after reporting the
+  /// progress in [stalled].
+  bool savedStale = false;
+  List<double> stalled = const [];
 
   /// The progress a download reports, all but the last before [hold].
   List<double> steps;
@@ -63,6 +69,7 @@ class FakeVideoDownloader implements VideoDownloader {
     String url,
     Directory dir, {
     required String id,
+    String? saved,
     VideoPart? part,
     void Function(double progress)? onProgress,
     void Function(String line)? onLine,
@@ -70,6 +77,11 @@ class FakeVideoDownloader implements VideoDownloader {
     calls.add(
       part == null ? 'download $url' : 'download $url ${downloadSection(part)}',
     );
+    if (saved != null) calls.add('from $saved');
+    if (saved != null && savedStale) {
+      stalled.forEach(onProgress ?? (_) {});
+      throw const DownloadFailure('HTTP Error 403: Forbidden');
+    }
     lines.forEach(onLine ?? (_) {});
     steps.take(steps.length - 1).forEach(onProgress ?? (_) {});
     await hold?.future;

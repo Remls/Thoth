@@ -18,6 +18,7 @@ VideoLink _video({String? title, String? ext, String? site, int? seconds}) =>
       ext: ext,
       site: site,
       bytes: null,
+      saved: null,
     ));
 
 void main() {
@@ -71,6 +72,7 @@ void main() {
       ext: 'mp4',
       site: null,
       bytes: 6000,
+      saved: null,
     ));
     expect(sized.partBytes, isNull);
     expect(
@@ -83,9 +85,10 @@ void main() {
     late FakeVideoDownloader downloader;
     late Directory folder;
 
-    VideoImportJob importing(String stem) => VideoImportJob(
+    VideoImportJob importing(String stem, {String? saved}) => VideoImportJob(
       library: library,
       url: 'https://example.com/v',
+      saved: saved,
       folder: folder,
       outputStem: stem,
       downloader: downloader,
@@ -181,6 +184,44 @@ void main() {
       expect(folder.listSync(), isEmpty);
     });
 
+    test('downloads from the saved details, then deletes them', () async {
+      final saved = File(p.join(root.path, 'saved.json'))
+        ..writeAsStringSync('{}');
+      final job = importing('Clip', saved: saved.path);
+      await job.run();
+
+      expect(job.state, JobState.done);
+      expect(downloader.calls, [
+        'download https://example.com/v',
+        'from ${saved.path}',
+      ]);
+      expect(saved.existsSync(), isFalse);
+    });
+
+    test('reads the link again when the saved details are stale', () async {
+      downloader.savedStale = true;
+      final job = importing('Clip', saved: '/gone.json');
+      await job.run();
+
+      expect(job.state, JobState.done);
+      expect(downloader.calls, [
+        'download https://example.com/v',
+        'from /gone.json',
+        'download https://example.com/v',
+      ]);
+    });
+
+    test('a download that breaks off midway is not started over', () async {
+      downloader
+        ..savedStale = true
+        ..stalled = const [0.4];
+      final job = importing('Clip', saved: '/gone.json');
+      await job.run();
+
+      expect(job.state, JobState.failed);
+      expect(downloader.calls, hasLength(2));
+    });
+
     test('refuses a name in use', () async {
       folder.createSync();
       File(p.join(folder.path, 'Clip.mp3')).writeAsStringSync('x');
@@ -254,6 +295,7 @@ void main() {
         ext: 'mhtml',
         site: null,
         bytes: null,
+        saved: null,
       );
       final job = importing('Clip');
       await job.run();

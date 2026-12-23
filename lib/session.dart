@@ -930,15 +930,17 @@ class Session extends ChangeNotifier {
         media: media.fresh(),
         clientFactory: httpClient,
       ),
-      VideoLink(:final url, :final part, :final partBytes) => VideoImportJob(
-        library: library,
-        url: url,
-        part: part,
-        partBytes: partBytes,
-        folder: folder,
-        outputStem: stem,
-        downloader: downloader,
-      ),
+      VideoLink(:final url, :final info, :final part, :final partBytes) =>
+        VideoImportJob(
+          library: library,
+          url: url,
+          saved: info.saved,
+          part: part,
+          partBytes: partBytes,
+          folder: folder,
+          outputStem: stem,
+          downloader: downloader,
+        ),
     };
     _start(JobKind.linkImport, run.relPath, job);
     return job;

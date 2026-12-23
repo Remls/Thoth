@@ -6,14 +6,15 @@ import 'package:flutter/services.dart';
 import 'video_part.dart';
 
 /// A video's details as the site gives them: its [title], [duration], the
-/// extension of the file a download makes, the [site]'s name, and about
-/// how many [bytes] the download is.
+/// extension of the file a download makes, the [site]'s name, about how many
+/// [bytes] the download is, and the path of the file yt-dlp [saved] them in.
 typedef VideoInfo = ({
   String? title,
   Duration? duration,
   String? ext,
   String? site,
   int? bytes,
+  String? saved,
 });
 
 /// Why yt-dlp could not do what it was asked.
@@ -39,12 +40,14 @@ abstract class VideoDownloader {
 
   /// Downloads the video at [url] into [dir], or only [part] of it,
   /// reporting [onProgress] from 0 to 1 and passing the other lines yt-dlp
-  /// prints to [onLine], and returns the file. [id] names the download for
-  /// [cancel].
+  /// prints to [onLine], and returns the file. With [saved], a file [info]
+  /// made for [url], downloads from it without reading the link again.
+  /// [id] names the download for [cancel].
   Future<File> download(
     String url,
     Directory dir, {
     required String id,
+    String? saved,
     VideoPart? part,
     void Function(double progress)? onProgress,
     void Function(String line)? onLine,
@@ -145,6 +148,7 @@ class AndroidVideoDownloader implements VideoDownloader {
       ext: info['ext'] as String?,
       site: info['site'] as String?,
       bytes: (info['bytes'] as num?)?.toInt(),
+      saved: info['saved'] as String?,
     );
   }
 
@@ -153,6 +157,7 @@ class AndroidVideoDownloader implements VideoDownloader {
     String url,
     Directory dir, {
     required String id,
+    String? saved,
     VideoPart? part,
     void Function(double progress)? onProgress,
     void Function(String line)? onLine,
@@ -166,6 +171,7 @@ class AndroidVideoDownloader implements VideoDownloader {
         'url': url,
         'dir': dir.path,
         'id': id,
+        'saved': saved,
         'section': part == null ? null : downloadSection(part),
       });
       return File(path!);

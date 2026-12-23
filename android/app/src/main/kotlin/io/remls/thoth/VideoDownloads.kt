@@ -51,6 +51,7 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
                         File(call.argument<String>("dir")!!),
                         call.argument<String>("id")!!,
                         call.argument<String>("section"),
+                        call.argument<String>("saved")?.let(::File)?.takeIf { it.exists() },
                     )
                 }
                 "cancel" -> {
@@ -90,9 +91,14 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
     }
 
     // The details of the recording at [url], sending each line yt-dlp prints.
+    // Leaves all yt-dlp read in the file "saved" names, and deletes those
+    // from earlier calls once they are old.
     private fun info(url: String, id: String): Map<String, Any?> {
         ready()
-        val file = File(context.cacheDir, "ytdlp-info-$id.json")
+        val old = System.currentTimeMillis() - SAVED_FOR
+        context.cacheDir.listFiles { it -> it.name.startsWith(SAVED_PREFIX) && it.lastModified() < old }
+            ?.forEach { it.delete() }
+        val file = File(context.cacheDir, "$SAVED_PREFIX${System.nanoTime()}.json")
         try {
             val request = choosing(YoutubeDLRequest(url))
                 .addOption("--simulate")
@@ -109,9 +115,11 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
                 "bytes" to bytes?.toLong(),
                 "ext" to text("ext"),
                 "site" to text("extractor_key"),
+                "saved" to file.absolutePath,
             )
-        } finally {
+        } catch (e: Throwable) {
             file.delete()
+            throw e
         }
     }
 
@@ -190,10 +198,12 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
 
     // Downloads the recording at [url] into [dir] and returns its path. With
     // a [section], downloads only that part, as --download-sections takes it.
-    private fun download(url: String, dir: File, id: String, section: String?): String {
+    // With [saved], a file [info] left, does not read the link again.
+    private fun download(url: String, dir: File, id: String, section: String?, saved: File?): String {
         ready()
         dir.mkdirs()
-        val request = choosing(YoutubeDLRequest(url))
+        val request = choosing(if (saved == null) YoutubeDLRequest(url) else YoutubeDLRequest(emptyList<String>()))
+            .apply { if (saved != null) addOption("--load-info-json", saved.absolutePath) }
             .addOption("--no-mtime")
             .addOption("--newline")
             .addOption("-o", File(dir, "video.%(ext)s").absolutePath)
@@ -234,5 +244,12 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
             throw e
         }
         return if (status == YoutubeDL.UpdateStatus.DONE) YoutubeDL.version(context) else null
+    }
+
+    private companion object {
+        const val SAVED_PREFIX = "ytdlp-info-"
+
+        // How long a saved file is kept, in milliseconds.
+        const val SAVED_FOR = 6 * 60 * 60 * 1000L
     }
 }

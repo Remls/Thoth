@@ -164,7 +164,9 @@ abstract class LinkImportJob extends Job {
 
 /// Downloads the video or sound at [url], or only [part] of it, with
 /// yt-dlp into [folder] as [outputStem], or as the next free name when
-/// that one is taken by the time the download ends.
+/// that one is taken by the time the download ends. Downloads from [saved],
+/// the details yt-dlp saved of the link, and reads the link again when
+/// nothing can be downloaded from them.
 class VideoImportJob extends LinkImportJob {
   VideoImportJob({
     required super.library,
@@ -172,6 +174,7 @@ class VideoImportJob extends LinkImportJob {
     required super.folder,
     required super.outputStem,
     required this.downloader,
+    this.saved,
     this.part,
     this.partBytes,
     this.sizeEvery = const Duration(seconds: 1),
@@ -180,6 +183,7 @@ class VideoImportJob extends LinkImportJob {
   }
 
   final String url;
+  final String? saved;
   final VideoPart? part;
 
   /// About how many bytes [part] is, when known.
@@ -216,13 +220,13 @@ class VideoImportJob extends LinkImportJob {
       });
     }
     try {
-      setStatus('Starting yt-dlp');
-      final File file;
-      try {
-        file = await downloader.download(
+      Future<File> download(String? saved) {
+        setStatus('Starting yt-dlp');
+        return downloader.download(
           url,
           dir,
           id: _id,
+          saved: saved,
           part: part,
           onLine: (line) {
             if (part == null) {
@@ -252,6 +256,22 @@ class VideoImportJob extends LinkImportJob {
             );
           },
         );
+      }
+
+      Future<File> downloadOrReread() async {
+        try {
+          return await download(saved);
+        } on DownloadFailure catch (e) {
+          final started = last > 0 || fileAt > 0 || downloaded != null;
+          if (saved == null || started || e.cancelled || isCancelled) rethrow;
+          if (dir.existsSync()) dir.deleteSync(recursive: true);
+          return download(null);
+        }
+      }
+
+      final File file;
+      try {
+        file = await downloadOrReread();
       } on DownloadFailure catch (e) {
         if (e.cancelled || isCancelled) throw const JobFailure('cancelled');
         throw JobFailure(e.message);
@@ -265,6 +285,9 @@ class VideoImportJob extends LinkImportJob {
       final target = file.renameSync(p.join(folder.path, '$free$ext'));
       markImported(library, target, from: url);
       result = target;
+      if (saved case final path? when File(path).existsSync()) {
+        File(path).deleteSync();
+      }
     } finally {
       sizes?.cancel();
       if (dir.existsSync()) dir.deleteSync(recursive: true);

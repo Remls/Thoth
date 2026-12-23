@@ -160,6 +160,7 @@ void main() {
         ext: 'mp4',
         site: null,
         bytes: null,
+        saved: null,
       )),
       calls,
       'Clip',

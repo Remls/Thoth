@@ -44,6 +44,7 @@ const _link = VideoLink('https://example.com/v', (
   ext: 'mp4',
   site: null,
   bytes: null,
+  saved: null,
 ));
 
 const _plan = ImportPlan(

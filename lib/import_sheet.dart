@@ -149,10 +149,8 @@ class _ImportSheetState extends State<_ImportSheet> {
   Duration? get _videoLength => _info?.duration;
 
   /// The details of the linked video, once they are read.
-  VideoInfo? get _info => switch (_link) {
-    VideoLink(:final info) => info,
-    _ => null,
-  };
+  final _details = ValueNotifier<VideoInfo?>(null);
+  VideoInfo? get _info => _details.value;
 
   /// Whether the link has a quality to choose, or may have.
   bool get _asksQuality => switch (_link) {
@@ -167,6 +165,7 @@ class _ImportSheetState extends State<_ImportSheet> {
   @override
   void dispose() {
     _name.dispose();
+    _details.dispose();
     _client.close();
     super.dispose();
   }
@@ -175,6 +174,10 @@ class _ImportSheetState extends State<_ImportSheet> {
     setState(() {
       _link = link;
       _part = null;
+      _details.value = switch (link) {
+        VideoLink(:final info) => info,
+        _ => null,
+      };
     });
     _suggestName();
   }
@@ -429,7 +432,7 @@ class _ImportSheetState extends State<_ImportSheet> {
   Future<void> _pickQuality() => pickQuality(
     context,
     quality: _quality,
-    info: _info,
+    info: _details,
     part: _part,
     onChanged: (quality) => setState(() => _quality = quality),
   );

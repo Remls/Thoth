@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'sheet.dart';
@@ -7,12 +8,12 @@ import 'video_quality.dart';
 
 /// Asks for the quality of a download, starting from [quality], and calls
 /// [onChanged] with each change. Shows the sizes for [part] of the video
-/// when its [info] is known.
+/// once its [info] is known.
 Future<void> pickQuality(
   BuildContext context, {
   required VideoQuality quality,
   required ValueChanged<VideoQuality> onChanged,
-  VideoInfo? info,
+  required ValueListenable<VideoInfo?> info,
   VideoPart? part,
 }) {
   var current = quality;
@@ -23,18 +24,21 @@ Future<void> pickQuality(
         title: 'Quality',
         children: [
           for (final choice in QualityChoice.values)
-            SheetOption(
-              title: choice.label,
-              subtitle: choice == .automatic
-                  ? '1080p when it is under ${current.limitMb} MB, else 480p'
-                  : info == null
-                  ? null
-                  : choiceDetail(info, choice, part),
-              selected: choice == current.choice,
-              onTap: () {
-                onChanged((choice: choice, limitMb: current.limitMb));
-                Navigator.pop(context);
-              },
+            ValueListenableBuilder(
+              valueListenable: info,
+              builder: (context, info, _) => SheetOption(
+                title: choice.label,
+                subtitle: choice == .automatic
+                    ? '1080p when it is under ${current.limitMb} MB, else 480p'
+                    : info == null
+                    ? null
+                    : choiceDetail(info, choice, part),
+                selected: choice == current.choice,
+                onTap: () {
+                  onChanged((choice: choice, limitMb: current.limitMb));
+                  Navigator.pop(context);
+                },
+              ),
             ),
           const Divider(),
           SheetOption(

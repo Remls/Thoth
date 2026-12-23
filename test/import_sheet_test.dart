@@ -152,6 +152,52 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('the quality list fills in sizes once the link is read', (
+      tester,
+    ) async {
+      final downloader = session.downloader as FakeVideoDownloader
+        ..hold = Completer<void>();
+      downloader.details = (
+        title: 'Clip',
+        duration: const Duration(minutes: 1),
+        ext: 'mp4',
+        site: null,
+        formats: const [VideoFormat(lines: 480, bytes: 5 * 1024 * 1024)],
+        saved: null,
+      );
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showImportSheet(
+                context,
+                session,
+                title: 'Import link',
+                askLink: true,
+                linkText: 'https://example.com/v',
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Quality'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('about 5.0 MB'), findsNothing);
+
+      downloader.hold!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Limit for automatic'), findsOneWidget);
+      expect(find.text('about 5.0 MB'), findsOneWidget);
+    });
+
     testWidgets('offers to save only away from the defaults', (tester) async {
       await open(tester)();
       expect(find.text('No folder'), findsOneWidget);

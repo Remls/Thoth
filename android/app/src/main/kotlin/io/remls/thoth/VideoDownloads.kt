@@ -31,11 +31,13 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
 
     init {
         channel.setMethodCallHandler { call, result ->
+            // Runs [work] off the main thread and replies with what it returns,
+            // or with null when that is nothing.
             fun run(work: () -> Any?) = thread {
                 val reply = runCatching(work)
                 main.post {
                     reply.fold(
-                        { result.success(it) },
+                        { result.success(it.takeUnless { value -> value is Unit }) },
                         {
                             val code = if (it is YoutubeDL.CanceledException) "cancelled" else "failed"
                             result.error(code, it.message ?: it.toString(), null)

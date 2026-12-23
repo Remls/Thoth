@@ -136,7 +136,8 @@ class _ImportSheetState extends State<_ImportSheet> {
   };
   late Directory? _folder = _savedFolder(_saved?.folder);
   late VideoQuality _quality = _saved?.quality ?? defaultQuality;
-  late bool _save = _saved != null;
+  late bool _hasSaved = _saved != null;
+  bool _save = false;
 
   /// The link to import, once it can be.
   CheckedLink? _link;
@@ -231,18 +232,27 @@ class _ImportSheetState extends State<_ImportSheet> {
   bool get _atDefaults =>
       _folder == null && _plan == _defaults && _quality == defaultQuality;
 
-  void _reset() => setState(() {
-    _plan = _defaults;
-    _folder = null;
-    _quality = defaultQuality;
-    _suggestName();
-  });
+  /// Returns to the defaults and forgets the saved settings.
+  void _reset() {
+    unawaited(_session.settings.setImportSettings(null));
+    setState(() {
+      _plan = _defaults;
+      _folder = null;
+      _quality = defaultQuality;
+      _hasSaved = false;
+      _save = false;
+      _suggestName();
+    });
+  }
 
-  void _remember() => unawaited(
-    _session.settings.setImportSettings(
-      _save && !_atDefaults ? savedImportJson(_folder, _plan, _quality) : null,
-    ),
-  );
+  void _remember() {
+    if (!_save) return;
+    unawaited(
+      _session.settings.setImportSettings(
+        _atDefaults ? null : savedImportJson(_folder, _plan, _quality),
+      ),
+    );
+  }
 
   void _set(ImportPlan plan) => setState(() => _plan = plan);
 
@@ -424,6 +434,115 @@ class _ImportSheetState extends State<_ImportSheet> {
     onChanged: (quality) => setState(() => _quality = quality),
   );
 
+  /// Shows the options [build] makes for the step called [title], built
+  /// again after each change.
+  Future<void> _editStep(
+    String title,
+    List<Widget> Function(VoidCallback Function(Future<void> Function())) build,
+  ) => showSheet<void>(
+    context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setSheet) => SheetBody(
+        title: title,
+        children: build(
+          (change) => () async {
+            await change();
+            if (context.mounted) setSheet(() {});
+          },
+        ),
+      ),
+    ),
+  );
+
+  Future<void> _editTranscribe() => _editStep(
+    'Transcribe',
+    (after) => [
+      SheetOption(
+        leading: const Icon(Symbols.language),
+        title: 'Language',
+        subtitle: _langName(_plan.lang),
+        onTap: after(_pickSpokenLanguage),
+      ),
+      SheetOption(
+        leading: const Icon(Symbols.sticky_note_2),
+        title: 'Context',
+        subtitle: _plan.context.isEmpty ? 'None' : _plan.context,
+        onTap: after(() async {
+          final text = await _editNote(
+            'Context',
+            'Names, topics or terms that come up',
+            _plan.context,
+          );
+          if (text != null && mounted) _set(_plan.copyWith(context: text));
+        }),
+      ),
+    ],
+  );
+
+  Future<void> _editTranslate() => _editStep(
+    'Translate',
+    (after) => [
+      SheetOption(
+        leading: const Icon(Symbols.language),
+        title: 'Language',
+        subtitle: _names(_plan.translations),
+        onTap: after(_pickTranslations),
+      ),
+      SheetOption(
+        leading: const Icon(Symbols.sticky_note_2),
+        title: 'Instructions',
+        subtitle: _plan.translateInstructions.isEmpty
+            ? 'None'
+            : _plan.translateInstructions,
+        onTap: after(() async {
+          final text = await _editNote(
+            'Instructions',
+            'Tone, names to keep, terms',
+            _plan.translateInstructions,
+          );
+          if (text != null && mounted) {
+            _set(_plan.copyWith(translateInstructions: text));
+          }
+        }),
+      ),
+    ],
+  );
+
+  Future<void> _editSummarize() => _editStep(
+    'Summarize',
+    (after) => [
+      SheetOption(
+        leading: const Icon(Symbols.language),
+        title: 'Language',
+        subtitle: _names(_summaries),
+        onTap: after(_pickSummaries),
+      ),
+      SheetOption(
+        leading: const Icon(Symbols.sticky_note_2),
+        title: 'Instructions',
+        subtitle: _plan.summaryInstructions.isEmpty
+            ? 'None'
+            : _plan.summaryInstructions,
+        onTap: after(() async {
+          final text = await _editNote(
+            'Instructions',
+            'Length, focus, format',
+            _plan.summaryInstructions,
+          );
+          if (text != null && mounted) {
+            _set(_plan.copyWith(summaryInstructions: text));
+          }
+        }),
+      ),
+    ],
+  );
+
+  /// The languages the summaries are written in.
+  List<String> get _summaries => [
+    for (final code in _plan.summaryChoices)
+      if (_plan.summarizeIn.contains(code)) code,
+  ];
+
   String _names(List<String> codes) =>
       codes.isEmpty ? 'None' : codes.map(_langName).join(', ');
 
@@ -454,8 +573,6 @@ class _ImportSheetState extends State<_ImportSheet> {
     final folder = _folder;
     final translateLock = lockedReason(_plan, .translate, text: _text);
     final summarizeLock = lockedReason(_plan, .summarize, text: _text);
-    final translating = _plan.translate && translateLock == null;
-    final summarizing = _plan.summarize && summarizeLock == null;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
@@ -488,7 +605,7 @@ class _ImportSheetState extends State<_ImportSheet> {
           Flexible(
             child: ListView(
               shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               children: [
                 if (widget.askLink) ...[
                   Padding(
@@ -557,134 +674,89 @@ class _ImportSheetState extends State<_ImportSheet> {
                     onTap: _pickFolder,
                   ),
                 ]),
-                const SettingsHeading('Transcribe'),
+                const SizedBox(height: 12),
                 SettingsGroup([
-                  _Switch(
+                  _StepRow(
                     icon: Symbols.subject,
                     title: 'Transcribe',
                     on: _plan.transcribe,
+                    languages: _langName(_plan.lang),
+                    note: _plan.context,
                     lockedReason: _transcription,
                     onChanged: (on) => _set(_plan.copyWith(transcribe: on)),
+                    onEdit: _editTranscribe,
                   ),
-                  if (_plan.transcribe && _transcription == null) ...[
-                    _Row(
-                      icon: Symbols.language,
-                      title: 'Language',
-                      value: _langName(_plan.lang),
-                      onTap: _pickSpokenLanguage,
-                    ),
-                    _Row(
-                      icon: Symbols.sticky_note_2,
-                      title: 'Context',
-                      value: _plan.context.isEmpty ? 'None' : _plan.context,
-                      onTap: () async {
-                        final text = await _editNote(
-                          'Context',
-                          'Names, topics or terms that come up',
-                          _plan.context,
-                        );
-                        if (text != null) _set(_plan.copyWith(context: text));
-                      },
-                    ),
-                  ],
-                ]),
-                const SettingsHeading('Translate'),
-                SettingsGroup([
-                  _Switch(
+                  _StepRow(
                     icon: Symbols.translate,
                     title: 'Translate',
-                    on: translating,
+                    on: _plan.translate,
+                    languages: _names(_plan.translations),
+                    note: _plan.translateInstructions,
                     lockedReason: translateLock,
                     onChanged: _setTranslate,
+                    onEdit: _editTranslate,
                   ),
-                  if (translating) ...[
-                    _Row(
-                      icon: Symbols.language,
-                      title: 'Language',
-                      value: _names(_plan.translations),
-                      onTap: _pickTranslations,
-                    ),
-                    _Row(
-                      icon: Symbols.sticky_note_2,
-                      title: 'Instructions',
-                      value: _plan.translateInstructions.isEmpty
-                          ? 'None'
-                          : _plan.translateInstructions,
-                      onTap: () async {
-                        final text = await _editNote(
-                          'Instructions',
-                          'Tone, names to keep, terms',
-                          _plan.translateInstructions,
-                        );
-                        if (text != null) {
-                          _set(_plan.copyWith(translateInstructions: text));
-                        }
-                      },
-                    ),
-                  ],
-                ]),
-                const SettingsHeading('Summarize'),
-                SettingsGroup([
-                  _Switch(
+                  _StepRow(
                     icon: Symbols.summarize,
                     title: 'Summarize',
-                    on: summarizing,
+                    on: _plan.summarize,
+                    languages: _names(_summaries),
+                    note: _plan.summaryInstructions,
                     lockedReason: summarizeLock,
                     onChanged: _setSummarize,
+                    onEdit: _editSummarize,
                   ),
-                  if (summarizing) ...[
-                    _Row(
-                      icon: Symbols.language,
-                      title: 'Language',
-                      value: _names([
-                        for (final code in _plan.summaryChoices)
-                          if (_plan.summarizeIn.contains(code)) code,
-                      ]),
-                      onTap: _pickSummaries,
-                    ),
-                    _Row(
-                      icon: Symbols.sticky_note_2,
-                      title: 'Instructions',
-                      value: _plan.summaryInstructions.isEmpty
-                          ? 'None'
-                          : _plan.summaryInstructions,
-                      onTap: () async {
-                        final text = await _editNote(
-                          'Instructions',
-                          'Length, focus, format',
-                          _plan.summaryInstructions,
-                        );
-                        if (text != null) {
-                          _set(_plan.copyWith(summaryInstructions: text));
-                        }
-                      },
-                    ),
-                  ],
                 ]),
-                if (!_atDefaults) ...[
-                  const SettingsHeading('Next time'),
-                  SettingsGroup([
-                    _Switch(
-                      icon: Symbols.bookmark,
-                      title: 'Save these settings',
-                      on: _save,
-                      onChanged: (on) => setState(() => _save = on),
+                if (!_atDefaults || _hasSaved)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                    child: Row(
+                      children: [
+                        TextButton(
+                          onPressed: _reset,
+                          child: const Text('Reset'),
+                        ),
+                        Expanded(
+                          child: MergeSemantics(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(20),
+                              onTap: () => setState(() => _save = !_save),
+                              child: Padding(
+                                padding: const EdgeInsetsDirectional.only(
+                                  start: 12,
+                                  end: 8,
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Expanded(
+                                      child: Text(
+                                        'Save these settings',
+                                        textAlign: .end,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Switch(
+                                      value: _save,
+                                      onChanged: (on) =>
+                                          setState(() => _save = on),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    _Row(
-                      icon: Symbols.restart_alt,
-                      title: 'Reset to defaults',
-                      onTap: _reset,
-                    ),
-                  ]),
-                ],
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
-                  child: FilledButton(
-                    onPressed: _ready ? _submit : null,
-                    child: Text(importButtonLabel(_plan)),
                   ),
-                ),
               ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: FilledButton(
+              onPressed: _ready ? _submit : null,
+              child: Text(importButtonLabel(_plan)),
             ),
           ),
         ],
@@ -721,32 +793,67 @@ class _Row extends StatelessWidget {
   );
 }
 
-/// A row of the import sheet with a switch. A row with a [lockedReason] is
-/// greyed out and says why.
-class _Switch extends StatelessWidget {
-  const _Switch({
+/// A step's row in the import sheet. The switch turns the step on and off.
+/// Tapping the row turns it on, or edits it when it is on. A row with a
+/// [lockedReason] is greyed out and says why.
+class _StepRow extends StatelessWidget {
+  const _StepRow({
     required this.icon,
     required this.title,
     required this.on,
+    required this.languages,
+    required this.note,
+    required this.lockedReason,
     required this.onChanged,
-    this.lockedReason,
+    required this.onEdit,
   });
 
   final IconData icon;
   final String title;
   final bool on;
-  final ValueChanged<bool> onChanged;
+  final String languages;
+  final String note;
   final String? lockedReason;
+  final ValueChanged<bool> onChanged;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
     final reason = lockedReason;
-    return SwitchListTile(
-      secondary: Icon(icon),
+    final active = on && reason == null;
+    final subtitle =
+        reason ??
+        (!on
+            ? null
+            : note.isEmpty
+            ? languages
+            : '$languages, with a note');
+    return ListTile(
+      enabled: reason == null,
+      leading: Icon(icon),
       title: Text(title),
-      subtitle: reason == null ? null : Text(reason),
-      value: on && reason == null,
-      onChanged: reason == null ? onChanged : null,
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle,
+              maxLines: reason == null ? 1 : 3,
+              overflow: .ellipsis,
+            ),
+      trailing: Row(
+        mainAxisSize: .min,
+        children: [
+          if (active)
+            const SizedBox(height: 32, child: VerticalDivider(width: 24)),
+          Semantics(
+            label: title,
+            child: Switch(
+              value: active,
+              onChanged: reason == null ? onChanged : null,
+            ),
+          ),
+        ],
+      ),
+      onTap: active ? onEdit : () => onChanged(true),
     );
   }
 }

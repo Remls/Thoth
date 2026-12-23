@@ -152,55 +152,124 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('hides the settings group at the defaults', (tester) async {
+    testWidgets('offers to save only away from the defaults', (tester) async {
       await open(tester)();
       expect(find.text('No folder'), findsOneWidget);
-      expect(find.text('Next time'), findsNothing);
+      expect(find.text('Save these settings'), findsNothing);
     });
 
-    testWidgets('starts from saved settings, and keeps saving them', (
-      tester,
-    ) async {
-      await settings.setImportSettings(
-        savedImportJson(
-          Directory(p.join(root.path, 'set')),
-          const ImportPlan(),
-        ),
-      );
-      await open(tester)();
-      expect(find.text('set'), findsOneWidget);
-      expect(find.text('Next time'), findsOneWidget);
-      final save = tester.widget<SwitchListTile>(
-        find.ancestor(
-          of: find.text('Save these settings'),
-          matching: find.byType(SwitchListTile),
-        ),
-      );
-      expect(save.value, isTrue);
+    group('with keys', () {
+      setUp(() => settings.setGeminiKey('key'));
 
-      await tester.tap(find.text('Import only'));
-      await tester.pumpAndSettle();
-      expect(readSavedImport(settings.importSettings)?.folder, 'set');
+      Finder toggle(String title) => find.descendant(
+        of: find.widgetWithText(ListTile, title),
+        matching: find.byType(Switch),
+      );
+
+      testWidgets('a step is turned on by its row, then edited by it', (
+        tester,
+      ) async {
+        await open(tester)();
+        expect(tester.widget<Switch>(toggle('Transcribe')).value, isTrue);
+        expect(find.text('Dhivehi'), findsOneWidget);
+
+        await tester.tap(find.text('Translate'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<Switch>(toggle('Translate')).value, isTrue);
+        expect(find.text('English'), findsOneWidget);
+        expect(find.text('Instructions'), findsNothing);
+
+        await tester.tap(find.text('Translate'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Instructions'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'Keep names');
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        expect(find.text('Keep names'), findsOneWidget);
+
+        await tester.tapAt(const Offset(400, 20));
+        await tester.pumpAndSettle();
+        expect(find.text('English, with a note'), findsOneWidget);
+
+        await tester.tap(toggle('Translate'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<Switch>(toggle('Translate')).value, isFalse);
+      });
+
+      testWidgets('the import button stays in view on a small screen', (
+        tester,
+      ) async {
+        await open(tester)();
+        tester.view.physicalSize = const Size(400, 420);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(FilledButton).hitTestable(), findsOneWidget);
+      });
     });
 
-    testWidgets('reset returns to the defaults and clears what was saved', (
-      tester,
-    ) async {
-      await settings.setImportSettings(
-        savedImportJson(
+    group('with saved settings', () {
+      late String saved;
+
+      setUp(() {
+        saved = savedImportJson(
           Directory(p.join(root.path, 'set')),
           const ImportPlan(),
-        ),
-      );
-      await open(tester)();
-      await tester.tap(find.text('Reset to defaults'));
-      await tester.pumpAndSettle();
-      expect(find.text('No folder'), findsOneWidget);
-      expect(find.text('Next time'), findsNothing);
+          (choice: QualityChoice.sound, limitMb: 50),
+        );
+        return settings.setImportSettings(saved);
+      });
 
-      await tester.tap(find.text('Import only'));
-      await tester.pumpAndSettle();
-      expect(settings.importSettings, isNull);
+      testWidgets('starts from them, and leaves them as they were', (
+        tester,
+      ) async {
+        await open(tester)();
+        expect(find.text('set'), findsOneWidget);
+        expect(tester.widget<Switch>(find.byType(Switch).last).value, isFalse);
+
+        await tester.tap(find.text('set'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('No folder').last);
+        await tester.pumpAndSettle();
+        if (find.text('Choose').evaluate().isNotEmpty) {
+          await tester.tap(find.text('Choose'));
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('set'), findsNothing);
+
+        await tester.tap(find.text('Import only'));
+        await tester.pumpAndSettle();
+        expect(settings.importSettings, saved);
+      });
+
+      testWidgets('saves over them when asked', (tester) async {
+        await settings.setImportSettings(
+          savedImportJson(
+            Directory(p.join(root.path, 'gone')),
+            const ImportPlan(),
+            (choice: QualityChoice.sound, limitMb: 50),
+          ),
+        );
+        await open(tester)();
+        await tester.tap(find.text('Save these settings'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Import only'));
+        await tester.pumpAndSettle();
+        final now = readSavedImport(settings.importSettings)!;
+        expect(now.folder, isNull);
+        expect(now.quality.choice, QualityChoice.sound);
+      });
+
+      testWidgets('reset returns to the defaults and forgets them', (
+        tester,
+      ) async {
+        await open(tester)();
+        await tester.tap(find.text('Reset'));
+        await tester.pumpAndSettle();
+        expect(find.text('No folder'), findsOneWidget);
+        expect(find.text('Save these settings'), findsNothing);
+        expect(settings.importSettings, isNull);
+      });
     });
 
     testWidgets('a saved folder that is gone reads as no folder', (

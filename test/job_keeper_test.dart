@@ -5,11 +5,15 @@ import 'package:thoth/session.dart';
 
 class _FakeKeeper implements BackgroundKeeper {
   final calls = <String>[];
+  final percents = <List<int?>>[];
 
   @override
-  Future<void> keepAlive(List<JobNote> jobs) async => calls.add(
-    'keep: ${[for (final j in jobs) '${j.title} / ${j.status} / ${j.thought}'].join(' | ')}',
-  );
+  Future<void> keepAlive(List<JobNote> jobs) async {
+    calls.add(
+      'keep: ${[for (final j in jobs) '${j.title} / ${j.status} / ${j.thought}'].join(' | ')}',
+    );
+    percents.add([for (final j in jobs) j.percent]);
+  }
 
   @override
   Future<void> release() async => calls.add('release');
@@ -58,6 +62,25 @@ void main() {
         viewed.add(recording);
       },
     );
+  });
+
+  test('sends each job\'s progress in whole percent', () {
+    final a = _FakeJob();
+    final b = _FakeJob();
+    start(JobKind.rechunk, 'set/talk.mp3', a);
+    a.setStatus('Cutting chunk 1 of 3', progress: 0);
+    a.setStatus('Cutting chunk 1 of 3', progress: 0.004);
+    a.setStatus('Cutting chunk 2 of 3', progress: 1 / 3);
+    start(JobKind.summary, 'set/other.mp3', b, language: 'English');
+    a.setStatus('Moving the originals to the trash', progress: 1);
+
+    expect(keeper.percents, [
+      [null],
+      [0],
+      [33],
+      [33, null],
+      [100, null],
+    ]);
   });
 
   test('holds the service while a job runs and mirrors its status', () {

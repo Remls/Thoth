@@ -9,8 +9,14 @@ import 'session.dart';
 import 'srt.dart';
 
 /// A running job as its notification shows it: what it does and to which
-/// recording, its status, and what the model is thinking about, if anything.
-typedef JobNote = ({String title, String status, String? thought});
+/// recording, its status, what the model is thinking about, if anything,
+/// and how far along it is in whole percent, when that is known.
+typedef JobNote = ({
+  String title,
+  String status,
+  String? thought,
+  int? percent,
+});
 
 /// The system service that keeps the app working while it is not on screen.
 abstract class BackgroundKeeper {
@@ -36,6 +42,7 @@ class AndroidBackgroundKeeper implements BackgroundKeeper {
         'titles': [for (final job in jobs) job.title],
         'statuses': [for (final job in jobs) job.status],
         'thoughts': [for (final job in jobs) job.thought ?? ''],
+        'percents': [for (final job in jobs) job.percent ?? -1],
       });
 
   @override
@@ -138,7 +145,15 @@ class JobKeeper {
 
   List<JobNote> get _notes => [
     for (final MapEntry(key: job, value: title) in _running.entries)
-      (title: title, status: job.status, thought: job.thought),
+      (
+        title: title,
+        status: job.status,
+        thought: job.thought,
+        percent: switch (job.progress) {
+          final progress? => (progress * 100).floor().clamp(0, 100),
+          null => null,
+        },
+      ),
   ];
 
   void _refresh() {

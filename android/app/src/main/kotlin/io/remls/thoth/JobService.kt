@@ -31,8 +31,14 @@ class JobService : Service() {
         val titles = intent?.getStringArrayListExtra(EXTRA_TITLES).orEmpty()
         val statuses = intent?.getStringArrayListExtra(EXTRA_STATUSES).orEmpty()
         val thoughts = intent?.getStringArrayListExtra(EXTRA_THOUGHTS).orEmpty()
+        val percents = intent?.getIntegerArrayListExtra(EXTRA_PERCENTS).orEmpty()
         val jobs = titles.mapIndexed { i, title ->
-            RunningJob(title, statuses.getOrElse(i) { "" }, thoughts.getOrElse(i) { "" })
+            RunningJob(
+                title,
+                statuses.getOrElse(i) { "" },
+                thoughts.getOrElse(i) { "" },
+                percents.getOrElse(i) { -1 },
+            )
         }
         startForeground(
             NOTIFICATION_ID,
@@ -58,13 +64,15 @@ class JobService : Service() {
     }
 
     // A running job's title, status and the model's current thought, each
-    // empty when there is none.
-    data class RunningJob(val title: String, val status: String, val thought: String)
+    // empty when there is none, and how far along it is in percent, or -1
+    // when that is not known.
+    data class RunningJob(val title: String, val status: String, val thought: String, val percent: Int)
 
     companion object {
         const val EXTRA_TITLES = "titles"
         const val EXTRA_STATUSES = "statuses"
         const val EXTRA_THOUGHTS = "thoughts"
+        const val EXTRA_PERCENTS = "percents"
 
         // A start command that stops the service once the commands queued
         // before it have run.
@@ -121,6 +129,7 @@ class JobService : Service() {
                 for (job in jobs) {
                     if (text.isNotEmpty()) text.append('\n')
                     text.append(job.title)
+                    if (job.percent >= 0) text.append(", ${job.percent}%")
                     text.appendJob(job, "- ")
                 }
             }
@@ -129,6 +138,9 @@ class JobService : Service() {
                 .setContentTitle(single?.title ?: "Thoth is working")
                 .setContentText(single?.status ?: "${jobs.size} jobs running")
                 .setStyle(Notification.BigTextStyle().bigText(text))
+                .apply {
+                    if (single != null) setProgress(100, maxOf(single.percent, 0), single.percent < 0)
+                }
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openApp(context))

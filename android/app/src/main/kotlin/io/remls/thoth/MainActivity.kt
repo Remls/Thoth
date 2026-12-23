@@ -178,6 +178,10 @@ class MainActivity : AudioServiceActivity() {
                                 .putStringArrayListExtra(
                                     JobService.EXTRA_THOUGHTS,
                                     ArrayList(call.argument<List<String>>("thoughts")!!),
+                                )
+                                .putIntegerArrayListExtra(
+                                    JobService.EXTRA_PERCENTS,
+                                    ArrayList(call.argument<List<Int>>("percents").orEmpty()),
                                 ),
                         )
                         jobServiceStarted = true

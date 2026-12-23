@@ -54,7 +54,7 @@ State is plain `ChangeNotifier` objects.
 - `Settings` wraps `SharedPreferences` and the Keystore-backed secrets.
 - `Library` (`library.dart`) is the on-disk layout. Sidecar paths go through `sidecarDir()` and `sidecarFile()`, and per-language files through `translationFile()`, `translationFuriganaFile()` and `summaryFile()`. Do not build them by hand. `metadata.json` is read and written only through `readMeta()` and `updateMeta()` (`recording_meta.dart`).
 - `LanguageList` (`languages.dart`) is the user's language list, stored in `<library>/.languages.json`. Direction, font, font size, prompt notes and where subtitle lines are cut come from it. Do not hardcode language checks elsewhere.
-- Jobs extend `Job` (`job.dart`): a status line, streamed output, cancel.
+- Jobs extend `Job` (`job.dart`): a status line, `progress` for what the status names, `partCount` for a job in parts, streamed output, cancel. `JobBar` (`job_bar.dart`) and `JobRing` (`job_ring.dart`) draw them.
 - Pickers and action lists are bottom sheets built from `showSheet`, `SheetBody` and `SheetOption` (`sheet.dart`). Overflow menus use `MenuButton` (`menu.dart`).
 - Imports go through the import sheet (`import_sheet.dart`), which returns the folder and an `ImportPlan` (`import_plan.dart`). `ImportPlan.steps` is the order the steps run in. Links go through `LinkField` (`link_field.dart`).
 - `Session.imports` (`ImportRuns`, `import_steps.dart`) runs each imported recording's steps as ordinary jobs, one at a time across all recordings, and keeps runs in memory only. A failed step holds its run until it is retried, skipped or stopped. `showImportSteps` (`import_steps_sheet.dart`) shows a run.

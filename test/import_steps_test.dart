@@ -251,6 +251,15 @@ void main() {
       'Step 1 of 5: downloading, 42% (3.1 MB)',
     );
     expect(
+      runStatus(
+        run,
+        (code) => code,
+        progress: 0.42,
+        parts: (done: 1, total: 2),
+      ),
+      'Step 1 of 5: downloading, part 2 of 2, 42%',
+    );
+    expect(
       runStatus(run, (code) => code, size: '3.1 MB'),
       'Step 1 of 5: downloading, 3.1 MB',
     );

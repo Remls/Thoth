@@ -37,8 +37,12 @@ abstract class Job extends ChangeNotifier {
   JobState state = JobState.running;
   String status = '';
 
-  /// How far along the job is, from 0 to 1, or null when it is not known.
+  /// How far along what [status] names is, from 0 to 1, or null when it is
+  /// not known.
   double? progress;
+
+  /// How many of the job's parts are done, or null when it has no parts.
+  ({int done, int total})? partCount;
   String? error;
 
   /// The model text streamed so far in the current phase.
@@ -90,6 +94,11 @@ abstract class Job extends ChangeNotifier {
     thought = null;
     notifyListeners();
   }
+
+  /// Sets how many of [total] parts are done, shown with the next status. A
+  /// single part counts as none.
+  void setParts(int done, int total) =>
+      partCount = total > 1 ? (done: done, total: total) : null;
 
   /// Shows [heading] as what the model is thinking about.
   void setThought(String heading) {

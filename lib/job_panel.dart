@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'backup.dart';
 import 'job.dart';
+import 'job_bar.dart';
 import 'language_editor.dart';
 import 'language_lookup.dart';
 import 'languages.dart';
@@ -416,7 +417,7 @@ class JobPanel extends StatelessWidget {
         children: [
           JobStatusLine(job),
           const SizedBox(height: 12),
-          LinearProgressIndicator(value: job.progress),
+          JobBar(job),
           const SizedBox(height: 12),
           Expanded(
             child: SingleChildScrollView(
@@ -645,7 +646,7 @@ Future<void> showJobProgress(
               mainAxisSize: .min,
               crossAxisAlignment: .start,
               children: [
-                LinearProgressIndicator(value: job.progress),
+                JobBar(job),
                 const SizedBox(height: 12),
                 Text(job.status),
                 if (showElapsed) ...[const SizedBox(height: 4), _Elapsed(job)],

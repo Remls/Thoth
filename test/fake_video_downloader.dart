@@ -22,6 +22,7 @@ class FakeVideoDownloader implements VideoDownloader {
     this.lines = const ['[example] 1: Downloading webpage'],
     this.installed = '2026.01.01',
     this.latest,
+    this.steps = const [0.5, 1],
   });
 
   VideoInfo details;
@@ -33,6 +34,9 @@ class FakeVideoDownloader implements VideoDownloader {
   /// The version [update] installs, or null when [installed] is the latest.
   String? latest;
   final calls = <String>[];
+
+  /// The progress a download reports, all but the last before [hold].
+  List<double> steps;
 
   @override
   Future<VideoInfo> info(
@@ -63,13 +67,13 @@ class FakeVideoDownloader implements VideoDownloader {
       part == null ? 'download $url' : 'download $url ${downloadSection(part)}',
     );
     lines.forEach(onLine ?? (_) {});
-    onProgress?.call(0.5);
+    steps.take(steps.length - 1).forEach(onProgress ?? (_) {});
     await hold?.future;
     if (_cancelled.remove(id)) {
       throw const DownloadFailure('Cancelled', cancelled: true);
     }
     if (failure case final failure?) throw failure;
-    onProgress?.call(1);
+    onProgress?.call(steps.last);
     dir.createSync(recursive: true);
     return File(p.join(dir.path, 'video.${details.ext ?? 'mp4'}'))
       ..writeAsStringSync('video');

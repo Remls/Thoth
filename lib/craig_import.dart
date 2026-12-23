@@ -87,6 +87,7 @@ class CraigImportJob extends LinkImportJob {
     final mixed = File(p.join(folder.path, '.$stem.craig.tmp$craigImportExt'));
     try {
       final CraigInfo info;
+      setParts(0, 3);
       try {
         info = await fetchCraigTracks(
           CraigClient(openClient()),
@@ -100,6 +101,7 @@ class CraigImportJob extends LinkImportJob {
         throw JobFailure(e.message);
       }
 
+      setParts(1, 3);
       setStatus('Unpacking the tracks');
       final files = extractCraigTracks(zip, tracksDir);
       zip.deleteSync();
@@ -114,6 +116,7 @@ class CraigImportJob extends LinkImportJob {
       final status = files.length == 1
           ? 'Converting the track'
           : 'Mixing ${files.length} tracks';
+      setParts(2, 3);
       setStatus(status, progress: 0);
       final silences = await media.mix(
         files,

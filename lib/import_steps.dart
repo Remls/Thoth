@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
@@ -318,12 +320,13 @@ String runPosition(ImportRun run) {
 }
 
 /// Where [run] has got to, as one line: the step running, with its
-/// [progress] and the [size] downloaded when known, or the step failed, or
+/// [parts], [progress] and the [size] downloaded when known, or the step failed, or
 /// the step it waits to start. [languageOf] names a language code.
 String runStatus(
   ImportRun run,
   String Function(String code) languageOf, {
   double? progress,
+  ({int done, int total})? parts,
   String? size,
 }) {
   final total = run.steps.length;
@@ -339,8 +342,11 @@ String runStatus(
       (final one?, null) || (null, final one?) => ', $one',
       (null, null) => '',
     };
+    final part = parts == null
+        ? ''
+        : ', part ${min(parts.done + 1, parts.total)} of ${parts.total}';
     return 'Step ${running + 1} of $total: '
-        '${label[0].toLowerCase()}${label.substring(1)}$detail';
+        '${label[0].toLowerCase()}${label.substring(1)}$part$detail';
   }
   final next = run.nextAt ?? total - 1;
   return 'Step ${next + 1} of $total waiting';

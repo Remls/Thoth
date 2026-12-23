@@ -633,6 +633,23 @@ void main() {
       }
     });
 
+    test('counts every text it writes once, across its phases', () async {
+      for (final name in ['c', 'd']) {
+        touch('set/$name.mp3');
+        touch('set/.$name/transcript.srt', _srt);
+      }
+      final j = job(FolderSummaryMode.hierarchical);
+      final seen = <({int done, int total})?>[];
+      j.addListener(() => seen.add(j.partCount));
+      await j.run();
+
+      expect(j.state, JobState.done, reason: j.error);
+      expect(seen.map((c) => c?.total).toSet(), {8});
+      final done = [for (final count in seen) count!.done];
+      expect(done, [...done]..sort());
+      expect(done.toSet(), {0, 1, 2, 3, 4, 5, 6, 7});
+    });
+
     test('flat mode translates, then summarizes the transcripts', () async {
       final j = job(FolderSummaryMode.flat);
       await j.run();

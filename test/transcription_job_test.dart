@@ -635,34 +635,40 @@ void main() {
       );
     });
 
-    test('the bar counts the parts done and never moves back', () async {
-      final file = File(p.join(root.path, 'folder', 'talk.mp3'))
-        ..writeAsStringSync('x' * 1500);
-      recording = library.describe(file);
-      final media = FakeMediaTools()
-        ..bitratesByName['talk.mp3'] = 24000
-        ..silencesByName['talk.mp3'] = const [(start: 1190, end: 1194)];
-      final j = job(
-        (req) => _sse('1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: hi\n'),
-        media: media,
-      );
-      final seen = <(String, double?)>[];
-      j.addListener(() {
-        if (j.state == JobState.running) seen.add((j.status, j.progress));
-      });
-      await j.run();
+    test(
+      'the parts done and the current part\'s upload are kept apart',
+      () async {
+        final file = File(p.join(root.path, 'folder', 'talk.mp3'))
+          ..writeAsStringSync('x' * 1500);
+        recording = library.describe(file);
+        final media = FakeMediaTools()
+          ..bitratesByName['talk.mp3'] = 24000
+          ..silencesByName['talk.mp3'] = const [(start: 1190, end: 1194)];
+        final j = job(
+          (req) => _sse('1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: hi\n'),
+          media: media,
+        );
+        final seen = <(String, int?, double?)>[];
+        j.addListener(() {
+          if (j.state != JobState.running) return;
+          seen.add((j.status, j.partCount?.done, j.progress));
+        });
+        await j.run();
 
-      expect(j.state, JobState.done, reason: j.error);
-      final values = [
-        for (final (status, value) in seen)
-          if (status.startsWith('Part ')) value,
-      ];
-      expect(values, everyElement(isNotNull));
-      for (var i = 1; i < values.length; i++) {
-        expect(values[i], greaterThanOrEqualTo(values[i - 1]!));
-      }
-      expect(values.toSet(), {0, 1 / 3, 2 / 3});
-    });
+        expect(j.state, JobState.done, reason: j.error);
+        expect(j.partCount?.total, 3);
+        for (final (status, done, value) in seen) {
+          if (!status.startsWith('Part ')) {
+            expect(done, isNull);
+            continue;
+          }
+          expect(status, startsWith('Part ${done! + 1} of 3'));
+          if (!status.contains('ploading')) expect(value, isNull);
+        }
+        expect({for (final (_, done, _) in seen) ?done}, {0, 1, 2});
+        expect([for (final (_, _, value) in seen) ?value], contains(1));
+      },
+    );
 
     test('each status names the part, after the recording when set', () async {
       final file = File(p.join(root.path, 'folder', 'talk.mp3'))

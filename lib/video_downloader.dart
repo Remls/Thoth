@@ -212,6 +212,13 @@ final _itemId = RegExp(r'^[^\s:]+:\s+');
 final _path = RegExp(r'\s+"?/\S.*$');
 final _timeRanges = RegExp(r'^Downloading \d+ time ranges');
 
+final _formats = RegExp(r'Downloading 1 format\(s\): (\S+)');
+
+/// How many files the download is made of, such as picture and sound, when
+/// [line] is the one where yt-dlp names their formats, else null.
+int? downloaderFiles(String line) =>
+    _formats.firstMatch(line)?.group(1)!.split('+').length;
+
 /// What a line yt-dlp printed says it is doing, without the site's tag, the
 /// item's ID, a link or a file path, or null when the line says nothing to
 /// show.

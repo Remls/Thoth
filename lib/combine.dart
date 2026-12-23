@@ -633,6 +633,7 @@ class CombineJob extends Job {
     try {
       final mixing = mode == CombineMode.mix;
       final List<Track> tracks;
+      setParts(0, 2);
       if (mixing) {
         final longest = parts.map((part) => part.duration).reduce(max);
         final status = 'Mixing ${parts.length} recordings';
@@ -682,6 +683,7 @@ class CombineJob extends Job {
         stageNoteImages(library, part.file, part.notes, pictures);
       }
 
+      setParts(1, 2);
       setStatus('Moving the originals to the trash');
       final originals = [for (final part in parts) part.file];
       final importedAt = earliestImport(library, originals);

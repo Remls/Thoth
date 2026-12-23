@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
 import 'job.dart';
+import 'job_bar.dart';
 import 'library.dart';
 import 'playback_source.dart';
 import 'save_file.dart';
@@ -172,7 +173,7 @@ class _VideoExportDialogState extends State<_VideoExportDialog> {
                 children: [
                   moment,
                   const SizedBox(height: 16),
-                  LinearProgressIndicator(value: _job.progress),
+                  JobBar(_job),
                   const SizedBox(height: 8),
                   Text(_job.status),
                 ],

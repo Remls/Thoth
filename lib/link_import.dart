@@ -198,6 +198,9 @@ class VideoImportJob extends LinkImportJob {
   Future<void> perform() async {
     final stem = checkedStem();
     final dir = Directory(p.join(folder.path, '.$stem.download.tmp'));
+    var files = 1;
+    var fileAt = 0;
+    var last = 0.0;
     Timer? sizes;
     if (part != null) {
       sizes = Timer.periodic(sizeEvery, (_) {
@@ -222,14 +225,28 @@ class VideoImportJob extends LinkImportJob {
           id: _id,
           part: part,
           onLine: (line) {
+            if (part == null) {
+              if (downloaderFiles(line) case final count?) {
+                files = count;
+                setParts(fileAt, files);
+              }
+            }
             if (downloaderStage(line) case final stage?) {
               setStatus(stage, progress: progress);
             }
           },
-          onProgress: (value) => setStatus(
-            '${(value * 100).floor()}% downloaded',
-            progress: value,
-          ),
+          onProgress: (value) {
+            // Each file's progress starts again from zero.
+            if (last - value > 0.5 && fileAt < files - 1) {
+              setParts(++fileAt, files);
+            }
+            last = value;
+            final percent = '${(value * 100).floor()}% downloaded';
+            setStatus(
+              files > 1 ? 'File ${fileAt + 1} of $files: $percent' : percent,
+              progress: value,
+            );
+          },
         );
       } on DownloadFailure catch (e) {
         if (e.cancelled || isCancelled) throw const JobFailure('cancelled');

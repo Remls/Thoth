@@ -384,6 +384,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                 run,
                 (code) => _session.languages.resolve(code).name,
                 progress: _session.imports.jobOf(run, 0)?.progress,
+                parts: _session.imports.jobOf(run, 0)?.partCount,
                 size: switch (_session.imports.jobOf(run, 0)) {
                   VideoImportJob(:final downloaded) => downloaded,
                   _ => null,
@@ -540,6 +541,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                         run,
                         (code) => _session.languages.resolve(code).name,
                         progress: job?.progress,
+                        parts: job?.partCount,
                       ),
                       failed: run.failedAt != null,
                       job: job,

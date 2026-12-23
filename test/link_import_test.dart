@@ -127,6 +127,30 @@ void main() {
       });
     });
 
+    test('counts the picture and the sound as two parts', () async {
+      downloader
+        ..lines = const ['[info] abc: Downloading 1 format(s): 137+140']
+        ..steps = const [0, 0.5, 1, 0, 0.5, 1];
+      final job = importing('Clip');
+      final seen = <(int?, String)>[];
+      job.addListener(() {
+        if (job.status.startsWith('File')) {
+          seen.add((job.partCount?.done, job.status));
+        }
+      });
+      await job.run();
+
+      expect(job.state, JobState.done);
+      expect(seen, [
+        (0, 'File 1 of 2: 0% downloaded'),
+        (0, 'File 1 of 2: 50% downloaded'),
+        (0, 'File 1 of 2: 100% downloaded'),
+        (1, 'File 2 of 2: 0% downloaded'),
+        (1, 'File 2 of 2: 50% downloaded'),
+        (1, 'File 2 of 2: 100% downloaded'),
+      ]);
+    });
+
     test('fails with what yt-dlp said and leaves nothing', () async {
       downloader.failure = const DownloadFailure('Unsupported URL');
       final job = importing('Clip');

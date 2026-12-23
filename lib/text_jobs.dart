@@ -291,6 +291,7 @@ class TranslationJob extends Job {
   @override
   Future<void> perform() async {
     if (viaEnglish) {
+      setParts(0, 2);
       setStatus('Writing English first with ${generator.model}');
       await translateRecording(
         this,
@@ -300,6 +301,7 @@ class TranslationJob extends Job {
         languages,
         instructions: instructions,
       );
+      setParts(1, 2);
     }
     setStatus('Writing with ${generator.model}');
     return translateRecording(
@@ -340,6 +342,7 @@ class SummaryJob extends Job {
   Future<void> perform() async {
     final name = languages.resolve(lang).name;
     if (!textIn(library, recording, lang).existsSync()) {
+      setParts(0, 2);
       setStatus('Translating into $name first with ${generator.model}');
       await translateRecording(
         this,
@@ -349,6 +352,7 @@ class SummaryJob extends Job {
         languages,
         to: lang,
       );
+      setParts(1, 2);
     }
     setStatus('Writing with ${generator.model}');
     await summarizeRecording(
@@ -416,10 +420,10 @@ class FolderSummaryJob extends Job {
     final n = sources.length;
     String label(int i, File f) => '${i + 1} of $n: ${p.basename(f.path)}';
 
+    _total = sources.fold(1, (sum, file) => sum + _stepsFor(file));
+    setParts(0, _total);
     for (final (i, file) in sources.indexed) {
-      if (library.sidecarFile(file, Sidecar.transcriptSrt).existsSync()) {
-        continue;
-      }
+      if (_transcribed(file)) continue;
       if (geminiKey.isEmpty || geminiModel.isEmpty) {
         throw const JobFailure(
           'transcription needs a Gemini API key and model in Settings',
@@ -442,7 +446,8 @@ class FolderSummaryJob extends Job {
           'transcribe failed on ${p.basename(file.path)}: ${e.message}',
         );
       }
-      setStatus('Transcribed ${label(i, file)}', progress: (i + 1) / n);
+      setParts(++_done, _total);
+      setStatus('Transcribed ${label(i, file)}');
     }
 
     await _together(
@@ -497,6 +502,28 @@ class FolderSummaryJob extends Job {
     library.folderSummaryFile(folder, mode.fileKey).writeAsStringSync('$out\n');
   }
 
+  /// The texts the job writes, the folder's summary included, and how many
+  /// of them are written.
+  var _total = 1;
+  var _done = 0;
+
+  bool _transcribed(File file) =>
+      library.sidecarFile(file, Sidecar.transcriptSrt).existsSync();
+
+  /// How many texts [file] lacks for the summary: its transcript, its
+  /// English translation and, in hierarchical mode, its summary.
+  int _stepsFor(File file) {
+    final transcribed = _transcribed(file);
+    final lang = transcribed ? library.langOf(file) : language.code;
+    return [
+      !transcribed,
+      lang != englishLang &&
+          !library.translationFile(file, englishLang).existsSync(),
+      mode == FolderSummaryMode.hierarchical &&
+          !library.summaryFile(file, englishLang).existsSync(),
+    ].where((missing) => missing).length;
+  }
+
   /// Runs [work] on each of [files], [_atOnce] at a time, reporting as
   /// [doing] how many are done. Once one fails, no new one starts and the
   /// first failure is thrown when the rest end.
@@ -510,15 +537,14 @@ class FolderSummaryJob extends Job {
     var done = 0;
     Object? failure;
     StackTrace? trace;
-    void report() => setStatus(
-      '$doing ${files.length} recordings ($done done)',
-      progress: done / files.length,
-    );
+    void report() =>
+        setStatus('$doing ${files.length} recordings ($done done)');
     Future<void> worker() async {
       while (failure == null && todo.moveNext()) {
         try {
           await work(todo.current);
           done++;
+          setParts(++_done, _total);
           report();
         } on Object catch (e, s) {
           failure ??= e;

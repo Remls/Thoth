@@ -270,6 +270,7 @@ Future<T> _withRetries<T>(
 /// as it finishes so a failed run can carry on later. A part that fails
 /// in a way that may pass is tried again after each of [retryDelays].
 /// [where] names the recording within a larger job, ahead of each status.
+/// The parts are counted on [job] only without it.
 Future<void> transcribeRecording(
   Job job, {
   required Library library,
@@ -325,6 +326,7 @@ Future<void> transcribeRecording(
         : null;
     final parts = saved?.load() ?? <String>[];
     for (var i = parts.length; i < starts.length; i++) {
+      if (where == null) job.setParts(i, starts.length);
       var file = audio;
       if (starts.length > 1) {
         dir.createSync(recursive: true);
@@ -420,29 +422,27 @@ Future<String> _transcribePart(
   required (int, int)? part,
   required Duration pollInterval,
 }) async {
-  void status(String text, {double? done}) =>
-      report(text, progress: part == null ? done : (part.$1 - 1) / part.$2);
   GeminiFile? remote;
   try {
     final size = await file.length();
+    report('Uploading ${formatBytesOf(0, size)}');
     job.resetOutput();
-    status('Uploading ${formatBytesOf(0, size)}');
     final throttle = Throttle();
     remote = await gemini.upload(
       file,
       mimeType,
       onProgress: (fraction) {
         if (!throttle.ready) return;
-        status(
+        report(
           'Uploading ${formatBytesOf((fraction * size).round(), size)}',
-          done: fraction,
+          progress: fraction,
         );
       },
     );
-    status('Waiting for Gemini to process the file');
+    report('Waiting for Gemini to process the file');
     remote = await gemini.waitUntilActive(remote, interval: pollInterval);
 
-    status('Writing with $model');
+    report('Writing with $model');
     await for (final chunk in gemini.generateStream(
       model: model,
       prompt: prompt,

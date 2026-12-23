@@ -336,12 +336,13 @@ void main() {
       );
     }
 
-    test('the bar counts the chunks done and ends full', () async {
+    test('counts the chunks done and ends with all of them', () async {
       final a = touch('set/talk.mp3', 'a' * 24);
       final j = job(a);
-      final seen = <(String, double?)>[];
+      final seen = <(String, int?)>[];
       j.addListener(() {
-        if (j.state == JobState.running) seen.add((j.status, j.progress));
+        if (j.state != JobState.running) return;
+        seen.add((j.status, j.partCount?.done));
       });
       await j.run();
 
@@ -350,11 +351,10 @@ void main() {
         for (final (status, value) in seen)
           if (status.startsWith('Cutting chunk')) value,
       ];
-      expect(cutting, [
-        for (var i = 0; i < cutting.length; i++) i / cutting.length,
-      ]);
+      expect(cutting, [for (var i = 0; i < cutting.length; i++) i]);
       expect(cutting.length, greaterThan(1));
-      expect(seen.last, ('Moving the originals to the trash', 1.0));
+      expect(j.partCount?.total, cutting.length);
+      expect(seen.last, ('Moving the originals to the trash', cutting.length));
     });
 
     test('joins the family, cuts chunks and trashes the originals', () async {

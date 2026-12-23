@@ -334,13 +334,15 @@ class RechunkJob extends Job {
       double start(int i) => i * targetSeconds;
       double? length(int i) => i < count - 1 ? targetSeconds : null;
       for (var i = 0; i < count; i++) {
-        setStatus('Cutting chunk ${i + 1} of $count', progress: i / count);
+        setParts(i, count);
+        setStatus('Cutting chunk ${i + 1} of $count');
         final piece = temp('split${i + 1}');
         pieces.add(piece);
         await media.split(joined, piece, start: start(i), length: length(i));
       }
 
-      setStatus('Moving the originals to the trash', progress: 1);
+      setParts(count, count);
+      setStatus('Moving the originals to the trash');
       final importedAt = earliestImport(library, members);
       final importedFrom = sharedImportLink(library, members);
       final trash = Trash(library);

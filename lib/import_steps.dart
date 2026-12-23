@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
@@ -7,6 +5,7 @@ import 'import_plan.dart';
 import 'job.dart';
 import 'library.dart';
 import 'link_import.dart';
+import 'progress_text.dart';
 
 /// How far one step of an [ImportRun] has got.
 enum StepStatus { waiting, running, done, failed, skipped }
@@ -336,17 +335,9 @@ String runStatus(
   if (run.runningAt case final running?) {
     final step = run.steps[running];
     final label = stepLabel(step, .running, languageOf(step.lang));
-    final percent = progress == null ? null : '${(progress * 100).floor()}%';
-    final detail = switch ((percent, size)) {
-      (final percent?, final size?) => ', $percent ($size)',
-      (final one?, null) || (null, final one?) => ', $one',
-      (null, null) => '',
-    };
-    final part = parts == null
-        ? ''
-        : ', part ${min(parts.done + 1, parts.total)} of ${parts.total}';
+    final detail = progressDetail(progress, parts: parts, size: size);
     return 'Step ${running + 1} of $total: '
-        '${label[0].toLowerCase()}${label.substring(1)}$part$detail';
+        '${label[0].toLowerCase()}${label.substring(1)}$detail';
   }
   final next = run.nextAt ?? total - 1;
   return 'Step ${next + 1} of $total waiting';

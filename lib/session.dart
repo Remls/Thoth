@@ -193,6 +193,9 @@ class Session extends ChangeNotifier {
   /// Whether the open recording is being converted so it can play.
   bool preparing = false;
 
+  /// How far that conversion is, from 0 to 1, or null when not known.
+  final preparingProgress = ValueNotifier<double?>(null);
+
   /// Whether the open video's picture cannot be shown, so only its sound
   /// plays.
   bool pictureUnavailable = false;
@@ -201,6 +204,9 @@ class Session extends ChangeNotifier {
   /// outcome can be shown. The target is a recording's or folder's path. The
   /// language is the one a translation or summary is in, else null.
   final _jobs = <(JobKind, String, String?), Job>{};
+
+  /// The name of the language each job works in, if any.
+  final _jobLanguages = Expando<String>();
 
   /// Called when a job starts and when it ends, with its kind and target.
   /// A start also has the name of the language the job works in, if any.
@@ -245,7 +251,10 @@ class Session extends ChangeNotifier {
         library,
         media.fresh(),
         r.file,
-        onConverting: () {
+        onConverting: (done) {
+          if (recording?.relPath != r.relPath) return;
+          preparingProgress.value = done;
+          if (preparing) return;
           preparing = true;
           notifyListeners();
         },
@@ -425,6 +434,16 @@ class Session extends ChangeNotifier {
     (e) => e.key.$2 == relPath && e.value.state == JobState.running,
   );
 
+  /// The jobs running on the recording at [relPath], with the name of the
+  /// language each works in, if any.
+  List<({JobKind kind, String? language, Job job})> runningOn(
+    String relPath,
+  ) => [
+    for (final MapEntry(key: (kind, target, _), value: job) in _jobs.entries)
+      if (target == relPath && job.state == JobState.running)
+        (kind: kind, language: _jobLanguages[job], job: job),
+  ];
+
   /// Why a job could not start: another job is working on the same
   /// recordings.
   static const busyMessage = 'Wait for the running job to finish';
@@ -509,14 +528,11 @@ class Session extends ChangeNotifier {
     String? lang,
     String? language,
   }) {
+    final name =
+        language ?? (lang == null ? null : languages.resolve(lang).name);
     _jobs[(kind, target, lang)] = job;
-    onJobStarted?.call(
-      kind,
-      target,
-      job,
-      language:
-          language ?? (lang == null ? null : languages.resolve(lang).name),
-    );
+    _jobLanguages[job] = name;
+    onJobStarted?.call(kind, target, job, language: name);
     notifyListeners();
     job.run().then((_) {
       onJobFinished?.call(kind, target, job);
@@ -998,6 +1014,7 @@ class Session extends ChangeNotifier {
     activeIndex.dispose();
     translationActiveIndex.dispose();
     seconds.dispose();
+    preparingProgress.dispose();
     super.dispose();
   }
 }

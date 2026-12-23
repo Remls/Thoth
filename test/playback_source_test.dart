@@ -61,19 +61,19 @@ void main() {
       audio: 'wmav2',
       video: null,
     );
-    var converting = 0;
+    final converting = <double?>[];
     final first = await playbackSource(
       library,
       media,
       file,
-      onConverting: () => converting++,
+      onConverting: converting.add,
     );
     expect(
       first.file.path,
       library.sidecarFile(file, Sidecar.playbackSound).path,
     );
     expect(first.pictureUnavailable, isFalse);
-    expect(converting, 1);
+    expect(converting, [null, 5 / file.lengthSync()]);
 
     media.calls.clear();
     final again = await playbackSource(library, media, file);

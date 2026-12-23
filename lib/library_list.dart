@@ -26,9 +26,9 @@ typedef PendingImport = ({
   Job? job,
 });
 
-/// Where the steps chosen at import have got to on a recording, whether
-/// one [failed], and the [job] of the step that is running.
-typedef RunningSteps = ({String Function() status, bool failed, Job? job});
+/// Where the work on a recording has got to, whether it [failed], and the
+/// [job] that is running.
+typedef RowProgress = ({String Function() status, bool failed, Job? job});
 
 enum LibraryAction { search, import, importLink, newFolder, settings }
 
@@ -104,6 +104,7 @@ class LibraryList extends StatefulWidget {
     this.folderTotal,
     this.importsIn,
     this.onImportTap,
+    this.workOn,
     this.stepsOf,
     this.onStepsTap,
     this.bottomPadding = 88,
@@ -139,9 +140,13 @@ class LibraryList extends StatefulWidget {
   final List<PendingImport> Function(LibrarySection section)? importsIn;
   final ValueChanged<PendingImport>? onImportTap;
 
+  /// Where the jobs running on a recording have got to, or null when there
+  /// are none.
+  final RowProgress? Function(Recording recording)? workOn;
+
   /// Where the steps chosen at import have got to on a recording, and
   /// whether one failed, or null when it has none left.
-  final RunningSteps? Function(Recording recording)? stepsOf;
+  final RowProgress? Function(Recording recording)? stepsOf;
 
   /// Called to show a recording's steps.
   final ValueChanged<Recording>? onStepsTap;
@@ -194,6 +199,7 @@ class _LibraryListState extends State<LibraryList> {
                 recording: r,
                 duration: widget.durationOf(r),
                 busy: widget.isBusy(r),
+                work: widget.workOn?.call(r),
                 steps: widget.stepsOf?.call(r),
                 onSteps: () => widget.onStepsTap?.call(r),
                 selected: r.relPath == widget.selected,
@@ -396,6 +402,7 @@ class _RecordingRow extends StatelessWidget {
     required this.recording,
     required this.duration,
     required this.busy,
+    required this.work,
     required this.steps,
     required this.onSteps,
     required this.selected,
@@ -407,9 +414,13 @@ class _RecordingRow extends StatelessWidget {
   final double? duration;
   final bool busy;
 
+  /// Where the jobs running have got to, shown in place of the length and
+  /// size when there are no [steps].
+  final RowProgress? work;
+
   /// Where the steps chosen at import have got to, shown in place of the
   /// length and size, or null when there are none left.
-  final RunningSteps? steps;
+  final RowProgress? steps;
   final VoidCallback onSteps;
   final bool selected;
   final VoidCallback onTap;
@@ -469,9 +480,9 @@ class _RecordingRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     ListenableBuilder(
-                      listenable: Listenable.merge([?steps?.job]),
+                      listenable: Listenable.merge([?(steps ?? work)?.job]),
                       builder: (context, _) => Text(
-                        steps?.status() ??
+                        (steps ?? work)?.status() ??
                             [
                               if (duration != null) formatClock(duration!),
                               formatBytes(recording.size),
@@ -503,7 +514,7 @@ class _RecordingRow extends StatelessWidget {
                       : JobRing(steps.job),
                 )
               else if (busy) ...[
-                const _Spinner(),
+                JobRing(work?.job),
                 const SizedBox(width: 4),
               ],
               status(Symbols.subject, 'Transcript', recording.hasTranscript),

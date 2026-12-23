@@ -11,6 +11,7 @@ import 'import_steps.dart';
 import 'import_steps_sheet.dart';
 import 'library.dart';
 import 'import_link.dart';
+import 'job_keeper.dart';
 import 'link_import.dart';
 import 'library_actions.dart' as actions;
 import 'library_list.dart';
@@ -529,6 +530,24 @@ class _LibraryScreenState extends State<LibraryScreen>
                     relPath: import.relPath,
                     name: import.name,
                   ),
+                  workOn: (r) => switch (_session.runningOn(r.relPath)) {
+                    [] => null,
+                    [final one] => (
+                      status: () =>
+                          jobDoing(one.kind, one.language) +
+                          progressDetail(
+                            one.job.progress,
+                            parts: one.job.partCount,
+                          ),
+                      failed: false,
+                      job: one.job,
+                    ),
+                    final several => (
+                      status: () => '${several.length} jobs running',
+                      failed: false,
+                      job: null,
+                    ),
+                  },
                   stepsOf: (r) {
                     final run = _session.imports.of(r.relPath);
                     if (run == null) return null;

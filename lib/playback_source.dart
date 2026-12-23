@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'library.dart';
 import 'media_tools.dart';
+import 'progress_text.dart';
 
 /// How a recording is made playable.
 enum PlaybackPlan {
@@ -76,12 +77,13 @@ typedef PlaybackSource = ({File file, bool pictureUnavailable});
 
 /// The file to play for [recording]: the recording itself, or a playback
 /// copy in its sidecar folder, made with [media] the first time it is
-/// needed. [onConverting] is called before a copy is made.
+/// needed. [onConverting] is called before a copy is made, then with how
+/// far it is from 0 to 1, when that is known.
 Future<PlaybackSource> playbackSource(
   Library library,
   MediaTools media,
   File recording, {
-  void Function()? onConverting,
+  void Function(double? done)? onConverting,
 }) async {
   final isVideo = library.describe(recording).isVideo;
   final pictureCopy = library.sidecarFile(recording, Sidecar.playbackVideo);
@@ -100,7 +102,9 @@ Future<PlaybackSource> playbackSource(
   }
   final keepPicture = plan == PlaybackPlan.convertSound;
   final copy = keepPicture ? pictureCopy : soundCopy;
-  onConverting?.call();
+  onConverting?.call(null);
+  final length = onConverting == null ? null : await media.duration(recording);
+  final throttle = Throttle();
   copy.parent.createSync(recursive: true);
   final partial = File(
     '${copy.parent.path}/.partial-${copy.uri.pathSegments.last}',
@@ -110,6 +114,12 @@ Future<PlaybackSource> playbackSource(
       recording,
       partial,
       keepPicture: keepPicture,
+      onTime: length == null || length <= 0
+          ? null
+          : (seconds) {
+              if (!throttle.ready) return;
+              onConverting?.call((seconds / length).clamp(0.0, 1.0));
+            },
     );
     partial.renameSync(copy.path);
   } finally {

@@ -234,6 +234,7 @@ abstract class MediaTools {
     File input,
     File output, {
     required bool keepPicture,
+    void Function(double seconds)? onTime,
   });
 
   /// The length of [file] in seconds, or null when it cannot be read.
@@ -463,20 +464,25 @@ class FfmpegMediaTools implements MediaTools {
     File input,
     File output, {
     required bool keepPicture,
+    void Function(double seconds)? onTime,
   }) {
-    return _run([
-      '-i',
-      input.path,
-      if (keepPicture) ...['-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'copy'],
-      if (!keepPicture) '-vn',
-      '-sn',
-      '-dn',
-      '-c:a',
-      'aac',
-      '-b:a',
-      '160k',
-      output.path,
-    ], 'converting for playback');
+    return _run(
+      [
+        '-i',
+        input.path,
+        if (keepPicture) ...['-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'copy'],
+        if (!keepPicture) '-vn',
+        '-sn',
+        '-dn',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '160k',
+        output.path,
+      ],
+      'converting for playback',
+      onTime: onTime,
+    );
   }
 
   @override

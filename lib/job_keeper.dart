@@ -78,7 +78,7 @@ bool _onRecording(JobKind kind) => switch (kind) {
 
 /// What a running job does, before its recording's name, given the language
 /// it works in.
-String _doing(JobKind kind, String? language) => switch (kind) {
+String jobDoing(JobKind kind, String? language) => switch (kind) {
   JobKind.transcribe => 'Transcribing $language',
   JobKind.translate => 'Translating into $language',
   JobKind.summary => 'Summarizing in $language',
@@ -167,7 +167,7 @@ class JobKeeper {
   void _started(JobKind kind, String target, Job job, {String? language}) {
     final step = _stepOf?.call(target);
     _running[job] =
-        '${_doing(kind, language)}: ${p.basenameWithoutExtension(target)}'
+        '${jobDoing(kind, language)}: ${p.basenameWithoutExtension(target)}'
         '${step == null ? '' : ' (step $step)'}';
     _languages[job] = language;
     job.addListener(_refresh);

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 /// A byte count as B, KB, MB or GB.
 String formatBytes(int bytes) {
   const units = ['B', 'KB', 'MB', 'GB'];
@@ -49,4 +51,23 @@ String formatCompact(int n) {
   final (scale, unit) = n.abs() < 999950 ? (1e3, 'k') : (1e6, 'M');
   final value = (n / scale).toStringAsFixed(1);
   return '${value.endsWith('.0') ? value.substring(0, value.length - 2) : value}$unit';
+}
+
+/// The part being worked on, [progress] in percent and the [size] done, each
+/// when known, to follow what a job is doing: ", part 2 of 4, 67%".
+String progressDetail(
+  double? progress, {
+  ({int done, int total})? parts,
+  String? size,
+}) {
+  final percent = progress == null ? null : '${(progress * 100).floor()}%';
+  return [
+    if (parts != null)
+      ', part ${min(parts.done + 1, parts.total)} of ${parts.total}',
+    ...switch ((percent, size)) {
+      (final percent?, final size?) => [', $percent ($size)'],
+      (final one?, null) || (null, final one?) => [', $one'],
+      (null, null) => const <String>[],
+    },
+  ].join();
 }

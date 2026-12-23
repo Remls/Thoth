@@ -36,7 +36,9 @@ class FakeMediaTools implements MediaTools {
     File input,
     File output, {
     required bool keepPicture,
+    void Function(double seconds)? onTime,
   }) async {
+    onTime?.call(5);
     _record(
       'convert ${p.basename(input.path)} ${keepPicture ? 'picture' : 'sound'}',
     );

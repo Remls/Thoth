@@ -41,6 +41,47 @@ class _StubJob extends Job {
 }
 
 void main() {
+  testWidgets('a row with a running job shows it in place of its length', (
+    tester,
+  ) async {
+    final job = _StubJob()..setStatus('Uploading', progress: 0.4);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LibraryList(
+            sections: [
+              LibrarySection('a', [
+                _recording('a/talk.mp3'),
+                _recording('a/other.mp3'),
+              ]),
+            ],
+            selected: null,
+            expanded: const {'a'},
+            durationOf: (_) => 75,
+            isBusy: (r) => r.name == 'talk',
+            onSelect: (_) {},
+            onFolderAction: (_, _) {},
+            onRecordingAction: (_, _) {},
+            workOn: (r) => r.name != 'talk'
+                ? null
+                : (
+                    status: () => 'Transcribing, ${job.progress}',
+                    failed: false,
+                    job: job,
+                  ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Transcribing, 0.4'), findsOneWidget);
+    expect(find.text('1:15   0 B'), findsOneWidget);
+    job.setStatus('Uploading', progress: 0.7);
+    await tester.pump();
+    expect(find.text('Transcribing, 0.7'), findsOneWidget);
+    expect(find.byTooltip('Steps'), findsNothing);
+  });
+
   testWidgets('a row with a running step shows the step\'s progress', (
     tester,
   ) async {

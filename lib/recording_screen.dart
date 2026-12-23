@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,6 +13,7 @@ import 'import_steps_sheet.dart';
 import 'library_list.dart';
 import 'job.dart';
 import 'job_ring.dart';
+import 'job_tab.dart';
 import 'job_panel.dart';
 import 'language_editor.dart';
 import 'languages.dart';
@@ -292,8 +294,17 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     return lines;
   }
 
-  PreferredSizeWidget _tabBar(List<_Tab> tabs) =>
-      TabBar(tabs: [for (final t in tabs) Tab(text: t.label)]);
+  PreferredSizeWidget _tabBar(Recording recording, List<_Tab> tabs) => TabBar(
+    tabs: [
+      for (final t in tabs)
+        JobTab(
+          t.label,
+          running: t == _Tab.transcript
+              ? _session.isRunning(t.kind, recording.relPath)
+              : _session.runningLangs(t.kind, recording.relPath).isNotEmpty,
+        ),
+    ],
+  );
 
   /// Opens Export on the open recording, cut from the start of the first
   /// selected line to the end of the last, with [tab]'s subtitles.
@@ -1164,16 +1175,16 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                   ),
                   _menu(recording),
                 ],
-          bottom: _tabBar(tabs),
+          bottom: _tabBar(recording, tabs),
         ),
         body: _session.loadError != null
             ? _Message(_session.loadError!)
             : Column(
                 children: [
                   if (_session.preparing)
-                    const _Notice(
+                    _Notice(
                       'Preparing this file for playback. This happens once.',
-                      busy: true,
+                      progress: _session.preparingProgress,
                     ),
                   if (_session.pictureUnavailable)
                     const _Notice(
@@ -1812,12 +1823,13 @@ class _OfferBar extends StatelessWidget {
   }
 }
 
-/// A slim bar above the tabs with a line about the open recording.
+/// A slim bar above the tabs with a line about the open recording, and a
+/// progress bar when it has a [progress].
 class _Notice extends StatelessWidget {
-  const _Notice(this.text, {this.busy = false});
+  const _Notice(this.text, {this.progress});
 
   final String text;
-  final bool busy;
+  final ValueListenable<double?>? progress;
 
   @override
   Widget build(BuildContext context) {
@@ -1831,7 +1843,12 @@ class _Notice extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: Text(text, style: theme.textTheme.bodyMedium),
           ),
-          if (busy) const LinearProgressIndicator(minHeight: 2),
+          if (progress case final progress?)
+            ValueListenableBuilder(
+              valueListenable: progress,
+              builder: (context, value, _) =>
+                  LinearProgressIndicator(minHeight: 2, value: value),
+            ),
         ],
       ),
     );

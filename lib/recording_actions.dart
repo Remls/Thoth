@@ -46,6 +46,15 @@ Set<String> allIfOneFormat(LibrarySection section) {
       : {};
 }
 
+/// The folder [recordings] can be combined in: the one they all sit in when
+/// there are at least two, else null.
+Directory? combineFolderOf(List<Recording> recordings) {
+  final folders = {for (final r in recordings) r.file.parent.path};
+  return recordings.length > 1 && folders.length == 1
+      ? recordings.first.file.parent
+      : null;
+}
+
 /// Runs [action] on [recording]. Resolves to the recording a split or
 /// combine produced, or null. [onChanged] is called when an undone trash
 /// changes the library. A shared video starts with [subtitles].

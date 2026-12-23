@@ -161,15 +161,29 @@ class _LibraryScreenState extends State<LibraryScreen>
     _setTicked(ticked);
   });
 
+  List<Recording> get _tickedRecordings => [
+    for (final r in _recordings)
+      if (_ticked?.contains(r.relPath) ?? false) r,
+  ];
+
+  /// Combines the ticked recordings, which sit in [folder], and opens the
+  /// result.
+  Future<void> _combineTicked(Directory folder) async {
+    final combined = await combineInFolder(context, _session, folder, {
+      for (final r in _tickedRecordings) r.file.path,
+    });
+    if (combined == null || !mounted) return;
+    setState(() => _ticked = null);
+    _rescan();
+    await _openProduced(combined);
+  }
+
   /// Runs [action] on the ticked recordings, and stops selecting once it
   /// has done something.
   Future<void> _onTicked(
     Future<bool> Function(List<Recording> recordings) action,
   ) async {
-    final done = await action([
-      for (final r in _recordings)
-        if (_ticked?.contains(r.relPath) ?? false) r,
-    ]);
+    final done = await action(_tickedRecordings);
     if (done && mounted) setState(() => _ticked = null);
     _rescan();
   }
@@ -216,6 +230,27 @@ class _LibraryScreenState extends State<LibraryScreen>
                 _rescan,
               ),
             ),
+          ),
+          MenuButton(
+            tooltip: 'More actions',
+            groups: [
+              [
+                menuEntry(Symbols.merge, 'Combine', switch (combineFolderOf(
+                  _tickedRecordings,
+                )) {
+                  final folder? => () => _combineTicked(folder),
+                  null => null,
+                }),
+                menuEntry(
+                  Symbols.folder_zip,
+                  'Share as .zip',
+                  () => _onTicked(
+                    (recordings) =>
+                        shareRecordingsZip(context, _session, recordings),
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       );

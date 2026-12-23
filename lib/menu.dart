@@ -4,12 +4,13 @@ import 'package:material_ui/material_ui.dart';
 /// One item in a [MenuButton]: an icon, or a [leading] widget in its
 /// place, a label and what it does. A
 /// [destructive] item is in the error color, a [selected] one is tinted,
-/// and one with a [dot] has a small dot on its icon.
+/// and one with a [dot] has a small dot on its icon. One without [onPressed]
+/// is greyed out.
 typedef MenuEntry = ({
   IconData? icon,
   Widget? leading,
   String label,
-  VoidCallback onPressed,
+  VoidCallback? onPressed,
   bool destructive,
   bool selected,
   bool dot,
@@ -19,7 +20,7 @@ typedef MenuEntry = ({
 MenuEntry menuEntry(
   IconData? icon,
   String label,
-  VoidCallback onPressed, {
+  VoidCallback? onPressed, {
   bool destructive = false,
   bool selected = false,
   bool dot = false,

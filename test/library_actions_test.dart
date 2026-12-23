@@ -8,8 +8,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/library_actions.dart';
 import 'package:thoth/notice.dart';
+import 'package:thoth/recording_actions.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings.dart';
+import 'package:thoth/share_sheet.dart';
 import 'package:thoth/trash.dart';
 
 import 'fake_media_tools.dart';
@@ -137,5 +139,23 @@ void main() {
       'Skipped 1 recording with a running job and '
       '2 recordings whose name is taken there',
     );
+  });
+
+  test('two or more recordings combine only within one folder', () {
+    final one = add('a/one.mp3');
+    final two = add('a/two.mp3');
+    final other = add('b/one.mp3');
+    expect(combineFolderOf([one, two])?.path, p.join(root.path, 'a'));
+    expect(combineFolderOf([add('x.mp3'), add('y.mp3')])?.path, root.path);
+    expect(combineFolderOf([one]), isNull);
+    expect(combineFolderOf([one, other]), isNull);
+  });
+
+  testWidgets('a zip waits for a running job', (tester) async {
+    final all = [add('a/one.mp3'), add('a/two.mp3')];
+    session.busy.add('a/two.mp3');
+    final context = await pump(tester);
+    expect(await shareRecordingsZip(context, session, all), isFalse);
+    expect(appNotices.current!.text, 'Wait for the running job to finish');
   });
 }

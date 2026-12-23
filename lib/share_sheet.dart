@@ -25,6 +25,7 @@ import 'playback.dart';
 import 'theme.dart';
 import 'trim.dart';
 import 'trim_screen.dart';
+import 'unknown_languages.dart';
 import 'video_export.dart';
 import 'video_playback.dart';
 
@@ -804,4 +805,34 @@ Future<void> shareFolderZip(
       ]),
     ),
   );
+}
+
+/// Sends [recordings], each in its library folder, to another app as one
+/// zip. Resolves to false when a job is running on one of them.
+Future<bool> shareRecordingsZip(
+  BuildContext context,
+  Session session,
+  List<Recording> recordings,
+) async {
+  if (recordings.any((r) => session.recordingBusy(r.relPath))) {
+    showNotice('Wait for the running job to finish');
+    return false;
+  }
+  final name = recordings.length == 1
+      ? recordings.single.name
+      : recordingCount(recordings.length);
+  await _shareZip(
+    context,
+    '$name.zip',
+    (zipPath, report) => createRecordingsZipInBackground(
+      session.library.root.path,
+      [for (final r in recordings) r.file.path],
+      zipPath,
+      report,
+      languages: session.languages.jsonFor([
+        for (final r in recordings) ...r.languages,
+      ]),
+    ),
+  );
+  return true;
 }

@@ -163,6 +163,28 @@ void createRecordingZip(
   );
 }
 
+/// Writes the recordings at [recordingPaths] and their sidecar folders into a
+/// zip at [zipPath], each in the folder it has in the library.
+void createRecordingsZip(
+  String rootPath,
+  List<String> recordingPaths,
+  String zipPath,
+  ByteProgress onProgress, {
+  String? languages,
+}) {
+  final library = Library(Directory(rootPath));
+  createArchive(
+    rootPath,
+    [
+      for (final path in recordingPaths)
+        ...recordingArchiveFiles(library, File(path)),
+    ],
+    zipPath,
+    onProgress,
+    languages: languages,
+  );
+}
+
 /// Writes the folder at [folderPath] into a zip at [zipPath], with every entry
 /// under the folder's name.
 void createFolderZip(
@@ -374,6 +396,25 @@ Future<void> createRecordingZipInBackground(
     (report) => createRecordingZip(
       rootPath,
       recordingPath,
+      zipPath,
+      report,
+      languages: languages,
+    ),
+    onProgress,
+  );
+}
+
+Future<void> createRecordingsZipInBackground(
+  String rootPath,
+  List<String> recordingPaths,
+  String zipPath,
+  ByteProgress onProgress, {
+  String? languages,
+}) {
+  return runWithProgress(
+    (report) => createRecordingsZip(
+      rootPath,
+      recordingPaths,
       zipPath,
       report,
       languages: languages,

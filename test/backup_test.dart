@@ -242,6 +242,30 @@ void main() {
     expect(Library(target).scan().single.recordings.single.name, 'talk');
   });
 
+  test('a zip of several recordings puts each back in its folder', () {
+    final paths = [
+      touch(source, 'set/a.mp3', 'a').path,
+      touch(source, 'other/a.mp3', 'other a').path,
+      touch(source, 'loose.mp3', 'loose').path,
+    ];
+    touch(source, 'set/.a/transcript.srt', 'srt');
+    touch(source, 'set/b.mp3', 'not included');
+    touch(source, 'set/.summary-flat.md', 'not included');
+
+    createRecordingsZip(source.path, paths, zipPath, (_, _) {});
+    expect(zipEntries(), [
+      'loose.mp3',
+      'other/a.mp3',
+      'set/.a/transcript.srt',
+      'set/a.mp3',
+    ]);
+    restore();
+    expect(read(target, 'set/a.mp3'), 'a');
+    expect(read(target, 'set/.a/transcript.srt'), 'srt');
+    expect(read(target, 'other/a.mp3'), 'other a');
+    expect(read(target, 'loose.mp3'), 'loose');
+  });
+
   test('a folder zip merges in as that folder', () {
     final folder = Directory(p.join(source.path, 'set'));
     touch(source, 'set/a.mp3', 'a');

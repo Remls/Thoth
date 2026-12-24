@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
+import 'dates.dart';
 import 'gemini.dart';
 import 'job.dart';
 import 'library.dart';
@@ -213,6 +214,22 @@ Duration limitWait(String message) {
   );
 }
 
+/// How many requests a day [message], the API's answer when its request limit
+/// is reached, says there can be, or null when it names no daily limit.
+String? dailyLimitIn(String message) => RegExp(
+  r'limit: ([\d,]+) requests per day',
+  caseSensitive: false,
+).firstMatch(message)?[1];
+
+/// How many of [passages] are among the voices and texts in [had].
+int passagesSaved(List<Passage> passages, Set<(String, String)> had) => passages
+    .where((passage) => had.contains((passage.voice, passage.text)))
+    .length;
+
+/// Says that [saved] of [total] passages are saved.
+String savedPassagesText(int saved, int total) =>
+    '$saved of $total passages ${saved == 1 ? 'is' : 'are'} saved.';
+
 /// Deletes [recording]'s voice-over in [lang].
 void deleteVoiceOver(Library library, File recording, String lang) {
   for (final file in [
@@ -235,6 +252,46 @@ List<File> _partsFiles(Library library, File recording, String lang) => [
       ),
     ),
 ];
+
+/// What [model] said for [recording]'s unfinished voice-over in [lang]: the
+/// voice, text, start and length in samples of each passage. Empty when
+/// there is none.
+List<Map<String, Object?>> _readParts(
+  Library library,
+  File recording,
+  String lang,
+  String model,
+) {
+  final [pcm, info] = _partsFiles(library, recording, lang);
+  try {
+    final json = jsonDecode(info.readAsStringSync());
+    if (json is! Map || json['model'] != model || !pcm.existsSync()) return [];
+    return [
+      for (final part in json['parts'] as List)
+        if (part case {
+          'voice': final String voice,
+          'text': final String text,
+          'from': final int from,
+          'length': final int length,
+        })
+          {'voice': voice, 'text': text, 'from': from, 'length': length},
+    ];
+  } on Object {
+    return [];
+  }
+}
+
+/// The voices and texts [model] has spoken for [recording]'s unfinished
+/// voice-over in [lang].
+Set<(String, String)> savedSpeech(
+  Library library,
+  File recording,
+  String lang,
+  String model,
+) => {
+  for (final part in _readParts(library, recording, lang, model))
+    (part['voice'] as String, part['text'] as String),
+};
 
 /// Speech saved in [file]: [length] samples from [from], already sped up by
 /// [speed].
@@ -339,26 +396,17 @@ class VoiceOverJob extends Job {
 
   /// Takes in the speech a failed run with the same model saved.
   void _loadParts() {
-    final [pcm, info] = _parts;
-    try {
-      final json = jsonDecode(info.readAsStringSync());
-      if (json is Map && json['model'] == model && pcm.existsSync()) {
-        for (final part in (json['parts'] as List).cast<Map>()) {
-          _saved.add(part.cast<String, Object?>());
-          _addClip(part['voice'] as String, part['text'] as String, (
-            file: pcm,
-            from: part['from'] as int,
-            length: part['length'] as int,
-            speed: 1,
-          ));
-        }
-        return;
-      }
-    } on Object {
-      _saved.clear();
-      _clips.clear();
+    final pcm = _parts.first;
+    _saved.addAll(_readParts(library, recording, lang, model));
+    for (final part in _saved) {
+      _addClip(part['voice'] as String, part['text'] as String, (
+        file: pcm,
+        from: part['from'] as int,
+        length: part['length'] as int,
+        speed: 1,
+      ));
     }
-    if (pcm.existsSync()) pcm.deleteSync();
+    if (_saved.isEmpty && pcm.existsSync()) pcm.deleteSync();
   }
 
   /// Takes in what the current voice-over says, decoded into [pcm].
@@ -414,8 +462,25 @@ class VoiceOverJob extends Job {
     }
 
     await Future.wait([for (var i = 0; i < _atOnce; i++) work()]);
+    if (failure case GeminiException(statusCode: 429, :final message)) {
+      if (dailyLimitIn(message) case final limit?) {
+        throw JobFailure(_limitText(limit, limitWait(message), passages));
+      }
+    }
     if (failure case final failure?) throw failure;
     if (_clips.isEmpty) throw const JobFailure('the model sent no speech');
+  }
+
+  /// What the job says when the daily [limit] is reached and [wait] is left
+  /// of it.
+  String _limitText(String limit, Duration wait, List<Passage> passages) {
+    final now = DateTime.now();
+    final when = minuteAfter(now.add(wait), now);
+    final reached = 'Daily limit of $limit requests reached.';
+    if (_saved.isEmpty) return '$reached Try again after $when.';
+    final saved = passagesSaved(passages, _clips.keys.toSet());
+    return '$reached ${savedPassagesText(saved, passages.length)} '
+        'Continue after $when.';
   }
 
   double? get _share => _total == 0 ? null : (_done / _total).clamp(0, 1);

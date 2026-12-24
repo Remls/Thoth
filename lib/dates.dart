@@ -19,11 +19,21 @@ String shortDate(DateTime time, DateTime now) {
   return time.year == now.year ? day : '$day ${time.year}';
 }
 
+String _clock(DateTime time) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(time.hour)}:${two(time.minute)}';
+}
+
+/// The first whole minute after [time], with its day.
+String minuteAfter(DateTime time, DateTime now) {
+  final next = time.add(const Duration(minutes: 1));
+  return '${_clock(next)} on ${shortDate(next, now)}';
+}
+
 /// [time] as today or yesterday with the hour, or as a [shortDate] before
 /// then.
 String recentDate(DateTime time, DateTime now) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  final clock = '${two(time.hour)}:${two(time.minute)}';
+  final clock = _clock(time);
   bool isDay(int day) =>
       DateTime(time.year, time.month, time.day) ==
       DateTime(now.year, now.month, day);

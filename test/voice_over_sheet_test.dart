@@ -244,6 +244,57 @@ void main() {
     );
   });
 
+  /// Saves speech for [passages] as a run that stopped would.
+  void stopped(List<(String, String)> passages) {
+    final dir = library.sidecarDir(file).path;
+    File(p.join(dir, '.voiceover.en.parts.tmp.pcm')).writeAsStringSync('xx');
+    File(p.join(dir, '.voiceover.en.parts.tmp.json')).writeAsStringSync(
+      jsonEncode({
+        'model': session.settings.voiceModel,
+        'parts': [
+          for (final (voice, text) in passages)
+            {'voice': voice, 'text': text, 'from': 0, 'length': 1},
+        ],
+      }),
+    );
+  }
+
+  testWidgets('an unfinished one can be continued', (tester) async {
+    stopped([('Kore', 'hi')]);
+    await openSheet(tester);
+    expect(find.text('1 of 2 passages is saved.'), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.text('Make voice-over'), findsNothing);
+  });
+
+  testWidgets('saved speech that no longer fits is not continued', (
+    tester,
+  ) async {
+    stopped([('Kore', 'older text')]);
+    await openSheet(tester);
+    expect(find.text('Make voice-over'), findsOneWidget);
+    expect(find.textContaining('saved'), findsNothing);
+  });
+
+  testWidgets('an unfinished update counts what it keeps', (tester) async {
+    made('older text');
+    stopped([('Kore', 'hi')]);
+    await openSheet(tester);
+    expect(find.text('2 of 2 passages are saved.'), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.text('Regenerate'), findsOneWidget);
+  });
+
+  testWidgets('an unfinished regeneration can be continued', (tester) async {
+    made('hi');
+    stopped([('Kore', 'hi')]);
+    await openSheet(tester);
+    expect(find.text('1 of 2 passages is saved.'), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.text('Regenerate'), findsNothing);
+    expect(find.text('Delete'), findsOneWidget);
+  });
+
   test('deleting a translation deletes its voice-over', () {
     made('hi');
     session.deleteOutput(JobKind.translate, lang: 'en');

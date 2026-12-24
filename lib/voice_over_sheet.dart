@@ -175,9 +175,25 @@ class _VoiceOverSheet extends StatelessWidget {
       for (final passage in passages) passage.speaker,
     ], readMeta(library, recording.file).voices);
     final made = recording.voiceOvers.contains(lang);
-    final old =
-        made &&
-        voiceOverIsOld(passages, readVoiceOver(library, recording.file, lang));
+    final spoken = made ? readVoiceOver(library, recording.file, lang) : null;
+    final old = made && voiceOverIsOld(passages, spoken);
+    final parts = savedSpeech(
+      library,
+      recording.file,
+      lang,
+      session.settings.voiceModel,
+    );
+    final unfinished = passagesSaved(passages, parts) > 0;
+    final savedText = savedPassagesText(
+      passagesSaved(passages, {
+        ...parts,
+        if (old)
+          for (final s in spoken ?? const <SpokenPassage>[])
+            if (!s.cut) (s.voice, s.text),
+      }),
+      passages.length,
+    );
+    final error = job?.state == JobState.failed ? job!.error ?? 'Failed' : null;
     Widget line(String text, Color color) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: Text(text, style: TextStyle(color: color)),
@@ -216,31 +232,40 @@ class _VoiceOverSheet extends StatelessWidget {
               ],
             ),
           ),
-        if (job?.state == JobState.failed)
-          line(job!.error ?? 'Failed', theme.colorScheme.error)
+        if (error != null)
+          line(error, theme.colorScheme.error)
         else if (old)
           line(
             'The translation or the voices have changed.',
             theme.colorScheme.onSurfaceVariant,
           ),
-        if (!made || old)
+        if (unfinished && !(error?.contains(savedText) ?? false))
+          line(savedText, theme.colorScheme.onSurfaceVariant),
+        if (!made || old || unfinished)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
             child: FilledButton(
               onPressed: passages.isEmpty
                   ? null
-                  : () => _start(context, keepUnchanged: made),
-              child: Text(made ? 'Update voice-over' : 'Make voice-over'),
+                  : () => _start(context, keepUnchanged: old),
+              child: Text(
+                unfinished
+                    ? 'Continue'
+                    : made
+                    ? 'Update voice-over'
+                    : 'Make voice-over',
+              ),
             ),
           ),
         if (made) ...[
           const SizedBox(height: 6),
           const SheetDivider(),
-          SheetOption(
-            leading: const Icon(Symbols.refresh),
-            title: 'Regenerate',
-            onTap: () => _regenerate(context),
-          ),
+          if (old || !unfinished)
+            SheetOption(
+              leading: const Icon(Symbols.refresh),
+              title: 'Regenerate',
+              onTap: () => _regenerate(context),
+            ),
           SheetOption(
             leading: const Icon(Symbols.delete),
             title: 'Delete',

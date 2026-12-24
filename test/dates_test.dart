@@ -17,6 +17,18 @@ void main() {
     expect(recentDate(DateTime(2025, 12, 30, 23), now), '30 Dec 2025');
   });
 
+  test('minuteAfter rounds up and names the day', () {
+    final now = DateTime(2025, 12, 31, 9);
+    expect(
+      minuteAfter(DateTime(2025, 12, 31, 23, 58, 20), now),
+      '23:59 on 31 Dec',
+    );
+    expect(
+      minuteAfter(DateTime(2025, 12, 31, 23, 59, 20), now),
+      '00:00 on 1 Jan 2026',
+    );
+  });
+
   test('lastChecked is null before the first check', () {
     final now = DateTime(2026, 5, 5, 9);
     expect(lastChecked(null, now), isNull);

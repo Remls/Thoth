@@ -50,6 +50,18 @@ http.Response _reply(List<int> samples) => http.Response(
   200,
 );
 
+/// The API's answer when the daily request limit is reached.
+const _daily =
+    'Rate limit exceeded for model m-tts (limit: 100 requests per day on '
+    'Tier 1). Please retry in 23h21m50s or upgrade your tier.';
+
+http.Response get _dailyReply => http.Response(
+  jsonEncode({
+    'error': {'message': _daily},
+  }),
+  429,
+);
+
 /// A second of speech.
 final _second = List.filled(speechRate, 5000);
 
@@ -233,6 +245,52 @@ void main() {
       const Duration(hours: 23, minutes: 1, seconds: 3),
     );
     expect(wait(''), const Duration(seconds: 15));
+  });
+
+  test('the daily limit is known from the API answer', () {
+    expect(dailyLimitIn(_daily), '100');
+    expect(dailyLimitIn('(limit: 10,000 requests per day)'), '10,000');
+    expect(dailyLimitIn('(limit: 10 requests per minute)'), isNull);
+    expect(dailyLimitIn('Quota reached'), isNull);
+  });
+
+  test('the daily limit stops the job and says what is saved', () async {
+    var limited = true;
+    answer = (text) => limited && text == 'Three' ? _dailyReply : null;
+    final j = job();
+    await j.run();
+
+    expect(j.state, JobState.failed);
+    expect(
+      j.error,
+      matches(
+        r'^Daily limit of 100 requests reached\. 2 of 3 passages are saved\. '
+        r'Continue after \d\d:\d\d on \d+ \w{3}( \d{4})?\.$',
+      ),
+    );
+    expect(savedSpeech(library, recording, 'en', 'm-tts'), {
+      ('Kore', 'One'),
+      ('Puck', 'Two'),
+    });
+    expect(savedSpeech(library, recording, 'en', 'other'), isEmpty);
+
+    limited = false;
+    asked.clear();
+    final next = job();
+    await next.run();
+    expect(next.state, JobState.done);
+    expect(asked, [('Kore', 'Three')]);
+    expect(savedSpeech(library, recording, 'en', 'm-tts'), isEmpty);
+  });
+
+  test('a daily limit with nothing saved says when to try again', () async {
+    answer = (_) => _dailyReply;
+    final j = job();
+    await j.run();
+    expect(
+      j.error,
+      startsWith('Daily limit of 100 requests reached. Try again after '),
+    );
   });
 
   test('cancelling stops the wait for the request limit', () async {

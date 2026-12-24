@@ -216,10 +216,36 @@ Duration limitWait(String message) {
 
 /// How many requests a day [message], the API's answer when its request limit
 /// is reached, says there can be, or null when it names no daily limit.
-String? dailyLimitIn(String message) => RegExp(
-  r'limit: ([\d,]+) requests per day',
-  caseSensitive: false,
-).firstMatch(message)?[1];
+int? dailyLimitIn(String message) {
+  final limit = RegExp(
+    r'limit: (\d[\d,]*) requests per day',
+    caseSensitive: false,
+  ).firstMatch(message)?[1];
+  return limit == null ? null : int.parse(limit.replaceAll(',', ''));
+}
+
+/// The passages of [passages] to ask the model for when the voices and texts
+/// in [had] are already spoken. One that is said more than once is asked for
+/// once.
+List<Passage> passagesToSpeak(
+  List<Passage> passages,
+  Set<(String, String)> had,
+) {
+  final known = {...had};
+  return [
+    for (final passage in passages)
+      if (known.add((passage.voice, passage.text))) passage,
+  ];
+}
+
+/// Says that a voice-over takes [requests], and for how many days when that
+/// is more than the daily [limit].
+String requestsText(int requests, int? limit) {
+  final count = requests == 1 ? '1 request.' : '$requests requests.';
+  if (limit == null || limit < 1 || requests <= limit) return count;
+  return '$count Your limit was $limit a day, so this may take '
+      '${(requests / limit).ceil()} days.';
+}
 
 /// How many of [passages] are among the voices and texts in [had].
 int passagesSaved(List<Passage> passages, Set<(String, String)> had) => passages
@@ -315,6 +341,8 @@ class VoiceOverJob extends Job {
     required this.model,
     required this.media,
     this.keepUnchanged = false,
+    this.dailyLimit,
+    this.onDailyLimit,
     this.retryDelays = const [Duration(seconds: 3), Duration(seconds: 10)],
     super.clientFactory,
   }) {
@@ -334,6 +362,13 @@ class VoiceOverJob extends Job {
   /// Whether passages the current voice-over already says are taken from it.
   final bool keepUnchanged;
 
+  /// How many requests a day [model] was last known to take, if known.
+  final int? dailyLimit;
+
+  /// Called with the daily limit when it is reached, and with null when the
+  /// job gets past [dailyLimit].
+  final void Function(int? limit)? onDailyLimit;
+
   /// How long to wait before each new try of a request that failed in a way
   /// that may pass.
   final List<Duration> retryDelays;
@@ -346,6 +381,7 @@ class VoiceOverJob extends Job {
 
   /// When requests may go out again after the API's limit was reached.
   DateTime? _resumeAt;
+  int _answered = 0;
   double _done = 0;
   double _total = 0;
 
@@ -431,16 +467,7 @@ class VoiceOverJob extends Job {
 
   /// Asks for the speech of every passage that has none.
   Future<void> _speakMissing(List<Passage> passages) async {
-    final left = {
-      for (final MapEntry(:key, :value) in _clips.entries) key: value.length,
-    };
-    final missing = <Passage>[];
-    for (final passage in passages) {
-      final key = (passage.voice, passage.text);
-      if ((left[key] ?? 0) > 0) continue;
-      left[key] = 1;
-      missing.add(passage);
-    }
+    final missing = passagesToSpeak(passages, _clips.keys.toSet());
     if (missing.isEmpty) return;
     double seconds(Iterable<Passage> some) =>
         some.fold(0, (sum, p) => sum + p.end - p.start);
@@ -464,6 +491,7 @@ class VoiceOverJob extends Job {
     await Future.wait([for (var i = 0; i < _atOnce; i++) work()]);
     if (failure case GeminiException(statusCode: 429, :final message)) {
       if (dailyLimitIn(message) case final limit?) {
+        onDailyLimit?.call(limit);
         throw JobFailure(_limitText(limit, limitWait(message), passages));
       }
     }
@@ -473,7 +501,7 @@ class VoiceOverJob extends Job {
 
   /// What the job says when the daily [limit] is reached and [wait] is left
   /// of it.
-  String _limitText(String limit, Duration wait, List<Passage> passages) {
+  String _limitText(int limit, Duration wait, List<Passage> passages) {
     final now = DateTime.now();
     final when = minuteAfter(now.add(wait), now);
     final reached = 'Daily limit of $limit requests reached.';
@@ -502,6 +530,7 @@ class VoiceOverJob extends Job {
           text: passage.text,
         ),
       );
+      if (++_answered - 1 == dailyLimit) onDailyLimit?.call(null);
       speech = await _speechOf(reply);
     } on GeminiException catch (e) {
       if (e.statusCode != null) rethrow;

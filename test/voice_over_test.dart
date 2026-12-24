@@ -86,27 +86,33 @@ void main() {
       );
   }
 
-  VoiceOverJob job({bool keepUnchanged = false, String model = 'm-tts'}) =>
-      VoiceOverJob(
-        library: library,
-        recording: recording,
-        lang: 'en',
-        apiKey: 'key',
-        model: model,
-        media: media,
-        keepUnchanged: keepUnchanged,
-        retryDelays: const [Duration.zero],
-        clientFactory: () => MockClient((req) async {
-          final body = jsonDecode(req.body) as Map;
-          final text = body['input'][0]['content'][0]['text'] as String;
-          asked.add((
-            body['generation_config']['speech_config'][0]['voice'] as String,
-            text,
-          ));
-          expect(body['store'], isFalse);
-          return answer(text) ?? _reply(_second);
-        }),
-      );
+  VoiceOverJob job({
+    bool keepUnchanged = false,
+    String model = 'm-tts',
+    int? dailyLimit,
+    void Function(int?)? onDailyLimit,
+  }) => VoiceOverJob(
+    library: library,
+    recording: recording,
+    lang: 'en',
+    apiKey: 'key',
+    model: model,
+    media: media,
+    keepUnchanged: keepUnchanged,
+    dailyLimit: dailyLimit,
+    onDailyLimit: onDailyLimit,
+    retryDelays: const [Duration.zero],
+    clientFactory: () => MockClient((req) async {
+      final body = jsonDecode(req.body) as Map;
+      final text = body['input'][0]['content'][0]['text'] as String;
+      asked.add((
+        body['generation_config']['speech_config'][0]['voice'] as String,
+        text,
+      ));
+      expect(body['store'], isFalse);
+      return answer(text) ?? _reply(_second);
+    }),
+  );
 
   List<String> leftovers() => [
     for (final f in library.sidecarDir(recording).listSync())
@@ -248,8 +254,8 @@ void main() {
   });
 
   test('the daily limit is known from the API answer', () {
-    expect(dailyLimitIn(_daily), '100');
-    expect(dailyLimitIn('(limit: 10,000 requests per day)'), '10,000');
+    expect(dailyLimitIn(_daily), 100);
+    expect(dailyLimitIn('(limit: 10,000 requests per day)'), 10000);
     expect(dailyLimitIn('(limit: 10 requests per minute)'), isNull);
     expect(dailyLimitIn('Quota reached'), isNull);
   });
@@ -281,6 +287,39 @@ void main() {
     expect(next.state, JobState.done);
     expect(asked, [('Kore', 'Three')]);
     expect(savedSpeech(library, recording, 'en', 'm-tts'), isEmpty);
+  });
+
+  test('the daily limit is reported when reached and when passed', () async {
+    final limits = <int?>[];
+    answer = (text) => text == 'Three' ? _dailyReply : null;
+    await job(onDailyLimit: limits.add).run();
+    expect(limits, [100]);
+
+    limits.clear();
+    answer = (_) => null;
+    deleteVoiceOver(library, recording, 'en');
+    await job(dailyLimit: 3, onDailyLimit: limits.add).run();
+    expect(limits, isEmpty);
+    await job(dailyLimit: 2, onDailyLimit: limits.add).run();
+    expect(limits, [null]);
+  });
+
+  test('a passage said twice is asked for once', () {
+    translation(['Speaker 1: One', 'Speaker 2: Two', 'Speaker 1: One']);
+    final passages = voiceOverPassages(library, recording, 'en');
+    expect(passages, hasLength(3));
+    expect(passagesToSpeak(passages, {}), hasLength(2));
+    expect(passagesToSpeak(passages, {('Kore', 'One')}), hasLength(1));
+  });
+
+  test('the cost has days only above the known limit', () {
+    expect(requestsText(1, null), '1 request.');
+    expect(requestsText(140, null), '140 requests.');
+    expect(requestsText(100, 100), '100 requests.');
+    expect(
+      requestsText(201, 100),
+      '201 requests. Your limit was 100 a day, so this may take 3 days.',
+    );
   });
 
   test('a daily limit with nothing saved says when to try again', () async {

@@ -972,6 +972,7 @@ class Session extends ChangeNotifier {
         _folderSummaryOn(r.file.parent)) {
       return busyMessage;
     }
+    final model = settings.voiceModel;
     _start(
       JobKind.voiceOver,
       r.relPath,
@@ -980,7 +981,10 @@ class Session extends ChangeNotifier {
         recording: r.file,
         lang: lang,
         apiKey: settings.geminiKey,
-        model: settings.voiceModel,
+        model: model,
+        dailyLimit: settings.voiceLimit(model),
+        onDailyLimit: (limit) =>
+            unawaited(settings.setVoiceLimit(model, limit)),
         media: media.fresh(),
         keepUnchanged: keepUnchanged,
         clientFactory: httpClient,

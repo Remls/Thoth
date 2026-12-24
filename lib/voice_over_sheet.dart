@@ -80,8 +80,12 @@ class _VoiceOverSheet extends StatelessWidget {
           ),
   );
 
-  Future<void> _regenerate(BuildContext context) async {
-    final confirmed = await confirmRegenerate(context, what: _name);
+  Future<void> _regenerate(BuildContext context, String cost) async {
+    final confirmed = await confirmRegenerate(
+      context,
+      what: _name,
+      options: Text(cost),
+    );
     if (confirmed && context.mounted) _start(context);
   }
 
@@ -184,14 +188,19 @@ class _VoiceOverSheet extends StatelessWidget {
       session.settings.voiceModel,
     );
     final unfinished = passagesSaved(passages, parts) > 0;
+    final had = {
+      ...parts,
+      if (old)
+        for (final s in spoken ?? const <SpokenPassage>[])
+          if (!s.cut) (s.voice, s.text),
+    };
     final savedText = savedPassagesText(
-      passagesSaved(passages, {
-        ...parts,
-        if (old)
-          for (final s in spoken ?? const <SpokenPassage>[])
-            if (!s.cut) (s.voice, s.text),
-      }),
+      passagesSaved(passages, had),
       passages.length,
+    );
+    String cost(Set<(String, String)> had) => requestsText(
+      passagesToSpeak(passages, had).length,
+      session.settings.voiceLimit(session.settings.voiceModel),
     );
     final error = job?.state == JobState.failed ? job!.error ?? 'Failed' : null;
     Widget line(String text, Color color) => Padding(
@@ -241,6 +250,8 @@ class _VoiceOverSheet extends StatelessWidget {
           ),
         if (unfinished && !(error?.contains(savedText) ?? false))
           line(savedText, theme.colorScheme.onSurfaceVariant),
+        if ((!made || old || unfinished) && passages.isNotEmpty)
+          line(cost(had), theme.colorScheme.onSurfaceVariant),
         if (!made || old || unfinished)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
@@ -264,7 +275,7 @@ class _VoiceOverSheet extends StatelessWidget {
             SheetOption(
               leading: const Icon(Symbols.refresh),
               title: 'Regenerate',
-              onTap: () => _regenerate(context),
+              onTap: () => _regenerate(context, cost(parts)),
             ),
           SheetOption(
             leading: const Icon(Symbols.delete),

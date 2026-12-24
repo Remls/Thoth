@@ -23,6 +23,24 @@ class MemorySecretStore implements SecretStore {
 }
 
 void main() {
+  test('voice limits are kept for each model until the key changes', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final settings = await Settings.load(prefs, MemorySecretStore());
+    await settings.setGeminiKey('one');
+    expect(settings.voiceLimit('a'), isNull);
+    await settings.setVoiceLimit('a', 100);
+    await settings.setVoiceLimit('b', 50);
+    await settings.setVoiceLimit('b', null);
+    expect(settings.voiceLimit('a'), 100);
+    expect(settings.voiceLimit('b'), isNull);
+
+    await settings.setGeminiKey(' one ');
+    expect(settings.voiceLimit('a'), 100);
+    await settings.setGeminiKey('two');
+    expect(settings.voiceLimit('a'), isNull);
+  });
+
   test('settings start with defaults and persist changes', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

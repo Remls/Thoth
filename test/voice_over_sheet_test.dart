@@ -263,8 +263,50 @@ void main() {
     stopped([('Kore', 'hi')]);
     await openSheet(tester);
     expect(find.text('1 of 2 passages is saved.'), findsOneWidget);
+    expect(find.text('1 request.'), findsOneWidget);
     expect(find.text('Continue'), findsOneWidget);
     expect(find.text('Make voice-over'), findsNothing);
+  });
+
+  testWidgets('the cost is shown before a voice-over starts', (tester) async {
+    final settings = session.settings;
+    await settings.setVoiceLimit(settings.voiceModel, 1);
+    await openSheet(tester);
+    expect(
+      find.text('2 requests. Your limit was 1 a day, so this may take 2 days.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the cost is shown before regenerating', (tester) async {
+    made('hi');
+    await openSheet(tester);
+    expect(find.text('2 requests.'), findsNothing);
+    await tester.tap(find.text('Regenerate'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 requests.'), findsOneWidget);
+  });
+
+  testWidgets('a limit that is reached is remembered', (tester) async {
+    final settings = session.settings;
+    await settings.setGeminiKey('key');
+    respond = (_) => http.Response(
+      '{"error": {"message": "(limit: 100 requests per day on Tier 1). '
+      'Please retry in 3h"}}',
+      429,
+    );
+    await tester.runAsync(() async {
+      session.startVoiceOver(session.recording!, 'en');
+      final job = session.jobFor(
+        JobKind.voiceOver,
+        session.recording!.relPath,
+        lang: 'en',
+      )!;
+      while (job.state == JobState.running) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    expect(settings.voiceLimit(settings.voiceModel), 100);
   });
 
   testWidgets('saved speech that no longer fits is not continued', (

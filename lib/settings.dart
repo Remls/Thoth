@@ -47,6 +47,7 @@ const _openaiModelPref = 'openaiModel';
 const _geminiModelNamePref = 'geminiModelName';
 const _voiceModelPref = 'voiceModel';
 const _voiceModelNamePref = 'voiceModelName';
+const _voiceLimitPref = 'voiceLimit.';
 const _anthropicModelNamePref = 'anthropicModelName';
 const _openaiModelNamePref = 'openaiModelName';
 const _textProviderPref = 'textProvider';
@@ -133,6 +134,10 @@ class Settings extends ChangeNotifier {
     return name.isEmpty ? modelDisplayName(voiceModel) : name;
   }
 
+  /// How many requests a day the voice-over model [model] was last known to
+  /// take, or null when no limit is known.
+  int? voiceLimit(String model) => _prefs.getInt('$_voiceLimitPref$model');
+
   /// The name the chosen Claude model shows people, or one made from its id
   /// when it was typed in.
   String get anthropicModelName {
@@ -196,7 +201,13 @@ class Settings extends ChangeNotifier {
   bool get readings => _prefs.getBool(_readingsPref) ?? true;
 
   Future<void> setGeminiKey(String value) async {
-    _geminiKey = value.trim();
+    final key = value.trim();
+    if (key != _geminiKey) {
+      for (final pref in _prefs.getKeys()) {
+        if (pref.startsWith(_voiceLimitPref)) await _prefs.remove(pref);
+      }
+    }
+    _geminiKey = key;
     await _writeSecret(_geminiKeyName, _geminiKey);
   }
 
@@ -220,6 +231,18 @@ class Settings extends ChangeNotifier {
   Future<void> setVoiceModel(String value, {String name = ''}) async {
     await _prefs.setString(_voiceModelNamePref, name);
     await _setPref(_voiceModelPref, value.trim());
+  }
+
+  /// Remembers [limit] as the requests a day [model] takes, or forgets it
+  /// when null.
+  Future<void> setVoiceLimit(String model, int? limit) async {
+    final key = '$_voiceLimitPref$model';
+    if (limit == null) {
+      await _prefs.remove(key);
+    } else {
+      await _prefs.setInt(key, limit);
+    }
+    notifyListeners();
   }
 
   /// Chooses the Claude model [value], shown as [name] when it has one.

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
@@ -38,6 +40,10 @@ class ImportRun {
 
   /// The state of each of [steps].
   final List<StepStatus> states = [];
+
+  /// The folder the download made for the recording, until it is
+  /// downloaded.
+  Directory? madeFolder;
 
   /// Why the failed step failed.
   String? error;
@@ -201,9 +207,24 @@ class ImportRuns extends ChangeNotifier {
         run.states[i] = .skipped;
       }
     }
-    if (run.ended) _runs.remove(run);
+    if (run.ended) _drop(run);
     notifyListeners();
     _pump();
+  }
+
+  /// Forgets [run]. A folder made for a download that never came is removed
+  /// when it is empty, or left to another download going into it.
+  void _drop(ImportRun run) {
+    _runs.remove(run);
+    final made = run.madeFolder;
+    if (made == null) return;
+    final folder = p.dirname(run.relPath);
+    for (final other in downloading) {
+      if (p.dirname(other.relPath) != folder) continue;
+      other.madeFolder ??= made;
+      return;
+    }
+    if (made.existsSync() && made.listSync().isEmpty) made.deleteSync();
   }
 
   /// Drops [run]'s remaining steps. A step that is running finishes, and a
@@ -216,7 +237,7 @@ class ImportRuns extends ChangeNotifier {
         run.states[i] = .skipped;
       }
     } else {
-      _runs.remove(run);
+      _drop(run);
     }
     notifyListeners();
     _pump();
@@ -254,13 +275,18 @@ class ImportRuns extends ChangeNotifier {
       if (job.state == .running) return;
       job.removeListener(ended);
       _downloads.remove(run);
+      run.madeFolder ??= job.madeFolder;
       if (job.state == .cancelled) {
-        if (_runs.remove(run)) notifyListeners();
+        if (_runs.contains(run)) {
+          _drop(run);
+          notifyListeners();
+        }
         _pump();
         return;
       }
       if (job.result case final file?) {
         run.title = null;
+        run.madeFolder = null;
         run.relPath = p
             .split(p.relative(file.path, from: job.library.root.path))
             .join('/');

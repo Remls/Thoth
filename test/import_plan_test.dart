@@ -21,6 +21,58 @@ void main() {
     expect(lockedReason(plan, StepKind.summarize), 'Turn on Transcribe first');
   });
 
+  group('default languages', () {
+    ImportPlan settle(ImportPlan plan, {String translateLang = 'en'}) =>
+        plan.settled(
+          transcribeLang: 'dv',
+          translateLang: translateLang,
+          translateLangFor: (spoken) => spoken != translateLang
+              ? translateLang
+              : spoken == 'en'
+              ? 'dv'
+              : 'en',
+          listed: const {'dv', 'en', 'ja', 'ko'}.contains,
+        );
+    const followed = ImportPlan(
+      transcribe: true,
+      lang: settingsLang,
+      translate: true,
+      translateInto: [settingsLang],
+      summarize: true,
+      summarizeIn: [settingsLang],
+    );
+
+    test('are filled in', () {
+      final plan = settle(followed);
+      expect(plan.lang, 'dv');
+      expect(plan.translations, ['en']);
+      expect(plan.summaries, ['en']);
+    });
+
+    test('mix with fixed ones, each once', () {
+      final plan = settle(
+        followed.copyWith(translateInto: ['ko', settingsLang, 'en', 'xx']),
+      );
+      expect(plan.translateInto, ['ko', 'en']);
+    });
+
+    test('summarize in the spoken language without a translation', () {
+      final plan = settle(followed.copyWith(translate: false));
+      expect(plan.translations, isEmpty);
+      expect(plan.summaries, ['dv']);
+    });
+
+    test('never translate into the spoken language', () {
+      final plan = settle(followed.copyWith(lang: 'ja'), translateLang: 'ja');
+      expect(plan.translations, ['en']);
+      expect(plan.summaries, ['ja']);
+    });
+
+    test('stand in for a spoken language that left the list', () {
+      expect(settle(followed.copyWith(lang: 'xx')).lang, 'dv');
+    });
+  });
+
   test('a step without its settings is locked with what it needs', () {
     const plan = ImportPlan(transcribe: true, lang: 'ja');
     const key = 'Add a Gemini API key in Settings';

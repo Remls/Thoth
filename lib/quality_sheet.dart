@@ -8,21 +8,34 @@ import 'video_quality.dart';
 
 /// Asks for the quality of a download, starting from [quality], and calls
 /// [onChanged] with each change. Shows the sizes for [part] of the video
-/// once its [info] is known.
+/// once its [info] is known. [followed], when given, is the default quality
+/// in Settings, offered first and passed on as null.
 Future<void> pickQuality(
   BuildContext context, {
-  required VideoQuality quality,
-  required ValueChanged<VideoQuality> onChanged,
+  required VideoQuality? quality,
+  required ValueChanged<VideoQuality?> onChanged,
   required ValueListenable<VideoInfo?> info,
   VideoPart? part,
+  VideoQuality? followed,
 }) {
-  var current = quality;
+  var follows = quality == null;
+  var current = quality ?? followed ?? defaultQuality;
   return showSheet<void>(
     context,
     builder: (context) => StatefulBuilder(
       builder: (context, setSheet) => SheetBody(
         title: 'Quality',
         children: [
+          if (followed != null)
+            SheetOption(
+              title: 'Use default',
+              subtitle: followed.choice.label,
+              selected: follows,
+              onTap: () {
+                onChanged(null);
+                Navigator.pop(context);
+              },
+            ),
           for (final choice in QualityChoice.values)
             ValueListenableBuilder(
               valueListenable: info,
@@ -33,7 +46,7 @@ Future<void> pickQuality(
                     : info == null
                     ? null
                     : choiceDetail(info, choice, part),
-                selected: choice == current.choice,
+                selected: !follows && choice == current.choice,
                 onTap: () {
                   onChanged((choice: choice, limitMb: current.limitMb));
                   Navigator.pop(context);
@@ -47,9 +60,10 @@ Future<void> pickQuality(
             onTap: () async {
               final limit = await _pickLimit(context, current.limitMb);
               if (limit == null || !context.mounted) return;
-              setSheet(
-                () => current = (choice: current.choice, limitMb: limit),
-              );
+              setSheet(() {
+                current = (choice: current.choice, limitMb: limit);
+                follows = false;
+              });
               onChanged(current);
             },
           ),

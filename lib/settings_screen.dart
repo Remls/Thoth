@@ -201,7 +201,8 @@ class SettingsScreen extends StatelessWidget {
                   onTap: () => pickQuality(
                     context,
                     quality: _settings.downloadQuality,
-                    onChanged: _settings.setDownloadQuality,
+                    onChanged: (quality) =>
+                        _settings.setDownloadQuality(quality ?? defaultQuality),
                     info: ValueNotifier(null),
                   ),
                 ),

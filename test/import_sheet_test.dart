@@ -1,11 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:thoth/import_plan.dart';
+import 'package:thoth/import_presets.dart';
 import 'package:thoth/import_sheet.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/link_import.dart';
@@ -19,30 +20,6 @@ import 'fake_video_downloader.dart';
 import 'settings_test.dart' show MemorySecretStore;
 
 void main() {
-  test('saved import settings read back, and junk reads as none', () {
-    const plan = ImportPlan(
-      transcribe: true,
-      lang: 'ja',
-      context: 'A talk',
-      translate: true,
-      translateInto: ['ko'],
-      translateInstructions: 'Keep names',
-      summarize: true,
-      summarizeIn: ['en'],
-      summaryInstructions: 'Short',
-    );
-    final saved = readSavedImport(savedImportJson(Directory('/l/set'), plan))!;
-    expect(saved.folder, 'set');
-    expect(saved.plan, plan);
-    expect(saved.quality, defaultQuality);
-    const sound = (choice: QualityChoice.sound, limitMb: 50);
-    expect(readSavedImport(savedImportJson(null, plan, sound))!.quality, sound);
-    expect(readSavedImport(savedImportJson(null, plan))!.folder, isNull);
-    for (final junk in [null, 'not json', '[]', '{"plan": 3}']) {
-      expect(readSavedImport(junk), isNull, reason: junk);
-    }
-  });
-
   group('the import sheet', () {
     late Directory root;
     late Session session;
@@ -225,24 +202,17 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
-      expect(find.text('480p'), findsOneWidget);
-      expect(find.text('Save these settings'), findsNothing);
+      expect(find.text('480p (default)'), findsOneWidget);
 
       await tester.tap(find.text('Quality'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Highest'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Reset'));
+      await tester.tap(find.text('Reset to default'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Import only'));
       await tester.pumpAndSettle();
       expect((choice!.link! as VideoLink).quality, chosen);
-    });
-
-    testWidgets('offers to save only away from the defaults', (tester) async {
-      await open(tester)();
-      expect(find.text('No folder'), findsOneWidget);
-      expect(find.text('Save these settings'), findsNothing);
     });
 
     group('with keys', () {
@@ -258,12 +228,12 @@ void main() {
       ) async {
         await open(tester)();
         expect(tester.widget<Switch>(toggle('Transcribe')).value, isTrue);
-        expect(find.text('Dhivehi'), findsOneWidget);
+        expect(find.text('Dhivehi (default)'), findsOneWidget);
 
         await tester.tap(find.text('Translate'));
         await tester.pumpAndSettle();
         expect(tester.widget<Switch>(toggle('Translate')).value, isTrue);
-        expect(find.text('English'), findsOneWidget);
+        expect(find.text('English (default)'), findsOneWidget);
         expect(find.text('Instructions'), findsNothing);
 
         await tester.tap(find.text('Translate'));
@@ -277,7 +247,7 @@ void main() {
 
         await tester.tapAt(const Offset(400, 20));
         await tester.pumpAndSettle();
-        expect(find.text('English, with a note'), findsOneWidget);
+        expect(find.text('English (default), with a note'), findsOneWidget);
 
         await tester.tap(toggle('Translate'));
         await tester.pumpAndSettle();
@@ -295,81 +265,89 @@ void main() {
       });
     });
 
-    group('with saved settings', () {
-      late String saved;
+    group('with a preset', () {
+      late ImportPresets presets;
+      const podcasts = ImportPreset(
+        name: 'Podcasts',
+        folder: 'Podcasts',
+        quality: (choice: QualityChoice.sound, limitMb: 50),
+      );
 
       setUp(() {
-        saved = savedImportJson(
-          Directory(p.join(root.path, 'set')),
-          const ImportPlan(),
-          (choice: QualityChoice.sound, limitMb: 50),
-        );
-        return settings.setImportSettings(saved);
+        presets = ImportPresets(settings);
+        return presets.put(podcasts);
       });
 
-      testWidgets('starts from them, and leaves them as they were', (
+      Future<void> tap(WidgetTester tester, Finder finder) async {
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('loading shows its missing folder without making it', (
         tester,
       ) async {
         await open(tester)();
-        expect(find.text('set'), findsOneWidget);
-        expect(tester.widget<Switch>(find.byType(Switch).last).value, isFalse);
-
-        await tester.tap(find.text('set'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('No folder').last);
-        await tester.pumpAndSettle();
-        if (find.text('Choose').evaluate().isNotEmpty) {
-          await tester.tap(find.text('Choose'));
-          await tester.pumpAndSettle();
-        }
-        expect(find.text('set'), findsNothing);
-
-        await tester.tap(find.text('Import only'));
-        await tester.pumpAndSettle();
-        expect(settings.importSettings, saved);
-      });
-
-      testWidgets('saves over them when asked', (tester) async {
-        await settings.setImportSettings(
-          savedImportJson(
-            Directory(p.join(root.path, 'gone')),
-            const ImportPlan(),
-            (choice: QualityChoice.sound, limitMb: 50),
-          ),
-        );
-        await open(tester)();
-        await tester.tap(find.text('Save these settings'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Import only'));
-        await tester.pumpAndSettle();
-        final now = readSavedImport(settings.importSettings)!;
-        expect(now.folder, isNull);
-        expect(now.quality.choice, QualityChoice.sound);
-      });
-
-      testWidgets('reset returns to the defaults and forgets them', (
-        tester,
-      ) async {
-        await open(tester)();
-        await tester.tap(find.text('Reset'));
-        await tester.pumpAndSettle();
         expect(find.text('No folder'), findsOneWidget);
-        expect(find.text('Save these settings'), findsNothing);
-        expect(settings.importSettings, isNull);
-      });
-    });
+        await tap(tester, find.text('Load preset'));
+        expect(find.text('Built-in'), findsOneWidget);
+        await tap(tester, find.text('Podcasts'));
+        expect(find.text('Podcasts (new folder)'), findsOneWidget);
 
-    testWidgets('a saved folder that is gone reads as no folder', (
-      tester,
-    ) async {
-      await settings.setImportSettings(
-        savedImportJson(
-          Directory(p.join(root.path, 'gone')),
-          const ImportPlan(),
-        ),
-      );
-      await open(tester)();
-      expect(find.text('No folder'), findsOneWidget);
+        await tap(tester, find.text('Reset to default'));
+        expect(find.text('No folder'), findsOneWidget);
+        expect(Directory(p.join(root.path, 'Podcasts')).existsSync(), isFalse);
+      });
+
+      testWidgets('a new folder is made by the import, not the sheet', (
+        tester,
+      ) async {
+        await open(tester)();
+        await tap(tester, find.text('No folder'));
+        await tap(tester, find.text('New folder'));
+        await tester.enterText(find.byType(TextField), 'Talks');
+        await tap(tester, find.text('Choose'));
+        expect(find.text('Talks (new folder)'), findsOneWidget);
+        expect(Directory(p.join(root.path, 'Talks')).existsSync(), isFalse);
+      });
+
+      testWidgets('saving asks for a name and before replacing', (
+        tester,
+      ) async {
+        await open(tester)();
+        await tap(tester, find.text('No folder'));
+        await tap(tester, find.text('set'));
+        await tap(tester, find.text('Choose'));
+
+        await tap(tester, find.text('Save preset'));
+        await tester.enterText(find.byType(TextField), 'podcasts');
+        await tap(tester, find.text('Save'));
+        expect(find.text('Replace Podcasts?'), findsOneWidget);
+        await tap(tester, find.text('Cancel'));
+        expect(presets.all.single.folder, 'Podcasts');
+
+        await tap(tester, find.text('Save preset'));
+        await tester.enterText(find.byType(TextField), 'Talks');
+        await tap(tester, find.text('Save'));
+        expect([for (final x in presets.all) x.name], ['Podcasts', 'Talks']);
+        expect(presets.called('Talks')!.folder, 'set');
+        expect(presets.called('Talks')!.quality, isNull);
+        expect(presets.starred, same(builtInPreset));
+      });
+
+      testWidgets('the starred one is what the sheet opens with', (
+        tester,
+      ) async {
+        await settings.setImportPresets(
+          jsonEncode({
+            'starred': 'Podcasts',
+            'presets': [podcasts.toJson()],
+          }),
+        );
+        await open(tester)();
+        expect(find.text('Podcasts (new folder)'), findsOneWidget);
+        await tap(tester, find.text('Load preset'));
+        expect(find.text('Built-in'), findsNothing);
+      });
     });
   });
 }

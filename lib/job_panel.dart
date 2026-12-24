@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'backup.dart';
+import 'import_plan.dart';
 import 'job.dart';
 import 'job_bar.dart';
 import 'language_editor.dart';
@@ -17,8 +18,9 @@ import 'srt.dart';
 
 /// Asks for a language from [languages], leaving out [exclude], with
 /// [current] ticked and those in [running] marked as having a job running,
-/// in a sheet that can also add a language. Resolves to the code, or null
-/// when cancelled.
+/// in a sheet that can also add a language. [followed], when given, is the
+/// name of the default language, offered first as [settingsLang]. Resolves
+/// to the code, or null when cancelled.
 Future<String?> pickLanguage(
   BuildContext context,
   LanguageList languages,
@@ -26,6 +28,7 @@ Future<String?> pickLanguage(
   String? current,
   Set<String> exclude = const {},
   Set<String> running = const {},
+  String? followed,
 }) async {
   const add = '';
   final code = await showSheet<String>(
@@ -33,6 +36,13 @@ Future<String?> pickLanguage(
     builder: (context) => SheetBody(
       title: 'Language',
       children: [
+        if (followed != null)
+          SheetOption(
+            title: 'Use default',
+            subtitle: followed,
+            selected: current == settingsLang,
+            onTap: () => Navigator.pop(context, settingsLang),
+          ),
         for (final l in sortedLanguages(languages.all))
           if (!exclude.contains(l.code))
             SheetOption(

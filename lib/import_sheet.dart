@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_symbols_icons/symbols.dart';
@@ -7,12 +6,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import 'craig.dart';
+import 'confirm_dialog.dart';
 import 'import_plan.dart';
+import 'import_presets.dart';
 import 'job_panel.dart';
 import 'languages.dart';
 import 'library_actions.dart';
 import 'link_field.dart';
 import 'link_import.dart';
+import 'notice.dart';
 import 'quality_sheet.dart';
 import 'session.dart';
 import 'settings_group.dart';
@@ -31,41 +33,6 @@ typedef ImportChoice = ({
   ImportPlan plan,
   CheckedLink? link,
   String name,
-});
-
-/// The import sheet's saved settings: the name of the folder, or null for
-/// no folder, the plan, and the quality of downloads.
-typedef SavedImport = ({String? folder, ImportPlan plan, VideoQuality quality});
-
-/// The settings saved as [json], or null when none are or they cannot be
-/// read.
-SavedImport? readSavedImport(String? json) {
-  if (json == null) return null;
-  try {
-    final map = jsonDecode(json);
-    if (map is! Map) return null;
-    final plan = ImportPlan.fromJson(map['plan']);
-    if (plan == null) return null;
-    final folder = map['folder'];
-    return (
-      folder: folder is String ? folder : null,
-      plan: plan,
-      quality: readQuality(map['quality']),
-    );
-  } on FormatException {
-    return null;
-  }
-}
-
-/// [folder], [plan] and [quality] as saved settings.
-String savedImportJson(
-  Directory? folder,
-  ImportPlan plan, [
-  VideoQuality quality = defaultQuality,
-]) => jsonEncode({
-  'folder': folder == null ? null : p.basename(folder.path),
-  'plan': plan.toJson(),
-  'quality': qualityJson(quality),
 });
 
 /// What the import sheet's button says for [plan].
@@ -123,22 +90,30 @@ class _ImportSheet extends StatefulWidget {
 class _ImportSheetState extends State<_ImportSheet> {
   late final String? _transcription = _session.transcriptionSetupProblem;
   late final String? _text = TextGenerator.fromSettings(_session.settings).$2;
-  late final _defaults = ImportPlan(
-    transcribe: _transcription == null,
-    lang: _session.transcribeLang,
-  );
-  late final SavedImport? _saved = readSavedImport(
-    _session.settings.importSettings,
-  );
-  late ImportPlan _plan = switch (_saved) {
-    final saved? => _usable(saved.plan),
-    null => _defaults,
+  late final _presets = ImportPresets(_session.settings);
+
+  /// The preset the settings last came from.
+  late ImportPreset _preset = _presets.starred;
+
+  /// The steps chosen. Its languages can be [settingsLang].
+  late ImportPlan _plan = _preset.plan;
+
+  /// The name of the folder chosen, or null for no folder.
+  late String? _folderName = _preset.folder;
+
+  /// The quality chosen, or null for the default in Settings.
+  late VideoQuality? _chosenQuality = _preset.quality;
+
+  /// [_plan] as it will run.
+  ImportPlan get _settled => _session.settledPlan(_plan);
+
+  VideoQuality get _quality =>
+      _chosenQuality ?? _session.settings.downloadQuality;
+
+  Directory? get _folder => switch (_folderName) {
+    null => null,
+    final name => Directory(p.join(_session.library.root.path, name)),
   };
-  late Directory? _folder = _savedFolder(_saved?.folder);
-  late final VideoQuality _defaultQuality = _session.settings.downloadQuality;
-  late VideoQuality _quality = _saved?.quality ?? _defaultQuality;
-  late bool _hasSaved = _saved != null;
-  bool _save = false;
 
   /// The link to import, once it can be.
   CheckedLink? _link;
@@ -211,51 +186,80 @@ class _ImportSheetState extends State<_ImportSheet> {
   Session get _session => widget.session;
   LanguageList get _languages => _session.languages;
 
-  /// The library folder called [name], or null when there is none.
-  Directory? _savedFolder(String? name) {
-    if (name == null) return null;
-    final dir = Directory(p.join(_session.library.root.path, name));
-    return dir.existsSync() ? dir : null;
-  }
+  /// The settings chosen, as a preset called [name].
+  ImportPreset _asPreset(String name) => ImportPreset(
+    name: name,
+    folder: _folderName,
+    plan: _plan,
+    quality: _chosenQuality,
+  );
 
-  /// [plan] without the languages no longer in the language list, and
-  /// without transcription when it is not set up.
-  ImportPlan _usable(ImportPlan plan) {
-    List<String> known(List<String> codes) => [
-      for (final code in codes)
-        if (_languages.contains(code)) code,
-    ];
-    return plan.copyWith(
-      transcribe: plan.transcribe && _transcription == null,
-      lang: _languages.contains(plan.lang) ? plan.lang : _defaults.lang,
-      translateInto: known(plan.translateInto),
-      summarizeIn: known(plan.summarizeIn),
-    );
-  }
+  /// Takes the settings from [preset].
+  void _load(ImportPreset preset) => setState(() {
+    _preset = preset;
+    _plan = preset.plan;
+    _folderName = preset.folder;
+    _chosenQuality = preset.quality;
+    _suggestName();
+  });
 
-  bool get _atDefaults =>
-      _folder == null && _plan == _defaults && _quality == _defaultQuality;
-
-  /// Returns to the defaults and forgets the saved settings.
-  void _reset() {
-    unawaited(_session.settings.setImportSettings(null));
-    setState(() {
-      _plan = _defaults;
-      _folder = null;
-      _quality = _defaultQuality;
-      _hasSaved = false;
-      _save = false;
-      _suggestName();
-    });
-  }
-
-  void _remember() {
-    if (!_save) return;
-    unawaited(
-      _session.settings.setImportSettings(
-        _atDefaults ? null : savedImportJson(_folder, _plan, _quality),
+  Future<void> _pickPreset() async {
+    final starred = _presets.starred;
+    final picked = await showSheet<ImportPreset>(
+      context,
+      builder: (context) => SheetBody(
+        title: 'Load preset',
+        children: [
+          for (final preset in [
+            if (starred == builtInPreset) builtInPreset,
+            ..._presets.all,
+          ])
+            SheetOption(
+              leading: Icon(
+                Symbols.star,
+                fill: preset.isCalled(starred.name) ? 1 : 0,
+              ),
+              title: preset.name,
+              subtitle: planSummary(preset.plan),
+              selected:
+                  preset.isCalled(_preset.name) &&
+                  preset.sameAs(_asPreset(preset.name)),
+              onTap: () => Navigator.pop(context, preset),
+            ),
+        ],
       ),
     );
+    if (picked != null && mounted) _load(picked);
+  }
+
+  Future<void> _savePreset() async {
+    final typed = await promptName(
+      context,
+      title: 'Save preset',
+      action: 'Save',
+      initial: _preset == builtInPreset ? '' : _preset.name,
+    );
+    if (typed == null || !mounted) return;
+    final name = typed.trim();
+    if (ImportPresets.nameProblem(name) case final problem?) {
+      showNotice(problem);
+      return;
+    }
+    if (_presets.called(name) case final old?) {
+      final replace = await confirmAction(
+        context,
+        title: 'Replace ${old.name}?',
+        body: 'Its settings change to the ones chosen here.',
+        action: 'Replace',
+        destructive: true,
+      );
+      if (!replace || !mounted) return;
+    }
+    final preset = _asPreset(name);
+    await _presets.put(preset);
+    if (!mounted) return;
+    setState(() => _preset = preset);
+    showNotice('Saved $name');
   }
 
   void _set(ImportPlan plan) => setState(() => _plan = plan);
@@ -267,10 +271,14 @@ class _ImportSheetState extends State<_ImportSheet> {
       title: 'Folder',
       action: 'Choose',
       initial: _folder,
+      create: false,
     );
     if (choice == null || !mounted) return;
     setState(() {
-      _folder = choice.folder;
+      _folderName = switch (choice.folder) {
+        null => null,
+        final folder => p.basename(folder.path),
+      };
       _suggestName();
     });
   }
@@ -278,11 +286,13 @@ class _ImportSheetState extends State<_ImportSheet> {
   Future<void> _setTranslate(bool on) async {
     if (!on) return _set(_plan.copyWith(translate: false));
     final turnedOn = _plan.copyWith(translate: true);
-    if (turnedOn.translations.isNotEmpty) return _set(turnedOn);
+    if (_session.settledPlan(turnedOn).translations.isNotEmpty) {
+      return _set(turnedOn);
+    }
     final picked = await _pickLanguages(
-      'Language',
       _translationChoices,
       const [],
+      followed: _followedTranslation,
     );
     if (picked == null || picked.isEmpty || !mounted) return;
     _set(turnedOn.copyWith(translateInto: picked));
@@ -290,30 +300,52 @@ class _ImportSheetState extends State<_ImportSheet> {
 
   void _setSummarize(bool on) {
     if (!on) return _set(_plan.copyWith(summarize: false));
-    final choices = _plan.summaryChoices;
-    final kept = [
-      for (final code in _plan.summarizeIn)
-        if (choices.contains(code)) code,
-    ];
-    final preferred = _session.settings.translateLang;
+    final turnedOn = _plan.copyWith(summarize: true);
     _set(
-      _plan.copyWith(
-        summarize: true,
-        summarizeIn: kept.isNotEmpty
-            ? kept
-            : [choices.contains(preferred) ? preferred : _plan.lang],
-      ),
+      _session.settledPlan(turnedOn).summaries.isNotEmpty
+          ? turnedOn
+          : turnedOn.copyWith(summarizeIn: [settingsLang]),
     );
   }
+
+  /// The language [settingsLang] stands for in a translation.
+  String get _followedTranslation => _session
+      .settledPlan(_plan.copyWith(translateInto: [settingsLang]))
+      .translateInto
+      .single;
+
+  /// The language [settingsLang] stands for in a summary.
+  String get _followedSummary => _session
+      .settledPlan(_plan.copyWith(summarizeIn: [settingsLang]))
+      .summarizeIn
+      .single;
+
+  /// The spoken language's name.
+  String get _spokenName => _plan.lang == settingsLang
+      ? '${_langName(_settled.lang)} (default)'
+      : _langName(_settled.lang);
+
+  /// The names of the languages to translate into.
+  String get _translationNames => _names(
+    _settled.translations,
+    _plan.translateInto.contains(settingsLang) ? _followedTranslation : null,
+  );
+
+  /// The names of the languages to summarize in.
+  String get _summaryNames => _names(
+    _settled.summaries,
+    _plan.summarizeIn.contains(settingsLang) ? _followedSummary : null,
+  );
 
   String _langName(String code) => _languages.resolve(code).name;
 
   /// Asks for the languages to choose from [choices], starting with
-  /// [chosen]. [fixed] stays chosen. Resolves to null when cancelled.
+  /// [chosen]. [followed] is the default language, offered first as
+  /// [settingsLang]. [fixed] stays chosen. Resolves to null when cancelled.
   Future<List<String>?> _pickLanguages(
-    String title,
     List<String> choices,
     List<String> chosen, {
+    required String followed,
     Set<String> fixed = const {},
   }) {
     var picked = [...chosen];
@@ -321,11 +353,12 @@ class _ImportSheetState extends State<_ImportSheet> {
       context,
       builder: (context) => StatefulBuilder(
         builder: (context, setSheet) => SheetBody(
-          title: title,
+          title: 'Language',
           children: [
-            for (final code in choices)
+            for (final code in [settingsLang, ...choices])
               SheetOption(
-                title: _langName(code),
+                title: code == settingsLang ? 'Use default' : _langName(code),
+                subtitle: code == settingsLang ? _langName(followed) : null,
                 selected: fixed.contains(code) || picked.contains(code),
                 onTap: fixed.contains(code)
                     ? null
@@ -355,15 +388,15 @@ class _ImportSheetState extends State<_ImportSheet> {
   /// the spoken one.
   List<String> get _translationChoices => [
     for (final l in sortedLanguages(_languages.all))
-      if (l.code != _plan.lang) l.code,
+      if (l.code != _settled.lang) l.code,
   ];
 
   Future<void> _pickTranslations() async {
     final picked = await _pickLanguages(
-      'Language',
       _translationChoices,
       _plan.translateInto,
-      fixed: {if (_plan.englishFirst) englishLang},
+      followed: _followedTranslation,
+      fixed: {if (_settled.englishFirst) englishLang},
     );
     if (picked == null || !mounted) return;
     _set(_plan.copyWith(translateInto: picked));
@@ -371,9 +404,9 @@ class _ImportSheetState extends State<_ImportSheet> {
 
   Future<void> _pickSummaries() async {
     final picked = await _pickLanguages(
-      'Language',
-      _plan.summaryChoices,
+      _settled.summaryChoices,
       _plan.summarizeIn,
+      followed: _followedSummary,
     );
     if (picked == null || !mounted) return;
     _set(_plan.copyWith(summarizeIn: picked));
@@ -385,6 +418,7 @@ class _ImportSheetState extends State<_ImportSheet> {
       _languages,
       _session.languageLookup,
       current: _plan.lang,
+      followed: _langName(_session.transcribeLang),
     );
     if (code == null || !mounted) return;
     _set(_plan.copyWith(lang: code));
@@ -432,10 +466,11 @@ class _ImportSheetState extends State<_ImportSheet> {
 
   Future<void> _pickQuality() => pickQuality(
     context,
-    quality: _quality,
+    quality: _chosenQuality,
+    followed: _session.settings.downloadQuality,
     info: _details,
     part: _part,
-    onChanged: (quality) => setState(() => _quality = quality),
+    onChanged: (quality) => setState(() => _chosenQuality = quality),
   );
 
   /// Shows the options [build] makes for the step called [title], built
@@ -464,7 +499,7 @@ class _ImportSheetState extends State<_ImportSheet> {
       SheetOption(
         leading: const Icon(Symbols.language),
         title: 'Language',
-        subtitle: _langName(_plan.lang),
+        subtitle: _spokenName,
         onTap: after(_pickSpokenLanguage),
       ),
       SheetOption(
@@ -489,7 +524,7 @@ class _ImportSheetState extends State<_ImportSheet> {
       SheetOption(
         leading: const Icon(Symbols.language),
         title: 'Language',
-        subtitle: _names(_plan.translations),
+        subtitle: _translationNames,
         onTap: after(_pickTranslations),
       ),
       SheetOption(
@@ -518,7 +553,7 @@ class _ImportSheetState extends State<_ImportSheet> {
       SheetOption(
         leading: const Icon(Symbols.language),
         title: 'Language',
-        subtitle: _names(_summaries),
+        subtitle: _summaryNames,
         onTap: after(_pickSummaries),
       ),
       SheetOption(
@@ -541,21 +576,19 @@ class _ImportSheetState extends State<_ImportSheet> {
     ],
   );
 
-  /// The languages the summaries are written in.
-  List<String> get _summaries => [
-    for (final code in _plan.summaryChoices)
-      if (_plan.summarizeIn.contains(code)) code,
-  ];
-
-  String _names(List<String> codes) =>
-      codes.isEmpty ? 'None' : codes.map(_langName).join(', ');
+  /// The names of [codes], with [followed] marked as the default.
+  String _names(List<String> codes, String? followed) => codes.isEmpty
+      ? 'None'
+      : [
+          for (final code in codes)
+            code == followed ? '${_langName(code)} (default)' : _langName(code),
+        ].join(', ');
 
   void _submit() {
-    _remember();
     if (_link case ReadingLink(:final read)) read.taken = true;
     Navigator.pop<ImportChoice>(context, (
       folder: _folder,
-      plan: _plan,
+      plan: _settled,
       link: switch (_link) {
         VideoLink(:final url, :final info) => VideoLink(
           url,
@@ -575,8 +608,11 @@ class _ImportSheetState extends State<_ImportSheet> {
     final theme = Theme.of(context);
     final subtitle = widget.subtitle;
     final folder = _folder;
-    final translateLock = lockedReason(_plan, .translate, text: _text);
-    final summarizeLock = lockedReason(_plan, .summarize, text: _text);
+    final newFolder = folder != null && !folder.existsSync();
+    final settled = _settled;
+    final starred = _presets.starred;
+    final translateLock = lockedReason(settled, .translate, text: _text);
+    final summarizeLock = lockedReason(settled, .summarize, text: _text);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
@@ -658,7 +694,9 @@ class _ImportSheetState extends State<_ImportSheet> {
                     _Row(
                       icon: Symbols.high_quality,
                       title: 'Quality',
-                      value: qualityLabel(_quality, _info, _part),
+                      value:
+                          '${qualityLabel(_quality, _info, _part)}'
+                          '${_chosenQuality == null ? ' (default)' : ''}',
                       onTap: _pickQuality,
                     ),
                   if (_videoLength case final length?)
@@ -669,11 +707,13 @@ class _ImportSheetState extends State<_ImportSheet> {
                       onTap: () => _pickPart(length),
                     ),
                   _Row(
-                    icon: Symbols.folder,
+                    icon: newFolder
+                        ? Symbols.create_new_folder
+                        : Symbols.folder,
                     title: 'Folder',
-                    value: folder == null
-                        ? 'No folder'
-                        : p.basename(folder.path),
+                    value: newFolder
+                        ? '$_folderName (new folder)'
+                        : _folderName ?? 'No folder',
                     page: true,
                     onTap: _pickFolder,
                   ),
@@ -684,7 +724,7 @@ class _ImportSheetState extends State<_ImportSheet> {
                     icon: Symbols.subject,
                     title: 'Transcribe',
                     on: _plan.transcribe,
-                    languages: _langName(_plan.lang),
+                    languages: _spokenName,
                     note: _plan.context,
                     lockedReason: _transcription,
                     onChanged: (on) => _set(_plan.copyWith(transcribe: on)),
@@ -694,7 +734,7 @@ class _ImportSheetState extends State<_ImportSheet> {
                     icon: Symbols.translate,
                     title: 'Translate',
                     on: _plan.translate,
-                    languages: _names(_plan.translations),
+                    languages: _translationNames,
                     note: _plan.translateInstructions,
                     lockedReason: translateLock,
                     onChanged: _setTranslate,
@@ -704,55 +744,41 @@ class _ImportSheetState extends State<_ImportSheet> {
                     icon: Symbols.summarize,
                     title: 'Summarize',
                     on: _plan.summarize,
-                    languages: _names(_summaries),
+                    languages: _summaryNames,
                     note: _plan.summaryInstructions,
                     lockedReason: summarizeLock,
                     onChanged: _setSummarize,
                     onEdit: _editSummarize,
                   ),
                 ]),
-                if (!_atDefaults || _hasSaved)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-                    child: Row(
-                      children: [
-                        TextButton(
-                          onPressed: _reset,
-                          child: const Text('Reset'),
+                const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: .start,
+                  children: [
+                    for (final (icon, label, onPressed) in [
+                      (
+                        Symbols.restart_alt,
+                        'Reset to default',
+                        starred.sameAs(_asPreset(starred.name))
+                            ? null
+                            : () => _load(starred),
+                      ),
+                      (
+                        Symbols.bookmarks,
+                        'Load preset',
+                        _presets.all.isEmpty ? null : _pickPreset,
+                      ),
+                      (Symbols.bookmark_add, 'Save preset', _savePreset),
+                    ])
+                      Expanded(
+                        child: SheetAction(
+                          icon: icon,
+                          label: label,
+                          onPressed: onPressed,
                         ),
-                        Expanded(
-                          child: MergeSemantics(
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(20),
-                              onTap: () => setState(() => _save = !_save),
-                              child: Padding(
-                                padding: const EdgeInsetsDirectional.only(
-                                  start: 12,
-                                  end: 8,
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Expanded(
-                                      child: Text(
-                                        'Save these settings',
-                                        textAlign: .end,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Switch(
-                                      value: _save,
-                                      onChanged: (on) =>
-                                          setState(() => _save = on),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -760,7 +786,7 @@ class _ImportSheetState extends State<_ImportSheet> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: FilledButton(
               onPressed: _ready ? _submit : null,
-              child: Text(importButtonLabel(_plan)),
+              child: Text(importButtonLabel(settled)),
             ),
           ),
         ],

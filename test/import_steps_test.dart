@@ -31,9 +31,9 @@ class _DownloadJob extends LinkImportJob {
 
   @override
   Future<void> perform() async {
+    checkedStem();
     final written = await finish.future;
     if (isCancelled) throw const JobFailure('cancelled');
-    folder.createSync(recursive: true);
     result = File(p.join(folder.path, written ?? name))..writeAsStringSync('x');
   }
 }
@@ -318,6 +318,61 @@ void main() {
     await pumpEventQueue();
     expect(runs.all, isEmpty);
     expect(failures, isEmpty);
+  });
+
+  group('a folder made for a download', () {
+    late Directory made;
+    setUp(() => made = Directory('${root.path}/new'));
+
+    Future<void> cancel(_DownloadJob job) async {
+      job.cancel();
+      job.finish.complete(null);
+      await pumpEventQueue();
+    }
+
+    test('goes when the download is cancelled', () async {
+      runs.addDownload('new/clip.mp4', _link, _plan);
+      expect(made.existsSync(), isTrue);
+      await cancel(downloads.single);
+      expect(made.existsSync(), isFalse);
+    });
+
+    test('goes when a failed download is given up, retried or not', () async {
+      runs.addDownload('new/clip.mp4', _link, _plan);
+      final run = runs.downloading.single;
+      downloads.last.finish.completeError(const JobFailure('Not found'));
+      await pumpEventQueue();
+      expect(made.existsSync(), isTrue);
+      runs.retry(run);
+      downloads.last.finish.completeError(const JobFailure('Not found'));
+      await pumpEventQueue();
+      runs.stop(run);
+      expect(made.existsSync(), isFalse);
+    });
+
+    test('goes with the last download into it', () async {
+      runs
+        ..addDownload('new/a.mp4', _link, _plan)
+        ..addDownload('new/b.mp4', _link, _plan);
+      await cancel(downloads.first);
+      expect(made.existsSync(), isTrue);
+      await cancel(downloads.last);
+      expect(made.existsSync(), isFalse);
+    });
+
+    test('stays when it holds something', () async {
+      runs.addDownload('new/clip.mp4', _link, _plan);
+      File('${made.path}/other.mp3').writeAsStringSync('x');
+      await cancel(downloads.single);
+      expect(made.existsSync(), isTrue);
+    });
+
+    test('stays when it was there before', () async {
+      made.createSync();
+      runs.addDownload('new/clip.mp4', _link, _plan);
+      await cancel(downloads.single);
+      expect(made.existsSync(), isTrue);
+    });
   });
 
   test('a plan with no steps starts nothing', () {

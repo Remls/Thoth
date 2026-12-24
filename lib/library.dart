@@ -352,8 +352,12 @@ class Library {
     }
   }
 
+  /// The folder called [rawName], whether it exists or not.
+  Directory folderCalled(String rawName) =>
+      Directory(p.join(root.path, checkName(rawName)));
+
   Directory createFolder(String rawName) {
-    final dir = Directory(p.join(root.path, checkName(rawName)));
+    final dir = folderCalled(rawName);
     if (dir.existsSync()) {
       throw const LibraryException('A folder with that name already exists');
     }
@@ -369,8 +373,9 @@ class Library {
     return folder.renameSync(target);
   }
 
-  /// Copies [source] into [folder] (the root when null) under a free name.
-  /// Returns the new recording.
+  /// Copies [source] into [folder] (the root when null) under a free name,
+  /// making the folder when it is missing. Returns the new recording. A
+  /// folder made for a copy that fails is removed again.
   Future<File> importFile(
     File source,
     Directory? folder, {
@@ -382,11 +387,17 @@ class Library {
       throw LibraryException('$fileName is not an audio or video file');
     }
     final dir = folder ?? root;
-    dir.createSync(recursive: true);
     final stem = freeStem(dir, checkName(p.basenameWithoutExtension(fileName)));
-    final copy = await source.copy(p.join(dir.path, '$stem$ext'));
-    markImported(this, copy);
-    return copy;
+    final made = !dir.existsSync();
+    dir.createSync(recursive: true);
+    try {
+      final copy = await source.copy(p.join(dir.path, '$stem$ext'));
+      markImported(this, copy);
+      return copy;
+    } on FileSystemException {
+      if (made && dir.listSync().isEmpty) dir.deleteSync();
+      rethrow;
+    }
   }
 
   /// Moves [recording] and its sidecar folder to [dir] under [stem].

@@ -62,6 +62,7 @@ const _ytdlpCheckedPref = 'ytdlpChecked';
 const _cookieSitesPref = 'cookieSites';
 const _downloadQualityPref = 'downloadQuality';
 const _importSettingsPref = 'importSettings';
+const _importPresetsPref = 'importPresets';
 const _copiedLinkSeenPref = 'copiedLinkSeen';
 
 class Settings extends ChangeNotifier {
@@ -255,12 +256,19 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The import sheet's saved settings as JSON, or null when none are saved.
-  String? get importSettings => _prefs.getString(_importSettingsPref);
+  /// The import presets as JSON, or null when none have been stored.
+  String? get importPresets => _prefs.getString(_importPresetsPref);
 
-  Future<void> setImportSettings(String? json) => json == null
-      ? _prefs.remove(_importSettingsPref)
-      : _prefs.setString(_importSettingsPref, json);
+  /// Stores the import presets in place of [importSettings].
+  Future<void> setImportPresets(String json) async {
+    await _prefs.setString(_importPresetsPref, json);
+    await _prefs.remove(_importSettingsPref);
+    notifyListeners();
+  }
+
+  /// The import settings saved by versions without presets, as JSON, or null
+  /// when there are none.
+  String? get importSettings => _prefs.getString(_importSettingsPref);
 
   /// What tells apart the copied link that was last imported or turned
   /// down, or null when there is none.

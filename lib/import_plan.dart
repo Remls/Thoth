@@ -2,6 +2,9 @@ import 'dart:convert';
 
 import 'languages.dart';
 
+/// Stands in an [ImportPlan] for the default language in Settings.
+const settingsLang = 'default';
+
 /// What a step of an import does.
 enum StepKind { download, transcribe, translate, summarize }
 
@@ -97,15 +100,47 @@ class ImportPlan {
   /// steps without what they need are left out.
   List<PlanStep> get steps {
     if (!transcribe) return const [];
-    final choices = summaryChoices;
     return [
       PlanStep(.transcribe, lang),
       for (final code in translations) PlanStep(.translate, code),
       if (summarize)
-        for (final code in choices)
-          if (summarizeIn.contains(code)) PlanStep(.summarize, code),
+        for (final code in summaries) PlanStep(.summarize, code),
     ];
   }
+
+  /// This plan with languages to run it in. Each [settingsLang] becomes the
+  /// default: [transcribeLang] for the recording, [translateLangFor] it for
+  /// the translation, and [translateLang] for the summary, or the
+  /// recording's own language when there is no text in that one. Languages
+  /// that are not [listed] are left out.
+  ImportPlan settled({
+    required String transcribeLang,
+    required String translateLang,
+    required String Function(String spoken) translateLangFor,
+    required bool Function(String code) listed,
+  }) {
+    List<String> known(List<String> codes, String followed) => {
+      for (final code in codes)
+        if (code == settingsLang) followed else if (listed(code)) code,
+    }.toList();
+    final spoken = listed(lang) ? lang : transcribeLang;
+    final plan = copyWith(
+      lang: spoken,
+      translateInto: known(translateInto, translateLangFor(spoken)),
+    );
+    return plan.copyWith(
+      summarizeIn: known(
+        summarizeIn,
+        plan.summaryChoices.contains(translateLang) ? translateLang : spoken,
+      ),
+    );
+  }
+
+  /// The languages chosen to summarize in that there is text in.
+  List<String> get summaries => [
+    for (final code in summaryChoices)
+      if (summarizeIn.contains(code)) code,
+  ];
 
   /// The plan read from [json], or null when it is not a plan. Language
   /// codes are kept as they are.

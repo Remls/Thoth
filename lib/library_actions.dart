@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_symbols_icons/symbols.dart';
@@ -5,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import 'backup_section.dart';
+import 'import_presets.dart';
 import 'import_sheet.dart';
 import 'library.dart';
 import 'notice.dart';
@@ -54,16 +56,19 @@ class FolderChoice {
   final Directory? folder;
 }
 
-/// Lets the user choose a folder, the root ("No folder"), or a new folder.
-/// Resolves to null when cancelled.
+/// Lets the user choose a folder, the root ("No folder"), or a new folder,
+/// starting from [initial], which may not exist. A new folder is made only
+/// when [create] is set. Resolves to null when cancelled.
 Future<FolderChoice?> pickFolder(
   BuildContext context,
   Library library, {
   required String title,
   required String action,
   Directory? initial,
+  bool create = true,
 }) async {
   final folders = library.folders();
+  final missing = initial != null && !initial.existsSync() ? initial : null;
   var selected = initial?.path;
   var creating = false;
   final newName = TextEditingController();
@@ -119,6 +124,16 @@ Future<FolderChoice?> pickFolder(
                       selected = folder.path;
                     },
                   ),
+                if (missing != null)
+                  option(
+                    '${p.basename(missing.path)} (new folder)',
+                    Symbols.create_new_folder,
+                    !creating && selected == missing.path,
+                    () {
+                      creating = false;
+                      selected = missing.path;
+                    },
+                  ),
                 option(
                   'New folder',
                   Symbols.create_new_folder,
@@ -152,7 +167,13 @@ Future<FolderChoice?> pickFolder(
   );
   if (confirmed != true || !context.mounted) return null;
   try {
-    if (creating) return FolderChoice(library.createFolder(newName.text));
+    if (creating) {
+      return FolderChoice(
+        create
+            ? library.createFolder(newName.text)
+            : library.folderCalled(newName.text),
+      );
+    }
     return FolderChoice(selected == null ? null : Directory(selected!));
   } on LibraryException catch (e) {
     showNotice(e.message);
@@ -433,6 +454,10 @@ Future<void> renameFolder(
   try {
     final renamed = session.library.renameFolder(folder, name);
     session.imports.moved(p.basename(folder.path), p.basename(renamed.path));
+    unawaited(
+      ImportPresets(session.settings)
+          .folderRenamed(p.basename(folder.path), p.basename(renamed.path)),
+    );
     if (openInside) {
       await session.reopenAt(
         File(p.join(renamed.path, p.basename(open.file.path))),

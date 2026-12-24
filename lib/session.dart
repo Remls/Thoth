@@ -361,12 +361,28 @@ class Session extends ChangeNotifier {
 
   /// The language preselected for translating [r]: the preferred one, or
   /// another when that is [r]'s own language.
-  String translateLangFor(Recording r) {
+  String translateLangFor(Recording r) => _translateLangFrom(r.lang);
+
+  String _translateLangFrom(String spoken) {
     final preferred = settings.translateLang;
-    if (preferred != r.lang && languages.contains(preferred)) return preferred;
-    if (r.lang != englishLang) return englishLang;
-    return languages.all.map((l) => l.code).firstWhere((c) => c != r.lang);
+    if (preferred != spoken && languages.contains(preferred)) return preferred;
+    if (spoken != englishLang) return englishLang;
+    return languages.all.map((l) => l.code).firstWhere((c) => c != spoken);
   }
+
+  /// [plan] as it would run now: with the default languages in Settings
+  /// filled in, without languages that have left the list, and without
+  /// transcription when that is not set up.
+  ImportPlan settledPlan(ImportPlan plan) => plan
+      .copyWith(
+        transcribe: plan.transcribe && transcriptionSetupProblem == null,
+      )
+      .settled(
+        transcribeLang: transcribeLang,
+        translateLang: settings.translateLang,
+        translateLangFor: _translateLangFrom,
+        listed: languages.contains,
+      );
 
   /// Shows the translation in [lang], and the summary in [lang] too when
   /// there is one.

@@ -175,8 +175,11 @@ abstract class LinkImportJob extends Job {
   /// The imported recording, once the job is done.
   File? result;
 
+  /// [folder] when this job made it.
+  Directory? madeFolder;
+
   /// The name checked against [library], or a failure when it is taken or
-  /// cannot be used. Makes [folder].
+  /// cannot be used. Makes [folder] when it is missing.
   String checkedStem() {
     final String stem;
     try {
@@ -184,7 +187,10 @@ abstract class LinkImportJob extends Job {
     } on LibraryException catch (e) {
       throw JobFailure(e.message);
     }
-    folder.createSync(recursive: true);
+    if (!folder.existsSync()) {
+      folder.createSync(recursive: true);
+      madeFolder = folder;
+    }
     if (library.stemTaken(folder, stem)) {
       throw const JobFailure('A recording with that name already exists here');
     }

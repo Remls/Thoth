@@ -13,6 +13,7 @@ import 'anthropic.dart';
 import 'backup_section.dart';
 import 'confirm_dialog.dart';
 import 'cookie_sites.dart';
+import 'dates.dart';
 import 'gemini.dart';
 import 'job_panel.dart';
 import 'languages.dart';
@@ -624,10 +625,9 @@ class _AboutScreenState extends State<AboutScreen> {
     if (latest != null && version != null) {
       return isNewerVersion(latest.version, version)
           ? 'Version ${latest.version} is available'
-          : 'You have the latest version';
+          : latestVersionText;
     }
-    final checked = widget.settings.updateChecked;
-    return checked == null ? null : 'Last checked ${_when(checked)}';
+    return lastChecked(widget.settings.updateChecked, DateTime.now());
   }
 
   bool get _updateFound {
@@ -749,20 +749,6 @@ class _AboutScreenState extends State<AboutScreen> {
       client.close();
       progress.dispose();
     }
-  }
-
-  /// [time] as today or yesterday with the hour, or as a date before then.
-  static String _when(DateTime time) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    final now = DateTime.now();
-    final day = DateTime(time.year, time.month, time.day);
-    final days = DateTime(now.year, now.month, now.day).difference(day).inDays;
-    final clock = '${two(time.hour)}:${two(time.minute)}';
-    return switch (days) {
-      0 => 'today, $clock',
-      1 => 'yesterday, $clock',
-      _ => '${time.year}-${two(time.month)}-${two(time.day)}',
-    };
   }
 
   Future<void> _open(String url) async {
@@ -906,6 +892,10 @@ class _YtdlpScreenState extends State<_YtdlpScreen> {
   String? _version;
   bool _updating = false;
 
+  /// Whether a check has left yt-dlp at its latest version while this
+  /// screen has been open.
+  bool _latest = false;
+
   @override
   void initState() {
     super.initState();
@@ -919,12 +909,13 @@ class _YtdlpScreenState extends State<_YtdlpScreen> {
     try {
       final updated = await widget.downloader.update();
       await widget.settings.setYtdlpChecked(DateTime.now());
-      if (updated == null) {
-        showNotice('yt-dlp is up to date');
-      } else {
-        if (mounted) setState(() => _version = updated);
-        showNotice('Updated to yt-dlp $updated');
+      if (mounted) {
+        setState(() {
+          _latest = true;
+          _version = updated ?? _version;
+        });
       }
+      if (updated != null) showNotice('Updated to yt-dlp $updated');
     } on DownloadFailure catch (e) {
       showFailure('Could not update yt-dlp', detail: e.message);
     } finally {
@@ -934,7 +925,6 @@ class _YtdlpScreenState extends State<_YtdlpScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final checked = widget.settings.ytdlpChecked;
     return Scaffold(
       appBar: AppBar(title: const Text('About yt-dlp')),
       body: ListView(
@@ -951,10 +941,10 @@ class _YtdlpScreenState extends State<_YtdlpScreen> {
               icon: Symbols.system_update,
               title: 'Check for updates',
               value: _updating
-                  ? 'Checking'
-                  : checked == null
-                  ? null
-                  : 'Last checked ${shortDate(checked, DateTime.now())}',
+                  ? 'Checking…'
+                  : _latest
+                  ? latestVersionText
+                  : lastChecked(widget.settings.ytdlpChecked, DateTime.now()),
               trailing: _updating
                   ? const SizedBox.square(
                       dimension: 20,

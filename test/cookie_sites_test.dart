@@ -70,12 +70,4 @@ void main() {
     expect(sites.count, 0);
     expect(downloader.hasImport, isFalse);
   });
-
-  test('shortDate adds the year only when it differs', () {
-    expect(shortDate(DateTime(2026, 3, 1), DateTime(2026, 5, 5)), '1 Mar');
-    expect(
-      shortDate(DateTime(2025, 12, 9), DateTime(2026, 5, 5)),
-      '9 Dec 2025',
-    );
-  });
 }

@@ -3,27 +3,6 @@ import 'dart:convert';
 import 'settings.dart';
 import 'video_downloader.dart';
 
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-/// [time] as a day and month, with the year when it is not [now]'s.
-String shortDate(DateTime time, DateTime now) {
-  final day = '${time.day} ${_months[time.month - 1]}';
-  return time.year == now.year ? day : '$day ${time.year}';
-}
-
 /// A site signed in to for yt-dlp: its [host], and when.
 typedef CookieSite = ({String host, DateTime at});
 

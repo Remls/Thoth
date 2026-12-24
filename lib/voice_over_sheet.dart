@@ -180,7 +180,8 @@ class _VoiceOverSheet extends StatelessWidget {
     ], readMeta(library, recording.file).voices);
     final made = recording.voiceOvers.contains(lang);
     final spoken = made ? readVoiceOver(library, recording.file, lang) : null;
-    final old = made && voiceOverIsOld(passages, spoken);
+    final changed = made && voiceOverIsOld(passages, spoken);
+    final old = changed || (spoken != null && voiceOverIsLate(spoken));
     final parts = savedSpeech(
       library,
       recording.file,
@@ -245,7 +246,9 @@ class _VoiceOverSheet extends StatelessWidget {
           line(error, theme.colorScheme.error)
         else if (old)
           line(
-            'The translation or the voices have changed.',
+            changed
+                ? 'The translation or the voices have changed.'
+                : 'The speech can follow the subtitles more closely.',
             theme.colorScheme.onSurfaceVariant,
           ),
         if (unfinished && !(error?.contains(savedText) ?? false))

@@ -337,6 +337,21 @@ void main() {
     expect(find.text('Delete'), findsOneWidget);
   });
 
+  testWidgets('one that runs late can be updated for free', (tester) async {
+    made('hi');
+    final info = library.voiceOverInfoFile(file, 'en');
+    info.writeAsStringSync(
+      info.readAsStringSync().replaceFirst('"at": 2', '"at": 3.5'),
+    );
+    await openSheet(tester);
+    expect(
+      find.text('The speech can follow the subtitles more closely.'),
+      findsOneWidget,
+    );
+    expect(find.text('0 requests.'), findsOneWidget);
+    expect(find.text('Update voice-over'), findsOneWidget);
+  });
+
   test('deleting a translation deletes its voice-over', () {
     made('hi');
     session.deleteOutput(JobKind.translate, lang: 'en');

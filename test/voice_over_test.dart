@@ -219,6 +219,37 @@ void main() {
     expect(asked, [('Leda', 'One'), ('Leda', 'Three')]);
   });
 
+  test('a voice-over that runs late is moved without requests', () async {
+    answer = (text) =>
+        text == 'One' ? _reply(List.filled(speechRate * 5, 5000)) : null;
+    await job().run();
+    final info = library.voiceOverInfoFile(recording, 'en');
+    final json = jsonDecode(info.readAsStringSync()) as Map;
+    final passages = json['passages'] as List;
+    expect(voiceOverIsLate(readVoiceOver(library, recording, 'en')!), isFalse);
+
+    library
+        .voiceOverFile(recording, 'en')
+        .writeAsBytesSync(
+          Int16List.fromList(List.filled(speechRate * 30, 5000)).buffer
+              .asUint8List(),
+        );
+    (passages[0] as Map)
+      ..['length'] = 6.0
+      ..['speed'] = 1.0;
+    (passages[1] as Map)['at'] = 6.1;
+    info.writeAsStringSync(jsonEncode(json));
+    expect(voiceOverIsLate(readVoiceOver(library, recording, 'en')!), isTrue);
+
+    asked.clear();
+    await job(keepUnchanged: true).run();
+    expect(asked, isEmpty);
+    final moved = readVoiceOver(library, recording, 'en')!;
+    expect(voiceOverIsLate(moved), isFalse);
+    expect(moved[0].speed, greaterThan(1.2));
+    expect(moved[1].at - moved[1].start, lessThan(1.1));
+  });
+
   test('the request limit is waited out', () async {
     var limited = false;
     answer = (text) {

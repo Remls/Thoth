@@ -116,8 +116,37 @@ void main() {
     expect(placed[0], (at: 1.0, speed: 1.0));
     expect(placed[1].at, 5);
     expect(placed[1].speed, closeTo(4.5 / 3.9, 0.001));
-    expect(placed[2], (at: 9.0, speed: 1.25));
-    expect(placed[3].at, closeTo(12.3, 0.001));
+    expect(placed[2].at, 9);
+    expect(placed[2].speed, closeTo(4 / 2.9, 0.001));
+    expect(placed[3].at, closeTo(12, 0.001));
+    expect(placed[3].speed, 1);
+  });
+
+  test('a crowded stretch is sped up evenly from its start', () {
+    final placed = placementsOf(
+      [for (var i = 0; i < 5; i++) passage(i * 4.0, i * 4.0 + 3)],
+      [4.5, 5, 6, 6, 2],
+      30,
+    );
+    final speeds = [for (final p in placed) p.speed];
+    expect(speeds[0], greaterThan(1.1));
+    for (final (i, p) in placed.indexed) {
+      expect(p.at - i * 4, lessThanOrEqualTo(latestStart + 0.001));
+      expect(p.speed, lessThan(1.45));
+    }
+    expect(speeds.last, 1);
+  });
+
+  test('speech is never faster than the limit', () {
+    final placed = placementsOf([passage(0, 2), passage(2, 4)], [10, 1], 10);
+    expect(placed[0].speed, maxSpeechSpeed);
+    expect(placed[1].at, closeTo(10 / maxSpeechSpeed + 0.1, 0.001));
+  });
+
+  test('the last passage ends with the recording', () {
+    final placed = placementsOf([passage(0, 4), passage(4, 6)], [4, 3], 6);
+    final last = placed.last;
+    expect(last.at + 3 / last.speed, lessThanOrEqualTo(6));
   });
 
   test('speech already sped up stays within the limit', () {
@@ -127,6 +156,6 @@ void main() {
       10,
       speeds: [1.25, 1],
     );
-    expect(placed[0].speed, 1);
+    expect(placed[0].speed, closeTo(maxSpeechSpeed / 1.25, 0.001));
   });
 }

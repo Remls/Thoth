@@ -197,6 +197,15 @@ bool voiceOverIsOld(List<Passage> passages, List<SpokenPassage>? spoken) =>
           (passage.start - spoken[i].start).abs() > 0.01;
     });
 
+/// Whether passages of a voice-over that says [spoken] start late although
+/// the speech before them can be faster.
+bool voiceOverIsLate(List<SpokenPassage> spoken) => spoken.indexed.any((entry) {
+  final (i, passage) = entry;
+  return i > 0 &&
+      passage.at - passage.start > latestStart + 0.1 &&
+      spoken[i - 1].speed < maxSpeechSpeed - 0.01;
+});
+
 /// How long [message], the API's answer when its request limit is reached,
 /// asks to wait, and a little more. 15 seconds when it does not say.
 Duration limitWait(String message) {

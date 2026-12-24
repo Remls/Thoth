@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'languages.dart';
 
 const _timestampRules = '''Timestamp format (STRICT — common failure mode):
@@ -25,11 +27,20 @@ const _furigana = '''Readings (furigana):
 - Use the reading actually spoken, for names too.
 - Do not add readings to words without kanji.''';
 
+const _speakerRule =
+    '- If multiple speakers are present, prefix each cue\'s text with a label '
+    'like "Speaker 1:".';
+
+/// [_speakerRule] for one piece of a longer recording.
+const _partSpeakerRule =
+    '- Prefix each cue\'s text with a label like "Speaker 1:", even when only '
+    'one person speaks in this part.';
+
 const _outputFormat = '''Output format:
 - Return an SRT subtitle file ONLY, with no commentary, code fences, or notes.
 - If there is no speech, return nothing.
 - Each cue should be a natural utterance (typically 3-10 seconds).
-- If multiple speakers are present, prefix each cue's text with a label like "Speaker 1:".''';
+$_speakerRule''';
 
 /// The longest note about a recording the user can write.
 const contextLimit = 2000;
@@ -81,14 +92,18 @@ String withInstructions(
 }
 
 /// [prompt] for one piece of a recording cut into [parts], the one numbered
-/// [part] from 1, with [previous]: the last lines of the piece before it.
+/// [part] from 1, with [previous]: the last lines of the piece before it, and
+/// [speakers]: some of what each speaker said in the pieces before it. Every
+/// line is asked to have a speaker label.
 String forPart(
   String prompt, {
   required int part,
   required int parts,
   String previous = '',
+  Map<String, List<String>> speakers = const {},
 }) {
   final trimmed = previous.trim();
+  final next = speakers.keys.map(int.parse).fold(0, math.max) + 1;
   return [
     'This audio is part $part of $parts of a longer recording. Start the '
         'timestamps from 00:00:00,000 at the start of this part.',
@@ -97,11 +112,16 @@ String forPart(
       '"""',
       trimmed,
       '"""',
+    ],
+    if (speakers.isNotEmpty) ...[
+      'These people have spoken so far, with some of what each said:',
+      for (final MapEntry(key: speaker, value: lines) in speakers.entries)
+        'Speaker $speaker: ${lines.map((line) => '"$line"').join(' ')}',
       'Use the same speaker labels for the same people where you can tell '
-          'who they are.',
+          'who they are. Number anyone new from Speaker $next.',
     ],
     '',
-    prompt,
+    prompt.replaceFirst(_speakerRule, _partSpeakerRule),
   ].join('\n');
 }
 

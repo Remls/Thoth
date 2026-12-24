@@ -135,6 +135,65 @@ void main() {
     );
   });
 
+  String cues(List<String> texts) => [
+    for (final (i, text) in texts.indexed)
+      '${i + 1}\n00:00:0$i,000 --> 00:00:0${i + 1},000\n$text',
+  ].join('\n\n');
+
+  test('labelledPart labels a part that has no speakers', () {
+    expect(
+      labelledPart(cues(['one\ntwo', '[music]', '3']), const []),
+      cues(['Speaker 1: one\nSpeaker 1: two', '[music]', 'Speaker 1: 3']),
+    );
+    expect(
+      labelledPart(cues(['three']), [
+        cues(['Speaker 1: one', 'Speaker 2: two']),
+        cues(['[music]']),
+      ]),
+      cues(['Speaker 2: three']),
+    );
+    final mixed = cues(['one', 'Speaker 2: two']);
+    expect(labelledPart(mixed, const []), mixed);
+    expect(labelledPart('', const []), '');
+  });
+
+  test('withoutLoneSpeaker drops the labels of a single speaker', () {
+    expect(
+      withoutLoneSpeaker(
+        cues(['Speaker 1: one', '[music]', 'Speaker 1:\ntwo']),
+      ),
+      cues(['one', '[music]', 'two']),
+    );
+    for (final kept in [
+      cues(['Speaker 1: one', 'Speaker 2: two']),
+      cues(['Speaker 1: one', 'two']),
+      cues(['one', 'two']),
+    ]) {
+      expect(withoutLoneSpeaker(kept), kept);
+    }
+  });
+
+  test('speakerSamples has the longest lines of each speaker in order', () {
+    expect(
+      speakerSamples([
+        cues(['Speaker 10: ten', 'Speaker 2: a long line', 'Speaker 2: no']),
+        cues(['none', 'Speaker 2: a longer line']),
+      ]),
+      {
+        '2': ['a long line', 'a longer line'],
+        '10': ['ten'],
+      },
+    );
+    expect(
+      speakerSamples([
+        cues(['Speaker 1: abcdef']),
+      ], length: 3),
+      {
+        '1': ['abc…'],
+      },
+    );
+  });
+
   test('joinSrtParts shifts each part and numbers the cues from 1', () {
     expect(
       joinSrtParts(

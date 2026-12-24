@@ -332,7 +332,10 @@ Future<void> transcribeRecording(
             starts,
           )
         : null;
-    final parts = saved?.load() ?? <String>[];
+    final parts = <String>[];
+    for (final part in saved?.load() ?? const <String>[]) {
+      parts.add(labelledPart(part, parts));
+    }
     for (var i = parts.length; i < starts.length; i++) {
       if (where == null) job.setParts(i, starts.length);
       var file = audio;
@@ -380,6 +383,9 @@ Future<void> transcribeRecording(
                       previous: i == 0
                           ? ''
                           : _lastLines(stripRuby(parts.last), 10),
+                      speakers: speakerSamples([
+                        for (final part in parts) stripRuby(part),
+                      ]),
                     ),
             ),
             part: part,
@@ -390,10 +396,16 @@ Future<void> transcribeRecording(
           ),
         ),
       );
+      if (starts.length > 1) {
+        parts.add(labelledPart(parts.removeLast(), parts));
+      }
       saved?.save(parts);
     }
 
-    final withReadings = joinSrtParts(parts, starts);
+    final joined = joinSrtParts(parts, starts);
+    final withReadings = starts.length > 1
+        ? withoutLoneSpeaker(joined)
+        : joined;
     final srt = stripRuby(withReadings);
     if (srt.isEmpty) throw const JobFailure('empty response from Gemini');
     dir.createSync(recursive: true);

@@ -219,6 +219,95 @@ String joinSrtParts(List<String> srts, List<double> starts) {
   return blocks.join('\n\n');
 }
 
+/// [srt] with each text line of its cues passed through [change]. Lines left
+/// empty are dropped.
+String _mapText(String srt, String Function(String line) change) {
+  final out = <String>[];
+  var inText = false;
+  for (final line in srt.split('\n')) {
+    if (inText && line.trim().isNotEmpty) {
+      final changed = change(line.trim());
+      if (changed.isNotEmpty) out.add(changed);
+      continue;
+    }
+    inText = line.contains('-->');
+    out.add(line);
+  }
+  return out.join('\n');
+}
+
+final _soundOnly = RegExp(r'^\[[^\]]*\]$');
+
+/// [srt], one part of a transcript, with every line given to the speaker who
+/// spoke last in [before], the parts ahead of it, or to speaker 1. Lines that
+/// only name a sound in square brackets stay as they are, and so does a part
+/// that has any speaker labels.
+String labelledPart(String srt, List<String> before) {
+  Iterable<String> speakersIn(String part) => [
+    for (final cue in parseSrt(part))
+      for (final item in cue.items) ?item.speaker,
+  ];
+  if (speakersIn(srt).isNotEmpty) return srt;
+  final last = before.expand(speakersIn).lastOrNull ?? '1';
+  return _mapText(
+    srt,
+    (line) => _soundOnly.hasMatch(line) ? line : 'Speaker $last: $line',
+  );
+}
+
+/// [srt] without speaker labels when one speaker has every line, else as it
+/// is. Lines that only name a sound need no speaker.
+String withoutLoneSpeaker(String srt) {
+  final cues = parseSrt(srt);
+  final speakers = {
+    for (final cue in cues)
+      for (final item in cue.items) ?item.speaker,
+  };
+  final allSpoken = cues.every(
+    (cue) =>
+        cue.items.any((item) => item.speaker != null) ||
+        cue.items.every((item) => _soundOnly.hasMatch(item.text)),
+  );
+  if (speakers.length != 1 || !allSpoken) return srt;
+  return _mapText(srt, (line) => _speakerLine.firstMatch(line)?[2] ?? line);
+}
+
+/// The longest lines each speaker has in [srts], at most [count] each and in
+/// the order they were said, by speaker number. Longer lines are cut at
+/// [length] characters.
+Map<String, List<String>> speakerSamples(
+  List<String> srts, {
+  int count = 2,
+  int length = 120,
+}) {
+  final said = <String, List<String>>{};
+  for (final srt in srts) {
+    for (final cue in parseSrt(srt)) {
+      for (final item in cue.items) {
+        final speaker = item.speaker;
+        if (speaker == null || item.text.trim().isEmpty) continue;
+        said.putIfAbsent(speaker, () => []).add(item.text.trim());
+      }
+    }
+  }
+  final order = said.keys.toList()
+    ..sort((a, b) => int.parse(a).compareTo(int.parse(b)));
+  return {
+    for (final speaker in order)
+      speaker: [
+        for (final (_, text)
+            in (said[speaker]!.indexed.toList()
+                  ..sort((a, b) => b.$2.length.compareTo(a.$2.length)))
+                .take(count)
+                .toList()
+              ..sort((a, b) => a.$1.compareTo(b.$1)))
+          text.runes.length > length
+              ? '${String.fromCharCodes(text.runes.take(length))}…'
+              : text,
+      ],
+  };
+}
+
 /// The cue text lines of an SRT, without numbers or timestamps.
 String srtToPlaintext(String srt) {
   final out = <String>[];

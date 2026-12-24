@@ -456,15 +456,27 @@ void main() {
 
     test('a part prompt names the part and carries the lines before it', () {
       expect(
-        forPart('PROMPT', part: 2, parts: 3, previous: 'Speaker 1: hi\n'),
+        forPart(
+          'PROMPT',
+          part: 2,
+          parts: 3,
+          previous: 'Speaker 1: hi\n',
+          speakers: const {
+            '1': ['hi'],
+            '3': ['hello', 'bye'],
+          },
+        ),
         'This audio is part 2 of 3 of a longer recording. Start the '
         'timestamps from 00:00:00,000 at the start of this part.\n'
         'The transcript of the part before it ends with these lines:\n'
         '"""\n'
         'Speaker 1: hi\n'
         '"""\n'
+        'These people have spoken so far, with some of what each said:\n'
+        'Speaker 1: "hi"\n'
+        'Speaker 3: "hello" "bye"\n'
         'Use the same speaker labels for the same people where you can tell '
-        'who they are.\n'
+        'who they are. Number anyone new from Speaker 4.\n'
         '\n'
         'PROMPT',
       );
@@ -475,6 +487,69 @@ void main() {
         '\n'
         'PROMPT',
       );
+    });
+
+    test('a part prompt asks for a label on every line', () {
+      for (final code in ['dv', 'en', 'ja']) {
+        final base = buildTranscriptionPrompt(shipped(code));
+        expect(base, contains('If multiple speakers are present'));
+        final part = forPart(base, part: 1, parts: 2);
+        expect(part, isNot(contains('If multiple speakers are present')));
+        expect(part, contains('even when only one person speaks in this part'));
+      }
+    });
+
+    /// Transcribes a recording in three parts that come back as [replies].
+    /// Returns the prompts.
+    Future<List<String>> inParts(List<String> replies) async {
+      final file = File(p.join(root.path, 'folder', 'talk.mp3'))
+        ..writeAsStringSync('x' * 1500);
+      recording = library.describe(file);
+      final prompts = <String>[];
+      final j = job(
+        (req) {
+          prompts.add(
+            (jsonDecode(req.body) as Map)['contents'][0]['parts'][0]['text'],
+          );
+          return _sse(
+            '1\n00:00:01,000 --> 00:00:02,000\n'
+            '${replies[prompts.length - 1]}\n',
+          );
+        },
+        media: FakeMediaTools()
+          ..bitratesByName['talk.mp3'] = 24000
+          ..silencesByName['talk.mp3'] = const [(start: 1190, end: 1194)],
+      );
+      await j.run();
+      await pumpEventQueue();
+      expect(j.state, JobState.done, reason: j.error);
+      return prompts;
+    }
+
+    List<String> lines() =>
+        sidecar(Sidecar.transcriptTxt).trim().split('\n').toList();
+
+    test('a part without labels goes to the last speaker before it', () async {
+      final prompts = await inParts([
+        'one',
+        'Speaker 1: two\nSpeaker 2: three',
+        'four',
+      ]);
+      expect(lines(), [
+        'Speaker 1: one',
+        'Speaker 1: two',
+        'Speaker 2: three',
+        'Speaker 2: four',
+      ]);
+      expect(prompts[1], contains('Speaker 1: "one"'));
+      expect(prompts[1], contains('Number anyone new from Speaker 2.'));
+      expect(prompts[2], contains('Speaker 2: "three"'));
+      expect(prompts[2], contains('Number anyone new from Speaker 3.'));
+    });
+
+    test('a recording with one speaker has no labels', () async {
+      await inParts(['Speaker 1: one', 'two', 'Speaker 1: three']);
+      expect(lines(), ['one', 'two', 'three']);
     });
 
     test(
@@ -510,9 +585,9 @@ void main() {
         expect(generated, 4);
         expect(
           sidecar(Sidecar.transcriptSrt),
-          '1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: try 1\n\n'
-          '2\n00:10:01,000 --> 00:10:02,000\nSpeaker 1: try 3\n\n'
-          '3\n00:19:53,000 --> 00:19:54,000\nSpeaker 1: try 4\n',
+          '1\n00:00:01,000 --> 00:00:02,000\ntry 1\n\n'
+          '2\n00:10:01,000 --> 00:10:02,000\ntry 3\n\n'
+          '3\n00:19:53,000 --> 00:19:54,000\ntry 4\n',
         );
         expect(
           library
@@ -611,19 +686,35 @@ void main() {
       expect(prompts, [
         withBackground(forPart(base, part: 1, parts: 3), title: 'talk'),
         withBackground(
-          forPart(base, part: 2, parts: 3, previous: 'Speaker 1: part 1'),
+          forPart(
+            base,
+            part: 2,
+            parts: 3,
+            previous: 'Speaker 1: part 1',
+            speakers: const {
+              '1': ['part 1'],
+            },
+          ),
           title: 'talk',
         ),
         withBackground(
-          forPart(base, part: 3, parts: 3, previous: 'Speaker 1: part 2'),
+          forPart(
+            base,
+            part: 3,
+            parts: 3,
+            previous: 'Speaker 1: part 2',
+            speakers: const {
+              '1': ['part 1', 'part 2'],
+            },
+          ),
           title: 'talk',
         ),
       ]);
       expect(
         sidecar(Sidecar.transcriptSrt),
-        '1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: part 1\n\n'
-        '2\n00:10:01,000 --> 00:10:02,000\nSpeaker 1: part 2\n\n'
-        '3\n00:19:53,000 --> 00:19:54,000\nSpeaker 1: part 3\n',
+        '1\n00:00:01,000 --> 00:00:02,000\npart 1\n\n'
+        '2\n00:10:01,000 --> 00:10:02,000\npart 2\n\n'
+        '3\n00:19:53,000 --> 00:19:54,000\npart 3\n',
       );
       expect(
         library

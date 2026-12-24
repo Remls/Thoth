@@ -10,6 +10,9 @@ class FakePlayback implements Playback {
   PlaybackLabel? label;
   String? failWith;
 
+  /// The name of a file that cannot be loaded, when set.
+  String? failFor;
+
   final _position = StreamController<Duration>.broadcast();
   final _playing = StreamController<bool>.broadcast();
   final _completed = StreamController<void>.broadcast();
@@ -49,6 +52,9 @@ class FakePlayback implements Playback {
     Duration position = Duration.zero,
   }) async {
     if (failWith != null) throw PlaybackException(failWith!);
+    if (failFor == file.uri.pathSegments.last) {
+      throw const PlaybackException('cannot be played');
+    }
     loaded = file;
     this.label = label;
     this.position = position;

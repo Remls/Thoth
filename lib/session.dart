@@ -293,8 +293,10 @@ class Session extends ChangeNotifier {
     Duration position,
     Completer<void> opening,
   ) async {
+    final before = recording;
     recording = r;
     _startAt = position;
+    _endAudio();
     subtitleSplit = null;
     final translating = runningLangs(JobKind.translate, r.relPath);
     translationLang = translating.isNotEmpty
@@ -330,18 +332,11 @@ class Session extends ChangeNotifier {
       if (!isCurrent()) return;
       preparing = false;
       pictureUnavailable = source.pictureUnavailable;
-      await player.load(
-        source.file,
-        label: (
-          id: r.relPath,
-          title: r.name,
-          album: r.file.parent.path == library.root.path
-              ? null
-              : p.basename(r.file.parent.path),
-        ),
-        position: _startAt,
-      );
+      await player.load(source.file, label: _labelOf(r), position: _startAt);
       await player.setSpeed(speed);
+      for (final file in {r.file.path, ?before?.file.path}) {
+        _deleteOldAudioCopies(File(file));
+      }
       notifyListeners();
     } on PlaybackException catch (e) {
       loadError = e.message;
@@ -352,6 +347,189 @@ class Session extends ChangeNotifier {
       loadError = 'This file could not be converted for playback';
       notifyListeners();
     }
+  }
+
+  PlaybackLabel _labelOf(Recording r) => (
+    id: r.relPath,
+    title: r.name,
+    album: r.file.parent.path == library.root.path
+        ? null
+        : p.basename(r.file.parent.path),
+  );
+
+  /// The language of the voice-over the open recording plays with, or null
+  /// for its own sound.
+  String? audioLang;
+
+  /// The copy being played with a voice-over added, if any.
+  File? audioCopy;
+
+  /// Whether a copy with the chosen voice-over is being made.
+  bool makingAudioCopy = false;
+
+  /// How far the copy with the chosen voice-over is, from 0 to 1, when
+  /// known.
+  final audioProgress = ValueNotifier<double?>(null);
+
+  /// Whether the player is moving to another sound of the same recording.
+  bool switchingAudio = false;
+
+  /// The voice-over last chosen, while it is being prepared.
+  ({String? lang, MediaTools tools})? _nextAudio;
+
+  /// Whether the chosen voice-over is being prepared. The player carries on
+  /// with the sound it has.
+  bool get preparingAudio => _nextAudio != null;
+
+  /// The voice-over chosen, playing or not yet, or null for the recording's
+  /// own sound.
+  String? get chosenAudio => _nextAudio == null ? audioLang : _nextAudio!.lang;
+
+  void _endAudio() {
+    _nextAudio?.tools.cancel();
+    _nextAudio = null;
+    makingAudioCopy = false;
+    audioLang = null;
+    audioCopy = null;
+  }
+
+  /// The names of copies with a voice-over added: its language, the
+  /// [_audioStamp] of the voice-over, and whether the original plays
+  /// underneath.
+  static final _audioCopyName = RegExp(
+    r'^\.listen\.(\w+)\.(\d+-\d+)(\.under)?\.tmp\.\w+$',
+  );
+
+  /// Tells one version of [voiceOver] from another.
+  static String _audioStamp(File voiceOver) {
+    final stat = voiceOver.statSync();
+    return '${stat.modified.millisecondsSinceEpoch}-${stat.size}';
+  }
+
+  /// Deletes the copies of [recording] made with a voice-over that has been
+  /// replaced or deleted, other than the one being played.
+  void _deleteOldAudioCopies(File recording) {
+    final dir = library.sidecarDir(recording);
+    if (!dir.existsSync()) return;
+    for (final file in dir.listSync()) {
+      final name = _audioCopyName.firstMatch(p.basename(file.path));
+      if (name == null || file.path == audioCopy?.path) continue;
+      final voiceOver = library.voiceOverFile(recording, name[1]!);
+      if (!voiceOver.existsSync() || _audioStamp(voiceOver) != name[2]) {
+        file.deleteSync();
+      }
+    }
+  }
+
+  /// Plays the open recording with its voice-over in [lang], or its own
+  /// sound when null, from where it is. A copy with the voice-over added is
+  /// made the first time it is needed. Throws a [MediaException] or a
+  /// [PlaybackException] when that fails, leaving the sound that was
+  /// playing or going back to the recording's own.
+  Future<void> playAudio(String? lang) async {
+    final r = recording;
+    if (r == null || !playable) return;
+    _nextAudio?.tools.cancel();
+    makingAudioCopy = false;
+    if (lang == null && audioLang == null) {
+      _nextAudio = null;
+      return notifyListeners();
+    }
+    final tools = media.fresh();
+    final next = _nextAudio = (lang: lang, tools: tools);
+    bool isCurrent() => identical(_nextAudio, next);
+    audioProgress.value = null;
+    notifyListeners();
+    File? copy;
+    File? partial;
+    try {
+      final source = await _sourceOf(r);
+      if (!isCurrent()) return;
+      final picture = r.isVideo && !source.pictureUnavailable;
+      final underneath = settings.originalUnderneath;
+      var file = source.file;
+      if (lang != null) {
+        file = library.voiceOverFile(r.file, lang);
+        if (picture || underneath) {
+          final ext = !picture
+              ? '.m4a'
+              : const {
+                  '.mp4',
+                  '.m4v',
+                  '.mov',
+                  '.3gp',
+                }.contains(p.extension(source.file.path).toLowerCase())
+              ? '.mp4'
+              : '.mkv';
+          final dir = library.sidecarDir(r.file).path;
+          final name =
+              '.listen.$lang.${_audioStamp(file)}'
+              '${underneath ? '.under' : ''}.tmp$ext';
+          copy = File(p.join(dir, name));
+          if (!copy.existsSync()) {
+            final now = DateTime.now().microsecondsSinceEpoch;
+            partial = File(p.join(dir, '.partial-$now$name'));
+            makingAudioCopy = true;
+            notifyListeners();
+            final length = (player.duration?.inMilliseconds ?? 0) / 1000;
+            await tools.addVoiceOver(
+              source.file,
+              file,
+              partial,
+              picture: picture,
+              underneath: underneath,
+              onTime: length <= 0
+                  ? null
+                  : (seconds) {
+                      if (isCurrent()) {
+                        audioProgress.value = (seconds / length).clamp(0, 1);
+                      }
+                    },
+            );
+            if (!isCurrent()) return;
+            partial.renameSync(copy.path);
+          }
+          file = copy;
+        }
+      }
+      if (!isCurrent()) return;
+      await _switchTo(r, file);
+      if (!isCurrent()) return;
+      audioLang = lang;
+      audioCopy = copy;
+      _deleteOldAudioCopies(r.file);
+    } on PlaybackException {
+      if (copy != null && copy.existsSync()) copy.deleteSync();
+      if (!isCurrent()) return;
+      audioLang = null;
+      audioCopy = null;
+      await _switchTo(r, (await _sourceOf(r)).file);
+      rethrow;
+    } on MediaException {
+      if (isCurrent()) rethrow;
+    } finally {
+      if (partial != null && partial.existsSync()) partial.deleteSync();
+      if (isCurrent()) {
+        _nextAudio = null;
+        makingAudioCopy = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Loads [file] in place of what the player has of [r], keeping its
+  /// position and whether it plays.
+  Future<void> _switchTo(Recording r, File file) async {
+    final playing = player.playing;
+    final position = player.position;
+    switchingAudio = true;
+    try {
+      await player.load(file, label: _labelOf(r), position: position);
+      await player.setSpeed(speed);
+    } finally {
+      switchingAudio = false;
+    }
+    if (playing && recording?.relPath == r.relPath) unawaited(player.play());
   }
 
   /// The language [r] opens on: the preferred one when [r] has it or has
@@ -447,7 +625,10 @@ class Session extends ChangeNotifier {
 
   /// Closes the open recording and forgets it as the one to restore.
   Future<void> close() async {
+    final closed = recording;
+    _endAudio();
     await player.stop();
+    if (closed != null) _deleteOldAudioCopies(closed.file);
     recording = null;
     subtitleSplit = null;
     cues = const [];
@@ -595,6 +776,10 @@ class Session extends ChangeNotifier {
     if (kind == JobKind.translate || kind == JobKind.voiceOver) {
       deleteVoiceOver(library, file, lang!);
       _jobs.remove((JobKind.voiceOver, open.relPath, lang));
+      if (chosenAudio == lang) {
+        unawaited(playAudio(null).catchError((Object _) {}));
+      }
+      _deleteOldAudioCopies(file);
     }
     if (kind == JobKind.transcribe) {
       updateMeta(
@@ -646,6 +831,14 @@ class Session extends ChangeNotifier {
           finished: lang,
         );
         _loadSidecars();
+        if (kind == JobKind.voiceOver &&
+            job.state == JobState.done &&
+            target == open.relPath) {
+          if (lang == chosenAudio) {
+            unawaited(playAudio(lang).catchError((Object _) {}));
+          }
+          _deleteOldAudioCopies(open.file);
+        }
       }
       notifyListeners();
     });
@@ -1212,7 +1405,7 @@ class Session extends ChangeNotifier {
   }
 
   void persistPosition() {
-    if (recording == null || preparing) return;
+    if (recording == null || preparing || switchingAudio) return;
     prefs.setInt(_lastPositionKey, player.position.inMilliseconds);
   }
 
@@ -1224,7 +1417,7 @@ class Session extends ChangeNotifier {
   }
 
   void _onPosition(Duration position) {
-    if (preparing) return;
+    if (preparing || switchingAudio) return;
     _updateActive(position);
     final now = DateTime.now();
     if (player.playing &&
@@ -1244,6 +1437,7 @@ class Session extends ChangeNotifier {
     translationActiveIndex.dispose();
     seconds.dispose();
     preparingProgress.dispose();
+    audioProgress.dispose();
     super.dispose();
   }
 }

@@ -280,6 +280,28 @@ class FakeMediaTools implements MediaTools {
     output.writeAsBytesSync(pcm.readAsBytesSync().sublist(0, samples * 2));
   }
 
+  /// Holds [addVoiceOver] until it completes, when set.
+  Completer<void>? voiceHold;
+
+  @override
+  Future<void> addVoiceOver(
+    File recording,
+    File voice,
+    File output, {
+    required bool picture,
+    required bool underneath,
+    void Function(double seconds)? onTime,
+  }) async {
+    onTime?.call(2);
+    output.writeAsStringSync('partial');
+    _record(
+      'addVoiceOver ${p.basename(voice.path)}'
+      '${picture ? ' picture' : ''}${underneath ? ' underneath' : ''}',
+    );
+    await voiceHold?.future;
+    output.writeAsStringSync('mixed ${voice.readAsStringSync()}');
+  }
+
   @override
   void cancel() => cancelled = true;
 

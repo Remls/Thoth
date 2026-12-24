@@ -1,6 +1,7 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'audio_sheet.dart';
 import 'playback.dart';
 import 'session.dart';
 import 'srt.dart';
@@ -27,6 +28,7 @@ class PlayerBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final playable = session.playable;
+    final sides = session.recording?.voiceOvers.isEmpty ?? true ? 72.0 : 80.0;
     return Material(
       color: scheme.surfaceContainer,
       child: SafeArea(
@@ -39,7 +41,10 @@ class PlayerBar extends StatelessWidget {
               PositionBar(player: _player, enabled: session.playable),
               Row(
                 children: [
-                  SizedBox(width: 72, child: SpeedButton(session: session)),
+                  SizedBox(
+                    width: sides,
+                    child: SpeedButton(session: session),
+                  ),
                   const Spacer(),
                   IconButton(
                     tooltip: 'Back 10 seconds',
@@ -78,13 +83,23 @@ class PlayerBar extends StatelessWidget {
                   ),
                   const Spacer(),
                   SizedBox(
-                    width: 72,
-                    child: Align(
-                      alignment: .centerRight,
-                      child: IconButton(
-                        tooltip: 'Add note here',
-                        icon: const Icon(Symbols.note_add),
-                        onPressed: playable ? onAddNote : null,
+                    width: sides,
+                    child: IconButtonTheme(
+                      data: IconButtonThemeData(
+                        style: IconButton.styleFrom(
+                          visualDensity: sides > 72 ? .compact : null,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: .end,
+                        children: [
+                          AudioButton(session: session),
+                          IconButton(
+                            tooltip: 'Add note here',
+                            icon: const Icon(Symbols.note_add),
+                            onPressed: playable ? onAddNote : null,
+                          ),
+                        ],
                       ),
                     ),
                   ),

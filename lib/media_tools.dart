@@ -225,6 +225,14 @@ List<double> levelsFromPcm(
   return out;
 }
 
+/// The ffmpeg filter that plays the first input's sound at a fifth of its
+/// volume under the second's.
+const underneathFilter =
+    '[0:a:0]volume=0.2,aresample=48000[low];'
+    '[1:a:0]aresample=48000[voice];'
+    '[voice][low]amix=inputs=2:duration=longest:normalize=0,'
+    'alimiter=limit=0.95[out]';
+
 /// The audio and video processing the app needs.
 abstract class MediaTools {
   /// The container and codecs of [file], or null when it cannot be read.
@@ -387,6 +395,19 @@ abstract class MediaTools {
   /// fast at the same pitch.
   Future<void> speedUpSpeech(File pcm, File output, double speed);
 
+  /// Writes [recording] with [voice] as its sound to [output], keeping its
+  /// [picture] as it is, or as sound alone. With [underneath], the
+  /// recording's own sound plays quietly under the voice. [onTime] gets how
+  /// many seconds are written.
+  Future<void> addVoiceOver(
+    File recording,
+    File voice,
+    File output, {
+    required bool picture,
+    required bool underneath,
+    void Function(double seconds)? onTime,
+  });
+
   /// Stops the operation in progress, which then fails as cancelled.
   void cancel();
 
@@ -546,6 +567,44 @@ class FfmpegMediaTools implements MediaTools {
     ..._pcm,
     output.path,
   ], 'speeding up the speech');
+
+  @override
+  Future<void> addVoiceOver(
+    File recording,
+    File voice,
+    File output, {
+    required bool picture,
+    required bool underneath,
+    void Function(double seconds)? onTime,
+  }) => _run(
+    [
+      '-i',
+      recording.path,
+      '-i',
+      voice.path,
+      if (underneath) ...[
+        '-filter_complex',
+        underneathFilter,
+        '-map',
+        '[out]',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '128k',
+      ] else ...[
+        '-map',
+        '1:a:0',
+        '-c:a',
+        'copy',
+      ],
+      if (picture) ...['-map', '0:v:0', '-c:v', 'copy'],
+      '-sn',
+      '-dn',
+      output.path,
+    ],
+    'adding the voice-over',
+    onTime: onTime,
+  );
 
   /// Runs ffmpeg with [arguments] and returns its log.
   Future<String> _run(

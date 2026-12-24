@@ -7,6 +7,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import 'audio_sheet.dart';
 import 'hold_speed.dart';
 import 'font_runs.dart';
 import 'languages.dart';
@@ -534,8 +535,24 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     });
   }
 
-  Widget _swipedMarker(String name) => Align(
-    key: ValueKey(name),
+  /// Says that a voice-over is being prepared, and how far it is.
+  Widget _preparingMarker() => ListenableBuilder(
+    listenable: Listenable.merge([_session, _session.audioProgress]),
+    builder: (context, _) {
+      if (!_session.makingAudioCopy) return const SizedBox.shrink();
+      final done = _session.audioProgress.value;
+      return _marker(
+        done == null
+            ? 'Preparing voice-over…'
+            : 'Preparing voice-over… ${(done * 100).floor()}%',
+      );
+    },
+  );
+
+  Widget _swipedMarker(String name) =>
+      KeyedSubtree(key: ValueKey(name), child: _marker(name));
+
+  Widget _marker(String text) => Align(
     alignment: const Alignment(0, -0.6),
     child: IgnorePointer(
       child: DecoratedBox(
@@ -546,7 +563,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: Text(
-            name,
+            text,
             style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.w600,
@@ -587,7 +604,8 @@ class _FullscreenVideoState extends State<FullscreenVideo>
           title: 'Subtitles',
           trailing: choices.isEmpty || _subtitleMode == .off
               ? null
-              : _SplitSwitch(
+              : SheetSwitch(
+                  label: 'Split long lines',
                   value: _session.subtitleSplitAt(shownLanguage) != null,
                   onChanged: (split) =>
                       setSheetState(() => _setSplit(shownLanguage, split)),
@@ -629,7 +647,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
         if (!didPop) _exit();
       },
       child: ListenableBuilder(
-        listenable: widget.pip,
+        listenable: Listenable.merge([widget.pip, widget.picture]),
         builder: (context, _) => widget.pip.inPip
             ? PipVideo(picture: widget.picture)
             : Theme(
@@ -693,7 +711,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                                 duration: _fade,
                                 child: switch (_swipedTo) {
                                   final name? => _swipedMarker(name),
-                                  null => const SizedBox.shrink(),
+                                  null => _preparingMarker(),
                                 },
                               ),
                             ],
@@ -875,6 +893,11 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                                 onClose: _scheduleHide,
                               ),
                               const Spacer(),
+                              AudioButton(
+                                session: _session,
+                                onOpen: () => _hideTimer?.cancel(),
+                                onClose: _scheduleHide,
+                              ),
                               _subtitlesButton(),
                               IconButton(
                                 tooltip: 'Exit fullscreen',
@@ -991,39 +1014,6 @@ class SubtitleLayer extends StatelessWidget {
                     );
             },
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// "Split long lines" with a switch, as one tap target.
-class _SplitSwitch extends StatelessWidget {
-  const _SplitSwitch({required this.value, required this.onChanged});
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(24),
-      onTap: () => onChanged(!value),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.only(start: 12),
-        child: Row(
-          mainAxisSize: .min,
-          children: [
-            Text(
-              'Split long lines',
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Switch(value: value, onChanged: onChanged),
-          ],
         ),
       ),
     );

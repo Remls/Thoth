@@ -11,11 +11,22 @@ import 'swipe.dart';
 /// The picture of the open video recording, and whether the fullscreen
 /// video screen is open.
 class VideoPicture extends ChangeNotifier {
-  VideoPicture(this.controller) {
+  VideoPicture(this._controller) {
     controller.addListener(_onChange);
   }
 
-  final VideoPlayerController controller;
+  VideoPlayerController _controller;
+
+  VideoPlayerController get controller => _controller;
+
+  /// Shows [value] in place of the current one.
+  set controller(VideoPlayerController value) {
+    _controller.removeListener(_onChange);
+    _controller = value..addListener(_onChange);
+    _initialized = isInitialized;
+    notifyListeners();
+  }
+
   bool _initialized = false;
   bool _fullscreen = false;
 

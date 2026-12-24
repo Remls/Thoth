@@ -55,6 +55,7 @@ const _transcribeLangPref = 'transcribeLang';
 const _translateLangPref = 'translateLang';
 const _wallpaperColorsPref = 'wallpaperColors';
 const _readingsPref = 'readings';
+const _originalUnderneathPref = 'originalUnderneath';
 const _subtitleSizePref = 'subtitleSize';
 const _librarySortPref = 'librarySort';
 const _librarySortAscendingPref = 'librarySortAscending';
@@ -186,6 +187,10 @@ class Settings extends ChangeNotifier {
 
   /// Whether the theme takes its colors from the system wallpaper.
   bool get wallpaperColors => _prefs.getBool(_wallpaperColorsPref) ?? true;
+
+  /// Whether a voice-over plays with the original sound quietly under it.
+  bool get originalUnderneath =>
+      _prefs.getBool(_originalUnderneathPref) ?? false;
 
   /// Whether transcripts show readings above kanji when they have them.
   bool get readings => _prefs.getBool(_readingsPref) ?? true;
@@ -341,6 +346,11 @@ class Settings extends ChangeNotifier {
   Future<void> setLibrarySort(String name, {required bool ascending}) async {
     await _prefs.setBool(_librarySortAscendingPref, ascending);
     await _setPref(_librarySortPref, name);
+  }
+
+  Future<void> setOriginalUnderneath(bool value) async {
+    await _prefs.setBool(_originalUnderneathPref, value);
+    notifyListeners();
   }
 
   Future<void> setReadings(bool value) async {

@@ -195,15 +195,20 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
       });
     }
     final video = _session.player.video;
-    if (!identical(video, _picture?.controller)) {
-      _picture
-        ?..removeListener(_updatePip)
-        ..dispose();
-      _picture = video == null
-          ? null
-          : (VideoPicture(video)..addListener(_updatePip));
-    }
     final path = recording?.relPath;
+    final picture = _picture;
+    if (!_session.switchingAudio && !identical(video, picture?.controller)) {
+      if (video != null && picture != null && path == _openPath) {
+        picture.controller = video;
+      } else {
+        picture
+          ?..removeListener(_updatePip)
+          ..dispose();
+        _picture = video == null
+            ? null
+            : (VideoPicture(video)..addListener(_updatePip));
+      }
+    }
     if (path != _openPath) {
       _openPath = path;
       _matchIndex = 0;
@@ -1249,6 +1254,11 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                     _Notice(
                       'Preparing this file for playback. This happens once.',
                       progress: _session.preparingProgress,
+                    ),
+                  if (_session.makingAudioCopy)
+                    _Notice(
+                      'Preparing this voice-over for playback.',
+                      progress: _session.audioProgress,
                     ),
                   if (_session.pictureUnavailable)
                     const _Notice(

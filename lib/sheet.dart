@@ -239,6 +239,45 @@ class SheetFold extends StatelessWidget {
   }
 }
 
+/// [label] with a switch, as one tap target, for the end of a sheet's title.
+class SheetSwitch extends StatelessWidget {
+  const SheetSwitch({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: () => onChanged(!value),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 12),
+        child: Row(
+          mainAxisSize: .min,
+          children: [
+            Text(
+              label,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Switch(value: value, onChanged: onChanged),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A divider between groups of [SheetOption]s.
 class SheetDivider extends StatelessWidget {
   const SheetDivider({super.key});

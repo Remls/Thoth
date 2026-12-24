@@ -1,0 +1,134 @@
+import 'dart:async';
+
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'notice.dart';
+import 'session.dart';
+import 'sheet.dart';
+
+/// Plays the open recording with its voice-over in [lang], or its own sound
+/// when null, with a message when that fails.
+Future<void> _play(Session session, String? lang) async {
+  try {
+    await session.playAudio(lang);
+  } on Exception catch (e) {
+    showFailure('Could not play the voice-over', detail: '$e');
+  }
+}
+
+/// Lets the user choose what the open recording plays: its own sound or a
+/// voice-over.
+Future<void> showAudioSheet(BuildContext context, Session session) =>
+    showSheet<void>(
+      context,
+      builder: (context) => ListenableBuilder(
+        listenable: Listenable.merge([session, session.settings]),
+        builder: (context, _) {
+          final chosen = session.chosenAudio;
+          void choose(String? lang) {
+            Navigator.pop(context);
+            unawaited(_play(session, lang));
+          }
+
+          return SheetBody(
+            title: 'Audio',
+            trailing: chosen == null
+                ? null
+                : SheetSwitch(
+                    label: 'Original underneath',
+                    value: session.settings.originalUnderneath,
+                    onChanged: (value) async {
+                      await session.settings.setOriginalUnderneath(value);
+                      await _play(session, chosen);
+                    },
+                  ),
+            children: [
+              SheetOption(
+                leading: const Icon(Symbols.graphic_eq),
+                title: 'Original',
+                selected: chosen == null,
+                onTap: () => choose(null),
+              ),
+              for (final lang in session.languages.sorted(
+                session.recording?.voiceOvers ?? const [],
+              ))
+                SheetOption(
+                  leading: const Icon(Symbols.text_to_speech),
+                  title: '${session.languages.resolve(lang).name} voice-over',
+                  selected: chosen == lang,
+                  trailing: chosen == lang && session.preparingAudio
+                      ? _PreparingRing(session)
+                      : null,
+                  onTap: () => choose(lang),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+
+/// How far the chosen voice-over of [session] is while it is prepared.
+class _PreparingRing extends StatelessWidget {
+  const _PreparingRing(this.session);
+
+  final Session session;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 20,
+    child: ValueListenableBuilder(
+      valueListenable: session.audioProgress,
+      builder: (context, done, _) => CircularProgressIndicator(
+        value: done == null || done <= 0 ? null : done,
+        strokeWidth: 2,
+      ),
+    ),
+  );
+}
+
+/// Opens the audio choices of the open recording, and is a ring while the
+/// chosen one is prepared. Nothing when it has no voice-over.
+class AudioButton extends StatelessWidget {
+  const AudioButton({
+    super.key,
+    required this.session,
+    this.onOpen,
+    this.onClose,
+  });
+
+  final Session session;
+
+  /// Called when the sheet opens and closes.
+  final VoidCallback? onOpen;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: session,
+    builder: (context, _) {
+      if (session.recording?.voiceOvers.isEmpty ?? true) {
+        return const SizedBox.shrink();
+      }
+      return IconButton(
+        tooltip: 'Audio',
+        onPressed: !session.playable
+            ? null
+            : () async {
+                onOpen?.call();
+                await showAudioSheet(context, session);
+                onClose?.call();
+              },
+        icon: session.preparingAudio
+            ? _PreparingRing(session)
+            : Icon(
+                Symbols.headphones,
+                fill: session.audioLang == null ? 0 : 1,
+                color: session.audioLang == null
+                    ? null
+                    : Theme.of(context).colorScheme.primary,
+              ),
+      );
+    },
+  );
+}

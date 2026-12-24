@@ -1324,7 +1324,11 @@ class _StorageGroupState extends State<_StorageGroup> {
   void _measure() {
     _trash = folderSize('$_root/.trash');
     _temporary = getTemporaryDirectory().then(
-      (cache) => scanTemporaryFiles(_root, cache.path, keep: liveVideoFolders),
+      (cache) => scanTemporaryFiles(
+        _root,
+        cache.path,
+        keep: {...liveVideoFolders, ?widget.session.audioCopy?.path},
+      ),
     );
   }
 
@@ -1345,6 +1349,7 @@ class _StorageGroupState extends State<_StorageGroup> {
       body:
           'This frees ${formatBytes(found.bytes)}, and includes:\n'
           '\u2022 Copies made so some recordings can play in the app\n'
+          '\u2022 Copies made to play voice-overs\n'
           '\u2022 Preprocessed audio files sent to the transcriber\n'
           '\u2022 Exported videos and files kept after sharing\n'
           '\u2022 Files left behind by a force-quit or crash while a job '
@@ -1375,7 +1380,8 @@ class _StorageGroupState extends State<_StorageGroup> {
         builder: (context, _) => FutureBuilder(
           future: _temporary,
           builder: (context, found) {
-            final busy = widget.session.anyJobRunning;
+            final busy =
+                widget.session.anyJobRunning || widget.session.makingAudioCopy;
             final data = found.data;
             return _Row(
               icon: Symbols.cleaning_services,

@@ -56,7 +56,7 @@ bool _isTemporary(FileSystemEntity entity) {
     final taken = <String>[];
     for (final e in rootDir.listSync(recursive: true)) {
       if (taken.any((dir) => p.isWithin(dir, e.path))) continue;
-      if (!_isTemporary(e)) continue;
+      if (!_isTemporary(e) || keep.contains(e.path)) continue;
       found.add(e);
       if (e is Directory) taken.add(e.path);
     }

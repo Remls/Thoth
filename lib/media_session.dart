@@ -215,8 +215,10 @@ class MediaSessionPlayback implements Playback {
       _follow(next);
     }
     await _current.load(file, label: label, position: position);
-    handler.show(this, label);
-    if (artwork case final artwork?) {
+    final shown = handler.mediaItem.value;
+    final art = shown?.id == label.id ? shown?.artUri : null;
+    handler.show(this, label, art: art);
+    if (artwork case final artwork? when art == null) {
       unawaited(
         artwork(
           file,

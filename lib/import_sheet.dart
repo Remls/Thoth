@@ -135,7 +135,8 @@ class _ImportSheetState extends State<_ImportSheet> {
     null => _defaults,
   };
   late Directory? _folder = _savedFolder(_saved?.folder);
-  late VideoQuality _quality = _saved?.quality ?? defaultQuality;
+  late final VideoQuality _defaultQuality = _session.settings.downloadQuality;
+  late VideoQuality _quality = _saved?.quality ?? _defaultQuality;
   late bool _hasSaved = _saved != null;
   bool _save = false;
 
@@ -233,7 +234,7 @@ class _ImportSheetState extends State<_ImportSheet> {
   }
 
   bool get _atDefaults =>
-      _folder == null && _plan == _defaults && _quality == defaultQuality;
+      _folder == null && _plan == _defaults && _quality == _defaultQuality;
 
   /// Returns to the defaults and forgets the saved settings.
   void _reset() {
@@ -241,7 +242,7 @@ class _ImportSheetState extends State<_ImportSheet> {
     setState(() {
       _plan = _defaults;
       _folder = null;
-      _quality = defaultQuality;
+      _quality = _defaultQuality;
       _hasSaved = false;
       _save = false;
       _suggestName();

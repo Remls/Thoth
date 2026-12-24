@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'languages.dart';
 import 'model_names.dart';
 import 'openai.dart';
+import 'video_quality.dart';
 
 /// Storage for API keys.
 abstract class SecretStore {
@@ -57,6 +60,7 @@ const _updateLatestPref = 'updateLatest';
 const _updateNotifiedPref = 'updateNotified';
 const _ytdlpCheckedPref = 'ytdlpChecked';
 const _cookieSitesPref = 'cookieSites';
+const _downloadQualityPref = 'downloadQuality';
 const _importSettingsPref = 'importSettings';
 const _copiedLinkSeenPref = 'copiedLinkSeen';
 
@@ -229,6 +233,25 @@ class Settings extends ChangeNotifier {
     await (json == null
         ? _prefs.remove(_cookieSitesPref)
         : _prefs.setString(_cookieSitesPref, json));
+    notifyListeners();
+  }
+
+  /// The quality link imports start with.
+  VideoQuality get downloadQuality {
+    final json = _prefs.getString(_downloadQualityPref);
+    if (json == null) return defaultQuality;
+    try {
+      return readQuality(jsonDecode(json));
+    } on FormatException {
+      return defaultQuality;
+    }
+  }
+
+  Future<void> setDownloadQuality(VideoQuality value) async {
+    await _prefs.setString(
+      _downloadQualityPref,
+      jsonEncode(qualityJson(value)),
+    );
     notifyListeners();
   }
 

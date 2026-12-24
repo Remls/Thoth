@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/prompts.dart';
 import 'package:thoth/settings.dart';
+import 'package:thoth/video_quality.dart';
 
 import 'languages_fixture.dart';
 
@@ -85,6 +86,19 @@ void main() {
     expect(reloaded.openaiKey, 'openai-key');
     expect(reloaded.textProvider, TextProvider.openai);
     expect(prefs.getKeys().any((k) => prefs.get(k) == 'openai-key'), isFalse);
+  });
+
+  test('the download quality starts at the default and is kept', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final settings = await Settings.load(prefs, MemorySecretStore());
+    expect(settings.downloadQuality, defaultQuality);
+    const chosen = (choice: QualityChoice.sound, limitMb: 50);
+    await settings.setDownloadQuality(chosen);
+    final reloaded = await Settings.load(prefs, MemorySecretStore());
+    expect(reloaded.downloadQuality, chosen);
+    await prefs.setString('downloadQuality', 'not json');
+    expect(settings.downloadQuality, defaultQuality);
   });
 
   test('transcription prompts match the fixtures', () {

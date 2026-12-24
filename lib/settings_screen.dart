@@ -24,6 +24,7 @@ import 'notice.dart';
 import 'openai.dart';
 import 'progress_text.dart';
 import 'provider_logo.dart';
+import 'quality_sheet.dart';
 import 'session.dart';
 import 'settings.dart';
 import 'settings_group.dart';
@@ -35,6 +36,7 @@ import 'trash_screen.dart';
 import 'updates.dart';
 import 'video_downloader.dart';
 import 'video_export.dart';
+import 'video_quality.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.session});
@@ -192,6 +194,17 @@ class SettingsScreen extends StatelessWidget {
               ]),
               const SettingsHeading('Video downloader'),
               SettingsGroup([
+                _Row(
+                  icon: Symbols.high_quality,
+                  title: 'Default quality',
+                  value: qualityLabel(_settings.downloadQuality, null, null),
+                  onTap: () => pickQuality(
+                    context,
+                    quality: _settings.downloadQuality,
+                    onChanged: _settings.setDownloadQuality,
+                    info: ValueNotifier(null),
+                  ),
+                ),
                 _Row(
                   icon: Symbols.cookie,
                   title: 'Cookies',

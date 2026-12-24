@@ -198,6 +198,47 @@ void main() {
       expect(find.text('about 5.0 MB'), findsOneWidget);
     });
 
+    testWidgets('a link starts at the download quality in Settings', (
+      tester,
+    ) async {
+      const chosen = (choice: QualityChoice.p480, limitMb: 100);
+      await settings.setDownloadQuality(chosen);
+      ImportChoice? choice;
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => choice = await showImportSheet(
+                context,
+                session,
+                title: 'Import link',
+                askLink: true,
+                linkText: 'https://example.com/v',
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('480p'), findsOneWidget);
+      expect(find.text('Save these settings'), findsNothing);
+
+      await tester.tap(find.text('Quality'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Highest'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Import only'));
+      await tester.pumpAndSettle();
+      expect((choice!.link! as VideoLink).quality, chosen);
+    });
+
     testWidgets('offers to save only away from the defaults', (tester) async {
       await open(tester)();
       expect(find.text('No folder'), findsOneWidget);

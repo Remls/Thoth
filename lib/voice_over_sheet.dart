@@ -5,6 +5,7 @@ import 'confirm_dialog.dart';
 import 'job.dart';
 import 'job_panel.dart';
 import 'line_actions.dart';
+import 'model_names.dart';
 import 'notice.dart';
 import 'recording_meta.dart';
 import 'session.dart';
@@ -41,11 +42,16 @@ class _VoiceOverSheet extends StatelessWidget {
 
   String get _name => '${session.languages.resolve(lang).name} voice-over';
 
-  void _start(BuildContext context, {bool keepUnchanged = false}) {
+  void _start(
+    BuildContext context, {
+    bool keepUnchanged = false,
+    bool startOver = false,
+  }) {
     final problem = session.startVoiceOver(
       session.recording!,
       lang,
       keepUnchanged: keepUnchanged,
+      startOver: startOver,
     );
     if (problem == null) {
       final job = session.jobFor(
@@ -87,6 +93,19 @@ class _VoiceOverSheet extends StatelessWidget {
       options: Text(cost),
     );
     if (confirmed && context.mounted) _start(context);
+  }
+
+  Future<void> _startOver(BuildContext context, String cost) async {
+    final confirmed = await confirmAction(
+      context,
+      title: 'Start over?',
+      body:
+          'The saved speech is deleted, and all of it is made again with '
+          '${session.settings.voiceModelName}.\n\n$cost',
+      action: 'Start over',
+      destructive: true,
+    );
+    if (confirmed && context.mounted) _start(context, startOver: true);
   }
 
   Future<void> _delete(BuildContext context) async {
@@ -182,15 +201,11 @@ class _VoiceOverSheet extends StatelessWidget {
     final spoken = made ? readVoiceOver(library, recording.file, lang) : null;
     final changed = made && voiceOverIsOld(passages, spoken);
     final old = changed || (spoken != null && voiceOverIsLate(spoken));
-    final parts = savedSpeech(
-      library,
-      recording.file,
-      lang,
-      session.settings.voiceModel,
-    );
-    final unfinished = passagesSaved(passages, parts) > 0;
+    final settings = session.settings;
+    final saved = savedSpeech(library, recording.file, lang, passages);
+    final unfinished = saved != null;
     final had = {
-      ...parts,
+      ...?saved?.said,
       if (old)
         for (final s in spoken ?? const <SpokenPassage>[])
           if (!s.cut) (s.voice, s.text),
@@ -199,9 +214,13 @@ class _VoiceOverSheet extends StatelessWidget {
       passagesSaved(passages, had),
       passages.length,
     );
-    String cost(Set<(String, String)> had) => requestsText(
+    final cost = requestsText(
       passagesToSpeak(passages, had).length,
-      session.settings.voiceLimit(session.settings.voiceModel),
+      settings.voiceLimit(saved?.model ?? settings.voiceModel),
+    );
+    final fullCost = requestsText(
+      passagesToSpeak(passages, const {}).length,
+      settings.voiceLimit(settings.voiceModel),
     );
     final error = job?.state == JobState.failed ? job!.error ?? 'Failed' : null;
     Widget line(String text, Color color) => Padding(
@@ -253,8 +272,13 @@ class _VoiceOverSheet extends StatelessWidget {
           ),
         if (unfinished && !(error?.contains(savedText) ?? false))
           line(savedText, theme.colorScheme.onSurfaceVariant),
+        if (saved != null && saved.model != settings.voiceModel)
+          line(
+            'Continues with ${modelDisplayName(saved.model)}.',
+            theme.colorScheme.onSurfaceVariant,
+          ),
         if ((!made || old || unfinished) && passages.isNotEmpty)
-          line(cost(had), theme.colorScheme.onSurfaceVariant),
+          line(cost, theme.colorScheme.onSurfaceVariant),
         if (!made || old || unfinished)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
@@ -271,21 +295,29 @@ class _VoiceOverSheet extends StatelessWidget {
               ),
             ),
           ),
-        if (made) ...[
+        if (made || unfinished) ...[
           const SizedBox(height: 6),
           const SheetDivider(),
-          if (old || !unfinished)
+          if (unfinished)
+            SheetOption(
+              leading: const Icon(Symbols.restart_alt),
+              title: 'Start over',
+              destructive: true,
+              onTap: () => _startOver(context, fullCost),
+            )
+          else
             SheetOption(
               leading: const Icon(Symbols.refresh),
               title: 'Regenerate',
-              onTap: () => _regenerate(context, cost(parts)),
+              onTap: () => _regenerate(context, fullCost),
             ),
-          SheetOption(
-            leading: const Icon(Symbols.delete),
-            title: 'Delete',
-            destructive: true,
-            onTap: () => _delete(context),
-          ),
+          if (made)
+            SheetOption(
+              leading: const Icon(Symbols.delete),
+              title: 'Delete',
+              destructive: true,
+              onTap: () => _delete(context),
+            ),
         ],
       ],
     );

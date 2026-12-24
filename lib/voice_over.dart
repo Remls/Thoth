@@ -270,10 +270,10 @@ void deleteVoiceOver(Library library, File recording, String lang) {
   for (final file in [
     library.voiceOverFile(recording, lang),
     library.voiceOverInfoFile(recording, lang),
-    ..._partsFiles(library, recording, lang),
   ]) {
     if (file.existsSync()) file.deleteSync();
   }
+  deleteSavedSpeech(library, recording, lang);
 }
 
 /// The finished speech of an unfinished voice-over in [lang], and the file
@@ -288,45 +288,72 @@ List<File> _partsFiles(Library library, File recording, String lang) => [
     ),
 ];
 
-/// What [model] said for [recording]'s unfinished voice-over in [lang]: the
-/// voice, text, start and length in samples of each passage. Empty when
-/// there is none.
-List<Map<String, Object?>> _readParts(
+/// What was said for [recording]'s unfinished voice-over in [lang], and the
+/// model that said it: the voice, text, start and length in samples of each
+/// passage. Null when there is none.
+({String model, List<Map<String, Object?>> parts})? _readParts(
   Library library,
   File recording,
   String lang,
-  String model,
 ) {
   final [pcm, info] = _partsFiles(library, recording, lang);
   try {
     final json = jsonDecode(info.readAsStringSync());
-    if (json is! Map || json['model'] != model || !pcm.existsSync()) return [];
-    return [
-      for (final part in json['parts'] as List)
-        if (part case {
-          'voice': final String voice,
-          'text': final String text,
-          'from': final int from,
-          'length': final int length,
-        })
-          {'voice': voice, 'text': text, 'from': from, 'length': length},
-    ];
-  } on Object {
-    return [];
+    if (json
+        case {'model': final String model, 'parts': final List<Object?> parts}
+        when pcm.existsSync()) {
+      return (
+        model: model,
+        parts: [
+          for (final part in parts)
+            if (part case {
+              'voice': final String voice,
+              'text': final String text,
+              'from': final int from,
+              'length': final int length,
+            })
+              {'voice': voice, 'text': text, 'from': from, 'length': length},
+        ],
+      );
+    }
+    return null;
+  } on FormatException {
+    return null;
+  } on FileSystemException {
+    return null;
   }
 }
 
-/// The voices and texts [model] has spoken for [recording]'s unfinished
-/// voice-over in [lang].
-Set<(String, String)> savedSpeech(
+/// The speech saved for an unfinished voice-over: the voice and text of each
+/// passage, and the model that said them.
+typedef SavedSpeech = ({String model, Set<(String, String)> said});
+
+/// The saved speech that [recording]'s unfinished voice-over in [lang] can
+/// carry on from, or null when none of [passages] is in it.
+SavedSpeech? savedSpeech(
   Library library,
   File recording,
   String lang,
-  String model,
-) => {
-  for (final part in _readParts(library, recording, lang, model))
-    (part['voice'] as String, part['text'] as String),
-};
+  List<Passage> passages,
+) {
+  final saved = _readParts(library, recording, lang);
+  if (saved == null) return null;
+  final said = {
+    for (final part in saved.parts)
+      (part['voice'] as String, part['text'] as String),
+  };
+  return passagesSaved(passages, said) == 0
+      ? null
+      : (model: saved.model, said: said);
+}
+
+/// Deletes the speech saved for [recording]'s unfinished voice-over in
+/// [lang].
+void deleteSavedSpeech(Library library, File recording, String lang) {
+  for (final file in _partsFiles(library, recording, lang)) {
+    if (file.existsSync()) file.deleteSync();
+  }
+}
 
 /// Speech saved in [file]: [length] samples from [from], already sped up by
 /// [speed].
@@ -426,9 +453,7 @@ class VoiceOverJob extends Job {
         model: model,
         passages: spoken,
       );
-      for (final file in _parts) {
-        if (file.existsSync()) file.deleteSync();
-      }
+      deleteSavedSpeech(library, recording, lang);
     } finally {
       for (final file in [old, track, piece, fast, encoded]) {
         if (file.existsSync()) file.deleteSync();
@@ -442,7 +467,8 @@ class VoiceOverJob extends Job {
   /// Takes in the speech a failed run with the same model saved.
   void _loadParts() {
     final pcm = _parts.first;
-    _saved.addAll(_readParts(library, recording, lang, model));
+    final saved = _readParts(library, recording, lang);
+    if (saved != null && saved.model == model) _saved.addAll(saved.parts);
     for (final part in _saved) {
       _addClip(part['voice'] as String, part['text'] as String, (
         file: pcm,

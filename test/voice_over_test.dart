@@ -305,11 +305,11 @@ void main() {
         r'Continue after \d\d:\d\d on \d+ \w{3}( \d{4})?\.$',
       ),
     );
-    expect(savedSpeech(library, recording, 'en', 'm-tts'), {
-      ('Kore', 'One'),
-      ('Puck', 'Two'),
-    });
-    expect(savedSpeech(library, recording, 'en', 'other'), isEmpty);
+    final passages = voiceOverPassages(library, recording, 'en');
+    final saved = savedSpeech(library, recording, 'en', passages)!;
+    expect(saved.model, 'm-tts');
+    expect(saved.said, {('Kore', 'One'), ('Puck', 'Two')});
+    expect(savedSpeech(library, recording, 'en', [passages.last]), isNull);
 
     limited = false;
     asked.clear();
@@ -317,7 +317,7 @@ void main() {
     await next.run();
     expect(next.state, JobState.done);
     expect(asked, [('Kore', 'Three')]);
-    expect(savedSpeech(library, recording, 'en', 'm-tts'), isEmpty);
+    expect(savedSpeech(library, recording, 'en', passages), isNull);
   });
 
   test('the daily limit is reported when reached and when passed', () async {

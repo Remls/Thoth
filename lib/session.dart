@@ -957,14 +957,16 @@ class Session extends ChangeNotifier {
   }
 
   /// Starts reading [r]'s translation into [lang] aloud. With
-  /// [keepUnchanged], what the current voice-over already says is kept.
-  /// Returns a message instead when a setting is missing or that
-  /// translation is being made. Does nothing while a voice-over of [r] in
-  /// [lang] is being made.
+  /// [keepUnchanged], what the current voice-over already says is kept. An
+  /// unfinished one is carried on with the model it began with, or with
+  /// [startOver] has its saved speech deleted. Returns a message instead when
+  /// a setting is missing or that translation is being made. Does nothing
+  /// while a voice-over of [r] in [lang] is being made.
   String? startVoiceOver(
     Recording r,
     String lang, {
     bool keepUnchanged = false,
+    bool startOver = false,
   }) {
     if (settings.geminiKey.isEmpty) return noGeminiKey;
     if (runningLangs(JobKind.voiceOver, r.relPath).contains(lang)) return null;
@@ -972,7 +974,15 @@ class Session extends ChangeNotifier {
         _folderSummaryOn(r.file.parent)) {
       return busyMessage;
     }
-    final model = settings.voiceModel;
+    if (startOver) deleteSavedSpeech(library, r.file, lang);
+    final model =
+        savedSpeech(
+          library,
+          r.file,
+          lang,
+          voiceOverPassages(library, r.file, lang),
+        )?.model ??
+        settings.voiceModel;
     _start(
       JobKind.voiceOver,
       r.relPath,

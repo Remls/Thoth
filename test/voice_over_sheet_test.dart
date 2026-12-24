@@ -245,12 +245,12 @@ void main() {
   });
 
   /// Saves speech for [passages] as a run that stopped would.
-  void stopped(List<(String, String)> passages) {
+  void stopped(List<(String, String)> passages, {String? model}) {
     final dir = library.sidecarDir(file).path;
     File(p.join(dir, '.voiceover.en.parts.tmp.pcm')).writeAsStringSync('xx');
     File(p.join(dir, '.voiceover.en.parts.tmp.json')).writeAsStringSync(
       jsonEncode({
-        'model': session.settings.voiceModel,
+        'model': model ?? session.settings.voiceModel,
         'parts': [
           for (final (voice, text) in passages)
             {'voice': voice, 'text': text, 'from': 0, 'length': 1},
@@ -266,6 +266,79 @@ void main() {
     expect(find.text('1 request.'), findsOneWidget);
     expect(find.text('Continue'), findsOneWidget);
     expect(find.text('Make voice-over'), findsNothing);
+  });
+
+  /// The models asked for speech by the job that tapping [buttons] starts.
+  Future<List<String>> modelsAsked(
+    WidgetTester tester,
+    List<Finder> buttons,
+  ) async {
+    await session.settings.setGeminiKey('key');
+    final asked = <String>[];
+    respond = (req) {
+      asked.add((jsonDecode(req.body) as Map)['model'] as String);
+      return http.Response('{"error": {"message": "Bad key"}}', 400);
+    };
+    await openSheet(tester);
+    for (final button in buttons) {
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+    for (var i = 0; i < 20 && asked.isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    return asked;
+  }
+
+  testWidgets('one that began with another model carries on with it', (
+    tester,
+  ) async {
+    stopped([('Kore', 'hi')], model: 'gemini-9-tts');
+    await session.settings.setVoiceLimit('gemini-9-tts', 1);
+    expect(
+      await modelsAsked(tester, [
+        find.byWidgetPredicate(
+          (w) => w is Text && w.data == 'Continues with Gemini 9 TTS.',
+        ),
+        find.text('Continue'),
+      ]),
+      ['gemini-9-tts'],
+    );
+  });
+
+  testWidgets('starting over uses the chosen model for everything', (
+    tester,
+  ) async {
+    stopped([('Kore', 'hi')], model: 'gemini-9-tts');
+    final asked = await modelsAsked(tester, [
+      find.text('Start over'),
+      find.widgetWithText(FilledButton, 'Start over'),
+    ]);
+    expect(asked, isNotEmpty);
+    expect(asked.toSet(), {session.settings.voiceModel});
+    expect(
+      File(
+        p.join(library.sidecarDir(file).path, '.voiceover.en.parts.tmp.json'),
+      ).existsSync(),
+      isFalse,
+    );
+  });
+
+  testWidgets('starting over without a key keeps the saved speech', (
+    tester,
+  ) async {
+    stopped([('Kore', 'hi')]);
+    expect(
+      session.startVoiceOver(session.recording!, 'en', startOver: true),
+      isNotNull,
+    );
+    await openSheet(tester);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.textContaining('Continues with'), findsNothing);
   });
 
   testWidgets('the cost is shown before a voice-over starts', (tester) async {
@@ -324,7 +397,8 @@ void main() {
     await openSheet(tester);
     expect(find.text('2 of 2 passages are saved.'), findsOneWidget);
     expect(find.text('Continue'), findsOneWidget);
-    expect(find.text('Regenerate'), findsOneWidget);
+    expect(find.text('Regenerate'), findsNothing);
+    expect(find.text('Start over'), findsOneWidget);
   });
 
   testWidgets('an unfinished regeneration can be continued', (tester) async {

@@ -62,6 +62,7 @@ const _labels = {
   JobKind.transcribe: 'Transcription',
   JobKind.translate: 'Translation',
   JobKind.summary: 'Summary',
+  JobKind.voiceOver: 'Voice-over',
   JobKind.folderFlat: 'Folder summary',
   JobKind.folderHierarchical: 'Folder summary',
   JobKind.rechunk: 'Split',
@@ -84,6 +85,7 @@ String jobDoing(JobKind kind, String? language) => switch (kind) {
   JobKind.transcribe => 'Transcribing $language',
   JobKind.translate => 'Translating into $language',
   JobKind.summary => 'Summarizing in $language',
+  JobKind.voiceOver => 'Making a voice-over in $language',
   JobKind.folderFlat || JobKind.folderHierarchical => 'Summarizing folder',
   JobKind.rechunk => 'Splitting',
   JobKind.combine => 'Combining',
@@ -100,6 +102,7 @@ String? _did(JobKind kind, String? language) {
     .transcribe => 'Transcribed',
     .translate => 'Translated',
     .summary || .folderFlat || .folderHierarchical => 'Summarized',
+    .voiceOver => 'Voiced over',
     .linkImport => 'Imported',
     _ => null,
   };

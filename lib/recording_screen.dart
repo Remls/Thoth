@@ -43,6 +43,8 @@ import 'swipe_back.dart';
 import 'transcript_view.dart';
 import 'updates.dart';
 import 'video_panel.dart';
+import 'voice_over.dart';
+import 'voice_over_sheet.dart';
 import 'transcription_job.dart';
 import 'menu.dart';
 
@@ -309,7 +311,11 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
           t.label,
           running: t == _Tab.transcript
               ? _session.isRunning(t.kind, recording.relPath)
-              : _session.runningLangs(t.kind, recording.relPath).isNotEmpty,
+              : _session.runningLangs(t.kind, recording.relPath).isNotEmpty ||
+                    t == _Tab.translation &&
+                        _session
+                            .runningLangs(JobKind.voiceOver, recording.relPath)
+                            .isNotEmpty,
         ),
     ],
   );
@@ -893,6 +899,36 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     );
   }
 
+  /// The voice-over being made of the translation shown, or null.
+  VoiceOverJob? _voiceOverOn(Recording recording) => switch (_session.jobFor(
+    JobKind.voiceOver,
+    recording.relPath,
+    lang: _shownLang(_Tab.translation),
+  )) {
+    final VoiceOverJob job when job.state == JobState.running => job,
+    _ => null,
+  };
+
+  /// The bar under the Translation strip while a voice-over is being made.
+  Widget? _voiceOverBar(Recording recording) {
+    final job = _voiceOverOn(recording);
+    if (job == null) return null;
+    return ListenableBuilder(
+      listenable: job,
+      builder: (context, _) => _OfferBar(
+        icon: Symbols.text_to_speech,
+        busy: true,
+        progress: job.progress,
+        text: job.isLimited
+            ? 'Waiting for the request limit…'
+            : 'Making a voice-over…',
+        actions: [
+          TextButton(onPressed: job.cancel, child: const Text('Cancel')),
+        ],
+      ),
+    );
+  }
+
   /// The strip above [tab]'s content, with the actions that belong to it
   /// and the [below] bars. With [menuOnly], it holds just the language menu,
   /// for a translation or summary that is not there yet.
@@ -1010,6 +1046,26 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
               onSelect: (lines) => setState(() => _selection = lines),
             ),
             icon: const Icon(Symbols.record_voice_over),
+          ),
+        if (tab == _Tab.translation)
+          IconButton(
+            tooltip: 'Voice-over',
+            onPressed: _voiceOverOn(recording) != null
+                ? null
+                : () => showVoiceOverSheet(
+                    context,
+                    _session,
+                    _shownLang(tab),
+                    onSettings: _openSettings,
+                  ),
+            icon: Icon(
+              Symbols.text_to_speech,
+              color:
+                  _voiceOverOn(recording) == null &&
+                      recording.voiceOvers.contains(_shownLang(tab))
+                  ? Theme.of(context).colorScheme.primary
+                  : null,
+            ),
           ),
         IconButton(
           tooltip: 'Regenerate',
@@ -1382,7 +1438,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
         }
         return Column(
           children: [
-            _strip(recording, tab),
+            _strip(recording, tab, below: [?_voiceOverBar(recording)]),
             Expanded(
               child: _session.translatedCues.isEmpty
                   ? _NoCues(
@@ -1762,8 +1818,8 @@ class _UnknownLanguageBar extends StatelessWidget {
   }
 }
 
-/// A bar under the action strip with an offer about the open recording's
-/// speakers, its [actions], and a close button when [onClose] is set.
+/// A bar under the action strip with an offer about the open recording or
+/// work being done on it, its [actions], and a close button when [onClose] is set.
 class _OfferBar extends StatelessWidget {
   const _OfferBar({
     required this.icon,
@@ -1772,6 +1828,7 @@ class _OfferBar extends StatelessWidget {
     this.onClose,
     this.accent = false,
     this.busy = false,
+    this.progress,
   });
 
   final IconData icon;
@@ -1780,6 +1837,9 @@ class _OfferBar extends StatelessWidget {
   final VoidCallback? onClose;
   final bool accent;
   final bool busy;
+
+  /// How far along it is while [busy], when known.
+  final double? progress;
 
   @override
   Widget build(BuildContext context) {
@@ -1825,7 +1885,7 @@ class _OfferBar extends StatelessWidget {
               ],
             ),
           ),
-          if (busy) const LinearProgressIndicator(minHeight: 2),
+          if (busy) LinearProgressIndicator(value: progress, minHeight: 2),
         ],
       ),
     );

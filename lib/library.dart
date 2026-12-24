@@ -54,6 +54,7 @@ class Recording {
     required this.hasTranscript,
     required this.translations,
     required this.summaries,
+    this.voiceOvers = const [],
     required this.size,
     required this.importedAt,
     this.importedFrom,
@@ -71,6 +72,9 @@ class Recording {
 
   /// The languages the recording is summarized in, English first.
   final List<String> summaries;
+
+  /// The languages the recording has a voice-over in, English first.
+  final List<String> voiceOvers;
 
   /// The recording file's size in bytes.
   final int size;
@@ -215,10 +219,25 @@ class Library {
   File summaryFile(File recording, String lang) =>
       _langFile(recording, 'summary', '.md', lang);
 
+  /// [recording]'s voice-over in [lang]: `voiceover.m4a` for English, else
+  /// `voiceover.<lang>.m4a`.
+  File voiceOverFile(File recording, String lang) =>
+      _langFile(recording, 'voiceover', '.m4a', lang);
+
+  /// What [recording]'s voice-over in [lang] says and when, beside
+  /// [voiceOverFile].
+  File voiceOverInfoFile(File recording, String lang) =>
+      _langFile(recording, 'voiceover', '.json', lang);
+
   /// The languages [recording] has a translation in, English first, then by
   /// code.
   List<String> translationLangs(File recording) =>
       _langsOf(recording, 'translation', '.srt');
+
+  /// The languages [recording] has a voice-over in, English first, then by
+  /// code.
+  List<String> voiceOverLangs(File recording) =>
+      _langsOf(recording, 'voiceover', '.m4a');
 
   /// The languages [recording] has a summary in, English first, then by code.
   List<String> summaryLangs(File recording) =>
@@ -276,6 +295,7 @@ class Library {
       hasTranscript: sidecarFile(file, Sidecar.transcriptSrt).existsSync(),
       translations: translationLangs(file),
       summaries: summaryLangs(file),
+      voiceOvers: voiceOverLangs(file),
       size: file.lengthSync(),
     );
   }

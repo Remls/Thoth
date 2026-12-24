@@ -12,6 +12,7 @@ import 'durations.dart';
 import 'font_catalog.dart';
 import 'font_store.dart';
 import 'import_steps.dart';
+import 'gemini.dart';
 import 'job.dart';
 import 'language_lookup.dart';
 import 'languages.dart';
@@ -37,6 +38,8 @@ import 'trim.dart';
 import 'trim_job.dart';
 import 'transcription_job.dart';
 import 'video_downloader.dart';
+import 'voice_over.dart';
+import 'voices.dart';
 
 const playbackSpeeds = [0.5, 1.0, 1.25, 1.5, 2.0];
 
@@ -48,6 +51,7 @@ enum JobKind {
   transcribe,
   translate,
   summary,
+  voiceOver,
   folderFlat,
   folderHierarchical,
   rechunk,
@@ -524,6 +528,9 @@ class Session extends ChangeNotifier {
         (kind: kind, language: _jobLanguages[job], job: job),
   ];
 
+  /// Why a job could not start: there is no Gemini key.
+  static const noGeminiKey = 'Add a Gemini API key in Settings';
+
   /// Why a job could not start: another job is working on the same
   /// recordings.
   static const busyMessage = 'Wait for the running job to finish';
@@ -560,8 +567,8 @@ class Session extends ChangeNotifier {
   };
 
   /// Deletes what [kind] made for the open recording: the transcript with
-  /// its readings and speaker fixes, or the translation or summary in
-  /// [lang].
+  /// its readings and speaker fixes, the translation into [lang] with its
+  /// voice-over, or the voice-over or summary in [lang].
   void deleteOutput(JobKind kind, {String? lang}) {
     final open = recording;
     if (open == null) return;
@@ -584,6 +591,10 @@ class Session extends ChangeNotifier {
     };
     for (final f in files) {
       if (f.existsSync()) f.deleteSync();
+    }
+    if (kind == JobKind.translate || kind == JobKind.voiceOver) {
+      deleteVoiceOver(library, file, lang!);
+      _jobs.remove((JobKind.voiceOver, open.relPath, lang));
     }
     if (kind == JobKind.transcribe) {
       updateMeta(
@@ -760,6 +771,69 @@ class Session extends ChangeNotifier {
     );
     return null;
   }
+
+  /// Starts reading [r]'s translation into [lang] aloud. With
+  /// [keepUnchanged], what the current voice-over already says is kept.
+  /// Returns a message instead when a setting is missing or that
+  /// translation is being made. Does nothing while a voice-over of [r] in
+  /// [lang] is being made.
+  String? startVoiceOver(
+    Recording r,
+    String lang, {
+    bool keepUnchanged = false,
+  }) {
+    if (settings.geminiKey.isEmpty) return noGeminiKey;
+    if (runningLangs(JobKind.voiceOver, r.relPath).contains(lang)) return null;
+    if (runningLangs(JobKind.translate, r.relPath).contains(lang) ||
+        _folderSummaryOn(r.file.parent)) {
+      return busyMessage;
+    }
+    _start(
+      JobKind.voiceOver,
+      r.relPath,
+      VoiceOverJob(
+        library: library,
+        recording: r.file,
+        lang: lang,
+        apiKey: settings.geminiKey,
+        model: settings.voiceModel,
+        media: media.fresh(),
+        keepUnchanged: keepUnchanged,
+        clientFactory: httpClient,
+      ),
+      lang: lang,
+    );
+    return null;
+  }
+
+  ({List<LibraryVoice> voices, String key, DateTime at})? _voiceLibrary;
+
+  /// The voices in Gemini's voice library, asked for at most once an hour.
+  Future<List<LibraryVoice>> voiceLibrary() async {
+    final key = settings.geminiKey;
+    final had = _voiceLibrary;
+    if (had != null &&
+        had.key == key &&
+        DateTime.now().difference(had.at) < const Duration(hours: 1)) {
+      return had.voices;
+    }
+    final client = httpClient();
+    try {
+      final voices = await GeminiClient(
+        apiKey: key,
+        client: client,
+      ).listVoices();
+      _voiceLibrary = (voices: voices, key: key, at: DateTime.now());
+      return voices;
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Gives [speaker] the voice called [name] in the open recording's
+  /// voice-overs.
+  void setVoice(String speaker, String name) =>
+      _updateOpenMeta((m) => m.copyWith(voices: {...m.voices, speaker: name}));
 
   /// The steps chosen at import that are still being worked through.
   late final imports = ImportRuns(

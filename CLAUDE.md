@@ -52,7 +52,7 @@ State is plain `ChangeNotifier` objects.
 - `Playback` (`playback.dart`) is the player interface. `MediaSessionPlayback` (`media_session.dart`) plays audio files with `JustAudioPlayback` and videos, picture and sound together, with `VideoPlayback` (`video_playback.dart`), and shows them in the system media session through `PlaybackHandler` (`audio_service`).
 - `playbackSource` (`playback_source.dart`) checks a recording's codecs with ffprobe. A file Android cannot play gets a converted copy in its sidecar folder, made once and left out of backups and zips.
 - `Settings` wraps `SharedPreferences` and the Keystore-backed secrets.
-- `Library` (`library.dart`) is the on-disk layout. Sidecar paths go through `sidecarDir()` and `sidecarFile()`, and per-language files through `translationFile()`, `translationFuriganaFile()` and `summaryFile()`. Do not build them by hand. `metadata.json` is read and written only through `readMeta()` and `updateMeta()` (`recording_meta.dart`).
+- `Library` (`library.dart`) is the on-disk layout. Sidecar paths go through `sidecarDir()` and `sidecarFile()`, and per-language files through `translationFile()`, `translationFuriganaFile()`, `summaryFile()`, `voiceOverFile()` and `voiceOverInfoFile()`. Do not build them by hand. `metadata.json` is read and written only through `readMeta()` and `updateMeta()` (`recording_meta.dart`).
 - `LanguageList` (`languages.dart`) is the user's language list, stored in `<library>/.languages.json`. Direction, font, font size, prompt notes and where subtitle lines are cut come from it. Do not hardcode language checks elsewhere.
 - Jobs extend `Job` (`job.dart`): a status line, `progress` for what the status names, `partCount` for a job in parts, streamed output, cancel. `JobBar` (`job_bar.dart`) and `JobRing` (`job_ring.dart`) draw them.
 - Pickers and action lists are bottom sheets built from `showSheet`, `SheetBody` and `SheetOption` (`sheet.dart`). Overflow menus use `MenuButton` (`menu.dart`).
@@ -76,6 +76,7 @@ audios/
       transcript.srt  transcript.txt  furigana.srt
       translation.srt  translation.<code>.srt  furigana.<code>.srt
       summary.md  summary.<code>.md
+      voiceover.m4a  voiceover.<code>.m4a  voiceover.json  voiceover.<code>.json
       notes/<id>.jpg
       playback.mkv or playback.m4a
     .summary-flat.md  .summary-hier.md
@@ -99,6 +100,7 @@ Folders are one level deep. `furigana.srt` is the transcript with readings in Ao
   "nameSuggestions": {"2": {"name": "Name", "confidence": "likely", "reason": "…", "time": 4}},
   "nameHintHidden": true,
   "trackNamesHidden": true,
+  "voices": {"1": "Kore"},
   "importedAt": "2025-03-01T05:00:00Z",
   "importedFrom": "https://example.com/watch?v=abc"
 }
@@ -114,6 +116,7 @@ Folders are one level deep. `furigana.srt` is the transcript with readings in Ao
 - `nameSuggestions` maps a speaker number to the name the text model suggested (`SpeakerNamesJob`, `speaker_names.dart`): its confidence (`sure`, `likely` or `guess`), the reason, and the time of the line that shows it. Deleting the transcript clears it.
 - `nameHintHidden` is set when the user turns down the offer to suggest names for the recording, asks for names, or dismisses them.
 - `trackNamesHidden` is set when the user closes the track names bar.
+- `voices` maps a speaker number to the voice the user chose for it in voice-overs. The empty key is for lines without a speaker. Speakers not in it get a voice by number (`voicesFor()`).
 - `importedAt` is when the recording came into the library, in UTC to the second. Imports and link imports set it to the time of import, trim keeps the original's date, split gives every piece the earliest date among the originals, and combine gives the result the earliest date among its parts. `migrateSidecars()` gives each recording without it the file's last-modified time, and restore sets each file's last-modified time from its zip entry first. The "Date imported" sort reads it.
 - `importedFrom` is the web link a link import downloaded the recording from, as the user entered it (Craig links as `https://craig.horse/rec/<id>?key=<key>`). Trim keeps it, split keeps it on every piece, and combine keeps it when every part has the same one. A value that is not an http or https link is dropped. The recording menu's Open link opens it.
 
@@ -124,6 +127,8 @@ Older versions kept these values in `lang`, `context.txt`, `speakers.json`, `spe
 Translations and summaries are per language. English stays in `translation.srt` and `summary.md`, and other languages go in `translation.<code>.srt` and `summary.<code>.md`. A Japanese translation keeps its readings in `furigana.ja.srt`.
 
 A translation into a language other than English reads `translation.srt` when the recording is not English and has one, with the transcript after it as a reference (`withOriginal()`). Otherwise it reads the transcript. The empty Translation panel's "English first" button and the New translation dialog's "Translate to English first" checkbox write `translation.srt` in the same job before the target. Summaries that translate first follow the same rule and never add an English pass.
+
+A voice-over (`VoiceOverJob`, `voice_over.dart`) reads a translation aloud with a Gemini speech model. `passagesOf()` (`speech.dart`) joins nearby lines by one speaker into short passages. Each passage is its own request, since Gemini's pauses between passages cannot be told from the ones inside them. When the API's request limit is reached, all requests wait as long as it asks. `placementsOf()` puts each passage at its subtitle time and speeds it up by at most 1.25 when it would run into the next. `voiceover.m4a` is as long as the recording, and `voiceover.json` lists what each passage says, in which voice and when, so an update asks only for passages that changed. Finished speech is saved in `.voiceover.<code>.parts.tmp.pcm` and `.json` so a failed run carries on, and both are deleted when the voice-over is written. Deleting a translation deletes its voice-over. `voices.dart` lists Gemini's 30 studio voices. "More voices" reads its voice library with `Session.voiceLibrary()`, kept in memory for an hour.
 
 Transcription uploads the recording as it is when Gemini takes its format and its bitrate is 32 kbps or less (`uploadAsIsBitrate`). Anything else goes through `prepareForTranscription()` into `.upload.tmp.opus` in the sidecar folder: an 80 Hz high-pass, `dynaudnorm`, then mono 16 kHz Opus at 32 kbps. Audio longer than `chunkMaxMinutes` (15) is cut about every `chunkTargetMinutes` (10), each cut moved to the middle of the longest silence within a minute of its mark (`planParts()`). Each part is stream-copied into `.upload.part.tmp<ext>` and transcribed in order. Its prompt names the part and carries the previous part's last 10 lines (`forPart()`). `joinSrtParts()` shifts and renumbers the cues. The job deletes both temp files when it ends. Each finished part is saved in `.transcript.parts.tmp.json` so a failed run carries on from the part it stopped at, and the file is deleted when the transcript is written. A part that fails with a network error, 429 or 5xx is tried twice more. Backups skip dotfiles in sidecar folders whose names contain `.tmp`.
 

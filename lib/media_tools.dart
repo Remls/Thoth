@@ -9,6 +9,8 @@ import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit_config.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
 
+import 'speech.dart';
+
 class MediaException implements Exception {
   const MediaException(this.message);
 
@@ -374,6 +376,17 @@ abstract class MediaTools {
     void Function()? onRetry,
   });
 
+  /// Writes [pcm], raw 16-bit mono samples at [speechRate], to [output] as
+  /// AAC.
+  Future<void> encodeSpeech(File pcm, File output);
+
+  /// Writes the sound of [input] to [pcm] as [encodeSpeech] takes it.
+  Future<void> decodeSpeech(File input, File pcm);
+
+  /// Writes [pcm], as [encodeSpeech] takes it, to [output] [speed] times as
+  /// fast at the same pitch.
+  Future<void> speedUpSpeech(File pcm, File output, double speed);
+
   /// Stops the operation in progress, which then fails as cancelled.
   void cancel();
 
@@ -504,6 +517,35 @@ class FfmpegMediaTools implements MediaTools {
     );
     return parseSilences(log);
   }
+
+  static const _pcm = ['-f', 's16le', '-ar', '$speechRate', '-ac', '1'];
+
+  @override
+  Future<void> encodeSpeech(File pcm, File output) => _run([
+    ..._pcm,
+    '-i',
+    pcm.path,
+    '-c:a',
+    'aac',
+    '-b:a',
+    '64k',
+    output.path,
+  ], 'saving the voice-over');
+
+  @override
+  Future<void> decodeSpeech(File input, File pcm) =>
+      _run(['-i', input.path, ..._pcm, pcm.path], 'reading the voice-over');
+
+  @override
+  Future<void> speedUpSpeech(File pcm, File output, double speed) => _run([
+    ..._pcm,
+    '-i',
+    pcm.path,
+    '-af',
+    'atempo=${speed.toStringAsFixed(4)}',
+    ..._pcm,
+    output.path,
+  ], 'speeding up the speech');
 
   /// Runs ffmpeg with [arguments] and returns its log.
   Future<String> _run(

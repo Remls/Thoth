@@ -192,6 +192,53 @@ class SheetOption extends StatelessWidget {
   }
 }
 
+/// A coloured heading above a group of [SheetOption]s that folds and unfolds
+/// it.
+class SheetFold extends StatelessWidget {
+  const SheetFold({
+    super.key,
+    required this.title,
+    required this.open,
+    required this.onTap,
+  });
+
+  final String title;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      expanded: open,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ),
+              Icon(
+                open ? Symbols.expand_more : Symbols.chevron_right,
+                size: 20,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A divider between groups of [SheetOption]s.
 class SheetDivider extends StatelessWidget {
   const SheetDivider({super.key});

@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
 import 'text_generator.dart';
+import 'voices.dart';
 
 class GeminiException implements Exception {
   const GeminiException(this.message, {this.statusCode});
@@ -84,6 +87,54 @@ int compareGeminiModels(ModelInfo a, ModelInfo b) {
 String? thoughtHeading(String text) {
   final heading = RegExp(r'\*\*(.+?)\*\*').firstMatch(text)?.group(1)?.trim();
   return heading == null || heading.isEmpty ? null : heading;
+}
+
+/// The sound in [reply], a reply to [GeminiClient.speak], as 16-bit mono
+/// samples.
+Int16List speechIn(Uint8List reply) {
+  final json = jsonDecode(utf8.decode(reply)) as Map<String, dynamic>;
+  if (json['status'] == 'incomplete') {
+    throw const GeminiException('the speech was cut off');
+  }
+  final sounds = [
+    for (final step in (json['steps'] as List? ?? const []).whereType<Map>())
+      if (step['type'] == 'model_output')
+        for (final part
+            in (step['content'] as List? ?? const []).whereType<Map>())
+          if (part['type'] == 'audio' && part['data'] is String)
+            wavSamples(base64Decode(part['data'] as String)),
+  ];
+  if (sounds.isEmpty) throw const GeminiException('the reply has no speech');
+  final all = Int16List(sounds.fold(0, (sum, s) => sum + s.length));
+  var at = 0;
+  for (final sound in sounds) {
+    all.setAll(at, sound);
+    at += sound.length;
+  }
+  return all;
+}
+
+/// The samples in the 16-bit mono WAV file [bytes], or in all of [bytes]
+/// when it has no WAV header.
+Int16List wavSamples(Uint8List bytes) {
+  final data = ByteData.sublistView(bytes);
+  bool named(int at, String name) =>
+      at + 4 <= bytes.length && String.fromCharCodes(bytes, at, at + 4) == name;
+  var from = 0;
+  var to = bytes.length;
+  if (named(0, 'RIFF')) {
+    var at = 12;
+    while (at + 8 <= bytes.length && !named(at, 'data')) {
+      final size = data.getUint32(at + 4, Endian.little);
+      at += 8 + size + size % 2;
+    }
+    from = at + 8;
+    if (from > bytes.length) return Int16List(0);
+    to = min(to, from + data.getUint32(at + 4, Endian.little));
+  }
+  return Int16List.fromList([
+    for (var i = from; i + 1 < to; i += 2) data.getInt16(i, Endian.little),
+  ]);
 }
 
 class GeminiClient {
@@ -304,6 +355,83 @@ class GeminiClient {
       if (_info(m) case final info when info.id.contains('tts'))
         (id: info.id, name: info.name, main: _geminiLine.hasMatch(info.id)),
   ]..sort(compareGeminiModels);
+
+  /// The voices in Gemini's voice library.
+  Future<List<LibraryVoice>> listVoices() async {
+    final found = <LibraryVoice>[];
+    String? page;
+    do {
+      final res = await client.get(
+        Uri.parse('$baseUrl/v1beta/voices').replace(
+          queryParameters: {
+            'type': 'prebuilt',
+            'page_size': '1000',
+            'page_token': ?page,
+          },
+        ),
+        headers: _auth,
+      );
+      _check(res);
+      final json = _json(res);
+      for (final v in (json['voices'] as List? ?? const []).whereType<Map>()) {
+        String of(String key) => switch (v[key]) {
+          final String value => value.trim(),
+          _ => '',
+        };
+        final id = of('id');
+        if (id.isEmpty) continue;
+        String capital(String text) =>
+            text.isEmpty ? '' : text[0].toUpperCase() + text.substring(1);
+        found.add((
+          id: id,
+          name: of('display_name').isEmpty ? id : of('display_name'),
+          gender: capital(of('gender').toLowerCase()),
+          about: capital(
+            [
+              for (final key in ['accent', 'description'])
+                if (of(key) case final value when value.isNotEmpty) value,
+            ].join(', '),
+          ),
+          language: of('language_code'),
+        ));
+      }
+      page = json['next_page_token'] as String?;
+    } while (page != null && page.isNotEmpty);
+    return found;
+  }
+
+  /// Asks [model] to read [text] aloud in [voice]. Returns the reply, which
+  /// [speechIn] reads.
+  Future<Uint8List> speak({
+    required String model,
+    required String voice,
+    required String text,
+  }) async {
+    final res = await client.post(
+      Uri.parse('$baseUrl/v1beta/interactions'),
+      headers: {..._auth, 'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'model': model,
+        'store': false,
+        'input': [
+          {
+            'type': 'user_input',
+            'content': [
+              {'type': 'text', 'text': text},
+            ],
+          },
+        ],
+        'response_format': {'type': 'audio'},
+        'generation_config': {
+          'speech_config': [
+            {'voice': voice},
+          ],
+        },
+      }),
+    );
+    _check(res);
+    return res.bodyBytes;
+  }
 
   Future<List<Map<String, dynamic>>> _models() async {
     final res = await client.get(

@@ -262,6 +262,25 @@ class FakeMediaTools implements MediaTools {
       clip == null ? '' : ' clip ${clip.start} ${clip.length}';
 
   @override
+  Future<void> encodeSpeech(File pcm, File output) async {
+    _record('encodeSpeech');
+    pcm.copySync(output.path);
+  }
+
+  @override
+  Future<void> decodeSpeech(File input, File pcm) async {
+    _record('decodeSpeech ${p.basename(input.path)}');
+    input.copySync(pcm.path);
+  }
+
+  @override
+  Future<void> speedUpSpeech(File pcm, File output, double speed) async {
+    _record('speedUp ${speed.toStringAsFixed(2)}');
+    final samples = pcm.lengthSync() ~/ 2 ~/ speed;
+    output.writeAsBytesSync(pcm.readAsBytesSync().sublist(0, samples * 2));
+  }
+
+  @override
   void cancel() => cancelled = true;
 
   /// The same fake, so tests see every job's calls in one place.

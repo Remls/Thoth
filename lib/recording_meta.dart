@@ -26,7 +26,8 @@ const metaVersion = 1;
 ///     "2": {"name": "Name", "confidence": "likely", "reason": "…", "time": 4}
 ///   },
 ///   "nameHintHidden": true,
-///   "trackNamesHidden": true
+///   "trackNamesHidden": true,
+///   "voices": {"1": "Kore"}
 /// }
 /// ```
 ///
@@ -49,6 +50,8 @@ const metaVersion = 1;
 ///   names for this recording.
 /// - `trackNamesHidden`: whether the user closed the bar offering track names
 ///   as speaker names.
+/// - `voices`: speaker number to the voice the user chose for it in
+///   voice-overs. The empty key is for lines without a speaker.
 /// - `importedAt`: when the recording came into the library, as an ISO time
 ///   in UTC to the second.
 /// - `importedFrom`: the web link the recording was downloaded from.
@@ -74,6 +77,7 @@ class RecordingMeta {
     this.nameSuggestions = const {},
     this.nameHintHidden = false,
     this.trackNamesHidden = false,
+    this.voices = const {},
     this.importedAt,
     this.importedFrom,
     this.unknown = const {},
@@ -110,6 +114,7 @@ class RecordingMeta {
       },
       nameHintHidden: json['nameHintHidden'] == true,
       trackNamesHidden: json['trackNamesHidden'] == true,
+      voices: _stringMap(json['voices']),
       importedAt: importedAt is String
           ? DateTime.tryParse(importedAt)?.toUtc()
           : null,
@@ -134,6 +139,7 @@ class RecordingMeta {
     'nameSuggestions',
     'nameHintHidden',
     'trackNamesHidden',
+    'voices',
     'importedAt',
     'importedFrom',
   };
@@ -148,6 +154,7 @@ class RecordingMeta {
   final Map<String, NameSuggestion> nameSuggestions;
   final bool nameHintHidden;
   final bool trackNamesHidden;
+  final Map<String, String> voices;
   final DateTime? importedAt;
   final String? importedFrom;
 
@@ -165,6 +172,7 @@ class RecordingMeta {
       nameSuggestions.isEmpty &&
       !nameHintHidden &&
       !trackNamesHidden &&
+      voices.isEmpty &&
       importedAt == null &&
       importedFrom == null &&
       unknown.isEmpty;
@@ -179,6 +187,7 @@ class RecordingMeta {
     Map<String, NameSuggestion>? nameSuggestions,
     bool? nameHintHidden,
     bool? trackNamesHidden,
+    Map<String, String>? voices,
     DateTime? importedAt,
     String? importedFrom,
   }) => RecordingMeta(
@@ -192,6 +201,7 @@ class RecordingMeta {
     nameSuggestions: nameSuggestions ?? this.nameSuggestions,
     nameHintHidden: nameHintHidden ?? this.nameHintHidden,
     trackNamesHidden: trackNamesHidden ?? this.trackNamesHidden,
+    voices: voices ?? this.voices,
     importedAt: importedAt ?? this.importedAt,
     importedFrom: importedFrom ?? this.importedFrom,
     unknown: unknown,
@@ -214,6 +224,7 @@ class RecordingMeta {
       },
     if (nameHintHidden) 'nameHintHidden': true,
     if (trackNamesHidden) 'trackNamesHidden': true,
+    if (voices.isNotEmpty) 'voices': voices,
     if (importedAt case final at?) 'importedAt': isoSeconds(at),
     'importedFrom': ?importedFrom,
   };

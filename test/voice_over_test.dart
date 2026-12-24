@@ -1,0 +1,273 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
+import 'package:thoth/gemini.dart';
+import 'package:thoth/job.dart';
+import 'package:thoth/library.dart';
+import 'package:thoth/recording_meta.dart';
+import 'package:thoth/speech.dart';
+import 'package:thoth/temporary_files.dart';
+import 'package:thoth/voice_over.dart';
+
+import 'fake_media_tools.dart';
+
+Uint8List _wav(List<int> samples, {List<int> after = const []}) {
+  final pcm = Uint8List.sublistView(Int16List.fromList(samples));
+  List<int> size(int n) =>
+      Uint8List.sublistView(Uint32List.fromList([n])).toList();
+  return Uint8List.fromList([
+    ...ascii.encode('RIFF'),
+    ...size(0),
+    ...ascii.encode('WAVE'),
+    ...ascii.encode('fmt '),
+    ...size(2),
+    1,
+    0,
+    ...ascii.encode('data'),
+    ...size(pcm.length),
+    ...pcm,
+    ...after,
+  ]);
+}
+
+http.Response _reply(List<int> samples) => http.Response(
+  jsonEncode({
+    'status': 'completed',
+    'steps': [
+      {
+        'type': 'model_output',
+        'content': [
+          {'type': 'audio', 'data': base64Encode(_wav(samples))},
+        ],
+      },
+    ],
+  }),
+  200,
+);
+
+/// A second of speech.
+final _second = List.filled(speechRate, 5000);
+
+void main() {
+  late Directory root;
+  late Library library;
+  late File recording;
+  late FakeMediaTools media;
+  late List<(String, String)> asked;
+  late http.Response? Function(String text) answer;
+
+  void translation(List<String> lines) {
+    String at(int i) => '00:00:${(i * 4).toString().padLeft(2, '0')},000';
+    library.translationFile(recording, 'en')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(
+        [
+          for (final (i, line) in lines.indexed)
+            '${i + 1}\n${at(i)} --> 00:00:'
+                '${(i * 4 + 2).toString().padLeft(2, '0')},000\n$line\n',
+        ].join('\n'),
+      );
+  }
+
+  VoiceOverJob job({bool keepUnchanged = false, String model = 'm-tts'}) =>
+      VoiceOverJob(
+        library: library,
+        recording: recording,
+        lang: 'en',
+        apiKey: 'key',
+        model: model,
+        media: media,
+        keepUnchanged: keepUnchanged,
+        retryDelays: const [Duration.zero],
+        clientFactory: () => MockClient((req) async {
+          final body = jsonDecode(req.body) as Map;
+          final text = body['input'][0]['content'][0]['text'] as String;
+          asked.add((
+            body['generation_config']['speech_config'][0]['voice'] as String,
+            text,
+          ));
+          expect(body['store'], isFalse);
+          return answer(text) ?? _reply(_second);
+        }),
+      );
+
+  List<String> leftovers() => [
+    for (final f in library.sidecarDir(recording).listSync())
+      if (p.basename(f.path).contains('.tmp')) p.basename(f.path),
+  ]..sort();
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('voice_over_test');
+    library = Library(root);
+    recording = File(p.join(root.path, 'talk.mp3'))
+      ..writeAsStringSync('x' * 30);
+    media = FakeMediaTools();
+    asked = [];
+    answer = (_) => null;
+    translation(['Speaker 1: One', 'Speaker 2: Two', 'Speaker 1: Three']);
+  });
+
+  tearDown(() => root.deleteSync(recursive: true));
+
+  test('each passage is asked for and lined up with its lines', () async {
+    final j = job();
+    await j.run();
+
+    expect(j.error, isNull);
+    expect(asked, [('Kore', 'One'), ('Puck', 'Two'), ('Kore', 'Three')]);
+    final spoken = readVoiceOver(library, recording, 'en')!;
+    expect(
+      [for (final s in spoken) (s.at, s.voice, s.text)],
+      [(0, 'Kore', 'One'), (4, 'Puck', 'Two'), (8, 'Kore', 'Three')],
+    );
+    final track = library.voiceOverFile(recording, 'en').readAsBytesSync();
+    expect(track.length, 30 * speechRate * 2);
+    final samples = Int16List.sublistView(track);
+    expect(samples[(4.5 * speechRate).round()], 5000);
+    expect(samples[(2.5 * speechRate).round()], 0);
+    expect(leftovers(), isEmpty);
+    expect(library.voiceOverLangs(recording), ['en']);
+  });
+
+  test('a passage the model does not speak is left out', () async {
+    answer = (text) =>
+        text == 'Two' ? http.Response('{"status": "completed"}', 200) : null;
+    final j = job();
+    await j.run();
+
+    expect(j.state, JobState.done);
+    final spoken = readVoiceOver(library, recording, 'en');
+    expect([for (final s in spoken!) s.text], ['One', 'Three']);
+    expect(
+      voiceOverIsOld(voiceOverPassages(library, recording, 'en'), spoken),
+      isTrue,
+    );
+  });
+
+  test('a failed run keeps its speech for the next one', () async {
+    answer = (text) => text == 'Two'
+        ? http.Response('{"error": {"message": "bad key"}}', 400)
+        : null;
+    final failed = job();
+    await failed.run();
+
+    expect(failed.error, 'bad key');
+    expect(library.voiceOverLangs(recording), isEmpty);
+    expect(leftovers(), [
+      '.voiceover.en.parts.tmp.json',
+      '.voiceover.en.parts.tmp.pcm',
+    ]);
+    final cache = Directory(p.join(root.path, 'cache'))..createSync();
+    expect(findTemporaryFiles(root.path, cache.path).paths, isEmpty);
+
+    asked.clear();
+    answer = (_) => null;
+    await job().run();
+    expect(asked, [('Puck', 'Two')]);
+    expect(leftovers(), isEmpty);
+
+    asked.clear();
+    await job(model: 'other').run();
+    expect(asked, hasLength(3));
+  });
+
+  test('an update asks only for the lines that changed', () async {
+    await job().run();
+    translation(['Speaker 1: One', 'Speaker 2: Changed', 'Speaker 1: Three']);
+    final before = voiceOverPassages(library, recording, 'en');
+    expect(
+      voiceOverIsOld(before, readVoiceOver(library, recording, 'en')),
+      isTrue,
+    );
+
+    asked.clear();
+    await job(keepUnchanged: true).run();
+    expect(asked, [('Puck', 'Changed')]);
+    final spoken = readVoiceOver(library, recording, 'en');
+    expect(voiceOverIsOld(before, spoken), isFalse);
+    final track = Int16List.sublistView(
+      library.voiceOverFile(recording, 'en').readAsBytesSync(),
+    );
+    expect(track[(8.5 * speechRate).round()], 5000);
+
+    updateMeta(library, recording, (m) => m.copyWith(voices: {'1': 'Leda'}));
+    asked.clear();
+    await job(keepUnchanged: true).run();
+    expect(asked, [('Leda', 'One'), ('Leda', 'Three')]);
+  });
+
+  test('the request limit is waited out', () async {
+    var limited = false;
+    answer = (text) {
+      if (limited || text != 'Two') return null;
+      limited = true;
+      return http.Response(
+        '{"error": {"message": "Please retry in 0.2s or upgrade"}}',
+        429,
+      );
+    };
+    final j = job();
+    final statuses = <String>{};
+    j.addListener(() {
+      statuses.add(j.status);
+      expect(j.isLimited, j.status == 'Waiting for the request limit');
+    });
+    await j.run();
+
+    expect(j.state, JobState.done);
+    expect(statuses, contains('Waiting for the request limit'));
+  });
+
+  test('the wait is the one the API asks for', () {
+    Duration wait(String asked) => limitWait('Quota reached. $asked');
+    expect(wait('Please retry in 7s.'), const Duration(seconds: 8));
+    expect(wait('Please retry in 12.4s.'), const Duration(seconds: 14));
+    expect(wait('Please retry in 500ms.'), const Duration(seconds: 2));
+    expect(
+      wait('Please retry in 23h1m2s.'),
+      const Duration(hours: 23, minutes: 1, seconds: 3),
+    );
+    expect(wait(''), const Duration(seconds: 15));
+  });
+
+  test('cancelling stops the wait for the request limit', () async {
+    answer = (_) =>
+        http.Response('{"error": {"message": "Please retry in 60s"}}', 429);
+    final j = job();
+    final done = j.run();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    j
+      ..cancel()
+      ..cancel();
+    await done.timeout(const Duration(seconds: 5));
+
+    expect(j.state, JobState.cancelled);
+    expect(library.voiceOverLangs(recording), isEmpty);
+  });
+
+  test('data after the sound in a WAV file is not sound', () {
+    expect(wavSamples(_wav([1, -2, 3], after: List.filled(40, 77))), [
+      1,
+      -2,
+      3,
+    ]);
+    expect(wavSamples(Uint8List.fromList([1, 0, 2, 0])), [1, 2]);
+  });
+
+  test('deleting a voice-over removes its files', () async {
+    await job().run();
+    deleteVoiceOver(library, recording, 'en');
+    expect(
+      [
+        for (final f in library.sidecarDir(recording).listSync())
+          p.basename(f.path),
+      ],
+      ['translation.srt'],
+    );
+  });
+}

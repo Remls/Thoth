@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'languages.dart';
 import 'notice.dart';
 import 'session.dart';
 import 'sheet.dart';
@@ -16,6 +17,15 @@ Future<void> _play(Session session, String? lang) async {
     showFailure('Could not play the voice-over', detail: '$e');
   }
 }
+
+/// The name of the sound [lang] stands for: a voice-over, or the recording's
+/// own when null.
+String audioName(LanguageList languages, String? lang) =>
+    lang == null ? 'Original' : '${languages.resolve(lang).name} voice-over';
+
+/// The icon of the sound [lang] stands for.
+IconData audioIcon(String? lang) =>
+    lang == null ? Symbols.graphic_eq : Symbols.text_to_speech;
 
 /// Lets the user choose what the open recording plays: its own sound or a
 /// voice-over.
@@ -45,8 +55,8 @@ Future<void> showAudioSheet(BuildContext context, Session session) =>
                   ),
             children: [
               SheetOption(
-                leading: const Icon(Symbols.graphic_eq),
-                title: 'Original',
+                leading: Icon(audioIcon(null)),
+                title: audioName(session.languages, null),
                 selected: chosen == null,
                 onTap: () => choose(null),
               ),
@@ -54,8 +64,8 @@ Future<void> showAudioSheet(BuildContext context, Session session) =>
                 session.recording?.voiceOvers ?? const [],
               ))
                 SheetOption(
-                  leading: const Icon(Symbols.text_to_speech),
-                  title: '${session.languages.resolve(lang).name} voice-over',
+                  leading: Icon(audioIcon(lang)),
+                  title: audioName(session.languages, lang),
                   selected: chosen == lang,
                   trailing: chosen == lang && session.preparingAudio
                       ? _PreparingRing(session)

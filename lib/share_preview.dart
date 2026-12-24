@@ -23,7 +23,8 @@ const _loopSeconds = 5.0;
 /// video made from its sound when [asVideo], or the video itself, muted,
 /// with [subtitles] over it, with furigana when [readings] and long lines
 /// cut at [splitAt]. It loops a few seconds from the first subtitle, within
-/// [trim] when set. [media] measures loudness and finds a playable copy.
+/// [trim] when set. An audio recording moves to its voice-over in [voice]
+/// when set. [media] measures loudness and finds a playable copy.
 class SharePreview extends StatefulWidget {
   const SharePreview({
     super.key,
@@ -36,6 +37,7 @@ class SharePreview extends StatefulWidget {
     required this.splitAt,
     this.watermark = Watermark.full,
     this.trim,
+    this.voice,
     this.subtitleSize = SubtitleSize.medium,
   });
 
@@ -48,6 +50,7 @@ class SharePreview extends StatefulWidget {
   final int? splitAt;
   final Watermark watermark;
   final TrimRange? trim;
+  final String? voice;
   final SubtitleSize subtitleSize;
 
   @override
@@ -84,6 +87,10 @@ class _SharePreviewState extends State<SharePreview>
   @override
   void didUpdateWidget(SharePreview old) {
     super.didUpdateWidget(old);
+    if (old.voice != widget.voice) {
+      _levelsFrom = null;
+      _loadLevels();
+    }
     if (old.subtitles == widget.subtitles &&
         old.readings == widget.readings &&
         old.splitAt == widget.splitAt &&
@@ -131,9 +138,16 @@ class _SharePreviewState extends State<SharePreview>
     if (_levelsFrom == from) return;
     _levelsFrom = from;
     _levels = null;
+    final voice = widget.voice;
+    bool isCurrent() => mounted && _levelsFrom == from && widget.voice == voice;
     widget.media
         .levels(
-          widget.recording.file,
+          voice == null
+              ? widget.recording.file
+              : widget.session.library.voiceOverFile(
+                  widget.recording.file,
+                  voice,
+                ),
           start: from,
           length: _loopLength,
           fps: videoFps,
@@ -141,12 +155,12 @@ class _SharePreviewState extends State<SharePreview>
         )
         .then(
           (raw) {
-            if (mounted && _levelsFrom == from) {
+            if (isCurrent()) {
               setState(() => _levels = smoothLevels(raw));
             }
           },
           onError: (_) {
-            if (mounted && _levelsFrom == from) {
+            if (isCurrent()) {
               setState(() => _levels = const []);
             }
           },

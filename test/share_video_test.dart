@@ -351,6 +351,122 @@ void main() {
     });
   }
 
+  group('with a voice-over', () {
+    late File rec;
+    late FakeMediaTools media;
+    late Directory out;
+
+    void setUpRecording(String name) {
+      rec = touch(name, 'abcdefghij');
+      library.voiceOverFile(rec, 'ja')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('ABCDEFGHIJ');
+      media = FakeMediaTools();
+      out = Directory(p.join(root.path, 'out'))..createSync();
+    }
+
+    Future<File> export({bool underneath = false, TrimRange? trim}) =>
+        exportRecording(
+          library,
+          media,
+          library.describe(rec),
+          out,
+          voice: (lang: 'ja', underneath: underneath),
+          trim: trim,
+        );
+
+    final trim = TrimRange(1000, 4000, 10000);
+
+    test('a sound recording is shared as the voice-over', () async {
+      setUpRecording('a.mp3');
+      final file = await export();
+      expect(p.basename(file.path), 'a.m4a');
+      expect(file.readAsStringSync(), 'ABCDEFGHIJ');
+      expect((await export(trim: trim)).readAsStringSync(), 'BCD');
+      expect(out.listSync(), hasLength(1));
+    });
+
+    test('the original underneath is mixed for the kept part only', () async {
+      setUpRecording('a.mp3');
+      await export(underneath: true, trim: trim);
+      expect(
+        media.calls.last,
+        'addVoiceOver voiceover.ja.m4a underneath clip 1.0 3.0',
+      );
+      expect(out.listSync(), hasLength(1));
+    });
+
+    test('a whole video keeps its picture as it is', () async {
+      setUpRecording('a.webm');
+      final file = await export();
+      expect(p.basename(file.path), 'a.mkv');
+      expect(media.calls.last, 'addVoiceOver voiceover.ja.m4a picture');
+    });
+
+    test('a trimmed video takes the same part of the voice-over', () async {
+      setUpRecording('a.mp4');
+      await export(trim: trim);
+      expect(
+        media.calls.last,
+        'trim a.mp4 1.0 3.0 picture with voiceover.ja.m4a clip 1.0 3.0',
+      );
+      await export(underneath: true, trim: trim);
+      expect(media.calls.last, 'trim a.mp4 1.0 3.0 picture with sound.m4a');
+      expect(out.listSync(), hasLength(1));
+    });
+
+    testWidgets('made videos use it as their sound', (tester) async {
+      for (final (name, underneath, call) in [
+        ('a.mp3', false, 'encode voiceover.ja.m4a'),
+        ('a.mp3', true, 'encode sound.m4a'),
+        ('b.mp4', false, 'with voiceover.ja.m4a clip 1.0 3.0'),
+        ('b.mp4', true, 'with sound.m4a'),
+      ]) {
+        setUpRecording(name);
+        final colors = darkVariant(appColorScheme(Brightness.dark));
+        final video = File(p.join(out.path, 'out.mp4'));
+        final voice = (lang: 'ja', underneath: underneath);
+        final recording = library.describe(rec);
+        final job = recording.isVideo
+            ? VideoSubtitlesJob(
+                library: library,
+                recording: recording,
+                languages: LanguageList(root),
+                media: media,
+                video: video,
+                colors: colors,
+                watermark: Watermark.icon,
+                trim: trim,
+                voice: voice,
+              )
+            : AudioVideoJob(
+                library: library,
+                recording: recording,
+                languages: LanguageList(root),
+                media: media,
+                video: video,
+                colors: colors,
+                trim: trim,
+                voice: voice,
+              );
+        await tester.runAsync(job.run);
+        expect(job.state, JobState.done, reason: job.error);
+        expect(media.calls.last, contains(call));
+        expect(out.listSync(), hasLength(1));
+        if (!recording.isVideo) {
+          expect(
+            media.calls,
+            contains(
+              underneath
+                  ? 'levels sound.m4a 0.0 3.0'
+                  : 'levels voiceover.ja.m4a 1.0 3.0',
+            ),
+          );
+        }
+      }
+    });
+  });
+
   testWidgets('a trimmed audio recording makes only the kept part', (
     tester,
   ) async {

@@ -451,16 +451,7 @@ class Session extends ChangeNotifier {
       if (lang != null) {
         file = library.voiceOverFile(r.file, lang);
         if (picture || underneath) {
-          final ext = !picture
-              ? '.m4a'
-              : const {
-                  '.mp4',
-                  '.m4v',
-                  '.mov',
-                  '.3gp',
-                }.contains(p.extension(source.file.path).toLowerCase())
-              ? '.mp4'
-              : '.mkv';
+          final ext = picture ? pictureCopyExtension(source.file) : '.m4a';
           final dir = library.sidecarDir(r.file).path;
           final name =
               '.listen.$lang.${_audioStamp(file)}'
@@ -1301,7 +1292,8 @@ class Session extends ChangeNotifier {
 
   /// Starts making [recording], an audio recording, into a video at
   /// [output] in the dark scheme [colors], with [subtitles] drawn in when
-  /// set, with furigana when [readings] and long lines cut at [splitAt].
+  /// set, with furigana when [readings] and long lines cut at [splitAt],
+  /// and with the sound of [voice] when set.
   AudioVideoJob startAudioVideo(
     Recording recording,
     File output, {
@@ -1311,6 +1303,7 @@ class Session extends ChangeNotifier {
     int? splitAt,
     Watermark watermark = Watermark.full,
     TrimRange? trim,
+    VoiceTrack? voice,
     SubtitleSize subtitleSize = SubtitleSize.medium,
   }) {
     final job = AudioVideoJob(
@@ -1325,6 +1318,7 @@ class Session extends ChangeNotifier {
       splitAt: splitAt,
       watermark: watermark,
       trim: trim,
+      voice: voice,
       subtitleSize: subtitleSize,
       fonts: fonts,
     );
@@ -1334,8 +1328,8 @@ class Session extends ChangeNotifier {
 
   /// Starts making a copy of [recording], a video recording, at [output]
   /// with [subtitles] drawn over it when set, with furigana when [readings]
-  /// and long lines cut at [splitAt], branded as [watermark] says in the
-  /// dark scheme [colors].
+  /// and long lines cut at [splitAt], and with the sound of [voice] when
+  /// set, branded as [watermark] says in the dark scheme [colors].
   VideoSubtitlesJob startVideoSubtitles(
     Recording recording,
     File output, {
@@ -1345,6 +1339,7 @@ class Session extends ChangeNotifier {
     int? splitAt,
     Watermark watermark = Watermark.full,
     TrimRange? trim,
+    VoiceTrack? voice,
     SubtitleSize subtitleSize = SubtitleSize.medium,
   }) {
     final job = VideoSubtitlesJob(
@@ -1359,6 +1354,7 @@ class Session extends ChangeNotifier {
       splitAt: splitAt,
       watermark: watermark,
       trim: trim,
+      voice: voice,
       subtitleSize: subtitleSize,
       fonts: fonts,
     );

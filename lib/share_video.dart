@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import 'end_card.dart';
 import 'fullscreen_video.dart';
@@ -49,7 +50,7 @@ enum SubtitleSize {
 /// made into a video, with [subtitles] burned in when set, with their
 /// furigana when [readings] and at [subtitleSize], long lines cut at
 /// [splitAt] characters when set, branded as [watermark] says, cut to
-/// [trim] when set.
+/// [trim] when set, with the sound of [voice] when set.
 typedef RecordingShareOptions = ({
   bool asVideo,
   SubtitleTrack? subtitles,
@@ -58,7 +59,113 @@ typedef RecordingShareOptions = ({
   SubtitleSize subtitleSize,
   Watermark watermark,
   TrimRange? trim,
+  VoiceTrack? voice,
 });
+
+/// A recording's voice-over in [lang] as a video's or a shared file's
+/// sound, with the recording's own sound quietly under it when
+/// [underneath].
+typedef VoiceTrack = ({String lang, bool underneath});
+
+/// The sound of [recording] with [voice], and the part of it that [clip]
+/// is, or null when it is all of it. The voice-over is mixed with the
+/// original into [dir] when they play together, with [onProgress] told how
+/// far that is from 0 to 1.
+Future<({File file, Clip? clip})> voicedSound(
+  Library library,
+  MediaTools media,
+  File recording,
+  VoiceTrack? voice,
+  Clip? clip,
+  Directory dir, {
+  required double seconds,
+  void Function(double done)? onProgress,
+}) async {
+  if (voice == null) return (file: recording, clip: clip);
+  final file = library.voiceOverFile(recording, voice.lang);
+  if (!voice.underneath) return (file: file, clip: clip);
+  final mix = File(p.join(dir.path, 'sound.m4a'));
+  await media.addVoiceOver(
+    recording,
+    file,
+    mix,
+    picture: false,
+    underneath: true,
+    clip: clip,
+    onTime: seconds <= 0
+        ? null
+        : (at) => onProgress?.call((at / seconds).clamp(0.0, 1.0)),
+  );
+  return (file: mix, clip: null);
+}
+
+/// Writes [recording] with [voice] as its sound, cut to [trim], either of
+/// them when set, into [dir] and returns the file. [onProgress] gets how
+/// far it is from 0 to 1.
+Future<File> exportRecording(
+  Library library,
+  MediaTools media,
+  Recording recording,
+  Directory dir, {
+  VoiceTrack? voice,
+  TrimRange? trim,
+  void Function(double done)? onProgress,
+}) async {
+  final file = recording.file;
+  final picture = recording.isVideo;
+  final clip = trim?.clip;
+  final seconds = clip?.length ?? await media.duration(file) ?? 0;
+  File output(String extension) =>
+      File(p.join(dir.path, '${recording.name}$extension'));
+  if (voice != null && picture && clip == null) {
+    final out = output(pictureCopyExtension(file));
+    await media.addVoiceOver(
+      file,
+      library.voiceOverFile(file, voice.lang),
+      out,
+      picture: true,
+      underneath: voice.underneath,
+      onTime: seconds <= 0
+          ? null
+          : (at) => onProgress?.call((at / seconds).clamp(0.0, 1.0)),
+    );
+    return out;
+  }
+  final mixing = voice != null && voice.underneath;
+  final half = mixing && picture;
+  final work = dir.createTempSync('sound');
+  try {
+    final sound = await voicedSound(
+      library,
+      media,
+      file,
+      voice,
+      clip,
+      work,
+      seconds: seconds,
+      onProgress: (done) => onProgress?.call(half ? done / 2 : done),
+    );
+    if (!picture && sound.clip == null) {
+      return await sound.file.copy(output(p.extension(sound.file.path)).path);
+    }
+    final out = output(
+      trimmedExtension(picture ? file : sound.file, picture: picture),
+    );
+    await media.trim(
+      picture ? file : sound.file,
+      out,
+      clip: clip!,
+      picture: picture,
+      sound: picture && voice != null ? sound.file : null,
+      soundClip: sound.clip,
+      onProgress: (done) => onProgress?.call(half ? 0.5 + done / 2 : done),
+      onRetry: () => onProgress?.call(half ? 0.5 : 0),
+    );
+    return out;
+  } finally {
+    work.deleteSync(recursive: true);
+  }
+}
 
 /// Subtitles to put in a shared video: the transcript, or the translation
 /// into [lang].
@@ -743,6 +850,48 @@ mixin MakesVideo on Job {
   /// The downloaded fonts, or null to use only the bundled ones.
   FontStore? get fonts;
 
+  /// The file being made.
+  File get video;
+
+  /// The voice-over the video has as its sound, if any.
+  VoiceTrack? get voice;
+
+  Directory? _mix;
+
+  /// The video's sound, [seconds] long, as [voicedSound] gives it.
+  Future<({File file, Clip? clip})> mixSound(
+    Library library,
+    MediaTools media,
+    Recording recording,
+    Clip? clip,
+    double seconds,
+  ) {
+    final voice = this.voice;
+    final Directory dir;
+    if (voice != null && voice.underneath) {
+      dir = _mix = video.parent.createTempSync('sound');
+      setStatus('Adding the voice-over', progress: 0);
+    } else {
+      dir = video.parent;
+    }
+    return voicedSound(
+      library,
+      media,
+      recording.file,
+      voice,
+      clip,
+      dir,
+      seconds: seconds,
+      onProgress: (done) => setStatus('Adding the voice-over', progress: done),
+    );
+  }
+
+  /// Deletes what [mixSound] made.
+  void deleteMix() {
+    _mix?.deleteSync(recursive: true);
+    _mix = null;
+  }
+
   /// Waits for [language]'s font to load, if it is downloading or not
   /// downloaded yet.
   Future<void> waitForFont(Language? language) async {
@@ -830,6 +979,7 @@ class AudioVideoJob extends Job with MakesVideo {
     this.splitAt,
     this.watermark = Watermark.full,
     this.trim,
+    this.voice,
     this.subtitleSize = SubtitleSize.medium,
     this.fonts,
   });
@@ -838,6 +988,7 @@ class AudioVideoJob extends Job with MakesVideo {
   final Recording recording;
   final LanguageList languages;
   final MediaTools media;
+  @override
   final File video;
 
   /// The dark scheme the frames are drawn in.
@@ -855,6 +1006,11 @@ class AudioVideoJob extends Job with MakesVideo {
 
   /// The part of the recording to keep, or null for all of it.
   final TrimRange? trim;
+
+  /// The voice-over the video has as its sound, or null for the
+  /// recording's own.
+  @override
+  final VoiceTrack? voice;
 
   @override
   final SubtitleSize subtitleSize;
@@ -877,10 +1033,13 @@ class AudioVideoJob extends Job with MakesVideo {
     }
     final clip = trim?.clip;
     final duration = clip?.length ?? full;
+    final sound = await mixSound(library, media, recording, clip, duration);
+    if (cancelled) throw const JobFailure('cancelled');
+    setStatus('Measuring loudness');
     final levels = smoothLevels(
       await media.levels(
-        file,
-        start: clip?.start ?? 0,
+        sound.file,
+        start: sound.clip?.start ?? 0,
         length: duration,
         fps: videoFps,
         sampleRate: videoLevelSampleRate,
@@ -1047,12 +1206,13 @@ class AudioVideoJob extends Job with MakesVideo {
         size: side.toInt(),
         fps: videoFps,
         seconds: duration,
-        audio: file,
+        audio: sound.file,
         output: video,
-        clip: clip,
+        clip: sound.clip,
       );
     } finally {
       onCancel = null;
+      deleteMix();
     }
     if (cancelled) throw const JobFailure('cancelled');
   }
@@ -1128,6 +1288,7 @@ class VideoSubtitlesJob extends Job with MakesVideo {
     this.splitAt,
     this.watermark = Watermark.full,
     this.trim,
+    this.voice,
     this.subtitleSize = SubtitleSize.medium,
     this.fonts,
   });
@@ -1136,6 +1297,7 @@ class VideoSubtitlesJob extends Job with MakesVideo {
   final Recording recording;
   final LanguageList languages;
   final MediaTools media;
+  @override
   final File video;
   final SubtitleTrack? subtitles;
 
@@ -1155,6 +1317,11 @@ class VideoSubtitlesJob extends Job with MakesVideo {
 
   /// The part of the recording to keep, or null for all of it.
   final TrimRange? trim;
+
+  /// The voice-over the video has as its sound, or null for the
+  /// recording's own.
+  @override
+  final VoiceTrack? voice;
 
   @override
   final SubtitleSize subtitleSize;
@@ -1199,7 +1366,10 @@ class VideoSubtitlesJob extends Job with MakesVideo {
     }
     final band = reach == 0 ? 0 : math.min(height, _even(reach.ceil() + 3));
     final total = (duration * _overlayFps).ceil();
-    final hasSound = (await media.streams(file))?.audio != null;
+    final hasSound =
+        voice != null || (await media.streams(file))?.audio != null;
+    final sound = await mixSound(library, media, recording, clip, duration);
+    if (cancelled) throw const JobFailure('cancelled');
     final corner = cornerLogoBox(width, height);
     final spans = logoSpans = penSpans(cues);
 
@@ -1323,9 +1493,12 @@ class VideoSubtitlesJob extends Job with MakesVideo {
         cornerFps: _cornerFps,
         hasSound: hasSound,
         clip: clip,
+        sound: voice == null ? null : sound.file,
+        soundClip: voice == null ? null : sound.clip,
       );
     } finally {
       onCancel = null;
+      deleteMix();
     }
     if (cancelled) throw const JobFailure('cancelled');
   }

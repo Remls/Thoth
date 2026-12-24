@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'audio_sheet.dart';
 import 'backup.dart';
 import 'furigana_icon.dart';
 import 'job_panel.dart';
@@ -15,6 +16,7 @@ import 'library.dart';
 import 'media_tools.dart';
 import 'notice.dart';
 import 'session.dart';
+import 'settings_group.dart';
 import 'share_parts.dart';
 import 'share_preview.dart';
 import 'share_video.dart';
@@ -98,6 +100,7 @@ Future<void> showShareSheet(
           :final subtitleSize,
           :final watermark,
           :final trim,
+          :final voice,
         )
         when asVideo ||
             subtitles != null ||
@@ -112,10 +115,12 @@ Future<void> showShareSheet(
         subtitleSize: subtitleSize,
         watermark: watermark,
         trim: trim,
+        voice: voice,
       );
       return;
-    case RecordingShareOptions(:final trim?):
-      await _shareTrimmed(context, recording, trim);
+    case RecordingShareOptions(:final trim, :final voice)
+        when trim != null || voice != null:
+      await _shareCopy(context, session, recording, voice: voice, trim: trim);
       return;
     case RecordingShareOptions():
       choice = (kind: ShareKind.recording, lang: null, format: null);
@@ -163,7 +168,7 @@ Future<void> showShareSheet(
 /// Makes a video of [recording] with [subtitles], with furigana when
 /// [readings] and long lines cut at [splitAt], in a dialog that shows it
 /// being made and then saves or shares it. An audio recording becomes a
-/// video of its sound.
+/// video of its sound, or of [voice].
 Future<void> _shareAsVideo(
   BuildContext context,
   Session session,
@@ -174,6 +179,7 @@ Future<void> _shareAsVideo(
   required SubtitleSize subtitleSize,
   required Watermark watermark,
   TrimRange? trim,
+  VoiceTrack? voice,
 }) async {
   final video = await videoExportFile(recording.name);
   if (!context.mounted) return;
@@ -188,6 +194,7 @@ Future<void> _shareAsVideo(
       splitAt: splitAt,
       watermark: watermark,
       trim: trim,
+      voice: voice,
       subtitleSize: subtitleSize,
     );
   } else {
@@ -200,6 +207,7 @@ Future<void> _shareAsVideo(
       splitAt: splitAt,
       watermark: watermark,
       trim: trim,
+      voice: voice,
       subtitleSize: subtitleSize,
     );
   }
@@ -209,39 +217,44 @@ Future<void> _shareAsVideo(
   );
 }
 
-/// Cuts [recording] to [trim] behind a progress dialog, then sends the cut
-/// to another app.
-Future<void> _shareTrimmed(
+/// Makes a copy of [recording] with [voice] as its sound, cut to [trim],
+/// either of them when set, behind a progress dialog, then sends it to
+/// another app.
+Future<void> _shareCopy(
   BuildContext context,
-  Recording recording,
-  TrimRange trim,
-) async {
-  final picture = recording.isVideo;
-  final out = File(
-    p.join(
-      (await _shareOutDir()).path,
-      '${recording.name}${trimmedExtension(recording.file, picture: picture)}',
-    ),
-  );
+  Session session,
+  Recording recording, {
+  VoiceTrack? voice,
+  TrimRange? trim,
+}) async {
+  final dir = await _shareOutDir();
   if (!context.mounted) return;
+  final File out;
   try {
-    await runWithProgressDialog(context, 'Trimming', (report) {
-      final length = trim.clip.length;
-      void at(double done) => report(
-        done,
-        '${formatClock(done * length)} of ${formatClock(length)}',
-      );
-      return FfmpegMediaTools().trim(
-        recording.file,
-        out,
-        clip: trim.clip,
-        picture: picture,
-        onProgress: at,
-        onRetry: () => at(0),
-      );
-    });
+    out = await runWithProgressDialog(
+      context,
+      voice == null ? 'Trimming' : 'Adding the voice-over',
+      (report) => exportRecording(
+        session.library,
+        session.media.fresh(),
+        recording,
+        dir,
+        voice: voice,
+        trim: trim,
+        onProgress: (done) => report(
+          done,
+          voice == null && trim != null
+              ? '${formatClock(done * trim.clip.length)} of '
+                    '${formatClock(trim.clip.length)}'
+              : '${(done * 100).floor()}%',
+        ),
+      ),
+    );
   } on Exception catch (e) {
-    showFailure('Could not trim it', detail: '$e');
+    showFailure(
+      voice == null ? 'Could not trim it' : 'Could not add the voice-over',
+      detail: '$e',
+    );
     return;
   }
   await SharePlus.instance.share(
@@ -291,6 +304,16 @@ class _ShareSheetState extends State<_ShareSheet> {
     ),
     widget.subtitles,
   );
+
+  /// The voice-over the recording is shared with, or null for its own
+  /// sound. It starts as the one the recording plays with.
+  late String? _voice =
+      widget.session.recording?.relPath == widget.recording.relPath &&
+          widget.recording.voiceOvers.contains(widget.session.chosenAudio)
+      ? widget.session.chosenAudio
+      : null;
+
+  late bool _underneath = widget.session.settings.originalUnderneath;
 
   /// Whether the subtitles show furigana, or null for the Readings setting.
   bool? _readings;
@@ -475,6 +498,29 @@ class _ShareSheetState extends State<_ShareSheet> {
     }
   }
 
+  Future<void> _pickAudio() async {
+    final languages = widget.session.languages;
+    final picked = await showSheet<(String?,)>(
+      context,
+      builder: (context) => SheetBody(
+        title: 'Audio',
+        children: [
+          for (final lang in [
+            null,
+            ...languages.sorted(widget.recording.voiceOvers),
+          ])
+            SheetOption(
+              leading: Icon(audioIcon(lang)),
+              title: audioName(languages, lang),
+              selected: lang == _voice,
+              onTap: () => Navigator.pop(context, (lang,)),
+            ),
+        ],
+      ),
+    );
+    if (picked != null && mounted) setState(() => _voice = picked.$1);
+  }
+
   Language _trackLanguage(SubtitleTrack track) =>
       trackLanguage(track, widget.recording, widget.session.languages);
 
@@ -544,6 +590,7 @@ class _ShareSheetState extends State<_ShareSheet> {
           splitAt: splitAt,
           watermark: _watermark,
           trim: _trim,
+          voice: _voice,
           subtitleSize: _subtitleSize,
         ),
       ),
@@ -581,99 +628,6 @@ class _ShareSheetState extends State<_ShareSheet> {
             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-            ),
-          ),
-        if (tracks.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
-            child: Row(
-              children: [
-                Icon(
-                  Symbols.subtitles,
-                  color: theme.colorScheme.onSurfaceVariant.withValues(
-                    alpha: subtitlesAllowed ? 1 : 0.38,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Text(
-                    'Subtitles',
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: subtitlesAllowed
-                          ? null
-                          : theme.colorScheme.onSurface.withValues(alpha: 0.38),
-                    ),
-                  ),
-                ),
-                PickerButton(
-                  label: trackName(subtitles),
-                  onPressed: subtitlesAllowed
-                      ? () => _pickSubtitles(tracks, trackName)
-                      : null,
-                ),
-              ],
-            ),
-          ),
-        if (hasReadings)
-          SwitchListTile(
-            value: readings,
-            onChanged: (value) => setState(() => _readings = value),
-            secondary: const FuriganaIcon(off: false),
-            title: const Text('Furigana'),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ),
-        if (subtitles != null)
-          SwitchListTile(
-            value: splitAt != null,
-            onChanged: (value) => setState(() => _split = value),
-            secondary: const Icon(Symbols.wrap_text),
-            title: const Text('Split long lines'),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ),
-        if (subtitles != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Column(
-              crossAxisAlignment: .stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Symbols.format_size,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 16),
-                    Text('Subtitle size', style: theme.textTheme.bodyLarge),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SegmentedButton<SubtitleSize>(
-                  showSelectedIcon: false,
-                  segments: [
-                    for (final (option, label, size) in [
-                      (SubtitleSize.small, 'Small', 14.0),
-                      (SubtitleSize.medium, 'Medium', 18.0),
-                      (SubtitleSize.large, 'Large', 22.0),
-                    ])
-                      ButtonSegment(
-                        value: option,
-                        label: Text(label),
-                        icon: Icon(Symbols.match_case, size: size),
-                      ),
-                  ],
-                  selected: {_subtitleSize},
-                  onSelectionChanged: (s) {
-                    setState(() => _subtitleSize = s.single);
-                    widget.session.settings.setSubtitleSize(s.single.name);
-                  },
-                ),
-              ],
             ),
           ),
         if (_asVideo || recording.isVideo)
@@ -723,6 +677,92 @@ class _ShareSheetState extends State<_ShareSheet> {
               ],
             ),
           ),
+        if (recording.voiceOvers.isNotEmpty) ...[
+          const SettingsHeading('Audio'),
+          SettingsGroup([
+            _PickerRow(
+              icon: Symbols.headphones,
+              title: 'Audio track',
+              value: audioName(widget.session.languages, _voice),
+              onPressed: _pickAudio,
+            ),
+            if (_voice != null)
+              SwitchListTile(
+                value: _underneath,
+                onChanged: (value) => setState(() => _underneath = value),
+                secondary: const Icon(Symbols.graphic_eq),
+                title: const Text('Original underneath'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
+          ]),
+        ],
+        if (subtitlesAllowed && tracks.isNotEmpty) ...[
+          const SettingsHeading('Subtitles'),
+          SettingsGroup([
+            _PickerRow(
+              icon: Symbols.subtitles,
+              title: 'Subtitle track',
+              value: trackName(subtitles),
+              onPressed: () => _pickSubtitles(tracks, trackName),
+            ),
+            if (subtitles != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Column(
+                  crossAxisAlignment: .stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Symbols.format_size,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 16),
+                        Text('Size', style: theme.textTheme.bodyLarge),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SegmentedButton<SubtitleSize>(
+                      showSelectedIcon: false,
+                      segments: [
+                        for (final (option, label, size) in [
+                          (SubtitleSize.small, 'Small', 14.0),
+                          (SubtitleSize.medium, 'Medium', 18.0),
+                          (SubtitleSize.large, 'Large', 22.0),
+                        ])
+                          ButtonSegment(
+                            value: option,
+                            label: Text(label),
+                            icon: Icon(Symbols.match_case, size: size),
+                          ),
+                      ],
+                      selected: {_subtitleSize},
+                      onSelectionChanged: (s) {
+                        setState(() => _subtitleSize = s.single);
+                        widget.session.settings.setSubtitleSize(s.single.name);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            if (hasReadings)
+              SwitchListTile(
+                value: readings,
+                onChanged: (value) => setState(() => _readings = value),
+                secondary: const FuriganaIcon(off: false),
+                title: const Text('Furigana'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
+            if (subtitles != null)
+              SwitchListTile(
+                value: splitAt != null,
+                onChanged: (value) => setState(() => _split = value),
+                secondary: const Icon(Symbols.wrap_text),
+                title: const Text('Split long lines'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
+          ]),
+        ],
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
           child: FilledButton.icon(
@@ -734,12 +774,47 @@ class _ShareSheetState extends State<_ShareSheet> {
               subtitleSize: _subtitleSize,
               watermark: _watermark,
               trim: _trim,
+              voice: switch (_voice) {
+                null => null,
+                final lang => (lang: lang, underneath: _underneath),
+              },
             )),
             icon: Icon(makesVideo ? Symbols.movie_filter : Symbols.share),
             label: Text(makesVideo ? 'Make video' : 'Share'),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A row that shows the [value] picked and opens its picker.
+class _PickerRow extends StatelessWidget {
+  const _PickerRow({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String title;
+  final String value;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+      child: Row(
+        children: [
+          Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 16),
+          Expanded(child: Text(title, style: theme.textTheme.bodyLarge)),
+          PickerButton(label: value, onPressed: onPressed),
+        ],
+      ),
     );
   }
 }

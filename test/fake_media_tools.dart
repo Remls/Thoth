@@ -135,12 +135,14 @@ class FakeMediaTools implements MediaTools {
     File output, {
     required Clip clip,
     required bool picture,
+    File? sound,
+    Clip? soundClip,
     void Function()? onRetry,
     void Function(double done)? onProgress,
   }) async {
     _record(
       'trim ${p.basename(input.path)} ${clip.start} ${clip.length} '
-      '${picture ? 'picture' : 'sound'}',
+      '${picture ? 'picture' : 'sound'}${_sound(sound, soundClip)}',
     );
     final text = input.readAsStringSync();
     final from = clip.start.toInt();
@@ -228,6 +230,8 @@ class FakeMediaTools implements MediaTools {
     required Stream<Uint8List> Function() frames,
     required bool hasSound,
     Clip? clip,
+    File? sound,
+    Clip? soundClip,
     Stream<Uint8List> Function()? endCard,
     int endFps = 30,
     double endSeconds = 0,
@@ -243,6 +247,7 @@ class FakeMediaTools implements MediaTools {
     _record(
       'burn ${p.basename(video.path)} ${width}x$height $band $fps '
       '${hasSound ? 'sound' : 'silent'}${_clip(clip)}'
+      '${_sound(sound, soundClip)}'
       '${card == null ? '' : ' card ${card.length}x${card.first.length} $endFps ${endSeconds}s'}'
       '${jingle == null ? '' : ' jingle ${jingle.length} ${leadSeconds}s'}'
       '${corner == null ? '' : ' corner $cornerSize $cornerMargin $cornerFps'}',
@@ -257,6 +262,9 @@ class FakeMediaTools implements MediaTools {
 
   /// How many corner logo pictures [burnSubtitles] was given last.
   int cornerFrames = 0;
+
+  String _sound(File? sound, Clip? clip) =>
+      sound == null ? '' : ' with ${p.basename(sound.path)}${_clip(clip)}';
 
   String _clip(Clip? clip) =>
       clip == null ? '' : ' clip ${clip.start} ${clip.length}';
@@ -290,13 +298,14 @@ class FakeMediaTools implements MediaTools {
     File output, {
     required bool picture,
     required bool underneath,
+    Clip? clip,
     void Function(double seconds)? onTime,
   }) async {
     onTime?.call(2);
     output.writeAsStringSync('partial');
     _record(
       'addVoiceOver ${p.basename(voice.path)}'
-      '${picture ? ' picture' : ''}${underneath ? ' underneath' : ''}',
+      '${picture ? ' picture' : ''}${underneath ? ' underneath' : ''}${_clip(clip)}',
     );
     await voiceHold?.future;
     output.writeAsStringSync('mixed ${voice.readAsStringSync()}');

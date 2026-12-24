@@ -8,6 +8,7 @@ import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit_config.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
+import 'package:path/path.dart' as p;
 
 import 'speech.dart';
 
@@ -108,7 +109,8 @@ String audioVideoFilter({
 /// end card's pictures from input [cardInput] follow, fading in. Under
 /// the card, the sound is padded by [endSeconds] of silence when [hasSound],
 /// or the end card's jingle from input [jingleInput] plays. Without sound,
-/// the jingle starts [leadSeconds] in, after the video.
+/// the jingle starts [leadSeconds] in, after the video. The sound is input
+/// [soundInput]'s.
 String videoSubtitlesFilter({
   required int width,
   required int height,
@@ -122,6 +124,7 @@ String videoSubtitlesFilter({
   int? jingleInput,
   double leadSeconds = 0,
   bool hasSound = false,
+  int soundInput = 0,
 }) {
   final graph = ['[0:v]scale=$width:$height,setsar=1[v]'];
   var picture = 'v';
@@ -151,7 +154,7 @@ String videoSubtitlesFilter({
       graph.addAll(
         hasSound
             ? [
-                '[0:a:0]$stereo[speech]',
+                '[$soundInput:a:0]$stereo[speech]',
                 '[$jingleInput:a]$stereo[jingle]',
                 '[speech][jingle]concat=n=2:v=0:a=1[sound]',
               ]
@@ -161,7 +164,7 @@ String videoSubtitlesFilter({
               ],
       );
     } else if (hasSound) {
-      graph.add('[0:a:0]apad=pad_dur=$endSeconds[sound]');
+      graph.add('[$soundInput:a:0]apad=pad_dur=$endSeconds[sound]');
     }
   } else {
     graph.add('[main]settb=1/60000[out]');
@@ -233,6 +236,18 @@ const underneathFilter =
     '[voice][low]amix=inputs=2:duration=longest:normalize=0,'
     'alimiter=limit=0.95[out]';
 
+/// The extension of a copy that keeps the picture of [video] as it is and
+/// gets AAC sound.
+String pictureCopyExtension(File video) =>
+    const {
+      '.mp4',
+      '.m4v',
+      '.mov',
+      '.3gp',
+    }.contains(p.extension(video.path).toLowerCase())
+    ? '.mp4'
+    : '.mkv';
+
 /// The audio and video processing the app needs.
 abstract class MediaTools {
   /// The container and codecs of [file], or null when it cannot be read.
@@ -296,14 +311,17 @@ abstract class MediaTools {
 
   /// Writes [clip] of [input] to [output]. Sound alone is copied as it is.
   /// With a [picture], the picture is encoded as H.264 and the first sound
-  /// stream as AAC, so the cut falls where asked. [onRetry] is called
-  /// before it starts over with another encoder. [onProgress] gets how
-  /// much is written, from 0 to 1.
+  /// stream as AAC, so the cut falls where asked. The sound comes from
+  /// [soundClip] of [sound] instead when given. [onRetry] is called before
+  /// it starts over with another encoder. [onProgress] gets how much is
+  /// written, from 0 to 1.
   Future<void> trim(
     File input,
     File output, {
     required Clip clip,
     required bool picture,
+    File? sound,
+    Clip? soundClip,
     void Function()? onRetry,
     void Function(double done)? onProgress,
   });
@@ -359,7 +377,8 @@ abstract class MediaTools {
   /// as long as the card, under it. The picture is H.264 and the first
   /// sound stream, when [hasSound], AAC. Without sound, the jingle is the
   /// only sound, after [leadSeconds] of silence. With no jingle, the sound
-  /// is silent under the end card.
+  /// is silent under the end card. The sound comes from [soundClip] of
+  /// [sound] instead of [video] when given.
   /// [frames], [endCard] and [corner] may be called again to start over with
   /// another encoder, after [onRetry] is called.
   Future<void> burnSubtitles({
@@ -372,6 +391,8 @@ abstract class MediaTools {
     required Stream<Uint8List> Function() frames,
     required bool hasSound,
     Clip? clip,
+    File? sound,
+    Clip? soundClip,
     Stream<Uint8List> Function()? endCard,
     int endFps = 30,
     double endSeconds = 0,
@@ -397,14 +418,16 @@ abstract class MediaTools {
 
   /// Writes [recording] with [voice] as its sound to [output], keeping its
   /// [picture] as it is, or as sound alone. With [underneath], the
-  /// recording's own sound plays quietly under the voice. [onTime] gets how
-  /// many seconds are written.
+  /// recording's own sound plays quietly under the voice. Without a
+  /// [picture], [clip] keeps only that part. [onTime] gets how many seconds
+  /// are written.
   Future<void> addVoiceOver(
     File recording,
     File voice,
     File output, {
     required bool picture,
     required bool underneath,
+    Clip? clip,
     void Function(double seconds)? onTime,
   });
 
@@ -575,36 +598,42 @@ class FfmpegMediaTools implements MediaTools {
     File output, {
     required bool picture,
     required bool underneath,
+    Clip? clip,
     void Function(double seconds)? onTime,
-  }) => _run(
-    [
-      '-i',
-      recording.path,
-      '-i',
-      voice.path,
-      if (underneath) ...[
-        '-filter_complex',
-        underneathFilter,
-        '-map',
-        '[out]',
-        '-c:a',
-        'aac',
-        '-b:a',
-        '128k',
-      ] else ...[
-        '-map',
-        '1:a:0',
-        '-c:a',
-        'copy',
+  }) async {
+    final mix = underneath && (await streams(recording))?.audio != null;
+    await _run(
+      [
+        ..._clipArgs(clip),
+        '-i',
+        recording.path,
+        ..._clipArgs(clip),
+        '-i',
+        voice.path,
+        if (mix) ...[
+          '-filter_complex',
+          underneathFilter,
+          '-map',
+          '[out]',
+          '-c:a',
+          'aac',
+          '-b:a',
+          '128k',
+        ] else ...[
+          '-map',
+          '1:a:0',
+          '-c:a',
+          'copy',
+        ],
+        if (picture) ...['-map', '0:v:0', '-c:v', 'copy'],
+        '-sn',
+        '-dn',
+        output.path,
       ],
-      if (picture) ...['-map', '0:v:0', '-c:v', 'copy'],
-      '-sn',
-      '-dn',
-      output.path,
-    ],
-    'adding the voice-over',
-    onTime: onTime,
-  );
+      'adding the voice-over',
+      onTime: onTime,
+    );
+  }
 
   /// Runs ffmpeg with [arguments] and returns its log.
   Future<String> _run(
@@ -730,6 +759,8 @@ class FfmpegMediaTools implements MediaTools {
     File output, {
     required Clip clip,
     required bool picture,
+    File? sound,
+    Clip? soundClip,
     void Function()? onRetry,
     void Function(double done)? onProgress,
   }) async {
@@ -764,10 +795,11 @@ class FfmpegMediaTools implements MediaTools {
           ..._clipArgs(clip),
           '-i',
           input.path,
+          if (sound != null) ...[..._clipArgs(soundClip), '-i', sound.path],
           '-map',
           '0:v:0',
           '-map',
-          '0:a:0?',
+          sound == null ? '0:a:0?' : '1:a:0',
           ...codec,
           '-c:a',
           'aac',
@@ -961,6 +993,8 @@ class FfmpegMediaTools implements MediaTools {
     required Stream<Uint8List> Function() frames,
     required bool hasSound,
     Clip? clip,
+    File? sound,
+    Clip? soundClip,
     Stream<Uint8List> Function()? endCard,
     int endFps = 30,
     double endSeconds = 0,
@@ -977,8 +1011,9 @@ class FfmpegMediaTools implements MediaTools {
     final cardInput = endCard != null ? next++ : null;
     final cornerInput = corner != null ? next++ : null;
     final jingleInput = endCard != null && jingle != null ? next++ : null;
-    final sound = cardInput == null
-        ? (hasSound ? '0:a:0' : null)
+    final soundInput = sound == null ? 0 : next++;
+    final soundMap = cardInput == null
+        ? (hasSound ? '$soundInput:a:0' : null)
         : (hasSound || jingleInput != null ? '[sound]' : null);
     List<String> raw(String pipe, int w, int h, int rate) => [
       '-f',
@@ -1015,6 +1050,7 @@ class FfmpegMediaTools implements MediaTools {
             '-i',
             pipes[jingleInput - 1],
           ],
+          if (sound != null) ...[..._clipArgs(soundClip), '-i', sound.path],
           '-filter_complex',
           videoSubtitlesFilter(
             width: width,
@@ -1029,10 +1065,11 @@ class FfmpegMediaTools implements MediaTools {
             jingleInput: jingleInput,
             leadSeconds: leadSeconds,
             hasSound: hasSound,
+            soundInput: soundInput,
           ),
           '-map',
           '[out]',
-          if (sound != null) ...['-map', sound],
+          if (soundMap != null) ...['-map', soundMap],
           ...codec,
           '-c:a',
           'aac',

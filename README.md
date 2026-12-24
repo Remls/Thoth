@@ -27,6 +27,7 @@ Download the APK from the [latest release](https://github.com/Remls/Thoth/releas
 - Translations and summaries in any language\*, and summaries of whole folders
   - Several languages per recording
   - Add new languages in Settings > Languages and fonts
+- Voice-overs that read a translation aloud in time with the recording, with a voice for each speaker
 - Automatic splitting and combination of transcripts for long recordings
   - See [demo video](https://youtu.be/nphvimXPy2I) of 45+ minute documentary handled with no additional tweaking
 - Built with support for right-to-left languages

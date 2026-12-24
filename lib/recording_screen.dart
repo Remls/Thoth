@@ -1828,8 +1828,8 @@ class _UnknownLanguageBar extends StatelessWidget {
   }
 }
 
-/// A bar under the action strip with an offer about the open recording or
-/// work being done on it, its [actions], and a close button when [onClose] is set.
+/// A bar under the action strip with an offer about the open recording or work
+/// being done on it, its [actions], and a close button when [onClose] is set.
 class _OfferBar extends StatelessWidget {
   const _OfferBar({
     required this.icon,

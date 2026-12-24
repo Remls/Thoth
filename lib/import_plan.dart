@@ -105,8 +105,9 @@ class ImportPlan {
       transcribe ? [lang, ...translations] : const [];
 
   /// The steps to run, in order. A translation needs the transcript, a
-  /// voice-over needs the translation in its language, and a summary needs the transcript or the translation in its language, so
-  /// steps without what they need are left out.
+  /// voice-over needs the translation in its language, and a summary needs the
+  /// transcript or the translation in its language, so steps without what they
+  /// need are left out.
   List<PlanStep> get steps {
     if (!transcribe) return const [];
     return [

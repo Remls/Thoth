@@ -295,6 +295,35 @@ void main() {
     ]);
   });
 
+  test('listVoiceModels keeps the models that speak', () async {
+    final gemini = _client(
+      (req) async => _jsonResponse({
+        'models': [
+          {
+            'name': 'models/gemini-3.8-flash',
+            'supportedGenerationMethods': ['generateContent'],
+          },
+          {'name': 'models/other-tts'},
+          {'name': 'models/gemini-3.8-flash-lite-tts'},
+          {
+            'name': 'models/gemini-3.8-flash-tts',
+            'displayName': 'Gemini 3.8 Flash TTS',
+            'supportedGenerationMethods': ['generateContent'],
+          },
+        ],
+      }),
+    );
+    expect(await gemini.listVoiceModels(), [
+      (id: 'gemini-3.8-flash-tts', name: 'Gemini 3.8 Flash TTS', main: true),
+      (
+        id: 'gemini-3.8-flash-lite-tts',
+        name: 'gemini-3.8-flash-lite-tts',
+        main: true,
+      ),
+      (id: 'other-tts', name: 'other-tts', main: false),
+    ]);
+  });
+
   test('main Gemini models come first, newest and largest first', () {
     ModelInfo m(String id) => (id: id, name: id, main: isMainGeminiModel(id));
     final ids = [

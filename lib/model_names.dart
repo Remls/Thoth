@@ -21,6 +21,10 @@ String modelDisplayName(String id) {
       words.last = '${words.last}-Lite';
       continue;
     }
+    if (part == 'tts') {
+      words.add('TTS');
+      continue;
+    }
     words.add(
       RegExp(r'^[a-z]').hasMatch(part)
           ? '${part[0].toUpperCase()}${part.substring(1)}'

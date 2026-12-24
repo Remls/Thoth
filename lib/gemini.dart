@@ -290,20 +290,29 @@ class GeminiClient {
 
   /// The models that generate content, with ids without the "models/"
   /// prefix, the main ones first by [compareGeminiModels].
-  Future<List<ModelInfo>> listModels() async {
+  Future<List<ModelInfo>> listModels() async => [
+    for (final m in await _models())
+      if ((m['supportedGenerationMethods'] as List? ?? const []).contains(
+        'generateContent',
+      ))
+        _info(m),
+  ]..sort(compareGeminiModels);
+
+  /// The models that turn text into speech, listed as [listModels] does.
+  Future<List<ModelInfo>> listVoiceModels() async => [
+    for (final m in await _models())
+      if (_info(m) case final info when info.id.contains('tts'))
+        (id: info.id, name: info.name, main: _geminiLine.hasMatch(info.id)),
+  ]..sort(compareGeminiModels);
+
+  Future<List<Map<String, dynamic>>> _models() async {
     final res = await client.get(
       Uri.parse('$baseUrl/v1beta/models?pageSize=1000'),
       headers: _auth,
     );
     _check(res);
     final models = _json(res)['models'] as List? ?? const [];
-    return [
-      for (final m in models.cast<Map<String, dynamic>>())
-        if ((m['supportedGenerationMethods'] as List? ?? const []).contains(
-          'generateContent',
-        ))
-          _info(m),
-    ]..sort(compareGeminiModels);
+    return models.cast<Map<String, dynamic>>();
   }
 
   ModelInfo _info(Map<String, dynamic> m) {

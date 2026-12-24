@@ -5,6 +5,7 @@ void main() {
   test('model ids read as names', () {
     expect(modelDisplayName('gemini-3.8-flash'), 'Gemini 3.8 Flash');
     expect(modelDisplayName('gemini-3.8-flash-lite'), 'Gemini 3.8 Flash-Lite');
+    expect(modelDisplayName('gemini-3.8-flash-tts'), 'Gemini 3.8 Flash TTS');
     expect(
       modelDisplayName('gemini-3.8-pro-preview'),
       'Gemini 3.8 Pro Preview',

@@ -36,6 +36,7 @@ class KeystoreSecretStore implements SecretStore {
 enum TextProvider { gemini, anthropic, openai }
 
 const defaultGeminiModel = 'gemini-3.8-flash';
+const defaultVoiceModel = 'gemini-3.8-flash-lite-tts';
 
 const _geminiKeyName = 'geminiApiKey';
 const _anthropicKeyName = 'anthropicApiKey';
@@ -44,6 +45,8 @@ const _geminiModelPref = 'geminiModel';
 const _anthropicModelPref = 'anthropicModel';
 const _openaiModelPref = 'openaiModel';
 const _geminiModelNamePref = 'geminiModelName';
+const _voiceModelPref = 'voiceModel';
+const _voiceModelNamePref = 'voiceModelName';
 const _anthropicModelNamePref = 'anthropicModelName';
 const _openaiModelNamePref = 'openaiModelName';
 const _textProviderPref = 'textProvider';
@@ -113,6 +116,20 @@ class Settings extends ChangeNotifier {
   String get geminiModelName {
     final name = _prefs.getString(_geminiModelNamePref) ?? '';
     return name.isEmpty ? modelDisplayName(geminiModel) : name;
+  }
+
+  /// The Gemini model that speaks voice-overs. Falls back to
+  /// [defaultVoiceModel] when none has been chosen.
+  String get voiceModel {
+    final chosen = _prefs.getString(_voiceModelPref) ?? '';
+    return chosen.isEmpty ? defaultVoiceModel : chosen;
+  }
+
+  /// The name the chosen voice-over model shows people, or one made from its
+  /// id when it was typed in.
+  String get voiceModelName {
+    final name = _prefs.getString(_voiceModelNamePref) ?? '';
+    return name.isEmpty ? modelDisplayName(voiceModel) : name;
   }
 
   /// The name the chosen Claude model shows people, or one made from its id
@@ -192,6 +209,12 @@ class Settings extends ChangeNotifier {
   Future<void> setGeminiModel(String value, {String name = ''}) async {
     await _prefs.setString(_geminiModelNamePref, name);
     await _setPref(_geminiModelPref, value.trim());
+  }
+
+  /// Chooses the voice-over model [value], shown as [name] when it has one.
+  Future<void> setVoiceModel(String value, {String name = ''}) async {
+    await _prefs.setString(_voiceModelNamePref, name);
+    await _setPref(_voiceModelPref, value.trim());
   }
 
   /// Chooses the Claude model [value], shown as [name] when it has one.

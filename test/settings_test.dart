@@ -31,6 +31,8 @@ void main() {
     final settings = await Settings.load(prefs, secrets);
     expect(settings.geminiKey, '');
     expect(settings.geminiModel, 'gemini-3.8-flash');
+    expect(settings.voiceModel, 'gemini-3.8-flash-lite-tts');
+    expect(settings.voiceModelName, 'Gemini 3.8 Flash-Lite TTS');
     expect(settings.textProvider, TextProvider.gemini);
     expect(settings.themeMode, ThemeMode.system);
     expect(settings.wallpaperColors, isTrue);
@@ -38,6 +40,7 @@ void main() {
 
     await settings.setGeminiKey('  secret ');
     await settings.setGeminiModel(' model-x ');
+    await settings.setVoiceModel(' voice-x ', name: 'Voice X');
     await settings.setTextProvider(TextProvider.anthropic);
     expect(settings.textProvider, TextProvider.gemini);
     await settings.setAnthropicKey('claude-key');
@@ -50,6 +53,8 @@ void main() {
     final reloaded = await Settings.load(prefs, secrets);
     expect(reloaded.geminiKey, 'secret');
     expect(reloaded.geminiModel, 'model-x');
+    expect(reloaded.voiceModel, 'voice-x');
+    expect(reloaded.voiceModelName, 'Voice X');
     expect(reloaded.textProvider, TextProvider.anthropic);
     expect(reloaded.anthropicModelName, 'Claude Model');
     expect(reloaded.themeMode, ThemeMode.dark);

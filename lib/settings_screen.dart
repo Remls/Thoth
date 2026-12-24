@@ -217,6 +217,14 @@ class SettingsScreen extends StatelessWidget {
                   value: _settings.textProvider,
                   onChanged: _settings.setTextProvider,
                 ),
+                _Choice<TextProvider>(
+                  icon: Symbols.text_to_speech,
+                  title: 'Voice over with',
+                  options: const [(TextProvider.gemini, 'Gemini')],
+                  icons: _providerLogos,
+                  value: TextProvider.gemini,
+                  note: 'Voice-overs only supported through Gemini.',
+                ),
               ]),
               const SettingsHeading('Video downloader'),
               SettingsGroup([
@@ -333,6 +341,7 @@ class _ProviderScreenState extends State<_ProviderScreen> {
     },
   );
   bool _loading = false;
+  bool _loadingVoice = false;
 
   String get _modelId => switch (_provider) {
     TextProvider.gemini => _settings.geminiModel,
@@ -381,58 +390,82 @@ class _ProviderScreenState extends State<_ProviderScreen> {
     super.dispose();
   }
 
-  /// Lets the user choose from the models the provider lists for the key,
-  /// or type a model id.
-  Future<void> _pickModel() async {
+  Future<void> _pickModel() => _pick(
+    title: '${_names.$1} model',
+    current: _modelId,
+    example: 'gemini-3.8-flash',
+    list: (key, client) => switch (_provider) {
+      TextProvider.gemini => GeminiClient(
+        apiKey: key,
+        client: client,
+      ).listModels(),
+      TextProvider.anthropic => AnthropicClient(
+        apiKey: key,
+        client: client,
+      ).listModels(),
+      TextProvider.openai => OpenAIClient(
+        apiKey: key,
+        client: client,
+      ).listModels(),
+    },
+    save: _saveModel,
+    setLoading: (loading) => _loading = loading,
+  );
+
+  Future<void> _pickVoiceModel() => _pick(
+    title: 'Voice-over model',
+    current: _settings.voiceModel,
+    example: defaultVoiceModel,
+    list: (key, client) =>
+        GeminiClient(apiKey: key, client: client).listVoiceModels(),
+    save: _settings.setVoiceModel,
+    setLoading: (loading) => _loadingVoice = loading,
+  );
+
+  /// Lets the user choose from the models [list] gets for the key, or type
+  /// a model id like [example], then saves the choice with [save].
+  Future<void> _pick({
+    required String title,
+    required String current,
+    required String example,
+    required Future<List<ModelInfo>> Function(String key, http.Client client)
+    list,
+    required Future<void> Function(String model, {String name}) save,
+    required ValueChanged<bool> setLoading,
+  }) async {
     final key = _key.text.trim();
     var models = const <ModelInfo>[];
     if (key.isEmpty) {
       showNotice('Enter the $_keyName API key to list models');
     } else {
-      setState(() => _loading = true);
+      setState(() => setLoading(true));
       final client = http.Client();
       try {
-        models = await switch (_provider) {
-          TextProvider.gemini => GeminiClient(
-            apiKey: key,
-            client: client,
-          ).listModels(),
-          TextProvider.anthropic => AnthropicClient(
-            apiKey: key,
-            client: client,
-          ).listModels(),
-          TextProvider.openai => OpenAIClient(
-            apiKey: key,
-            client: client,
-          ).listModels(),
-        };
+        models = await list(key, client);
       } catch (e) {
         showFailure('Could not load models', detail: '$e');
       } finally {
         client.close();
-        if (mounted) setState(() => _loading = false);
+        if (mounted) setState(() => setLoading(false));
       }
     }
     if (!mounted) return;
     final picked = await showSheet<ModelInfo>(
       context,
-      builder: (context) => _ModelSheet(
-        title: '${_names.$1} model',
-        models: models,
-        current: _modelId,
-      ),
+      builder: (context) =>
+          _ModelSheet(title: title, models: models, current: current),
     );
     if (picked == null || !mounted) return;
     if (picked.id.isNotEmpty) {
-      await _saveModel(picked.id, name: picked.name);
+      await save(picked.id, name: picked.name);
       return;
     }
-    final typed = await _askModelId();
-    if (typed != null && typed.trim().isNotEmpty) await _saveModel(typed);
+    final typed = await _askModelId(current, example);
+    if (typed != null && typed.trim().isNotEmpty) await save(typed);
   }
 
-  Future<String?> _askModelId() {
-    final controller = TextEditingController(text: _modelId);
+  Future<String?> _askModelId(String current, String example) {
+    final controller = TextEditingController(text: current);
     return showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -441,7 +474,7 @@ class _ProviderScreenState extends State<_ProviderScreen> {
           controller: controller,
           autofocus: true,
           autocorrect: false,
-          decoration: const InputDecoration(hintText: 'e.g. gemini-3.8-flash'),
+          decoration: InputDecoration(hintText: 'e.g. $example'),
           onSubmitted: (value) => Navigator.pop(context, value),
         ),
         actions: [
@@ -470,6 +503,28 @@ class _ProviderScreenState extends State<_ProviderScreen> {
     }
     if (!opened) showNotice('Could not open $url');
   }
+
+  /// The row for a model, with a spinner while its list is [loading].
+  Widget _modelRow({
+    required IconData icon,
+    required String title,
+    required String id,
+    required String name,
+    required bool loading,
+    required VoidCallback onTap,
+  }) => _Row(
+    icon: icon,
+    title: title,
+    value: id.isEmpty ? 'None chosen' : name,
+    detail: name == id ? null : id,
+    trailing: loading
+        ? const SizedBox.square(
+            dimension: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : null,
+    onTap: loading ? () {} : onTap,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -502,19 +557,23 @@ class _ProviderScreenState extends State<_ProviderScreen> {
           ListenableBuilder(
             listenable: _settings,
             builder: (context, _) => SettingsGroup([
-              _Row(
+              _modelRow(
                 icon: Symbols.tune,
                 title: 'Model',
-                value: _modelId.isEmpty ? 'None chosen' : _modelName,
-                detail: _modelName == _modelId ? null : _modelId,
-                trailing: _loading
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : null,
-                onTap: _loading ? () {} : _pickModel,
+                id: _modelId,
+                name: _modelName,
+                loading: _loading,
+                onTap: _pickModel,
               ),
+              if (_provider == TextProvider.gemini)
+                _modelRow(
+                  icon: Symbols.text_to_speech,
+                  title: 'Voice-over model',
+                  id: _settings.voiceModel,
+                  name: _settings.voiceModelName,
+                  loading: _loadingVoice,
+                  onTap: _pickVoiceModel,
+                ),
             ]),
           ),
           const SizedBox(height: 24),

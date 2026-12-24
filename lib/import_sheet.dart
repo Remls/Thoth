@@ -89,7 +89,8 @@ class _ImportSheetState extends State<_ImportSheet> {
   /// The settings chosen, called what the preset they came from is called.
   late final _choices = ValueNotifier(_presets.starred);
 
-  late String? _folderName = _choices.value.folder;
+  /// The folder the name was last suggested for.
+  String? _folderName;
 
   VideoQuality get _quality =>
       _choices.value.quality ?? _session.settings.downloadQuality;
@@ -125,6 +126,7 @@ class _ImportSheetState extends State<_ImportSheet> {
   @override
   void initState() {
     super.initState();
+    _folderName = _choices.value.folder;
     _choices.addListener(_onChosen);
   }
 

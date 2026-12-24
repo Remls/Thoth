@@ -215,6 +215,36 @@ void main() {
       expect((choice!.link! as VideoLink).quality, chosen);
     });
 
+    testWidgets('choosing a folder suggests a name that is free in it', (
+      tester,
+    ) async {
+      File(p.join(root.path, 'set', 'Clip.mp4')).writeAsStringSync('x');
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showImportSheet(
+                context,
+                session,
+                title: 'Import link',
+                askLink: true,
+                linkText: 'https://example.com/v',
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      for (final text in ['open', 'No folder', 'set', 'Choose']) {
+        await tester.tap(find.text(text));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Clip (2)'), findsOneWidget);
+    });
+
     group('with keys', () {
       setUp(() => settings.setGeminiKey('key'));
 

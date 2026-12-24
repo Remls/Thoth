@@ -490,9 +490,9 @@ class OptionRow extends StatelessWidget {
   );
 }
 
-/// A step's row. The switch turns the step on and off.
-/// Tapping the row turns it on, or edits it when it is on. A row with a
-/// [lockedReason] is greyed out and says why.
+/// A step's row. The switch turns the step on and off. Tapping the row turns
+/// it on, or edits it when it is on. A row with a [lockedReason] is greyed
+/// out and says why.
 class _StepRow extends StatelessWidget {
   const _StepRow({
     required this.icon,

@@ -26,7 +26,7 @@ Download the APK from the [latest release](https://github.com/Remls/Thoth/releas
   - Optional custom context sent to transcriber model for more accurate transcription
 - Translations and summaries in any language\*, and summaries of whole folders
   - Several languages per recording
-  - Add new languages in Settings > Languages
+  - Add new languages in Settings > Languages and fonts
 - Automatic splitting and combination of transcripts for long recordings
   - See [demo video](https://youtu.be/nphvimXPy2I) of 45+ minute documentary handled with no additional tweaking
 - Built with support for right-to-left languages

@@ -127,7 +127,7 @@ class LanguagesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Languages')),
+      appBar: AppBar(title: const Text('Languages and fonts')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showLanguageEditor(context, languages, lookup),
         icon: const Icon(Symbols.add),
@@ -185,6 +185,7 @@ class LanguagesScreen extends StatelessWidget {
                       else
                         IconButton(
                           tooltip: 'Remove',
+                          color: Theme.of(context).colorScheme.error,
                           icon: const Icon(Symbols.delete),
                           onPressed: () => _remove(context, language),
                         ),

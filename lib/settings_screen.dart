@@ -80,11 +80,11 @@ class SettingsScreen extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
-              const SettingsHeading('Languages'),
+              const SettingsHeading('Defaults and presets'),
               SettingsGroup([
                 _Row(
                   icon: Symbols.subject,
-                  title: 'Default for transcription',
+                  title: 'Transcription language',
                   value: languages.resolve(session.transcribeLang).name,
                   onTap: () => _pickLanguage(
                     context,
@@ -94,7 +94,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 _Row(
                   icon: Symbols.translate,
-                  title: 'Default for translations and summaries',
+                  title: 'Translation and summary language',
                   value: languages.resolve(translateLang).name,
                   onTap: () => _pickLanguage(
                     context,
@@ -103,8 +103,31 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 _Row(
+                  icon: Symbols.high_quality,
+                  title: 'Video download quality',
+                  value: qualityLabel(_settings.downloadQuality, null, null),
+                  onTap: () => pickQuality(
+                    context,
+                    quality: _settings.downloadQuality,
+                    onChanged: (quality) =>
+                        _settings.setDownloadQuality(quality ?? defaultQuality),
+                    info: ValueNotifier(null),
+                  ),
+                ),
+                _Row(
+                  icon: Symbols.bookmarks,
+                  title: 'Import presets',
+                  value: '$presets ${presets == 1 ? 'preset' : 'presets'}',
+                  page: true,
+                  onTap: () =>
+                      _push(context, ImportPresetsScreen(session: session)),
+                ),
+              ]),
+              const SettingsHeading('Languages'),
+              SettingsGroup([
+                _Row(
                   icon: Symbols.language,
-                  title: 'Language list',
+                  title: 'Languages and fonts',
                   value: '$count ${count == 1 ? 'language' : 'languages'}',
                   page: true,
                   onTap: () => _push(
@@ -195,31 +218,8 @@ class SettingsScreen extends StatelessWidget {
                   onChanged: _settings.setTextProvider,
                 ),
               ]),
-              const SettingsHeading('Import'),
-              SettingsGroup([
-                _Row(
-                  icon: Symbols.bookmarks,
-                  title: 'Import presets',
-                  value: '$presets ${presets == 1 ? 'preset' : 'presets'}',
-                  page: true,
-                  onTap: () =>
-                      _push(context, ImportPresetsScreen(session: session)),
-                ),
-              ]),
               const SettingsHeading('Video downloader'),
               SettingsGroup([
-                _Row(
-                  icon: Symbols.high_quality,
-                  title: 'Default quality',
-                  value: qualityLabel(_settings.downloadQuality, null, null),
-                  onTap: () => pickQuality(
-                    context,
-                    quality: _settings.downloadQuality,
-                    onChanged: (quality) =>
-                        _settings.setDownloadQuality(quality ?? defaultQuality),
-                    info: ValueNotifier(null),
-                  ),
-                ),
                 _Row(
                   icon: Symbols.cookie,
                   title: 'Cookies',

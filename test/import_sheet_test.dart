@@ -284,6 +284,24 @@ void main() {
         expect(tester.widget<Switch>(toggle('Translate')).value, isFalse);
       });
 
+      testWidgets('a voice-over needs Translate on', (tester) async {
+        await open(tester)();
+        Switch voice() => tester.widget<Switch>(toggle('Voice-over'));
+        expect(voice().onChanged, isNull);
+        expect(find.text('Turn on Translate first'), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Translate'));
+        await tester.tap(find.text('Translate'));
+        await tester.pumpAndSettle();
+        expect(voice().value, isFalse);
+        await tester.ensureVisible(find.text('Voice-over'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Voice-over'));
+        await tester.pumpAndSettle();
+        expect(voice().value, isTrue);
+        expect(find.text('Import and run 3 steps'), findsOneWidget);
+      });
+
       testWidgets('the import button stays in view on a small screen', (
         tester,
       ) async {

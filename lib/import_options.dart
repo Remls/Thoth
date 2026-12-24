@@ -100,6 +100,16 @@ class _ImportOptionsState extends State<ImportOptions> {
     _set(turnedOn.copyWith(translateInto: picked));
   }
 
+  void _setVoiceOver(bool on) {
+    if (!on) return _set(_plan.copyWith(voiceOver: false));
+    final turnedOn = _plan.copyWith(voiceOver: true);
+    _set(
+      _session.settledPlan(turnedOn).voiceOvers.isNotEmpty
+          ? turnedOn
+          : turnedOn.copyWith(voiceOverIn: [settingsLang]),
+    );
+  }
+
   void _setSummarize(bool on) {
     if (!on) return _set(_plan.copyWith(summarize: false));
     final turnedOn = _plan.copyWith(summarize: true);
@@ -114,6 +124,12 @@ class _ImportOptionsState extends State<ImportOptions> {
   String get _followedTranslation => _session
       .settledPlan(_plan.copyWith(translateInto: [settingsLang]))
       .translateInto
+      .single;
+
+  /// The language [settingsLang] stands for in a voice-over.
+  String get _followedVoiceOver => _session
+      .settledPlan(_plan.copyWith(voiceOverIn: [settingsLang]))
+      .voiceOverIn
       .single;
 
   /// The language [settingsLang] stands for in a summary.
@@ -131,6 +147,12 @@ class _ImportOptionsState extends State<ImportOptions> {
   String get _translationNames => _names(
     _settled.translations,
     _plan.translateInto.contains(settingsLang) ? _followedTranslation : null,
+  );
+
+  /// The names of the languages of the voice-overs.
+  String get _voiceOverNames => _names(
+    _settled.voiceOvers,
+    _plan.voiceOverIn.contains(settingsLang) ? _followedVoiceOver : null,
   );
 
   /// The names of the languages to summarize in.
@@ -202,6 +224,16 @@ class _ImportOptionsState extends State<ImportOptions> {
     );
     if (picked == null || !mounted) return;
     _set(_plan.copyWith(translateInto: picked));
+  }
+
+  Future<void> _pickVoiceOvers() async {
+    final picked = await _pickLanguages(
+      _settled.translations,
+      _plan.voiceOverIn,
+      followed: _followedVoiceOver,
+    );
+    if (picked == null || !mounted) return;
+    _set(_plan.copyWith(voiceOverIn: picked));
   }
 
   Future<void> _pickSummaries() async {
@@ -347,6 +379,18 @@ class _ImportOptionsState extends State<ImportOptions> {
     ],
   );
 
+  Future<void> _editVoiceOver() => _editStep(
+    'Voice-over',
+    (after) => [
+      SheetOption(
+        leading: const Icon(Symbols.language),
+        title: 'Language',
+        subtitle: _voiceOverNames,
+        onTap: after(_pickVoiceOvers),
+      ),
+    ],
+  );
+
   Future<void> _editSummarize() => _editStep(
     'Summarize',
     (after) => [
@@ -398,6 +442,7 @@ class _ImportOptionsState extends State<ImportOptions> {
     final quality = _choices.quality ?? _session.settings.downloadQuality;
     final settled = _settled;
     final translateLock = lockedReason(settled, .translate, text: _text);
+    final voiceOverLock = lockedReason(settled, .voiceOver, text: _text);
     final summarizeLock = lockedReason(settled, .summarize, text: _text);
     return Column(
       mainAxisSize: .min,
@@ -444,6 +489,15 @@ class _ImportOptionsState extends State<ImportOptions> {
             lockedReason: translateLock,
             onChanged: _setTranslate,
             onEdit: _editTranslate,
+          ),
+          _StepRow(
+            icon: Symbols.text_to_speech,
+            title: 'Voice-over',
+            on: _plan.voiceOver,
+            languages: _voiceOverNames,
+            lockedReason: voiceOverLock,
+            onChanged: _setVoiceOver,
+            onEdit: _editVoiceOver,
           ),
           _StepRow(
             icon: Symbols.summarize,
@@ -499,7 +553,7 @@ class _StepRow extends StatelessWidget {
     required this.title,
     required this.on,
     required this.languages,
-    required this.note,
+    this.note = '',
     required this.lockedReason,
     required this.onChanged,
     required this.onEdit,

@@ -87,6 +87,7 @@ const builtInPreset = ImportPreset(
     transcribe: true,
     lang: settingsLang,
     translateInto: [settingsLang],
+    voiceOverIn: [settingsLang],
     summarizeIn: [settingsLang],
   ),
 );
@@ -97,6 +98,7 @@ String planSummary(ImportPlan plan) {
   return [
     'Transcribe',
     if (plan.translate) 'translate',
+    if (plan.translate && plan.voiceOver) 'voice-over',
     if (plan.summarize) 'summarize',
   ].join(', ');
 }

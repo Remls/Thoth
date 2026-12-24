@@ -6,11 +6,11 @@ import 'languages.dart';
 const settingsLang = 'default';
 
 /// What a step of an import does.
-enum StepKind { download, transcribe, translate, summarize }
+enum StepKind { download, transcribe, translate, voiceOver, summarize }
 
 /// One step of an import: the download of a link, or a piece of model work
-/// on the recording, a transcription in [lang] or a translation into or a
-/// summary in it.
+/// on the recording, a transcription in [lang], or a translation into, a
+/// voice-over or a summary in it.
 class PlanStep {
   const PlanStep(this.kind, this.lang);
 
@@ -38,6 +38,8 @@ class ImportPlan {
     this.translate = false,
     this.translateInto = const [],
     this.translateInstructions = '',
+    this.voiceOver = false,
+    this.voiceOverIn = const [],
     this.summarize = false,
     this.summarizeIn = const [],
     this.summaryInstructions = '',
@@ -61,6 +63,13 @@ class ImportPlan {
 
   /// The user's notes for these translations.
   final String translateInstructions;
+
+  /// Whether to read translations aloud.
+  final bool voiceOver;
+
+  /// The languages chosen for voice-overs. Those not in [translations] are
+  /// left out.
+  final List<String> voiceOverIn;
 
   /// Whether to summarize the recording.
   final bool summarize;
@@ -95,14 +104,16 @@ class ImportPlan {
   List<String> get summaryChoices =>
       transcribe ? [lang, ...translations] : const [];
 
-  /// The steps to run, in order. A translation needs the transcript, and a
-  /// summary needs the transcript or the translation in its language, so
+  /// The steps to run, in order. A translation needs the transcript, a
+  /// voice-over needs the translation in its language, and a summary needs the transcript or the translation in its language, so
   /// steps without what they need are left out.
   List<PlanStep> get steps {
     if (!transcribe) return const [];
     return [
       PlanStep(.transcribe, lang),
       for (final code in translations) PlanStep(.translate, code),
+      if (voiceOver)
+        for (final code in voiceOvers) PlanStep(.voiceOver, code),
       if (summarize)
         for (final code in summaries) PlanStep(.summarize, code),
     ];
@@ -110,7 +121,8 @@ class ImportPlan {
 
   /// This plan with languages to run it in. Each [settingsLang] becomes the
   /// default: [transcribeLang] for the recording, [translateLangFor] it for
-  /// the translation, and [translateLang] for the summary, or the
+  /// the translation and the voice-over, or the last language translated
+  /// into when that one is not, and [translateLang] for the summary, or the
   /// recording's own language when there is no text in that one. Languages
   /// that are not [listed] are left out.
   ImportPlan settled({
@@ -128,7 +140,15 @@ class ImportPlan {
       lang: spoken,
       translateInto: known(translateInto, translateLangFor(spoken)),
     );
+    final followed = translateLangFor(spoken);
+    final translations = plan.translations;
     return plan.copyWith(
+      voiceOverIn: known(
+        voiceOverIn,
+        translations.isEmpty || translations.contains(followed)
+            ? followed
+            : translations.last,
+      ),
       summarizeIn: known(
         summarizeIn,
         plan.summaryChoices.contains(translateLang) ? translateLang : spoken,
@@ -140,6 +160,12 @@ class ImportPlan {
   List<String> get summaries => [
     for (final code in summaryChoices)
       if (summarizeIn.contains(code)) code,
+  ];
+
+  /// The languages chosen for voice-overs that are translated into.
+  List<String> get voiceOvers => [
+    for (final code in translations)
+      if (voiceOverIn.contains(code)) code,
   ];
 
   /// The plan read from [json], or null when it is not a plan. Language
@@ -160,6 +186,8 @@ class ImportPlan {
       translate: json['translate'] == true,
       translateInto: codes(json['translateInto']),
       translateInstructions: text(json['translateInstructions']),
+      voiceOver: json['voiceOver'] == true,
+      voiceOverIn: codes(json['voiceOverIn']),
       summarize: json['summarize'] == true,
       summarizeIn: codes(json['summarizeIn']),
       summaryInstructions: text(json['summaryInstructions']),
@@ -173,6 +201,8 @@ class ImportPlan {
     'translate': translate,
     'translateInto': translateInto,
     'translateInstructions': translateInstructions,
+    'voiceOver': voiceOver,
+    'voiceOverIn': voiceOverIn,
     'summarize': summarize,
     'summarizeIn': summarizeIn,
     'summaryInstructions': summaryInstructions,
@@ -192,6 +222,8 @@ class ImportPlan {
     bool? translate,
     List<String>? translateInto,
     String? translateInstructions,
+    bool? voiceOver,
+    List<String>? voiceOverIn,
     bool? summarize,
     List<String>? summarizeIn,
     String? summaryInstructions,
@@ -202,6 +234,8 @@ class ImportPlan {
     translate: translate ?? this.translate,
     translateInto: translateInto ?? this.translateInto,
     translateInstructions: translateInstructions ?? this.translateInstructions,
+    voiceOver: voiceOver ?? this.voiceOver,
+    voiceOverIn: voiceOverIn ?? this.voiceOverIn,
     summarize: summarize ?? this.summarize,
     summarizeIn: summarizeIn ?? this.summarizeIn,
     summaryInstructions: summaryInstructions ?? this.summaryInstructions,
@@ -219,16 +253,21 @@ String? lockedReason(
 }) => switch (kind) {
   .download => null,
   .transcribe => transcription,
+  .voiceOver when plan.transcribe && plan.translations.isEmpty =>
+    text ?? 'Turn on Translate first',
   .translate ||
+  .voiceOver ||
   .summarize => plan.transcribe ? text : 'Turn on Transcribe first',
 };
 
-/// Whether [step] cannot run once [failed] has not: a translation or a
-/// summary after a failed transcription, or a summary in the language of a
+/// Whether [step] cannot run once [failed] has not: any other step after a
+/// failed transcription, or a voice-over or summary in the language of a
 /// failed translation. Other translations still run, from the transcript.
 bool dependsOn(PlanStep step, PlanStep failed) => switch (failed.kind) {
   .download => true,
   .transcribe => step.kind != .transcribe,
-  .translate => step.kind == .summarize && step.lang == failed.lang,
-  .summarize => false,
+  .translate =>
+    (step.kind == .voiceOver || step.kind == .summarize) &&
+        step.lang == failed.lang,
+  .voiceOver || .summarize => false,
 };

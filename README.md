@@ -38,7 +38,7 @@ Download the APK from the [latest release](https://github.com/Remls/Thoth/releas
 - Line editing, speaker renaming, trimming, splitting and combining recordings
 - Speaker names suggested from the transcript
 - Search within a recording or across your library
-- Import files, a video link or a Craig link, then transcribe, translate and summarize in one step
+- Import files, a video link or a [Craig](https://craig.chat) link, then transcribe, translate, add voice-overs and summarize in one step
 - Sharing, and backup to one zip
 - Shareable videos with the subtitles burned in
 - Gemini, Claude or ChatGPT, with your own API keys

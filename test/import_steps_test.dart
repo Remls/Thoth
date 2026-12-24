@@ -395,6 +395,14 @@ void main() {
       stepLabel(step, StepStatus.done, 'English'),
       'Translated into English',
     );
+    expect(
+      stepLabel(
+        const PlanStep(StepKind.voiceOver, 'ja'),
+        StepStatus.running,
+        'Japanese',
+      ),
+      'Making a voice-over in Japanese',
+    );
     expect(stepLabel(downloadStep, StepStatus.running, ''), 'Downloading');
     expect(
       stepLabel(

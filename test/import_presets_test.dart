@@ -17,6 +17,8 @@ void main() {
     translate: true,
     translateInto: ['ko', settingsLang],
     translateInstructions: 'Keep names',
+    voiceOver: true,
+    voiceOverIn: ['ko'],
     summarize: true,
     summarizeIn: ['en'],
     summaryInstructions: 'Short',
@@ -53,6 +55,16 @@ void main() {
       final json = {...full.toJson(), 'folder': folder};
       expect(ImportPreset.fromJson(json)!.folder, isNull, reason: '$folder');
     }
+  });
+
+  test('a preset from before voice-overs has them off', () {
+    final json = jsonDecode(jsonEncode(full.toJson())) as Map<String, Object?>;
+    (json['plan']! as Map).removeWhere((key, _) => '$key'.startsWith('voice'));
+    final read = ImportPreset.fromJson(json)!.plan;
+    expect(read, plan.copyWith(voiceOver: false, voiceOverIn: []));
+    expect(planSummary(read), 'Transcribe, translate, summarize');
+    expect(planSummary(plan), 'Transcribe, translate, voice-over, summarize');
+    expect(builtInPreset.plan.voiceOver, isFalse);
   });
 
   test('presets are listed by name, and one name is kept once', () async {

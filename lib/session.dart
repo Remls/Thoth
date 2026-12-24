@@ -1037,6 +1037,7 @@ class Session extends ChangeNotifier {
         step.lang,
         instructions: run.plan.translateInstructions,
       ),
+      StepKind.voiceOver => startVoiceOver(r, step.lang),
       StepKind.summarize => startSummary(
         r,
         step.lang,
@@ -1048,6 +1049,11 @@ class Session extends ChangeNotifier {
       StepKind.transcribe => jobFor(JobKind.transcribe, r.relPath),
       StepKind.translate => jobFor(
         JobKind.translate,
+        r.relPath,
+        lang: step.lang,
+      ),
+      StepKind.voiceOver => jobFor(
+        JobKind.voiceOver,
         r.relPath,
         lang: step.lang,
       ),

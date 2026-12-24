@@ -143,6 +143,66 @@ void main() {
     expect(steps(plan.copyWith(summarize: false)), hasLength(3));
   });
 
+  group('voice-overs', () {
+    const plan = ImportPlan(
+      transcribe: true,
+      lang: 'ja',
+      translate: true,
+      translateInto: ['dv'],
+      voiceOver: true,
+      voiceOverIn: ['dv', 'ko', 'ja'],
+      summarize: true,
+      summarizeIn: ['ja'],
+    );
+
+    test('are only in translated languages, before the summaries', () {
+      expect(steps(plan), [
+        'transcribe:ja',
+        'translate:en',
+        'translate:dv',
+        'voiceOver:dv',
+        'summarize:ja',
+      ]);
+      expect(steps(plan.copyWith(translate: false)), [
+        'transcribe:ja',
+        'summarize:ja',
+      ]);
+    });
+
+    test('need a translation', () {
+      expect(lockedReason(plan, .voiceOver), isNull);
+      expect(lockedReason(plan, .voiceOver, text: 'Add a key'), 'Add a key');
+      expect(
+        lockedReason(plan.copyWith(translate: false), .voiceOver),
+        'Turn on Translate first',
+      );
+      expect(
+        lockedReason(plan.copyWith(transcribe: false), .voiceOver),
+        'Turn on Transcribe first',
+      );
+      const voice = PlanStep(StepKind.voiceOver, 'dv');
+      expect(dependsOn(voice, const PlanStep(.transcribe, 'ja')), isTrue);
+      expect(dependsOn(voice, const PlanStep(.translate, 'dv')), isTrue);
+      expect(dependsOn(voice, const PlanStep(.translate, 'en')), isFalse);
+      expect(dependsOn(const PlanStep(.summarize, 'dv'), voice), isFalse);
+    });
+
+    test('follow the default, or the language translated into last', () {
+      List<String> followed(List<String> into) => plan
+          .copyWith(translateInto: into, voiceOverIn: [settingsLang])
+          .settled(
+            transcribeLang: 'dv',
+            translateLang: 'ko',
+            translateLangFor: (_) => 'ko',
+            listed: const {'dv', 'en', 'ja', 'ko'}.contains,
+          )
+          .voiceOvers;
+      expect(followed(['ko', 'dv']), ['ko']);
+      expect(followed(['dv']), ['dv']);
+      expect(followed([]), ['en']);
+    });
+  });
+
   test('a failed step takes the steps that need it', () {
     const transcribe = PlanStep(StepKind.transcribe, 'ja');
     const english = PlanStep(StepKind.translate, 'en');

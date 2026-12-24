@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'carried_voice_overs.dart';
 import 'combine.dart';
 import 'job.dart';
 import 'library.dart';
@@ -43,7 +44,8 @@ List<String> describeTrim(
 }
 
 /// Saves [range] of [recording] as a new recording named [outputStem] next
-/// to it, with its transcript, translations, notes and tracks cut to match.
+/// to it, with its transcript, translations, voice-overs, notes and tracks cut
+/// to match.
 class TrimJob extends Job {
   TrimJob({
     required this.library,
@@ -52,7 +54,10 @@ class TrimJob extends Job {
     required this.outputStem,
     required this.media,
   }) {
-    onCancel = media.cancel;
+    onCancel = () {
+      media.cancel();
+      _voiceOvers?.stop();
+    };
   }
 
   final Library library;
@@ -60,6 +65,8 @@ class TrimJob extends Job {
   final TrimRange range;
   final String outputStem;
   final MediaTools media;
+
+  CarriedVoiceOvers? _voiceOvers;
 
   /// The recording written, once the job is done.
   File? result;
@@ -82,6 +89,11 @@ class TrimJob extends Job {
     final ext = trimmedExtension(file, picture: recording.isVideo);
     final out = File(p.join(folder.path, '.$stem.trim.tmp$ext'));
     final pictures = Directory(p.join(folder.path, '.$stem.trim.notes.tmp'));
+    final voiceOvers = _voiceOvers = CarriedVoiceOvers(
+      library: library,
+      media: media,
+      folder: Directory(p.join(folder.path, '.$stem.trim.voices.tmp')),
+    );
     try {
       stageNoteImages(library, file, part.notes, pictures);
       setStatus('Trimming');
@@ -93,8 +105,13 @@ class TrimJob extends Job {
         onProgress: (done) => setStatus('Trimming', progress: done),
         onRetry: () => setStatus('Trimming', progress: 0),
       );
-      final trimmed = out.renameSync(p.join(folder.path, '$stem$ext'));
       final (:start, :length) = range.clip;
+      if (carry.voiceOvers.isNotEmpty) {
+        setStatus('Cutting the voice-overs');
+        await voiceOvers.join([part], carry.voiceOvers);
+        await voiceOvers.cut(0, start: start, end: start + length);
+      }
+      final trimmed = out.renameSync(p.join(folder.path, '$stem$ext'));
       writeCarried(
         library,
         trimmed,
@@ -104,6 +121,7 @@ class TrimJob extends Job {
         pictures: pictures,
         cut: (cues) => trimCues(cues, range),
       );
+      voiceOvers.place(0, trimmed);
       markImported(
         library,
         trimmed,
@@ -114,6 +132,7 @@ class TrimJob extends Job {
     } finally {
       if (out.existsSync()) out.deleteSync();
       if (pictures.existsSync()) pictures.deleteSync(recursive: true);
+      voiceOvers.delete();
     }
   }
 }

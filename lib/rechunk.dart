@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:path/path.dart' as p;
 
+import 'carried_voice_overs.dart';
 import 'combine.dart';
 import 'job.dart';
 import 'library.dart';
@@ -74,8 +75,8 @@ String? splitProblem(double total, double target, double max) {
 const _listedChunks = 6;
 
 /// What a split carries from the originals into the chunks: the family's
-/// transcripts, translations, notes and tracks as if the recordings were already
-/// joined end to end.
+/// transcripts, translations, voice-overs, notes and tracks as if the
+/// recordings were already joined end to end.
 class SplitCarry {
   SplitCarry._({
     required this.problems,
@@ -84,6 +85,9 @@ class SplitCarry {
     required this.translationFurigana,
     required this.furigana,
     required this.missingTranslations,
+    required this.voiceOvers,
+    required this.missingVoiceOvers,
+    required this.voices,
     required this.context,
     required this.notes,
     required this.tracks,
@@ -116,6 +120,9 @@ class SplitCarry {
       missingTranslations: transcribed
           ? partsMissingTranslations(parts)
           : const {},
+      voiceOvers: ok ? joinedVoiceOverLangs(parts) : const [],
+      missingVoiceOvers: ok ? partsMissingVoiceOvers(parts) : const {},
+      voices: transcribed ? combinedVoices(parts, mapping) : const {},
       context: joinedContext(parts),
       notes: mergeNotes(parts),
       tracks: mergeTracks(parts),
@@ -140,6 +147,15 @@ class SplitCarry {
 
   /// For each translation that is not carried, the recordings that lack it.
   final Map<String, List<String>> missingTranslations;
+
+  /// The languages of the carried voice-overs, English first.
+  final List<String> voiceOvers;
+
+  /// For each voice-over that is not carried, the recordings that lack it.
+  final Map<String, List<String>> missingVoiceOvers;
+
+  /// The voice of each speaker.
+  final Map<String, String> voices;
 
   /// The recordings' notes about themselves for the model, joined.
   final String context;
@@ -201,6 +217,8 @@ String _listed(List<String> items) => items.length < 2
     if (carry.transcript != null) 'the transcript',
     if (carry.translations.isNotEmpty)
       translationsPhrase(carry.translations.keys.toList(), languageName),
+    if (carry.voiceOvers.isNotEmpty)
+      voiceOversPhrase(carry.voiceOvers, languageName),
     if (notes > 0) 'your $notes ${notes == 1 ? 'note' : 'notes'}',
   ];
   if (carried.isEmpty) return null;
@@ -259,9 +277,12 @@ List<String> describeSplit(
       'chunk where it starts.',
     );
   }
-  for (final MapEntry(key: lang, value: missing)
-      in carry.missingTranslations.entries) {
-    final what = translationsPhrase([lang], languageName);
+  for (final (what, missing) in [
+    for (final MapEntry(:key, :value) in carry.missingTranslations.entries)
+      (translationsPhrase([key], languageName), value),
+    for (final MapEntry(:key, :value) in carry.missingVoiceOvers.entries)
+      (voiceOversPhrase([key], languageName), value),
+  ]) {
     lines.add(
       '${what[0].toUpperCase()}${what.substring(1)} is left out, because '
       '${missing.join(', ')} ${missing.length == 1 ? 'has' : 'have'} none.',
@@ -285,8 +306,9 @@ List<String> describeSplit(
 }
 
 /// Joins a recording's family and cuts it into even chunks named
-/// `<base>_1`, `<base>_2` and so on. Transcripts, translations, notes and tracks
-/// are cut at the same points. The originals go to the trash.
+/// `<base>_1`, `<base>_2` and so on. Transcripts, translations, voice-overs,
+/// notes and tracks are cut at the same points. The originals go to the
+/// trash.
 class RechunkJob extends Job {
   RechunkJob({
     required this.library,
@@ -295,7 +317,10 @@ class RechunkJob extends Job {
     required this.maxSeconds,
     required this.media,
   }) {
-    onCancel = media.cancel;
+    onCancel = () {
+      media.cancel();
+      _voiceOvers?.stop();
+    };
   }
 
   final Library library;
@@ -303,6 +328,8 @@ class RechunkJob extends Job {
   final double targetSeconds;
   final double maxSeconds;
   final MediaTools media;
+
+  CarriedVoiceOvers? _voiceOvers;
 
   /// The chunks written, once the job is done.
   List<File> chunks = const [];
@@ -336,6 +363,11 @@ class RechunkJob extends Job {
     final merged = temp('merge');
     final pieces = <File>[];
     final pictures = Directory(p.join(folder.path, '.$base.split.notes.tmp'));
+    final voiceOvers = _voiceOvers = CarriedVoiceOvers(
+      library: library,
+      media: media,
+      folder: Directory(p.join(folder.path, '.$base.split.voices.tmp')),
+    );
     try {
       for (final part in parts) {
         stageNoteImages(library, part.file, part.notes, pictures);
@@ -356,6 +388,15 @@ class RechunkJob extends Job {
         final piece = temp('split${i + 1}');
         pieces.add(piece);
         await media.split(joined, piece, start: start(i), length: length(i));
+      }
+
+      if (carry.voiceOvers.isNotEmpty) {
+        setStatus('Cutting the voice-overs');
+        await voiceOvers.join(parts, carry.voiceOvers);
+        for (var i = 0; i < count; i++) {
+          final end = i < count - 1 ? start(i + 1) : null;
+          await voiceOvers.cut(i, start: start(i), end: end);
+        }
       }
 
       setParts(count, count);
@@ -382,6 +423,7 @@ class RechunkJob extends Job {
           pictures: pictures,
           cut: (cues) => cuesBetween(cues, start(i), end),
         );
+        voiceOvers.place(i, chunk);
         markImported(library, chunk, at: importedAt, from: importedFrom);
       }
     } finally {
@@ -389,6 +431,7 @@ class RechunkJob extends Job {
         if (f.existsSync()) f.deleteSync();
       }
       if (pictures.existsSync()) pictures.deleteSync(recursive: true);
+      voiceOvers.delete();
     }
   }
 }
@@ -442,6 +485,7 @@ void writeCarried(
       lang: transcript.isEmpty ? null : carry.lang,
       context: carry.context,
       speakerNames: transcript.isEmpty ? null : carry.names,
+      voices: transcript.isEmpty ? null : carry.voices,
       notes: notes,
       tracks: tracksBetween(carry.tracks, start, end),
     ),

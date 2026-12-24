@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:path/path.dart' as p;
 
+import 'carried_voice_overs.dart';
 import 'job.dart';
 import 'languages.dart';
 import 'library.dart';
@@ -13,6 +14,7 @@ import 'rechunk.dart';
 import 'srt.dart';
 import 'transcript_edits.dart';
 import 'trash.dart';
+import 'voice_over.dart';
 
 /// One recording going into a combination, with what it carries.
 class CombinePart {
@@ -24,6 +26,8 @@ class CombinePart {
     this.translations = const {},
     this.translationFurigana = const {},
     this.furigana,
+    this.voiceOvers = const [],
+    this.voices = const {},
     required this.names,
     required this.overrides,
     required this.hasSummary,
@@ -39,6 +43,10 @@ class CombinePart {
     }
 
     final meta = readMeta(library, file);
+    final voiceOvers = [
+      for (final lang in library.translationLangs(file))
+        if (library.voiceOverFile(file, lang).existsSync()) lang,
+    ];
     return CombinePart(
       file: file,
       duration: duration,
@@ -58,6 +66,13 @@ class CombinePart {
             ),
       },
       furigana: cues(Sidecar.furigana),
+      voiceOvers: voiceOvers,
+      voices: {
+        for (final lang in voiceOvers)
+          for (final passage in voiceOverPassages(library, file, lang))
+            passage.speaker: passage.voice,
+        ...meta.voices,
+      },
       names: meta.speakerNames,
       overrides: meta.speakerOverrides,
       hasSummary: library.summaryLangs(file).isNotEmpty,
@@ -80,6 +95,13 @@ class CombinePart {
 
   /// The transcript with readings, when it has them.
   final List<Cue>? furigana;
+
+  /// The languages of its voice-overs, English first.
+  final List<String> voiceOvers;
+
+  /// The voice of each speaker in its voice-overs, and any other the user
+  /// chose.
+  final Map<String, String> voices;
   final Map<String, String> names;
   final Map<String, String> overrides;
 
@@ -243,6 +265,43 @@ List<Cue>? mergeTranslationFurigana(
     ? mergeCues(parts, mapping, from: (part) => part.translationFurigana[lang])
     : null;
 
+/// The merged translations every part has a voice-over of, so their
+/// voice-overs are joined.
+List<String> joinedVoiceOverLangs(List<CombinePart> parts) => [
+  for (final lang in mergedTranslationLangs(parts))
+    if (parts.every((part) => part.voiceOvers.contains(lang))) lang,
+];
+
+/// For each merged translation some but not all of [parts] have a voice-over
+/// of, the parts that lack it, so that voice-over is not joined.
+Map<String, List<String>> partsMissingVoiceOvers(List<CombinePart> parts) {
+  final joined = joinedVoiceOverLangs(parts);
+  return {
+    for (final lang in mergedTranslationLangs(parts))
+      if (!joined.contains(lang) &&
+          parts.any((part) => part.voiceOvers.contains(lang)))
+        lang: [
+          for (final part in parts)
+            if (!part.voiceOvers.contains(lang)) part.name,
+        ],
+  };
+}
+
+/// The voices of the combined speakers under [mapping]: for each, the first
+/// voice any part gives a speaker mapped to it.
+Map<String, String> combinedVoices(
+  List<CombinePart> parts,
+  SpeakerMapping mapping,
+) {
+  final voices = <String, String>{};
+  for (final (i, part) in parts.indexed) {
+    for (final MapEntry(key: from, value: voice) in part.voices.entries) {
+      voices.putIfAbsent(mapping[i][from] ?? from, () => voice);
+    }
+  }
+  return voices;
+}
+
 /// The parts' notes about themselves for the model, each one once, as one
 /// note.
 String joinedContext(List<CombinePart> parts) => {
@@ -255,12 +314,25 @@ String joinedContext(List<CombinePart> parts) => {
 String translationsPhrase(
   List<String> codes,
   String Function(String code) nameOf,
+) => _languagesPhrase(codes, nameOf, 'translation');
+
+/// [codes] as "the English and Japanese voice-overs", with [nameOf] giving
+/// each language's name.
+String voiceOversPhrase(
+  List<String> codes,
+  String Function(String code) nameOf,
+) => _languagesPhrase(codes, nameOf, 'voice-over');
+
+String _languagesPhrase(
+  List<String> codes,
+  String Function(String code) nameOf,
+  String what,
 ) {
   final names = [for (final code in codes) nameOf(code)];
   final listed = names.length < 2
       ? names.join()
       : '${names.take(names.length - 1).join(', ')} and ${names.last}';
-  return 'the $listed ${codes.length == 1 ? 'translation' : 'translations'}';
+  return 'the $listed $what${codes.length == 1 ? '' : 's'}';
 }
 
 /// Whether every part has readings, so the combined transcript keeps them.
@@ -503,6 +575,24 @@ List<String> describeCombination(
         'Translate the combined recording afterwards.',
       );
     }
+    final voiced = joinedVoiceOverLangs(parts);
+    if (voiced.isNotEmpty) {
+      final what = voiceOversPhrase(voiced, languageName);
+      lines.add(
+        '${what[0].toUpperCase()}${what.substring(1)} '
+        '${voiced.length == 1 ? 'is' : 'are'} joined too.',
+      );
+    }
+    for (final MapEntry(key: lang, value: missing) in partsMissingVoiceOvers(
+      parts,
+    ).entries) {
+      final what = voiceOversPhrase([lang], languageName);
+      lines.add(
+        '${what[0].toUpperCase()}${what.substring(1)} is left out, because '
+        '${missing.join(', ')} ${missing.length == 1 ? 'has' : 'have'} none. '
+        'Make a new one afterwards.',
+      );
+    }
     final names = combinedSpeakerNames(parts, mapping);
     final sources = <String, List<String>>{};
     for (final (i, part) in parts.indexed) {
@@ -563,9 +653,11 @@ List<String> _describeMix(List<CombinePart> parts, String outputStem) {
         part.translations.isNotEmpty ||
         part.hasSummary,
   )) {
+    final voiced = parts.any((part) => part.voiceOvers.isNotEmpty);
     lines.add(
-      'Transcripts, translations and summaries are not carried over. '
-      'Transcribe the mixed recording afterwards.',
+      'Transcripts, translations${voiced ? ', voice-overs' : ''} and '
+      'summaries are not carried over. Transcribe the mixed recording '
+      'afterwards.',
     );
   }
   final noteCount = parts.fold(0, (sum, part) => sum + part.notes.length);
@@ -587,7 +679,7 @@ List<String> _describeMix(List<CombinePart> parts, String outputStem) {
 }
 
 /// Joins [parts] into one recording named [outputStem], with their
-/// transcripts and translations merged, or mixes their sound in
+/// transcripts, translations and voice-overs merged, or mixes their sound in
 /// [CombineMode.mix]. The originals go to the trash.
 class CombineJob extends Job {
   CombineJob({
@@ -598,7 +690,10 @@ class CombineJob extends Job {
     required this.media,
     this.mode = CombineMode.append,
   }) {
-    onCancel = media.cancel;
+    onCancel = () {
+      media.cancel();
+      _voiceOvers?.stop();
+    };
   }
 
   final Library library;
@@ -607,6 +702,8 @@ class CombineJob extends Job {
   final String outputStem;
   final MediaTools media;
   final CombineMode mode;
+
+  CarriedVoiceOvers? _voiceOvers;
 
   /// The combined recording, once the job is done.
   File? result;
@@ -630,6 +727,11 @@ class CombineJob extends Job {
 
     final joined = File(p.join(folder.path, '.$stem.combine.tmp$ext'));
     final pictures = Directory(p.join(folder.path, '.$stem.combine.notes.tmp'));
+    final voiceOvers = _voiceOvers = CarriedVoiceOvers(
+      library: library,
+      media: media,
+      folder: Directory(p.join(folder.path, '.$stem.combine.voices.tmp')),
+    );
     try {
       final mixing = mode == CombineMode.mix;
       final List<Track> tracks;
@@ -682,6 +784,12 @@ class CombineJob extends Job {
       for (final part in parts) {
         stageNoteImages(library, part.file, part.notes, pictures);
       }
+      final voiced = mixing ? const <String>[] : joinedVoiceOverLangs(parts);
+      if (voiced.isNotEmpty) {
+        setStatus('Joining the voice-overs');
+        await voiceOvers.join(parts, voiced);
+        await voiceOvers.cut(0);
+      }
 
       setParts(1, 2);
       setStatus('Moving the originals to the trash');
@@ -720,15 +828,18 @@ class CombineJob extends Job {
           lang: transcript == null ? null : parts.first.lang,
           context: context,
           speakerNames: names,
+          voices: transcripts ? combinedVoices(parts, mapping) : null,
           notes: notes,
           tracks: tracks,
         ),
       );
+      voiceOvers.place(0, target);
       claimNoteImages(library, target, notes, pictures);
       result = target;
     } finally {
       if (joined.existsSync()) joined.deleteSync();
       if (pictures.existsSync()) pictures.deleteSync(recursive: true);
+      voiceOvers.delete();
     }
   }
 }

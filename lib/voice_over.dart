@@ -35,6 +35,7 @@ class SpokenPassage {
     required this.speed,
     required this.voice,
     required this.text,
+    this.cut = false,
   });
 
   /// The spoken passage [json] describes, or null when it lacks a value.
@@ -54,6 +55,7 @@ class SpokenPassage {
         speed: speed.toDouble(),
         voice: voice,
         text: text,
+        cut: json['cut'] == true,
       ),
     _ => null,
   };
@@ -69,6 +71,29 @@ class SpokenPassage {
   final String voice;
   final String text;
 
+  /// Whether its sound was cut, so that it does not say just [text].
+  final bool cut;
+
+  /// This passage [by] seconds later. With [within], its sound is cut to
+  /// between zero and that many seconds.
+  SpokenPassage moved(double by, {double? within}) {
+    var from = at + by;
+    var to = from + length;
+    if (within != null) {
+      from = from.clamp(0, within);
+      to = to.clamp(0, within);
+    }
+    return SpokenPassage(
+      start: start + by,
+      at: from,
+      length: to - from,
+      speed: speed,
+      voice: voice,
+      text: text,
+      cut: cut || to - from < length - 0.01,
+    );
+  }
+
   Map<String, Object?> toJson() => {
     'start': _rounded(start),
     'at': _rounded(at),
@@ -76,6 +101,7 @@ class SpokenPassage {
     'speed': _rounded(speed),
     'voice': voice,
     'text': text,
+    if (cut) 'cut': true,
   };
 }
 
@@ -89,13 +115,42 @@ List<SpokenPassage>? readVoiceOver(
   String lang,
 ) {
   if (!library.voiceOverFile(recording, lang).existsSync()) return null;
+  final passages = _readInfo(library, recording, lang)?['passages'];
+  if (passages is! List) return null;
+  return [for (final passage in passages) ?SpokenPassage.tryParse(passage)];
+}
+
+/// The model that spoke [recording]'s voice-over in [lang], or null when
+/// that is not known.
+String? voiceOverModel(Library library, File recording, String lang) =>
+    switch (_readInfo(library, recording, lang)?['model']) {
+      final String model => model,
+      _ => null,
+    };
+
+/// Writes what [recording]'s voice-over in [lang] says, spoken by [model].
+void writeVoiceOverInfo(
+  Library library,
+  File recording,
+  String lang, {
+  required String? model,
+  required List<SpokenPassage> passages,
+}) => library
+    .voiceOverInfoFile(recording, lang)
+    .writeAsStringSync(
+      jsonEncode({
+        'version': 1,
+        'model': ?model,
+        'passages': [for (final s in passages) s.toJson()],
+      }),
+    );
+
+Map<Object?, Object?>? _readInfo(Library library, File recording, String lang) {
   try {
     final json = jsonDecode(
       library.voiceOverInfoFile(recording, lang).readAsStringSync(),
     );
-    final passages = json is Map ? json['passages'] : null;
-    if (passages is! List) return null;
-    return [for (final passage in passages) ?SpokenPassage.tryParse(passage)];
+    return json is Map ? json : null;
   } on FormatException {
     return null;
   } on FileSystemException {
@@ -104,8 +159,14 @@ List<SpokenPassage>? readVoiceOver(
 }
 
 /// The passages of [recording]'s translation into [lang], in the voices
-/// chosen for it.
-List<Passage> voiceOverPassages(Library library, File recording, String lang) {
+/// chosen for it. They start where the passages of its voice-over do, or at
+/// [breaks].
+List<Passage> voiceOverPassages(
+  Library library,
+  File recording,
+  String lang, {
+  List<double>? breaks,
+}) {
   final srt = library.translationFile(recording, lang);
   if (!srt.existsSync()) return const [];
   final meta = readMeta(library, recording);
@@ -113,6 +174,14 @@ List<Passage> voiceOverPassages(Library library, File recording, String lang) {
     parseSrt(srt.readAsStringSync()),
     overrides: meta.speakerOverrides,
     chosen: meta.voices,
+    breaks:
+        breaks ??
+        [
+          for (final s
+              in readVoiceOver(library, recording, lang) ??
+                  const <SpokenPassage>[])
+            s.start,
+        ],
   );
 }
 
@@ -248,15 +317,13 @@ class VoiceOverJob extends Job {
       setStatus('Saving the voice-over');
       await media.encodeSpeech(track, encoded);
       encoded.renameSync(library.voiceOverFile(recording, lang).path);
-      library
-          .voiceOverInfoFile(recording, lang)
-          .writeAsStringSync(
-            jsonEncode({
-              'version': 1,
-              'model': model,
-              'passages': [for (final s in spoken) s.toJson()],
-            }),
-          );
+      writeVoiceOverInfo(
+        library,
+        recording,
+        lang,
+        model: model,
+        passages: spoken,
+      );
       for (final file in _parts) {
         if (file.existsSync()) file.deleteSync();
       }
@@ -301,6 +368,7 @@ class VoiceOverJob extends Job {
     await media.decodeSpeech(library.voiceOverFile(recording, lang), pcm);
     final samples = pcm.lengthSync() ~/ 2;
     for (final s in spoken) {
+      if (s.cut) continue;
       final from = (s.at * speechRate).round();
       final length = math.min((s.length * speechRate).round(), samples - from);
       if (length <= 0) continue;

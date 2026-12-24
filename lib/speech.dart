@@ -59,13 +59,23 @@ final _spoken = RegExp(r'[\p{L}\p{N}]', unicode: true);
 
 /// The passages [cues] are spoken as, in the order they start, each in its
 /// speaker's voice from [chosen] or an automatic one. [overrides] are the
-/// speakers of lines keyed by "cue:line". Text in square or angle brackets
-/// is left out.
+/// speakers of lines keyed by "cue:line". A line that starts at one of
+/// [breaks], in seconds, starts a passage. Text in square or angle brackets is
+/// left out.
 List<Passage> passagesOf(
   List<Cue> cues, {
   Map<String, String> overrides = const {},
   Map<String, String> chosen = const {},
+  List<double> breaks = const [],
 }) {
+  final starts = {for (final at in breaks) (at * 100).round()};
+  bool breaksAt(double start) {
+    final at = (start * 100).round();
+    return starts.contains(at) ||
+        starts.contains(at - 1) ||
+        starts.contains(at + 1);
+  }
+
   final lines = <Passage>[];
   for (final (ci, cue) in cues.indexed) {
     final turns = <(String, String)>[];
@@ -96,6 +106,7 @@ List<Passage> passagesOf(
     final last = joined.lastOrNull;
     if (last != null &&
         last.speaker == line.speaker &&
+        !breaksAt(line.start) &&
         line.start - last.end <= _maxGap &&
         line.end - last.start <= _maxPassage &&
         !(last.end - last.start >= _fullPassage &&

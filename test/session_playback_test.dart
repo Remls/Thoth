@@ -12,6 +12,7 @@ import 'package:thoth/recording_meta.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings.dart';
 import 'package:thoth/text_jobs.dart';
+import 'package:thoth/trim.dart';
 
 import 'fake_media_tools.dart';
 import 'fake_playback.dart';
@@ -233,6 +234,75 @@ void main() {
       expect(session.runningLangs(JobKind.translate, r.relPath), {'ja'});
       job.cancel();
     }, () => MockClient((_) => Completer<http.Response>().future));
+  });
+
+  group('text written while the library is open', () {
+    const srt = '1\n00:00:00,000 --> 00:00:01,000\nhi\n';
+
+    void write(File file) => file
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(srt);
+
+    /// Runs a job on the open recording, calling [during] while it runs.
+    Future<void> runJob(void Function() during) async {
+      final job = session.startTrim(
+        session.recording!,
+        TrimRange(0, 1, 10),
+        'part',
+      );
+      during();
+      while (job.state == JobState.running) {
+        await pumpEventQueue();
+      }
+      await pumpEventQueue();
+    }
+
+    test('shows when a recording scanned before it is opened', () async {
+      final scanned = recording('a.mp3');
+      write(library.sidecarFile(scanned.file, Sidecar.transcriptSrt));
+      write(library.translationFile(scanned.file, 'en'));
+      write(library.summaryFile(scanned.file, 'en'));
+      await session.open(scanned);
+      expect(session.recording!.hasTranscript, isTrue);
+      expect(session.recording!.translations, ['en']);
+      expect(session.recording!.summaries, ['en']);
+    });
+
+    test('is shown in its language when the one shown has none', () async {
+      final r = recording('a.mp3');
+      await session.open(r);
+      expect(session.translationLang, 'en');
+      await runJob(() {
+        write(library.translationFile(r.file, 'ja'));
+        write(library.summaryFile(r.file, 'ja'));
+      });
+      expect(session.translationLang, 'ja');
+      expect(session.translatedCues, hasLength(1));
+      expect(session.summaryLang, 'ja');
+      expect(session.summary, isNotNull);
+    });
+
+    test('leaves the language shown when it has text', () async {
+      final r = recording('a.mp3');
+      write(library.translationFile(r.file, 'en'));
+      write(library.summaryFile(r.file, 'en'));
+      await session.open(r);
+      await runJob(() {
+        write(library.translationFile(r.file, 'ja'));
+        write(library.summaryFile(r.file, 'ja'));
+      });
+      expect(session.translationLang, 'en');
+      expect(session.summaryLang, 'en');
+    });
+
+    test('leaves a language chosen when a job adds nothing', () async {
+      final r = recording('a.mp3');
+      write(library.translationFile(r.file, 'en'));
+      await session.open(r);
+      session.showTranslation('ja');
+      await runJob(() {});
+      expect(session.translationLang, 'ja');
+    });
   });
 
   test('jobs that overlap a running folder summary are refused', () async {

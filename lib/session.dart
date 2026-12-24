@@ -216,6 +216,9 @@ class Session extends ChangeNotifier {
   onJobStarted;
   void Function(JobKind kind, String target, Job job)? onJobFinished;
 
+  /// How many jobs have ended.
+  int jobsEnded = 0;
+
   late final StreamSubscription<Duration> _positionSub;
   late final StreamSubscription<void> _completedSub;
   late final StreamSubscription<bool> _playingSub;
@@ -227,7 +230,8 @@ class Session extends ChangeNotifier {
   /// converting when Android cannot play it as it is.
   Future<void> open(Recording r, {Duration position = Duration.zero}) {
     final opening = _opening = Completer<void>();
-    return Future.any([_load(r, position, opening), opening.future]);
+    final current = r.file.existsSync() ? library.describe(r.file) : r;
+    return Future.any([_load(current, position, opening), opening.future]);
   }
 
   /// The current [open], completed when its recording starts converting.
@@ -596,13 +600,49 @@ class Session extends ChangeNotifier {
     notifyListeners();
     job.run().then((_) {
       onJobFinished?.call(kind, target, job);
+      jobsEnded++;
       final open = recording;
       if (open != null) {
-        recording = library.describe(open.file);
+        final now = recording = library.describe(open.file);
+        translationLang = _langToShow(
+          JobKind.translate,
+          translationLang,
+          before: open.translations,
+          now: now.translations,
+          finished: lang,
+        );
+        summaryLang = _langToShow(
+          JobKind.summary,
+          summaryLang,
+          before: open.summaries,
+          now: now.summaries,
+          finished: lang,
+        );
         _loadSidecars();
       }
       notifyListeners();
     });
+  }
+
+  /// The language to show now that the open recording's [kind] outputs went
+  /// from [before] to [now]: [shown], unless it has no output, no job is
+  /// making one, and there is a new one in another language. [finished] is
+  /// preferred among the new ones.
+  String _langToShow(
+    JobKind kind,
+    String shown, {
+    required List<String> before,
+    required List<String> now,
+    required String? finished,
+  }) {
+    if (now.contains(shown)) return shown;
+    if (runningLangs(kind, recording!.relPath).contains(shown)) return shown;
+    final added = [
+      for (final code in now)
+        if (!before.contains(code)) code,
+    ];
+    if (added.isEmpty) return shown;
+    return added.contains(finished) ? finished! : added.first;
   }
 
   /// The language preselected for new transcriptions, or [defaultLang] when

@@ -103,12 +103,19 @@ class _LibraryScreenState extends State<LibraryScreen>
   /// last scanned.
   String _downloadingWith = '';
 
+  /// How many jobs had ended when the library was last scanned.
+  int _jobsEndedWith = 0;
+
   String get _downloading =>
       [for (final run in _session.imports.downloading) run.relPath].join('\n');
 
   void _onSessionChanged() {
     final open = _session.recording?.relPath;
-    if (open != _scannedWith || _downloading != _downloadingWith) _rescan();
+    if (open != _scannedWith ||
+        _downloading != _downloadingWith ||
+        _session.jobsEnded != _jobsEndedWith) {
+      _rescan();
+    }
   }
 
   @override
@@ -140,6 +147,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (!mounted) return;
     _scannedWith = _session.recording?.relPath;
     _downloadingWith = _downloading;
+    _jobsEndedWith = _session.jobsEnded;
     setState(() {
       _sections = _session.library.scan();
       final paths = {for (final r in _recordings) r.relPath};

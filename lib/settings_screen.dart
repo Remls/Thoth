@@ -15,6 +15,8 @@ import 'confirm_dialog.dart';
 import 'cookie_sites.dart';
 import 'dates.dart';
 import 'gemini.dart';
+import 'import_presets.dart';
+import 'import_presets_screen.dart';
 import 'job_panel.dart';
 import 'languages.dart';
 import 'languages_screen.dart';
@@ -74,6 +76,7 @@ class SettingsScreen extends StatelessWidget {
               ? _settings.translateLang
               : englishLang;
           final count = languages.all.length;
+          final presets = ImportPresets(_settings).all.length + 1;
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
@@ -190,6 +193,17 @@ class SettingsScreen extends StatelessWidget {
                   },
                   value: _settings.textProvider,
                   onChanged: _settings.setTextProvider,
+                ),
+              ]),
+              const SettingsHeading('Import'),
+              SettingsGroup([
+                _Row(
+                  icon: Symbols.bookmarks,
+                  title: 'Import presets',
+                  value: '$presets ${presets == 1 ? 'preset' : 'presets'}',
+                  page: true,
+                  onTap: () =>
+                      _push(context, ImportPresetsScreen(session: session)),
                 ),
               ]),
               const SettingsHeading('Video downloader'),

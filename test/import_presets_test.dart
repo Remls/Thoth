@@ -99,10 +99,33 @@ void main() {
     }
   });
 
+  test('the star follows a rename and returns to built-in', () async {
+    final presets = ImportPresets(await load());
+    await presets.put(full);
+    await presets.put(full.copyWith(name: 'Other'));
+    await presets.star(full);
+    expect(presets.starred.name, 'Talks');
+
+    await presets.put(full.copyWith(name: 'Lectures'), replacing: 'Talks');
+    expect([for (final x in presets.all) x.name], ['Lectures', 'Other']);
+    expect(presets.starred.name, 'Lectures');
+
+    await presets.remove(presets.called('Other')!);
+    expect(presets.starred.name, 'Lectures');
+    await presets.remove(presets.starred);
+    expect(presets.all, isEmpty);
+    expect(presets.starred, same(builtInPreset));
+
+    await presets.put(full);
+    await presets.star(full);
+    await presets.star(builtInPreset);
+    expect(presets.starred, same(builtInPreset));
+  });
+
   test('presets follow a renamed folder', () async {
     final presets = ImportPresets(await load());
     await presets.put(full);
-    await presets.put(full.copyWith(name: 'Other', folder: 'kept'));
+    await presets.put(full.copyWith(name: 'Other').withFolder('kept'));
     await presets.folderRenamed('set', 'moved');
     expect(presets.called('Talks')!.folder, 'moved');
     expect(presets.called('Other')!.folder, 'kept');

@@ -58,12 +58,18 @@ class ImportPreset {
     },
   };
 
-  ImportPreset copyWith({String? name, String? folder}) => ImportPreset(
+  ImportPreset copyWith({String? name, ImportPlan? plan}) => ImportPreset(
     name: name ?? this.name,
-    folder: folder ?? this.folder,
-    plan: plan,
+    folder: folder,
+    plan: plan ?? this.plan,
     quality: quality,
   );
+
+  ImportPreset withFolder(String? folder) =>
+      ImportPreset(name: name, folder: folder, plan: plan, quality: quality);
+
+  ImportPreset withQuality(VideoQuality? quality) =>
+      ImportPreset(name: name, folder: folder, plan: plan, quality: quality);
 
   /// Whether [other] holds the same settings, whatever it is called.
   bool sameAs(ImportPreset other) =>
@@ -167,14 +173,36 @@ class ImportPresets {
         : null;
   }
 
-  /// Stores [preset] in place of any with its name.
-  Future<void> put(ImportPreset preset) {
+  /// Stores [preset] in place of any with its name, and of the one called
+  /// [replacing] when given. The star moves with a new name.
+  Future<void> put(ImportPreset preset, {String? replacing}) {
+    final (:presets, :starred) = _read();
+    final old = replacing ?? preset.name;
+    return _write(
+      [
+        for (final other in presets)
+          if (!other.isCalled(preset.name) && !other.isCalled(old)) other,
+        preset,
+      ],
+      starred != null && preset.copyWith(name: old).isCalled(starred)
+          ? preset.name
+          : starred,
+    );
+  }
+
+  /// Makes [preset] the one imports start with.
+  Future<void> star(ImportPreset preset) => _write(
+    _read().presets,
+    preset.isCalled(builtInPreset.name) ? null : preset.name,
+  );
+
+  /// Deletes [preset]. The star goes to [builtInPreset] when it had it.
+  Future<void> remove(ImportPreset preset) {
     final (:presets, :starred) = _read();
     return _write([
       for (final other in presets)
         if (!other.isCalled(preset.name)) other,
-      preset,
-    ], starred);
+    ], starred != null && preset.isCalled(starred) ? null : starred);
   }
 
   /// Points the presets that use the folder called [from] at [to].
@@ -183,7 +211,7 @@ class ImportPresets {
     if (!presets.any((preset) => preset.folder == from)) return;
     await _write([
       for (final preset in presets)
-        preset.folder == from ? preset.copyWith(folder: to) : preset,
+        preset.folder == from ? preset.withFolder(to) : preset,
     ], starred);
   }
 }

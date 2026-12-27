@@ -311,6 +311,13 @@ class _FullscreenVideoState extends State<FullscreenVideo>
 
   /// Whether a drag down is moving the route itself, in portrait.
   bool _routeDrag = false;
+
+  /// The least height of the strip along the top edge where drags are left to
+  /// the system, in logical pixels.
+  static const _topEdge = 48.0;
+
+  /// Whether the current drag began in the strip along the top edge.
+  bool _fromTopEdge = false;
   late SubtitleMode _subtitleMode = widget.subtitles;
   Completer<void>? _portrait;
   Timer? _hideTimer;
@@ -425,14 +432,19 @@ class _FullscreenVideoState extends State<FullscreenVideo>
 
   double get _dragDistance => MediaQuery.sizeOf(context).height * 0.6;
 
+  void _dragDown(DragDownDetails details) {
+    final edge = max(_topEdge, MediaQuery.systemGestureInsetsOf(context).top);
+    _fromTopEdge = details.globalPosition.dy < edge;
+  }
+
   void _dragStart(DragStartDetails details) {
-    if (_exiting || !_entered) return;
+    if (_exiting || !_entered || _fromTopEdge) return;
     _routeDrag = _isPortrait;
     if (_routeDrag) _route!.startDrag();
   }
 
   void _dragUpdate(DragUpdateDetails details) {
-    if (_exiting || !_entered) return;
+    if (_exiting || !_entered || _fromTopEdge) return;
     final delta = details.primaryDelta ?? 0;
     if (_routeDrag) {
       _route!.dragProgress -= delta / _dragDistance;
@@ -442,7 +454,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
   }
 
   void _dragEnd(DragEndDetails details) {
-    if (_exiting || !_entered) return;
+    if (_exiting || !_entered || _fromTopEdge) return;
     final velocity = details.primaryVelocity ?? 0;
     final progress = _routeDrag
         ? 1 - _route!.dragProgress
@@ -674,6 +686,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                                     _doubleTapX = d.localPosition.dx,
                                 onDoubleTap: () =>
                                     _doubleTapSkip(constraints.maxWidth),
+                                onVerticalDragDown: _dragDown,
                                 onVerticalDragStart: _dragStart,
                                 onVerticalDragUpdate: _dragUpdate,
                                 onVerticalDragEnd: _dragEnd,

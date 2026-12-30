@@ -1,0 +1,129 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thoth/media/media_tools.dart';
+import 'package:thoth/on_screen_text/text_block.dart';
+import 'package:thoth/on_screen_text/text_finder.dart';
+import 'package:thoth/on_screen_text/text_scan.dart';
+import 'package:thoth/on_screen_text/text_tracker.dart';
+
+import 'fake_media_tools.dart';
+
+class _Finder implements TextFinder {
+  _Finder(this.tracks);
+
+  final List<TextTrack> tracks;
+  int seen = 6;
+  void Function()? onFind;
+  bool stopped = false;
+
+  @override
+  Future<List<TextTrack>> find(
+    File stills, {
+    required int width,
+    required int height,
+    void Function(int done)? onStill,
+  }) async {
+    if (seen > 0) onStill?.call(seen);
+    onFind?.call();
+    return tracks;
+  }
+
+  @override
+  void stop() => stopped = true;
+}
+
+class _Video extends FakeMediaTools {
+  _Video(this._size);
+
+  final ({int width, int height})? _size;
+
+  @override
+  Future<({int width, int height})?> videoSize(File file) async => _size;
+}
+
+const _track = TextTrack(
+  first: 10,
+  last: 24,
+  block: TextBlock(
+    x: 480,
+    y: 480,
+    width: 400,
+    height: 40,
+    angle: 0,
+    rows: 1,
+    lineHeight: 40,
+    score: 0.99,
+  ),
+  at: 15,
+  found: 3,
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory dir;
+  late File video;
+
+  setUp(() {
+    dir = Directory.systemTemp.createTempSync();
+    video = File('${dir.path}/a.mp4')..writeAsStringSync('x');
+  });
+  tearDown(() => dir.deleteSync(recursive: true));
+
+  test('sizes stills in steps of the model', () {
+    expect(stillSize(1920, 1080), (width: 960, height: 544));
+    expect(stillSize(1080, 1920), (width: 544, height: 960));
+    expect(stillSize(4000, 20), (width: 960, height: 32));
+  });
+
+  testWidgets('cuts each text out of the full picture', (tester) async {
+    final media = _Video((width: 1280, height: 720))
+      ..stills = (fps, width, height) =>
+          Uint8List(fps == null ? width * height * 3 : 0);
+    final progress = <double>[];
+    final found = (await tester.runAsync(
+      () => TextScan(
+        media,
+        _Finder([_track]),
+      ).scan(video, onProgress: progress.add),
+    ))!.single;
+    expect((found.start, found.end), (2, 5));
+    expect(progress, [1.2]);
+    expect(media.calls, [
+      'stills a.mp4 960x544 fps 5',
+      'stills a.mp4 1280x720 at 3.0',
+    ]);
+    final header = ByteData.sublistView(found.picture);
+    expect(header.getUint32(16), 560);
+    expect(header.getUint32(20), closeTo(79, 1));
+  });
+
+  test('finds nothing in a file without a picture', () async {
+    final media = _Video(null);
+    expect(await TextScan(media, _Finder([_track])).scan(video), isEmpty);
+    expect(media.calls, isEmpty);
+  });
+
+  test('fails when the video gives no stills', () async {
+    final media = _Video((width: 1280, height: 720));
+    await expectLater(
+      TextScan(media, _Finder([])..seen = 0).scan(video),
+      throwsA(isA<MediaException>()),
+    );
+  });
+
+  test('fails as cancelled once stopped', () async {
+    final media = _Video((width: 1280, height: 720));
+    final finder = _Finder([_track]);
+    final scan = TextScan(media, finder);
+    finder.onFind = scan.stop;
+    await expectLater(
+      scan.scan(video),
+      throwsA(
+        isA<MediaException>().having((e) => e.message, 'message', 'cancelled'),
+      ),
+    );
+    expect(finder.stopped, isTrue);
+  });
+}

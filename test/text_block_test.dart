@@ -1,0 +1,76 @@
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thoth/on_screen_text/text_block.dart';
+import 'package:thoth/on_screen_text/text_line.dart';
+
+TextLine _line(
+  double x,
+  double y,
+  double width, {
+  double height = 20,
+  double degrees = 0,
+}) => TextLine(
+  x: x,
+  y: y,
+  width: width,
+  height: height,
+  angle: degrees * pi / 180,
+  score: 0.9,
+);
+
+void main() {
+  test('joins the rows of a tilted message', () {
+    const degrees = 20.0;
+    const angle = degrees * pi / 180;
+    final block = blocksOf([
+      for (var row = 0; row < 4; row++)
+        _line(
+          300 - row * 24 * sin(angle),
+          200 + row * 24 * cos(angle),
+          160,
+          degrees: degrees,
+        ),
+    ]).single;
+    expect(block.rows, 4);
+    expect(block.angle, closeTo(angle, 0.001));
+    expect(block.width, closeTo(160, 0.1));
+    expect(block.height, closeTo(3 * 24 + 20, 0.1));
+    expect(block.x, closeTo(300 - 36 * sin(angle), 0.1));
+    expect(block.y, closeTo(200 + 36 * cos(angle), 0.1));
+  });
+
+  test('joins the pieces of one row', () {
+    final block = blocksOf([_line(100, 50, 80), _line(195, 52, 80)]).single;
+    expect(block.rows, 1);
+    expect(block.width, closeTo(175, 0.1));
+  });
+
+  test('keeps text of another place, size or tilt apart', () {
+    expect(blocksOf([_line(100, 50, 80), _line(100, 150, 80)]), hasLength(2));
+    expect(
+      blocksOf([_line(100, 50, 200, height: 50), _line(100, 90, 80)]),
+      hasLength(2),
+    );
+    expect(
+      blocksOf([_line(100, 50, 80), _line(100, 72, 80, degrees: 25)]),
+      hasLength(2),
+    );
+  });
+
+  test('levels a tilt but leaves text that runs down the picture', () {
+    final tilted = blocksOf([_line(0, 0, 100, degrees: 30)]).single;
+    expect(tilted.level.angle, tilted.angle);
+    for (final degrees in [88.0, -88.0]) {
+      final down = blocksOf([_line(0, 0, 100, degrees: degrees)]).single.level;
+      expect(down.angle.abs() * 180 / pi, closeTo(2, 0.01));
+      expect((down.width, down.height), (20, 100));
+    }
+  });
+
+  test('takes specks and tiny print as unreadable', () {
+    expect(blocksOf([_line(0, 0, 100)]).single.isReadable, isTrue);
+    expect(blocksOf([_line(0, 0, 30)]).single.isReadable, isFalse);
+    expect(blocksOf([_line(0, 0, 100, height: 8)]).single.isReadable, isFalse);
+  });
+}

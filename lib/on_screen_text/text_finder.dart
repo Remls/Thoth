@@ -7,25 +7,29 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
 
 import '../media/cores.dart';
+import 'rgb_picture.dart';
+import 'text_block.dart';
 import 'text_line.dart';
+import 'text_tracker.dart';
 
-/// Gets the [lines] of the picture at [index].
-typedef OnLines = void Function(int index, List<TextLine> lines);
-
-/// Finds where there is text in pictures.
+/// Finds the text in the stills of a video.
 abstract class TextFinder {
-  /// Looks through [pictures], a file or pipe of raw RGB pictures one after
-  /// another. [width] and [height] are multiples of [textFinderStep]. Ends
+  /// Looks through [stills], a file or pipe of raw RGB pictures one after
+  /// another, [stillsPerSecond] of them a second. [width] and [height] are
+  /// multiples of [textFinderStep]. [onStill] gets how many are done. Ends
   /// early once [stop] is called.
-  Future<void> find(
-    File pictures, {
+  Future<List<TextTrack>> find(
+    File stills, {
     required int width,
     required int height,
-    required OnLines onLines,
+    void Function(int done)? onStill,
   });
 
   void stop();
 }
+
+/// How many stills of a video are looked at a second.
+const stillsPerSecond = 5;
 
 /// What the sides of a [TextFinder]'s pictures are multiples of.
 const textFinderStep = 32;
@@ -49,32 +53,28 @@ class NcnnTextFinder implements TextFinder {
   Pointer<Uint8>? _stop;
 
   @override
-  Future<void> find(
-    File pictures, {
+  Future<List<TextTrack>> find(
+    File stills, {
     required int width,
     required int height,
-    required OnLines onLines,
+    void Function(int done)? onStill,
   }) async {
     final stop = _stop = calloc<Uint8>();
-    final found = ReceivePort();
-    final all = found
-        .takeWhile((message) => message != null)
-        .cast<(int, List<TextLine>)>()
-        .forEach((message) => onLines(message.$1, message.$2));
+    final done = ReceivePort();
+    done.cast<int>().listen(onStill);
     try {
-      await _findApart((
+      return await _findApart((
         library: library,
         layers: await _asset('model.param'),
         weights: await _asset('model.bin'),
-        pictures: pictures.path,
+        stills: stills.path,
         width: width,
         height: height,
         stop: stop.address,
-        found: found.sendPort,
+        done: done.sendPort,
       ));
-      await all;
     } finally {
-      found.close();
+      done.close();
       _stop = null;
       calloc.free(stop);
     }
@@ -91,27 +91,28 @@ typedef _Request = ({
   String library,
   Uint8List layers,
   Uint8List weights,
-  String pictures,
+  String stills,
   int width,
   int height,
 
   /// The address of a byte that is not 0 once the work should stop.
   int stop,
 
-  /// Gets the arguments of [OnLines], then null at the end.
-  SendPort found,
+  /// Gets how many stills are done, once a second of the video.
+  SendPort done,
 });
 
-Future<void> _findApart(_Request request) => Isolate.run(() => _find(request));
+Future<List<TextTrack>> _findApart(_Request request) =>
+    Isolate.run(() => _find(request));
 
 /// The most threads that make the model faster.
 const _maxThreads = 4;
 
-void _find(_Request request) {
+List<TextTrack> _find(_Request request) {
   final stop = Pointer<Uint8>.fromAddress(request.stop);
   final width = request.width, height = request.height;
   final layers = request.layers, weights = request.weights;
-  using((arena) {
+  return using((arena) {
     final finder = _Library(DynamicLibrary.open(request.library));
     final affinity = CoreAffinity(arena);
     arena.onReleaseAll(affinity.restore);
@@ -136,17 +137,23 @@ void _find(_Request request) {
     final bytes = picture.asTypedList(size);
     final map = arena<Float>(width * height);
     final likelihoods = map.asTypedList(width * height);
-    final input = File(request.pictures).openSync();
+    final input = File(request.stills).openSync();
     arena.onReleaseAll(input.closeSync);
-    for (var index = 0; stop.value == 0; index++) {
-      if (!_fill(input, bytes)) break;
+    final still = RgbPicture(bytes, width, height);
+    final tracker = TextTracker(every: stillsPerSecond);
+    for (var index = 0; stop.value == 0 && _fill(input, bytes); index++) {
+      if (!tracker.isDue) {
+        tracker.add(still, const []);
+        continue;
+      }
       if (finder.run(model, picture, width, height, map) != 0) {
         throw const TextFinderException('could not look for text');
       }
-      request.found.send((index, linesIn(likelihoods, width)));
+      tracker.add(still, blocksOf(linesIn(likelihoods, width)));
+      request.done.send(index + 1);
     }
+    return tracker.finish();
   });
-  request.found.send(null);
 }
 
 /// Whether [input] had enough left to fill [bytes].

@@ -57,6 +57,31 @@ class FakeMediaTools implements MediaTools {
     return file.existsSync() ? file.readAsStringSync().length.toDouble() : null;
   }
 
+  /// What [readStills] writes, by how many a second or null for one still.
+  Uint8List Function(int? fps, int width, int height)? stills;
+
+  @override
+  Future<T> readStills<T>(
+    File video, {
+    required int width,
+    required int height,
+    int? fps,
+    double? at,
+    required Future<T> Function(File pipe) read,
+  }) async {
+    _record(
+      'stills ${p.basename(video.path)} ${width}x$height '
+      '${fps == null ? 'at $at' : 'fps $fps'}',
+    );
+    final file = File('${video.path}.stills')
+      ..writeAsBytesSync(stills?.call(fps, width, height) ?? const []);
+    try {
+      return await read(file);
+    } finally {
+      file.deleteSync();
+    }
+  }
+
   /// By file name. Other files read as 128 kbps.
   final bitratesByName = <String, int?>{};
 

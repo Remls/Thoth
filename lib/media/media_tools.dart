@@ -387,6 +387,19 @@ abstract class MediaTools {
     void Function()? onRetry,
   });
 
+  /// Gives [read] a pipe with the picture of [video] scaled to [width] by
+  /// [height], as raw RGB: [fps] stills a second, or the one at [at] seconds.
+  /// Each still is what shows at its time. [read] reads to the end, or stops
+  /// after [cancel].
+  Future<T> readStills<T>(
+    File video, {
+    required int width,
+    required int height,
+    int? fps,
+    double? at,
+    required Future<T> Function(File pipe) read,
+  });
+
   /// Encodes [pcm], raw 16-bit mono at [speechRate], as AAC.
   Future<void> encodeSpeech(File pcm, File output);
 
@@ -1142,6 +1155,68 @@ class FfmpegMediaTools implements MediaTools {
       for (final pipe in pipes) {
         await FFmpegKitConfig.closeFFmpegPipe(pipe);
       }
+    }
+  }
+
+  /// The input options for AV1, which the bundled ffmpeg cannot decode itself.
+  static const _av1Decoder = ['-c:v', 'av1_mediacodec', '-ndk_codec', '1'];
+
+  @override
+  Future<T> readStills<T>(
+    File video, {
+    required int width,
+    required int height,
+    int? fps,
+    double? at,
+    required Future<T> Function(File pipe) read,
+  }) async {
+    final path = await FFmpegKitConfig.registerNewFFmpegPipe();
+    if (path == null) throw const MediaException('reading the video failed');
+    final pipe = File(path);
+    // Opening a pipe both ways never waits, and frees whoever waits for its
+    // other end.
+    Future<void> release() async =>
+        (await pipe.open(mode: FileMode.write)).close();
+    var wasRead = false;
+    try {
+      final codec = (await streams(video))?.video;
+      final writing =
+          _run([
+            if (codec == 'av1') ..._av1Decoder,
+            if (at != null) ...['-ss', '$at'],
+            '-i',
+            video.path,
+            '-map',
+            '0:v:0',
+            '-vf',
+            [
+              if (fps != null) 'fps=$fps:round=up',
+              'scale=$width:$height',
+              'format=rgb24',
+            ].join(','),
+            if (fps == null) ...['-frames:v', '1'],
+            '-f',
+            'rawvideo',
+            path,
+          ], 'reading the video').whenComplete(() async {
+            while (!wasRead) {
+              await release();
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+            }
+          });
+      writing.ignore();
+      final T result;
+      try {
+        result = await read(pipe).whenComplete(() => wasRead = true);
+      } catch (_) {
+        cancel();
+        await release();
+        rethrow;
+      }
+      await writing;
+      return result;
+    } finally {
+      await FFmpegKitConfig.closeFFmpegPipe(path);
     }
   }
 

@@ -41,6 +41,25 @@ void main() {
     expect(settings.voiceLimit('a'), isNull);
   });
 
+  test('the first load picks Gemini only when there is a key', () async {
+    SharedPreferences.setMockInitialValues({});
+    var prefs = await SharedPreferences.getInstance();
+    final secrets = MemorySecretStore();
+    var settings = await Settings.load(prefs, secrets);
+    expect(settings.transcriptionProvider, TranscriptionProvider.local);
+    await settings.setGeminiKey('key');
+    settings = await Settings.load(prefs, secrets);
+    expect(settings.transcriptionProvider, TranscriptionProvider.local);
+
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+    settings = await Settings.load(prefs, secrets);
+    expect(settings.transcriptionProvider, TranscriptionProvider.gemini);
+    await settings.setTranscriptionProvider(TranscriptionProvider.local);
+    settings = await Settings.load(prefs, secrets);
+    expect(settings.transcriptionProvider, TranscriptionProvider.local);
+  });
+
   test('settings start with defaults and persist changes', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

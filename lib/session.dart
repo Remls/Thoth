@@ -893,6 +893,14 @@ class Session extends ChangeNotifier {
       ? localModels.modelFor(lang)
       : null;
 
+  /// Why [lang] cannot be transcribed at all, or null when it can: it has no
+  /// local model and there is no Gemini key.
+  String? untranscribable(String lang) =>
+      settings.geminiKey.isEmpty && localModels.modelFor(lang) == null
+      ? 'There is no local model for ${languages.resolve(lang).name}. Add a '
+            'Gemini API key in Settings to transcribe it.'
+      : null;
+
   /// What transcribes [lang] when [provider] is chosen, as [localModelFor]
   /// takes it, or a message naming the setting it still needs.
   (Transcriber?, String?) transcriberFor(
@@ -1192,6 +1200,11 @@ class Session extends ChangeNotifier {
     final (generator, problem) = TextGenerator.fromSettings(settings);
     if (generator == null) return problem;
     if (folderBusy(folder)) return busyMessage;
+    final (transcriber, missing) = transcriberFor(lang, provider);
+    if (transcriber == null &&
+        library.recordingsIn(folder).any((r) => !r.hasTranscript)) {
+      return untranscribable(lang) ?? missing;
+    }
     _start(
       folderJobKind(mode),
       folder.path,
@@ -1202,7 +1215,7 @@ class Session extends ChangeNotifier {
         language: languages.resolve(lang),
         languages: languages,
         generator: generator,
-        transcriber: transcriberFor(lang, provider).$1,
+        transcriber: transcriber,
       ),
     );
     return null;

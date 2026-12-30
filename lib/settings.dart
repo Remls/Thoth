@@ -99,10 +99,15 @@ class Settings extends ChangeNotifier {
     SharedPreferences prefs,
     SecretStore secrets,
   ) async {
+    final geminiKey = await secrets.read(_geminiKeyName) ?? '';
+    if (!prefs.containsKey(_transcriptionProviderPref)) {
+      final TranscriptionProvider first = geminiKey.isEmpty ? .local : .gemini;
+      await prefs.setString(_transcriptionProviderPref, first.name);
+    }
     return Settings._(
       prefs,
       secrets,
-      await secrets.read(_geminiKeyName) ?? '',
+      geminiKey,
       await secrets.read(_anthropicKeyName) ?? '',
       await secrets.read(_openaiKeyName) ?? '',
     );
@@ -189,7 +194,9 @@ class Settings extends ChangeNotifier {
         : chosen;
   }
 
-  /// What transcribes recordings unless another is chosen for one.
+  /// What transcribes recordings unless another is chosen for one. The first
+  /// [load] sets it to Gemini when there is a Gemini key, else to the local
+  /// model.
   TranscriptionProvider get transcriptionProvider =>
       TranscriptionProvider.named(
         _prefs.getString(_transcriptionProviderPref),

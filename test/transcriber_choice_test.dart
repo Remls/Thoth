@@ -79,6 +79,7 @@ void main() {
   });
 
   testWidgets('a language without a local model has no choice', (tester) async {
+    await session.settings.setGeminiKey('key');
     await session.settings.setTranscriptionProvider(.gemini);
     await show(tester, 'dv');
     expect(find.text('Gemini'), findsNothing);
@@ -91,6 +92,7 @@ void main() {
   testWidgets('says that Gemini stands in for a missing local model', (
     tester,
   ) async {
+    await session.settings.setGeminiKey('key');
     await session.settings.setTranscriptionProvider(.local);
     await show(tester, 'dv');
     expect(
@@ -100,5 +102,22 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('asks for a Gemini key when nothing can transcribe a language', (
+    tester,
+  ) async {
+    for (final provider in TranscriptionProvider.values) {
+      await session.settings.setTranscriptionProvider(provider);
+      await show(tester, 'dv');
+      await tester.pump();
+      expect(
+        find.text(
+          'There is no local model for Dhivehi. Add a Gemini API key in '
+          'Settings to transcribe it.',
+        ),
+        findsOneWidget,
+      );
+    }
   });
 }

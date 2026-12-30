@@ -225,7 +225,9 @@ class SettingsScreen extends StatelessWidget {
                   note:
                       _settings.transcriptionProvider ==
                           TranscriptionProvider.local
-                      ? 'Languages without a local model will fall back to Gemini.'
+                      ? _settings.geminiKey.isEmpty
+                            ? 'Languages without a local model need a Gemini API key.'
+                            : 'Languages without a local model will fall back to Gemini.'
                       : null,
                 ),
                 _Choice<TextProvider>(

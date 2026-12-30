@@ -305,6 +305,35 @@ void main() {
     });
   });
 
+  test('a folder summary that cannot transcribe does not start', () async {
+    final settings = session.settings;
+    await settings.setAnthropicKey('key');
+    await settings.setAnthropicModel('model');
+    await settings.setTextProvider(TextProvider.anthropic);
+    final r = recording('talks/a.mp3');
+    final folder = r.file.parent;
+    String? start(String lang, [TranscriptionProvider? provider]) =>
+        session.startFolderSummary(
+          folder,
+          FolderSummaryMode.flat,
+          lang,
+          provider: provider,
+        );
+    await http.runWithClient(() async {
+      expect(start('dv'), session.untranscribable('dv'));
+      expect(start('dv'), contains('no local model for Dhivehi'));
+      expect(start('en', TranscriptionProvider.gemini), Session.noGeminiKey);
+      expect(session.folderBusy(folder), isFalse);
+      library.sidecarFile(r.file, Sidecar.transcriptSrt)
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('');
+      expect(start('dv'), isNull);
+      session
+          .jobFor(folderJobKind(FolderSummaryMode.flat), folder.path)
+          ?.cancel();
+    }, () => MockClient((_) => Completer<http.Response>().future));
+  });
+
   test('jobs that overlap a running folder summary are refused', () async {
     await session.settings.setGeminiKey('key');
     await session.settings.setGeminiModel('model');

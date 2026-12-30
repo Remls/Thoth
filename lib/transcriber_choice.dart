@@ -37,7 +37,10 @@ class TranscriberChoice extends StatelessWidget {
     final theme = Theme.of(context);
     final provider = value ?? session.settings.transcriptionProvider;
     final offered = session.localModels.modelFor(lang) != null;
-    if (!offered && provider == .gemini) return const SizedBox.shrink();
+    final problem = session.untranscribable(lang);
+    if (!offered && provider == .gemini && problem == null) {
+      return const SizedBox.shrink();
+    }
     return Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
@@ -58,10 +61,10 @@ class TranscriberChoice extends StatelessWidget {
             onSelectionChanged: (chosen) => onChanged(chosen.single),
           ),
         ],
-        if (provider == .local) ...[
+        if (provider == .local || problem != null) ...[
           const SizedBox(height: 8),
           Text(
-            _note,
+            problem ?? _note,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -71,7 +74,8 @@ class TranscriberChoice extends StatelessWidget {
     );
   }
 
-  /// The text under the choice while the local model is chosen.
+  /// The text under the choice while the local model is chosen and [lang] can
+  /// be transcribed.
   String get _note {
     final language = session.languages.resolve(lang);
     final model = session.localModels.modelFor(lang);

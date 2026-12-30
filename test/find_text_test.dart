@@ -260,6 +260,30 @@ void main() {
       ]);
     });
 
+    test('goes alone when it is a whole line', () {
+      const line = '今日は港の歴史についてお話しします';
+      const other = 'Tickets are sold at the north gate';
+      expect(left([_text(10, 14, line), _text(0, 3, other)]), [other]);
+      expect(left([_text(10, 30, line), _text(0, 3, other)]), [line, other]);
+    });
+
+    test('stays when it is a name said in a longer line', () {
+      final introductions = parseSrt(
+        '1\n00:00:00,000 --> 00:00:04,000\n'
+        'Speaker 1: Hello, my name is Harbour Master Example and I am glad to '
+        'be here today.\n\n'
+        '2\n00:00:10,000 --> 00:00:14,000\n'
+        'Speaker 2: And I am Captain Placeholder, who takes the boats out '
+        'every morning.\n',
+      );
+      final names = [
+        _text(0, 6, 'Harbour Master Example'),
+        _text(10, 16, 'Captain Placeholder'),
+      ];
+      expect(withoutSpeech(names, introductions), names);
+      expect(withoutSpeech([names.first], introductions), [names.first]);
+    });
+
     test('stays without a transcript', () {
       expect(withoutSpeech([_text(0, 3, 'Harbour')], const []), hasLength(1));
     });

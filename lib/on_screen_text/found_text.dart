@@ -87,9 +87,15 @@ const _speechDiffers = 0.25;
 /// The fewest letters that show on their own that text repeats speech.
 const _enoughLetters = 12;
 
+/// The share of a spoken line that a text repeating it has at least.
+const _wholeLine = 0.8;
+
+/// The share of the speech that the subtitles in a picture repeat at least.
+const _subtitledSpeech = 0.5;
+
 /// [texts] without those that repeat the speech in [cues], such as subtitles
-/// that are part of the picture. Short texts go only when most of the others
-/// do.
+/// that are part of the picture. In a video without such subtitles only texts
+/// that repeat whole lines go, and a name that is also spoken stays.
 List<ScreenText> withoutSpeech(List<ScreenText> texts, List<Cue> cues) {
   if (cues.isEmpty) return texts;
   final spoken = {
@@ -100,13 +106,54 @@ List<ScreenText> withoutSpeech(List<ScreenText> texts, List<Cue> cues) {
     for (final text in texts)
       if (_weight(_letters(text.text)) >= _enoughLetters) text,
   ];
-  final sure = long.where(spoken.contains).toSet();
-  final subtitled = sure.length >= 2 && sure.length * 2 > long.length;
-  final gone = subtitled ? spoken : sure;
+  final repeats = [...long.where(spoken.contains)];
+  final subtitled =
+      repeats.length >= 2 &&
+      repeats.length * 2 > long.length &&
+      _coversSpeech(repeats, cues);
+  final gone = subtitled
+      ? spoken
+      : repeats.where((text) => _isWholeLine(text, cues)).toSet();
   return [
     for (final text in texts)
       if (!gone.contains(text)) text,
   ];
+}
+
+String _lettersOf(Cue cue) =>
+    [for (final item in cue.items) _letters(item.text)].join();
+
+/// Whether [texts] have much of what is said while they show.
+bool _coversSpeech(List<ScreenText> texts, List<Cue> cues) {
+  var said = 0;
+  for (final cue in cues) {
+    if (texts.any((text) => text.start < cue.end && text.end > cue.start)) {
+      said += _lettersOf(cue).length;
+    }
+  }
+  final shown = texts.fold(0, (sum, text) => sum + _letters(text.text).length);
+  return shown >= said * _subtitledSpeech;
+}
+
+/// Whether [text] has nearly all of one or more lines in a row, and shows only
+/// around the time they are said.
+bool _isWholeLine(ScreenText text, List<Cue> cues) {
+  final letters = _letters(text.text);
+  final longest = letters.length / _wholeLine;
+  for (final (first, cue) in cues.indexed) {
+    if (cue.start > text.start + _speechNear) break;
+    if (cue.end < text.start - _speechNear) continue;
+    var said = '';
+    for (final line in cues.skip(first)) {
+      said += _lettersOf(line);
+      if (said.length > longest) break;
+      if (line.end + _speechNear >= text.end &&
+          _editsWithin(letters, said) <= letters.length * _speechDiffers) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 bool _isSpoken(ScreenText text, List<Cue> cues) {
@@ -116,9 +163,7 @@ bool _isSpoken(ScreenText text, List<Cue> cues) {
   for (final cue in cues) {
     if (cue.end < text.start - _speechNear) continue;
     if (cue.start > text.end + _speechNear) continue;
-    for (final item in cue.items) {
-      speech.write(_letters(item.text));
-    }
+    speech.write(_lettersOf(cue));
   }
   return _editsWithin(letters, speech.toString()) <=
       letters.length * _speechDiffers;

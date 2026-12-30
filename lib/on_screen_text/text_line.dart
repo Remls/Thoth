@@ -22,6 +22,13 @@ class TextLine {
 
   /// How sure the model is, from 0 to 1.
   final double score;
+
+  /// Whether the point at [px], [py] is in the box.
+  bool holds(double px, double py) {
+    final dx = px - x, dy = py - y;
+    return (dx * cos(angle) + dy * sin(angle)).abs() <= width / 2 &&
+        (dy * cos(angle) - dx * sin(angle)).abs() <= height / 2;
+  }
 }
 
 /// How likely a pixel is text for it to be part of a line.

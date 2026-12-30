@@ -27,9 +27,10 @@ import 'settings_test.dart' show MemorySecretStore;
 
 /// Finds [count] texts, each shown for a second, 4 seconds apart.
 class _Finder implements TextFinder {
-  _Finder(this.count);
+  _Finder(this.count, {this.moments = 1});
 
   final int count;
+  final int moments;
 
   @override
   Future<List<TextTrack>> find(
@@ -54,8 +55,7 @@ class _Finder implements TextFinder {
             lineHeight: 20,
             score: 0.99,
           ),
-          at: i * 20,
-          found: 1,
+          moments: [for (var k = 0; k < moments; k++) i * 20 + k],
         ),
     ];
   }
@@ -85,9 +85,9 @@ http.Response _reply(String text) => http.Response.bytes(
 );
 
 String _pictures(Map<int, String> texts) => jsonEncode({
-  'pictures': [
+  'texts': [
     for (final MapEntry(:key, :value) in texts.entries)
-      {'picture': key, 'text': value},
+      {'number': key, 'text': value},
   ],
 });
 
@@ -113,20 +113,23 @@ void main() {
         ..stills = (fps, width, height) =>
             Uint8List(fps == null ? width * height * 3 : 0);
 
-  FindTextJob job(int count, Future<http.Response> Function(http.Request) on) =>
-      FindTextJob(
-        library: library,
-        recording: video,
-        media: media(),
-        finder: _Finder(count),
-        generator: const TextGenerator(
-          provider: .gemini,
-          apiKey: 'key',
-          model: 'model-x',
-        ),
-        retryDelays: const [Duration.zero],
-        clientFactory: () => MockClient(on),
-      );
+  FindTextJob job(
+    int count,
+    Future<http.Response> Function(http.Request) on, {
+    int moments = 1,
+  }) => FindTextJob(
+    library: library,
+    recording: video,
+    media: media(),
+    finder: _Finder(count, moments: moments),
+    generator: const TextGenerator(
+      provider: .gemini,
+      apiKey: 'key',
+      model: 'model-x',
+    ),
+    retryDelays: const [Duration.zero],
+    clientFactory: () => MockClient(on),
+  );
 
   test('the prompt matches its fixture', () {
     expect(
@@ -169,7 +172,7 @@ void main() {
       {1: 'A', 2: ''},
     );
     expect(parseScreenTexts('I cannot read these.', 2), isNull);
-    expect(parseScreenTexts('{"texts": []}', 2), isNull);
+    expect(parseScreenTexts('{"lines": []}', 2), isNull);
   });
 
   test('joins finds of the same text that follow each other', () {
@@ -250,6 +253,26 @@ void main() {
     expect(texts.first.box!.left, closeTo(0.25, 0.01));
     expect(texts.last.text, 'Asked again 4');
     expect({for (final t in texts) t.id}, hasLength(21));
+  });
+
+  testWidgets('sends the moments of a text together', (tester) async {
+    final sizes = <int>[];
+    final done = job(8, moments: 3, (request) async {
+      sizes.add(_picturesIn(request));
+      if (sizes.length == 1) {
+        expect(request.body, contains('Text 6, picture 3 of 3:'));
+      }
+      return _reply(
+        _pictures({
+          for (var i = 1; i <= sizes.last ~/ 3; i++)
+            i: 'Text ${sizes.length} $i',
+        }),
+      );
+    });
+    await tester.runAsync(done.run);
+    expect(done.state, JobState.done, reason: done.error);
+    expect(sizes, [18, 6]);
+    expect(done.found, hasLength(8));
   });
 
   testWidgets('tries again when the API is busy, but not when it refuses', (

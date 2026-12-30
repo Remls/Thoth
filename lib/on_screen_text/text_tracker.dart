@@ -1,5 +1,8 @@
+import 'dart:math';
+
 import 'rgb_picture.dart';
 import 'text_block.dart';
+import 'text_line.dart';
 import 'text_look.dart';
 
 /// Text that stays on screen from the still at [first] to the one at [last].
@@ -8,21 +11,22 @@ class TextTrack {
     required this.first,
     required this.last,
     required this.block,
-    required this.at,
-    required this.found,
+    required this.moments,
   });
 
   final int first;
   final int last;
 
-  /// Where the text is in the still at [at], the one it was found best in.
+  /// Where the text is in the stills at [moments].
   final TextBlock block;
-  final int at;
 
-  /// How many times the model found it.
-  final int found;
+  /// The stills that show the text best, the best one first. There are more
+  /// than one when each shows a part that is covered in the others.
+  final List<int> moments;
 
-  int get length => last - first + 1;
+  /// Whether [other] is in this text's box for as long as it shows.
+  bool _shows(TextTrack other) =>
+      first <= other.first && last >= other.last && block.contains(other.block);
 }
 
 /// Follows text through the stills of a video.
@@ -34,6 +38,9 @@ class TextTracker {
 
   final _live = <_Live>[];
   final _done = <_Live>[];
+
+  /// What the model found in each still it looked at.
+  final _looks = <(int, List<TextLine>)>[];
 
   /// The stills since the last one the model looked at, oldest first.
   final _recent = <RgbPicture>[];
@@ -51,11 +58,14 @@ class TextTracker {
       text.follow(picture, _index);
     }
     if (due) {
+      _looks.add((_index, [for (final block in blocks) ...block.lines]));
       _match(picture, blocks);
       _recent.clear();
     }
     _live.removeWhere((text) {
-      if (_index - text.last <= every) return false;
+      if (!text.endedBefore(_index, every) && _index - text.last <= every) {
+        return false;
+      }
       _done.add(text);
       return true;
     });
@@ -70,7 +80,10 @@ class TextTracker {
       var likeness = here ? -1.0 : _sameText;
       for (final block in free) {
         if (here ? !block.overlaps(text.block) : !text.canBe(block)) continue;
-        if (here && !block.isShapedLike(text.block)) continue;
+        if (here && !block.isShapedLike(text.block)) {
+          text.findPart(block, _index);
+          continue;
+        }
         final value = text.likenessAt(picture, block);
         if (value > likeness) {
           likeness = value;
@@ -78,10 +91,12 @@ class TextTracker {
         }
       }
       if (best != null) text.find(picture, best, _index);
-      if (text.last == _index) {
-        free.removeWhere((block) => block.overlaps(text.block));
-      }
     }
+    free.removeWhere(
+      (block) => _live.any(
+        (text) => text.last == _index && block.overlaps(text.block),
+      ),
+    );
     for (final block in free) {
       final text = _Live(picture, block, _index);
       for (final (back, earlier) in _recent.reversed.indexed) {
@@ -98,25 +113,125 @@ class TextTracker {
     _live.clear();
     final stills = _index + 1;
     final longest = stills > _longVideo * every ? stills * 0.6 : stills;
-    return [
+    final kept = [
       for (final text in _done)
-        if (text.isKept(every, longest))
-          TextTrack(
-            first: text.first,
-            last: text.last,
-            block: text.best,
-            at: text.bestAt,
-            found: text.found,
-          ),
+        if (text.isKept(every, longest)) text,
+    ];
+    final tracks = [for (final parts in _joined(kept)) _trackOf(parts)];
+    return [
+      for (final track in tracks)
+        if (!tracks.any((other) => other != track && other._shows(track)))
+          track,
     ]..sort((a, b) => a.first.compareTo(b.first));
   }
+
+  /// [texts], with those that are parts of one text together.
+  static List<List<_Live>> _joined(List<_Live> texts) {
+    final left = [...texts];
+    final out = <List<_Live>>[];
+    while (left.isNotEmpty) {
+      final parts = [left.removeAt(0)];
+      for (var i = 0; i < parts.length; i++) {
+        left.removeWhere((text) {
+          if (!parts[i].continuesIn(text)) return false;
+          parts.add(text);
+          return true;
+        });
+      }
+      out.add(parts);
+    }
+    return out;
+  }
+
+  TextTrack _trackOf(List<_Live> parts) {
+    final first = parts.map((part) => part.first).reduce(min);
+    final last = parts.map((part) => part.last).reduce(max);
+    final clearest = parts.reduce((a, b) => a.found >= b.found ? a : b);
+    if (clearest.hasMoved) {
+      return TextTrack(
+        first: first,
+        last: last,
+        block: clearest.best,
+        moments: [clearest.bestAt],
+      );
+    }
+    final block = boxAround([for (final part in parts) part.whole]);
+    final moments = _momentsOf(block, first, last);
+    return TextTrack(
+      first: first,
+      last: last,
+      block: block,
+      moments: moments.isEmpty ? [clearest.bestAt] : moments,
+    );
+  }
+
+  /// The stills from [first] to [last] that together show the most of [block],
+  /// away from the ends, where text can be fading.
+  List<int> _momentsOf(TextBlock block, int first, int last) {
+    final cell = block.lineHeight / 3;
+    final columns = (block.width / cell).ceil();
+    final rows = (block.height / cell).ceil();
+    final dx = cos(block.angle), dy = sin(block.angle);
+
+    Set<int> shown(List<TextLine> lines) => {
+      for (var row = 0; row < rows; row++)
+        for (var column = 0; column < columns; column++)
+          if ((
+                (column + 0.5) * cell - block.width / 2,
+                (row + 0.5) * cell - block.height / 2,
+              )
+              case (final along, final across)
+              when lines.any(
+                (line) => line.holds(
+                  block.x + along * dx - across * dy,
+                  block.y + along * dy + across * dx,
+                ),
+              ))
+            row * columns + column,
+    };
+
+    final looks = [
+      for (final (index, lines) in _looks)
+        if (index >= first && index <= last) (index, shown(lines)),
+    ];
+    final moments = <int>[];
+    final seen = <int>{};
+    int fromEnds(int index) => min(index - first, last - index);
+    while (moments.length < _mostMoments) {
+      final added = [
+        for (final (index, cells) in looks)
+          (index, cells, cells.difference(seen).length),
+      ];
+      final most = added.fold(0, (most, look) => max(most, look.$3));
+      if (most <= (moments.isEmpty ? 0 : _newPart)) break;
+      final (index, cells, _) = added
+          .where((look) => look.$3 >= most - _newPart / 2)
+          .reduce((a, b) => fromEnds(b.$1) > fromEnds(a.$1) ? b : a);
+      moments.add(index);
+      seen.addAll(cells);
+    }
+    return moments;
+  }
 }
+
+/// How many looks in a row miss text that has turned into something else.
+const _missedLooks = 3;
+
+/// The most stills that show one text.
+const _mostMoments = 3;
+
+/// How much more of a text a still shows to be one of its moments, in ninths of
+/// a square one line high.
+const _newPart = 18;
 
 /// How many looks of the model make a long video.
 const _longVideo = 60;
 
 /// The lowest score of text that is kept.
 const _sure = 0.9;
+
+/// The lowest score of text that is kept when the model found it only once.
+const _certain = 0.975;
 
 /// The lowest likeness of two pictures of the same text.
 const _sameText = 0.35;
@@ -130,7 +245,12 @@ class _Live {
       last = index,
       best = block,
       bestAt = index,
-      look = .of(picture, block);
+      _foundAt = index,
+      whole = block,
+      _start = block,
+      look = .of(picture, block) {
+    _foundLook = look;
+  }
 
   int first;
   int last;
@@ -139,9 +259,55 @@ class _Live {
   TextBlock block;
   TextLook look;
 
+  /// The look of the text when the model last found it.
+  late TextLook _foundLook;
+
+  /// The first still since then where the text looks like something else.
+  int? _doubtedFrom;
+
+  /// Whether this had turned into something else by the still at [index], going
+  /// by what the model found when it looked at one still in [every]. Takes back
+  /// the stills the text only seemed to be in.
+  bool endedBefore(int index, int every) {
+    final from = _doubtedFrom;
+    if (from == null || index - _foundAt < _missedLooks * every) return false;
+    last = from - 1;
+    return true;
+  }
+
   TextBlock best;
   int bestAt;
   int found = 1;
+  int _foundAt;
+
+  /// The box around the text everywhere it was found, while it has not moved.
+  TextBlock whole;
+  final TextBlock _start;
+  bool hasMoved = false;
+
+  /// Whether [other] could be the rest of this text at the same time.
+  bool continuesIn(_Live other) {
+    if (hasMoved || other.hasMoved) return false;
+    final shared = min(last, other.last) - max(first, other.first) + 1;
+    final shorter = min(last - first, other.last - other.first) + 1;
+    return shared * 2 > shorter && whole.continuesIn(other.whole);
+  }
+
+  void _moveTo(TextBlock place) {
+    block = place;
+    hasMoved = hasMoved || place.movedFrom(_start) > _start.lineHeight / 2;
+  }
+
+  /// Counts [part], more or less of this text than before.
+  void findPart(TextBlock part, int index) {
+    if (!part.isLetteredLike(block)) return;
+    if (_doubtedFrom != null && !hasMoved) return;
+    _doubtedFrom = null;
+    if (_foundAt < index) found++;
+    _foundAt = index;
+    _foundLook = look;
+    if (!hasMoved) whole = boxAround([whole, part]);
+  }
 
   /// Whether this is text shown for at most [longest] stills, going by how
   /// often the model found it when it looked at one still in [every].
@@ -149,7 +315,7 @@ class _Live {
     final length = last - first + 1;
     if (length < every - 1 || length > longest) return false;
     if (best.score < _sure || found * every * 5 < length) return false;
-    return found > 1 || best.isLong;
+    return found > 1 || best.isLong || best.score >= _certain;
   }
 
   double likenessAt(RgbPicture picture, TextBlock block, {int parts = 3}) =>
@@ -159,10 +325,13 @@ class _Live {
   bool canBe(TextBlock other) => other.isShapedLike(block);
 
   void find(RgbPicture picture, TextBlock found, int index) {
-    block = found;
-    look = .of(picture, found, rows: look.rows);
+    _moveTo(found);
+    _doubtedFrom = null;
+    if (!hasMoved) whole = boxAround([whole, found]);
+    _foundLook = look = .of(picture, found, rows: look.rows);
     last = index;
-    this.found++;
+    if (_foundAt < index) this.found++;
+    _foundAt = index;
     if (found.score * found.lineHeight > best.score * best.lineHeight) {
       best = found;
       bestAt = index;
@@ -171,17 +340,24 @@ class _Live {
 
   /// Looks for the text near where it last was.
   void follow(RgbPicture picture, int index) {
-    if (likenessAt(picture, block) >= _sameText) {
-      look = .of(picture, block, rows: look.rows);
-      last = index;
-      return;
-    }
+    final now = TextLook.of(picture, block, rows: look.rows);
+    if (look.likeness(now) >= _sameText) return _see(now, index);
     if (index - last > 1) return;
     final moved = _nearby(picture);
     if (moved == null) return;
-    block = moved;
-    look = .of(picture, moved, rows: look.rows);
+    _moveTo(moved);
+    _see(.of(picture, moved, rows: look.rows), index);
+  }
+
+  /// Takes [now] as the look of the text in the still at [index].
+  void _see(TextLook now, int index) {
+    look = now;
     last = index;
+    if (_foundLook.likeness(now) >= _sameText) {
+      _doubtedFrom = null;
+    } else {
+      _doubtedFrom ??= index;
+    }
   }
 
   /// Where the text moved to, or null when it is not within [_reach].

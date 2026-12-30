@@ -15,6 +15,7 @@ class TextBlock {
     required this.rows,
     required this.lineHeight,
     required this.score,
+    this.lines = const [],
   });
 
   final double x;
@@ -31,6 +32,9 @@ class TextBlock {
 
   /// How sure the model is, from 0 to 1.
   final double score;
+
+  /// What it is made of, as the model found it.
+  final List<TextLine> lines;
 
   TextBlock movedTo(double x, double y) => TextBlock(
     x: x,
@@ -102,8 +106,58 @@ class TextBlock {
   /// Whether the middle of either block is inside the other.
   bool overlaps(TextBlock other) => _holds(other) || other._holds(this);
 
+  /// The middle of [other] along and across this block, from its own middle.
+  (double, double) _placeOf(TextBlock other) =>
+      _place(other.x - x, other.y - y, angle);
+
+  /// Whether [other] is lettered at about the same size and tilt.
+  bool isLetteredLike(TextBlock other) =>
+      _alike(lineHeight, other.lineHeight, 1.7) &&
+      _turn(angle, other.angle).abs() <
+          (_isShort || other._isShort ? 2 * _sameTilt : _sameTilt);
+
+  /// Whether this is too short for its tilt to be exact.
+  bool get _isShort => width < lineHeight * 5;
+
+  /// Whether [other] could be the rest of this text, with something standing in
+  /// front of the middle.
+  bool continuesIn(TextBlock other) {
+    if (!isLetteredLike(other)) return false;
+    final (wide, narrow) = width >= other.width ? (this, other) : (other, this);
+    final (along, across) = wide._placeOf(narrow);
+    final shared = (height + other.height) / 2 - across.abs();
+    if (shared < min(height, other.height) * _sameRows) return false;
+    final gap = along.abs() - (width + other.width) / 2;
+    return gap < max(lineHeight, other.lineHeight) * _hiddenGap;
+  }
+
+  /// How far this has moved from [before], in pixels. A side that something
+  /// covers or uncovers does not count.
+  double movedFrom(TextBlock before) {
+    final (along, across) = before._placeOf(this);
+    double shift(double middle, double size, double sizeBefore) {
+      final low = middle - (size - sizeBefore) / 2;
+      final high = middle + (size - sizeBefore) / 2;
+      return low * high <= 0 ? 0 : min(low.abs(), high.abs());
+    }
+
+    return max(
+      shift(along, width, before.width),
+      shift(across, height, before.height),
+    );
+  }
+
+  /// Whether nearly all of the smaller [other] is in this block.
+  bool contains(TextBlock other) {
+    if (other.width * other.height > width * height * 0.8) return false;
+    final (along, across) = _placeOf(other);
+    final slack = other.lineHeight / 4;
+    return along.abs() + other.width / 2 <= width / 2 + slack &&
+        across.abs() + other.height / 2 <= height / 2 + slack;
+  }
+
   bool _holds(TextBlock other) {
-    final (along, across) = _place(other.x - x, other.y - y, angle);
+    final (along, across) = _placeOf(other);
     return along.abs() < width / 2 && across.abs() < height / 2;
   }
 }
@@ -120,6 +174,13 @@ const _longLine = 2.5;
 
 /// The largest gap between two rows of one block, in line heights.
 const _rowGap = 0.6;
+
+/// The share of the lower of two pieces that is level with the other when they
+/// are one text.
+const _sameRows = 0.6;
+
+/// The largest gap that something in front of one text leaves, in line heights.
+const _hiddenGap = 10;
 
 /// The largest gap between two pieces of one row, in line heights.
 const _pieceGap = 1.0;
@@ -216,5 +277,33 @@ TextBlock _blockOf(List<TextLine> lines) {
     rows: rows,
     lineHeight: lineHeight,
     score: score / weight,
+    lines: lines,
+  );
+}
+
+/// The box around [blocks], tilted like the widest one.
+TextBlock boxAround(List<TextBlock> blocks) {
+  final widest = blocks.reduce((a, b) => a.width >= b.width ? a : b);
+  var left = double.infinity, top = double.infinity;
+  var right = double.negativeInfinity, bottom = double.negativeInfinity;
+  for (final block in blocks) {
+    final (along, across) = widest._placeOf(block);
+    left = min(left, along - block.width / 2);
+    right = max(right, along + block.width / 2);
+    top = min(top, across - block.height / 2);
+    bottom = max(bottom, across + block.height / 2);
+  }
+  final angle = widest.angle;
+  final along = (left + right) / 2;
+  final across = (top + bottom) / 2;
+  return TextBlock(
+    x: widest.x + along * cos(angle) - across * sin(angle),
+    y: widest.y + along * sin(angle) + across * cos(angle),
+    width: right - left,
+    height: bottom - top,
+    angle: angle,
+    rows: blocks.map((block) => block.rows).reduce(max),
+    lineHeight: widest.lineHeight,
+    score: blocks.map((block) => block.score).reduce(max),
   );
 }

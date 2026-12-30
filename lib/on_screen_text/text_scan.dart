@@ -6,8 +6,8 @@ import 'dart:ui' as ui;
 import '../media/media_tools.dart';
 import 'rgb_picture.dart';
 import 'screen_text.dart';
+import 'text_block.dart';
 import 'text_finder.dart';
-import 'text_tracker.dart';
 
 /// Text shown in a video from [start] to [end] seconds.
 class ScannedText {
@@ -15,7 +15,7 @@ class ScannedText {
     required this.start,
     required this.end,
     required this.box,
-    required this.picture,
+    required this.pictures,
   });
 
   final double start;
@@ -24,8 +24,10 @@ class ScannedText {
   /// Where the text is when it shows best.
   final ScreenBox box;
 
-  /// The text cut out of the video and turned upright, as PNG.
-  final Uint8List picture;
+  /// The text cut out of the video and turned upright, as PNG. There are more
+  /// than one when something covers part of it, from moments that show
+  /// different parts.
+  final List<Uint8List> pictures;
 }
 
 /// The longer side of the stills the text is looked for in.
@@ -88,7 +90,10 @@ class TextScan {
           start: track.first / stillsPerSecond,
           end: (track.last + 1) / stillsPerSecond,
           box: track.block.boundsIn(still.width, still.height),
-          picture: await _cutOut(video, size, still, track),
+          pictures: [
+            for (final moment in track.moments)
+              await _cutOut(video, size, still, track.block, moment),
+          ],
         ),
       );
     }
@@ -100,8 +105,10 @@ class TextScan {
     File video,
     ({int width, int height}) size,
     ({int width, int height}) still,
-    TextTrack track,
+    TextBlock block,
+    int moment,
   ) async {
+    _throwIfStopped();
     final scale = min(1, _pictureSide / max(size.width, size.height));
     final width = (size.width * scale).round();
     final height = (size.height * scale).round();
@@ -109,14 +116,14 @@ class TextScan {
       video,
       width: width,
       height: height,
-      at: track.at / stillsPerSecond,
+      at: moment / stillsPerSecond,
       read: (pipe) => pipe.readAsBytes(),
     );
     if (bytes.length < width * height * 3) {
       throw const MediaException('reading the video failed');
     }
     final text = RgbPicture(bytes, width, height).upright(
-      track.block.level.grownBy(track.block.lineHeight * _margin),
+      block.level.grownBy(block.lineHeight * _margin),
       scaleX: width / still.width,
       scaleY: height / still.height,
     );

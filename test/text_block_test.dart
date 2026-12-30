@@ -76,6 +76,26 @@ void main() {
     expect((box.top, box.top + box.height), (0, 1));
   });
 
+  test('goes on behind something only on the same rows and not too far', () {
+    TextBlock at(double x, double y, {double height = 20}) =>
+        blocksOf([_line(x, y, 120, height: height)]).single;
+    final left = at(100, 50);
+    expect(left.continuesIn(at(300, 52)), isTrue);
+    final short = blocksOf([_line(300, 50, 60, degrees: 6)]).single;
+    expect(left.continuesIn(short), isTrue);
+    expect(short.continuesIn(left), isTrue);
+    expect(left.continuesIn(at(300, 75)), isFalse);
+    expect(left.continuesIn(at(450, 50)), isFalse);
+    expect(left.continuesIn(at(300, 50, height: 40)), isFalse);
+  });
+
+  test('counts as moved only when both ends move the same way', () {
+    TextBlock span(double from, double to) =>
+        blocksOf([_line((from + to) / 2, 50, to - from)]).single;
+    expect(span(120, 300).movedFrom(span(100, 300)), 0);
+    expect(span(130, 340).movedFrom(span(100, 300)), closeTo(30, 0.1));
+  });
+
   test('takes specks and tiny print as unreadable', () {
     expect(blocksOf([_line(0, 0, 100)]).single.isReadable, isTrue);
     expect(blocksOf([_line(0, 0, 30)]).single.isReadable, isFalse);

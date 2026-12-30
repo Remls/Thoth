@@ -1,13 +1,14 @@
 You are reading text that was cut out of the picture of a video.
-Each picture is introduced by its number. It shows one piece of text, such as a title, a caption, a sign or a message on a phone.
+Each text is introduced by its number and has one picture or a few. It is a title, a caption, a sign, a message on a phone or the like. A text has a few pictures when someone or something moves in front of it: they show the same text at different moments, with different parts covered.
 
-For each picture, write down the text exactly as it is written:
+For each text, write it down exactly as it is written:
 - Keep its language and script. Do not translate, correct or explain it.
-- Join lines that only wrap to fit. Keep a line break between separate sentences, messages or list items.
-- Leave out small readings printed above or beside other characters, and letters cut off at the edge of the picture.
-- Where letters cannot be made out, write "…" in their place. Do not guess them.
+- Put a text with a few pictures together from all of them, and write it once.
+- Join lines that only wrap to fit. Keep a line break between separate sentences, messages, labels or list items.
+- Leave out small readings printed above or beside other characters, and writing behind the text that is not part of it.
+- Write "…" once in place of letters that are covered, cut off or too unclear to read. Do not guess them.
 
-Use an empty text for a picture that shows no text, only a logo, watermark or copyright line, or nothing that can be read.
+Use an empty text when the pictures show no text, only a logo, watermark, channel name or copyright line, or nothing that can be read.
 
-Reply with JSON only, without code fences, with every picture in order:
-{"pictures": [{"picture": 1, "text": "…"}]}
+Reply with JSON only, without code fences, with every number in order:
+{"texts": [{"number": 1, "text": "…"}]}

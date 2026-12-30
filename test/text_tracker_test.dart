@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thoth/on_screen_text/rgb_picture.dart';
 import 'package:thoth/on_screen_text/text_block.dart';
+import 'package:thoth/on_screen_text/text_line.dart';
 import 'package:thoth/on_screen_text/text_tracker.dart';
 
 const _width = 320;
@@ -73,7 +74,7 @@ void main() {
   test('times text to the still, between looks of the model', () {
     final track = _track(40, (i) => [if (i >= 7 && i <= 23) text]).single;
     expect((track.first, track.last), (7, 23));
-    expect(track.found, 3);
+    expect(track.moments, hasLength(1));
   });
 
   test('separates texts that replace each other in one place', () {
@@ -100,8 +101,98 @@ void main() {
     expect((track.first, track.last), (5, 30));
   });
 
+  test('ends text that slowly turns into something else', () {
+    final other = _still(0, [(seed: 9, x: 160, y: 80)]);
+    final tracker = TextTracker(every: _every);
+    for (var i = 0; i < 60; i++) {
+      final share = ((i - 20) / 8).clamp(0.0, 1.0);
+      final still = _still(0, [text]);
+      for (var at = 0; at < still.bytes.length; at++) {
+        still.bytes[at] =
+            (still.bytes[at] * (1 - share) + other.bytes[at] * share).round();
+      }
+      tracker.add(still, [if (tracker.isDue && i <= 20) _block(text)]);
+    }
+    final track = tracker.finish().single;
+    expect(track.first, 0);
+    expect(track.last, inInclusiveRange(21, 27));
+  });
+
+  group('text with something in front of it', () {
+    /// The parts of a line from 60 to 260 that show beside a gap 60 wide
+    /// around [middle].
+    List<TextBlock> parts(double middle) => blocksOf([
+      for (final (from, to) in [(60.0, middle - 30), (middle + 30, 260.0)])
+        TextLine(
+          x: (from + to) / 2,
+          y: 80,
+          width: to - from,
+          height: 20,
+          angle: 0,
+          score: 0.95,
+        ),
+    ]);
+
+    List<TextTrack> track(double Function(int index) middleAt) {
+      final tracker = TextTracker(every: _every);
+      for (var i = 0; i < 40; i++) {
+        tracker.add(_still(0, [text]), [
+          if (tracker.isDue) ...parts(middleAt(i)),
+        ]);
+      }
+      return tracker.finish();
+    }
+
+    test('is one text over its whole width', () {
+      final found = track((_) => 160).single;
+      expect((found.first, found.last), (0, 39));
+      expect(found.block.width, closeTo(200, 1));
+      expect(found.block.x, closeTo(160, 1));
+      expect(found.moments, hasLength(1));
+    });
+
+    test('is shown at moments that show different parts', () {
+      final found = track((i) => i < 20 ? 130 : 190).single;
+      expect(found.moments, hasLength(2));
+      expect(found.moments.where((at) => at < 20), hasLength(1));
+    });
+  });
+
   test('leaves out text the model is unsure of', () {
     expect(_track(30, (i) => [text], score: 0.7), isEmpty);
+  });
+
+  /// Tracks [text] from the still at [first] to the one at [last], found as one
+  /// line of this [width].
+  List<TextTrack> trackLine(int first, int last, double width, double score) {
+    final tracker = TextTracker(every: _every);
+    for (var i = 0; i < 40; i++) {
+      final shows = i >= first && i <= last;
+      tracker.add(_still(i, [if (shows) text]), [
+        if (shows && tracker.isDue)
+          ...blocksOf([
+            TextLine(
+              x: text.x,
+              y: text.y,
+              width: width,
+              height: 20,
+              angle: 0,
+              score: score,
+            ),
+          ]),
+      ]);
+    }
+    return tracker.finish();
+  }
+
+  test('keeps short text seen once when the model is certain', () {
+    expect(trackLine(9, 13, 100, 0.95), isEmpty);
+    expect(trackLine(9, 13, 100, 0.98).single.moments, [10]);
+  });
+
+  test('shows text away from its ends', () {
+    final track = trackLine(5, 30, 200, 0.95).single;
+    expect(track.moments.single, inInclusiveRange(10, 25));
   });
 
   test('leaves out text shown for most of a long video', () {

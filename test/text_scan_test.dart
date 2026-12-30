@@ -56,8 +56,7 @@ const _track = TextTrack(
     lineHeight: 40,
     score: 0.99,
   ),
-  at: 15,
-  found: 3,
+  moments: [15, 20],
 );
 
 void main() {
@@ -95,8 +94,10 @@ void main() {
     expect(media.calls, [
       'stills a.mp4 960x544 fps 5',
       'stills a.mp4 1280x720 at 3.0',
+      'stills a.mp4 1280x720 at 4.0',
     ]);
-    final header = ByteData.sublistView(found.picture);
+    expect(found.pictures, hasLength(2));
+    final header = ByteData.sublistView(found.pictures.first);
     expect(header.getUint32(16), 560);
     expect(header.getUint32(20), closeTo(79, 1));
   });

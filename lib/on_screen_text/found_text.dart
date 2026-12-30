@@ -4,9 +4,9 @@ import 'dart:math';
 import '../subtitles/srt.dart';
 import 'screen_text.dart';
 
-/// What each picture says in a model's [reply] to `screenTextPrompt`, by its
-/// number from 1 to [count]. Empty for a picture without text. Null when
-/// [reply] is not the JSON asked for.
+/// The texts in a model's [reply] to `screenTextPrompt`, by their numbers from
+/// 1 to [count]. Empty for pictures without text. Null when [reply] is not the
+/// JSON asked for.
 Map<int, String>? parseScreenTexts(String reply, int count) {
   final text = stripCodeFence(reply);
   final start = text.indexOf('{');
@@ -18,13 +18,10 @@ Map<int, String>? parseScreenTexts(String reply, int count) {
   } on FormatException {
     return null;
   }
-  if (json is! Map || json['pictures'] is! List) return null;
+  if (json is! Map || json['texts'] is! List) return null;
   return {
-    for (final entry in json['pictures'] as List)
-      if (entry case {
-        'picture': final Object number,
-        'text': final String text,
-      })
+    for (final entry in json['texts'] as List)
+      if (entry case {'number': final Object number, 'text': final String text})
         if (int.tryParse('$number') case final n? when n >= 1 && n <= count)
           n: text.trim(),
   };

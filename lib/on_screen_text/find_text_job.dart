@@ -13,7 +13,7 @@ import 'screen_text.dart';
 import 'text_finder.dart';
 import 'text_scan.dart';
 
-/// The most pictures in one request.
+/// How many pictures one request has at most.
 const _picturesAtOnce = 20;
 
 /// Finds the text shown in a video, reads it with a model and stores it in
@@ -96,13 +96,14 @@ class FindTextJob extends Job {
   /// What each of [scanned] says, by its index.
   Future<Map<int, String>> _read(List<ScannedText> scanned) async {
     final read = <int, String>{};
-    final parts = (scanned.length / _picturesAtOnce).ceil();
-    for (var part = 0; part < parts; part++) {
-      setParts(part, parts);
-      setStatus('Reading text with ${generator.model}', progress: part / parts);
-      final from = part * _picturesAtOnce;
-      final to = min(from + _picturesAtOnce, scanned.length);
-      var left = [for (var i = from; i < to; i++) i];
+    final batches = _batchesOf(scanned);
+    for (final (done, batch) in batches.indexed) {
+      setParts(done, batches.length);
+      setStatus(
+        'Reading text with ${generator.model}',
+        progress: done / batches.length,
+      );
+      var left = batch;
       for (var ask = 0; ask < 2 && left.isNotEmpty; ask++) {
         final texts = await _ask([for (final i in left) scanned[i]]);
         for (final MapEntry(:key, :value) in texts.entries) {
@@ -117,8 +118,23 @@ class FindTextJob extends Job {
     return read;
   }
 
-  /// What the pictures of [scanned] say, by their numbers from 1. Pictures the
-  /// model left out are missing.
+  /// The indexes in [scanned] that go into each request.
+  static List<List<int>> _batchesOf(List<ScannedText> scanned) {
+    final batches = <List<int>>[];
+    var room = 0;
+    for (final (i, scan) in scanned.indexed) {
+      if (scan.pictures.length > room) {
+        batches.add([]);
+        room = _picturesAtOnce;
+      }
+      batches.last.add(i);
+      room -= scan.pictures.length;
+    }
+    return batches;
+  }
+
+  /// What each of [scanned] says, by its number from 1. Those the model left
+  /// out are missing.
   Future<Map<int, String>> _ask(List<ScannedText> scanned) async {
     for (final delay in retryDelays) {
       try {
@@ -137,14 +153,17 @@ class FindTextJob extends Job {
     await for (final chunk in generator.generate(
       openClient(),
       prompt: screenTextPrompt,
-      input: 'Pictures: ${scanned.length}',
+      input: 'Texts: ${scanned.length}',
       images: [
         for (final (i, scan) in scanned.indexed)
-          PromptImage(
-            label: 'Picture ${i + 1}:',
-            bytes: scan.picture,
-            mimeType: 'image/png',
-          ),
+          for (final (k, picture) in scan.pictures.indexed)
+            PromptImage(
+              label: scan.pictures.length == 1
+                  ? 'Text ${i + 1}:'
+                  : 'Text ${i + 1}, picture ${k + 1} of ${scan.pictures.length}:',
+              bytes: picture,
+              mimeType: 'image/png',
+            ),
       ],
       onThought: setThought,
       onTokens: addTokens,

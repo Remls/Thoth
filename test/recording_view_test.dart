@@ -1,12 +1,15 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/library/library.dart';
 import 'package:thoth/library/library_search.dart';
 import 'package:thoth/library/recording_meta.dart';
 import 'package:thoth/recording/recording_view.dart';
+import 'package:thoth/recording/summary_tab.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings/settings.dart';
 
@@ -138,5 +141,31 @@ void main() {
     expect(view.suggestsEnglish(recording, 'ja'), isFalse);
     expect(view.suggestsEnglish(make('b', lang: 'fr'), 'ja'), isTrue);
     expect(view.suggestsEnglish(make('c', lang: 'fr'), 'en'), isFalse);
+  });
+
+  testWidgets('the Summary strip copies the whole summary', (tester) async {
+    final copied = <Object?>[];
+    const channel = MethodChannel('thoth/clipboard');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      copied.add(call.arguments);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final recording = make('a', lang: 'en');
+    const summary = '## Overview\n\n- one\n  - two';
+    session.library
+        .summaryFile(recording.file, 'en')
+        .writeAsStringSync('$summary\n');
+    final described = session.library.describe(recording.file);
+    await tester.runAsync(() => session.open(described));
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: SummaryTab(view, described))),
+    );
+    await tester.tap(find.byTooltip('Copy'));
+    await tester.pump();
+    expect(copied, [
+      {'text': summary, 'secret': false},
+    ]);
   });
 }

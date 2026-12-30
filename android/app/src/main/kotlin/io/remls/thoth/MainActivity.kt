@@ -131,7 +131,9 @@ class MainActivity : AudioServiceActivity() {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "linkStamp" -> result.success(copiedLinkStamp())
-                    "copySecret" -> result.success(copySecret(call.arguments as String))
+                    "copy" -> result.success(
+                        copy(call.argument<String>("text")!!, call.argument<Boolean>("secret")!!),
+                    )
                     else -> result.notImplemented()
                 }
             }
@@ -290,12 +292,12 @@ class MainActivity : AudioServiceActivity() {
         return description.timestamp.toString()
     }
 
-    // Copies text that clipboard previews hide. Returns whether the system
-    // shows that something was copied.
-    private fun copySecret(text: String): Boolean {
+    // Clipboard previews hide a secret. Returns whether the system shows that
+    // something was copied.
+    private fun copy(text: String, secret: Boolean): Boolean {
         val clip = ClipData.newPlainText("", text)
         clip.description.extras = PersistableBundle().apply {
-            putBoolean("android.content.extra.IS_SENSITIVE", true)
+            putBoolean("android.content.extra.IS_SENSITIVE", secret)
         }
         getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU

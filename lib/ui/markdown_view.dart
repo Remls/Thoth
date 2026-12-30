@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 final _heading = RegExp(r'^(#{1,3})\s+(.+)$');
-final _bullet = RegExp(r'^[-*]\s+(.+)$');
+final _item = RegExp(r'^(?:[-*+]|(\d{1,3})[.)])\s+(.+)$');
+final _indent = RegExp(r'^\s*');
+
+const _bullets = ['•', '◦', '▪'];
 final _inline = RegExp(
   r'\*\*(.+?)\*\*'
   r'|__(.+?)__'
@@ -47,8 +50,19 @@ List<InlineSpan> markdownSpans(String text) {
   return spans;
 }
 
-/// The markdown the summaries use: headings, bullet lists, paragraphs, and
-/// bold, italic and code spans.
+/// A list that later lines may add to. [indent] is that of its markers, [start]
+/// is how far its text is from the edge, and [number] is its last item's, or
+/// null for bullets.
+class _OpenList {
+  _OpenList({required this.indent, required this.start, this.number});
+
+  final int indent;
+  final double start;
+  int? number;
+}
+
+/// The markdown the summaries use: headings, nested bullet and numbered lists,
+/// paragraphs, and bold, italic and code spans.
 class MarkdownView extends StatelessWidget {
   const MarkdownView(
     this.markdown, {
@@ -63,32 +77,74 @@ class MarkdownView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final body = theme.textTheme.bodyLarge?.copyWith(height: 1.5);
+    final scaler = MediaQuery.textScalerOf(context);
+    final bulletWidth = scaler.scale(20);
+    final numberWidth = scaler.scale(28);
     final blocks = <Widget>[];
-    final paragraph = <String>[];
+    final lists = <_OpenList>[];
+    final lines = <String>[];
 
-    void flushParagraph() {
-      if (paragraph.isEmpty) return;
+    /// The marker of the item [lines] belong to, until it is written.
+    String? marker;
+
+    void flush() {
+      if (lines.isEmpty) return;
+      final text = Text.rich(
+        TextSpan(children: markdownSpans(lines.join(' '))),
+        style: body,
+      );
+      lines.clear();
+      final mark = marker;
+      marker = null;
+      final start = lists.lastOrNull?.start ?? 0;
+      if (mark == null) {
+        blocks.add(
+          Padding(
+            padding: EdgeInsetsDirectional.only(start: start, bottom: 12),
+            child: text,
+          ),
+        );
+        return;
+      }
+      final width = lists.last.number == null ? bulletWidth : numberWidth;
       blocks.add(
         Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Text.rich(
-            TextSpan(children: markdownSpans(paragraph.join(' '))),
-            style: body,
+          padding: EdgeInsetsDirectional.only(start: start - width, bottom: 8),
+          child: Row(
+            crossAxisAlignment: .start,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(minWidth: width),
+                child: Text(mark, style: body),
+              ),
+              Expanded(child: text),
+            ],
           ),
         ),
       );
-      paragraph.clear();
+    }
+
+    /// Closes the lists that a line indented by [indent] is not in.
+    void closeLists(int indent) {
+      while (lists.isNotEmpty && indent < lists.last.indent) {
+        lists.removeLast();
+      }
     }
 
     for (final raw in markdown.split('\n')) {
       final line = raw.trim();
       if (line.isEmpty) {
-        flushParagraph();
+        flush();
         continue;
       }
+      var indent = _indent
+          .stringMatch(raw.trimRight())!
+          .replaceAll('\t', '    ')
+          .length;
       final heading = _heading.firstMatch(line);
       if (heading != null) {
-        flushParagraph();
+        flush();
+        lists.clear();
         final style = switch (heading[1]!.length) {
           1 => theme.textTheme.titleLarge,
           2 => theme.textTheme.titleMedium,
@@ -105,31 +161,48 @@ class MarkdownView extends StatelessWidget {
         );
         continue;
       }
-      final bullet = _bullet.firstMatch(line);
-      if (bullet != null) {
-        flushParagraph();
-        blocks.add(
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              crossAxisAlignment: .start,
-              children: [
-                SizedBox(width: 20, child: Text('•', style: body)),
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(children: markdownSpans(bullet[1]!)),
-                    style: body,
-                  ),
-                ),
-              ],
+      final item = _item.firstMatch(line);
+      final number = int.tryParse(item?[1] ?? '');
+      final inParagraph = lines.isNotEmpty && lists.isEmpty;
+      if (item != null && !(inParagraph && number != null && number != 1)) {
+        flush();
+        closeLists(indent);
+        final numbered = number != null;
+        final sibling = lists.isNotEmpty && indent <= lists.last.indent + 1;
+        if (sibling && numbered != (lists.last.number != null)) {
+          indent = lists.removeLast().indent;
+        } else if (sibling && numbered) {
+          lists.last.number = lists.last.number! + 1;
+        }
+        if (lists.isEmpty || indent > lists.last.indent + 1) {
+          lists.add(
+            _OpenList(
+              indent: indent,
+              start:
+                  (lists.lastOrNull?.start ?? 0) +
+                  (numbered ? numberWidth : bulletWidth),
+              number: number,
             ),
-          ),
-        );
+          );
+        }
+        final depth = lists.where((list) => list.number == null).length;
+        marker = numbered
+            ? '${lists.last.number}.'
+            : _bullets[(depth - 1) % _bullets.length];
+        lines.add(item[2]!);
         continue;
       }
-      paragraph.add(line);
+      if (indent < 2) {
+        if (lists.isNotEmpty) flush();
+        lists.clear();
+      } else if (lines.isEmpty) {
+        while (lists.isNotEmpty && indent <= lists.last.indent) {
+          lists.removeLast();
+        }
+      }
+      lines.add(line);
     }
-    flushParagraph();
+    flush();
 
     return SelectionArea(
       child: ListView(padding: padding, children: blocks),

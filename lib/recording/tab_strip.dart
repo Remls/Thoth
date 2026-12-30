@@ -11,6 +11,7 @@ import '../speakers/speakers_sheet.dart';
 import '../subtitles/furigana_icon.dart';
 import '../subtitles/srt.dart';
 import '../ui/action_strip.dart';
+import '../ui/copy_text.dart';
 import '../ui/menu.dart';
 import '../voice_over/voice_over_sheet.dart';
 import 'line_actions.dart';
@@ -76,6 +77,14 @@ class TabStrip extends StatelessWidget {
           _voiceOverButton(context),
         if (tab == RecordingTab.transcript && recording.isVideo)
           _onScreenTextButton(context),
+        if (tab == RecordingTab.summary)
+          if (session.summary case final summary?)
+            IconButton(
+              tooltip: 'Copy',
+              onPressed: () =>
+                  copyText(summary.trim(), notice: 'Copied the summary'),
+              icon: const Icon(Symbols.content_copy),
+            ),
         if (made) ...[
           IconButton(
             tooltip: 'Regenerate',

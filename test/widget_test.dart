@@ -622,6 +622,78 @@ void main() {
     expect((spans[3] as TextSpan).style?.fontStyle, FontStyle.italic);
   });
 
+  group('markdown lists', () {
+    Future<void> show(
+      WidgetTester tester,
+      String markdown, {
+      TextDirection direction = TextDirection.ltr,
+    }) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Directionality(
+            textDirection: direction,
+            child: MarkdownView(markdown),
+          ),
+        ),
+      ),
+    );
+
+    double left(WidgetTester tester, String text) =>
+        tester.getTopLeft(find.text(text)).dx;
+
+    for (final (name, step) in [
+      ('two spaces', '  '),
+      ('four spaces', '    '),
+      ('tabs', '\t'),
+    ]) {
+      testWidgets('nest by $name', (tester) async {
+        await show(
+          tester,
+          '- one\n$step- two\n$step$step- three\n$step- four\n- five',
+        );
+        expect(left(tester, 'two'), left(tester, 'one') + 20);
+        expect(left(tester, 'three'), left(tester, 'two') + 20);
+        expect(left(tester, 'four'), left(tester, 'two'));
+        expect(left(tester, 'five'), left(tester, 'one'));
+        expect(find.text('•'), findsNWidgets(2));
+        expect(find.text('◦'), findsNWidgets(2));
+        expect(find.text('▪'), findsOneWidget);
+      });
+    }
+
+    testWidgets('are numbered, also around nested bullets', (tester) async {
+      await show(
+        tester,
+        '1. one\n   - inside\n\n1. two\n3. three\n\nIn 1999\n12. not a list',
+      );
+      expect(find.text('1.'), findsOneWidget);
+      expect(find.text('2.'), findsOneWidget);
+      expect(find.text('3.'), findsOneWidget);
+      expect(left(tester, 'inside'), greaterThan(left(tester, 'one')));
+      expect(find.text('In 1999 12. not a list'), findsOneWidget);
+    });
+
+    testWidgets('keep indented lines with their item', (tester) async {
+      await show(
+        tester,
+        '- one\n  goes on\n\n  More on one.\n  - two\n\nAfter\n\n    - new',
+      );
+      expect(find.text('one goes on'), findsOneWidget);
+      expect(left(tester, 'More on one.'), left(tester, 'one goes on'));
+      expect(left(tester, 'two'), left(tester, 'one goes on') + 20);
+      expect(left(tester, 'After'), 16);
+      expect(left(tester, 'new'), left(tester, 'one goes on'));
+    });
+
+    testWidgets('nest from the right in right-to-left text', (tester) async {
+      await show(tester, '- one\n  - two', direction: TextDirection.rtl);
+      expect(
+        tester.getTopRight(find.text('two')).dx,
+        tester.getTopRight(find.text('one')).dx - 20,
+      );
+    });
+  });
+
   test('sortSections orders by name, size or duration either way', () {
     final sections = [
       LibrarySection('a', [

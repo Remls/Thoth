@@ -9,6 +9,7 @@ import '../ai/ai_client.dart';
 import '../ai/gemini.dart';
 import '../ai/text_generator.dart';
 import '../ai/text_provider.dart';
+import '../ui/copy_text.dart';
 import '../ui/notice.dart';
 import '../ui/open_link.dart';
 import '../ui/sheet.dart';
@@ -295,8 +296,6 @@ class _KeyField extends StatefulWidget {
 }
 
 class _KeyFieldState extends State<_KeyField> {
-  static const _clipboard = MethodChannel('thoth/clipboard');
-
   /// True again whenever the field is emptied.
   bool _hidden = true;
   late bool _empty = widget.controller.text.trim().isEmpty;
@@ -322,13 +321,11 @@ class _KeyFieldState extends State<_KeyField> {
     });
   }
 
-  Future<void> _copy() async {
-    final shown = await _clipboard.invokeMethod<bool>(
-      'copySecret',
-      widget.controller.text.trim(),
-    );
-    if (shown != true) showNotice('Copied the API key');
-  }
+  Future<void> _copy() => copyText(
+    widget.controller.text.trim(),
+    notice: 'Copied the API key',
+    secret: true,
+  );
 
   Future<void> _paste() async {
     final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim();

@@ -15,7 +15,7 @@ void main() {
       const channel = MethodChannel('thoth/clipboard');
       final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(channel, (call) async {
-        copied.add((call.method, call.arguments));
+        copied.add(call.arguments);
         return true;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -48,7 +48,9 @@ void main() {
 
       await tester.tap(find.byTooltip('Copy'));
       await tester.pump();
-      expect(copied, [('copySecret', 'example-key')]);
+      expect(copied, [
+        {'text': 'example-key', 'secret': true},
+      ]);
 
       bool hidden() =>
           tester.widget<TextField>(find.byType(TextField)).obscureText;

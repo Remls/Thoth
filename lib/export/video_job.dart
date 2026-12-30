@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +12,7 @@ import '../languages/languages.dart';
 import '../library/library.dart';
 import '../library/recording_meta.dart';
 import '../media/media_tools.dart';
+import '../on_screen_text/screen_text.dart';
 import '../subtitles/srt.dart';
 import '../subtitles/subtitle_painter.dart';
 import '../subtitles/subtitle_tracks.dart';
@@ -19,6 +21,7 @@ import 'audio_frame.dart';
 import 'branding.dart';
 import 'end_card.dart';
 import 'export_recording.dart';
+import 'exported_texts.dart';
 import 'frame_renderer.dart';
 import 'pen_strokes.dart';
 import 'share_options.dart';
@@ -408,6 +411,9 @@ const _previewSeconds = 3;
 /// Subtitle pictures a second over a video.
 const _overlayFps = 10;
 
+/// On-screen text pictures a second over a video.
+const _textsFps = 5;
+
 /// The most pixels a subtitled video's shorter side keeps.
 const _maxShortSide = 1080;
 
@@ -427,6 +433,60 @@ class VideoSubtitlesJob extends VideoJob {
   /// When subtitles show, from [penSpans].
   List<Span> logoSpans = const [];
 
+  late final ExportedTexts? texts = options.texts(
+    library,
+    recording,
+    languages,
+  );
+
+  /// The pictures of [texts] over [seconds] of a video [size] big, or null when
+  /// none shows. [onPicture] hears of each one used.
+  PlacedPictures? _texts(
+    Size size,
+    double seconds,
+    void Function(int i, int count) onPicture,
+  ) {
+    final placed = texts?.placedIn(size);
+    if (placed == null || placed.places.isEmpty) return null;
+    final area = placed.places.values
+        .reduce((a, b) => a.expandToInclude(b))
+        .intersect(Offset.zero & size);
+    final left = evenSize(area.left);
+    final top = evenSize(area.top);
+    final width = evenSize(math.min(size.width, area.right.ceil() + 1) - left);
+    final height = evenSize(
+      math.min(size.height, area.bottom.ceil() + 1) - top,
+    );
+    Stream<Uint8List> pictures() async* {
+      Uint8List? picture;
+      List<ScreenText> drawn = const [];
+      final count = (seconds * _textsFps).ceil();
+      for (var i = 0; i < count && !isCancelled; i++) {
+        final shown = placed.at(i / _textsFps);
+        if (picture == null || !listEquals(shown, drawn)) {
+          drawn = shown;
+          picture = await rawPixels(width, height, (canvas) {
+            canvas.translate(-left.toDouble(), -top.toDouble());
+            placed.paint(canvas, shown);
+          }, straightAlpha: true);
+        }
+        yield picture;
+        onPicture(i, count);
+      }
+    }
+
+    return (
+      pictures: Pictures(
+        pictures,
+        width: width,
+        height: height,
+        fps: _textsFps,
+      ),
+      left: left,
+      top: top,
+    );
+  }
+
   @override
   Future<void> _make() async {
     setStatus('Reading the video');
@@ -444,6 +504,8 @@ class VideoSubtitlesJob extends VideoJob {
     final height = evenSize(shown.height * scale);
     final subtitles = await _subtitles(width, height);
     final cues = subtitles.cues;
+    await _waitForFont(texts?.language);
+    _stopIfCancelled();
     final voice = options.voice;
     final watermark = options.watermark;
     final hasSound =
@@ -515,6 +577,14 @@ class VideoSubtitlesJob extends VideoJob {
         duration,
         onPicture: (i, count, text) => report(i, count, _overlayFps, text),
       ),
+      texts: _texts(Size(width.toDouble(), height.toDouble()), duration, (
+        i,
+        count,
+      ) {
+        if (subtitles.band == 0 && watermark == Watermark.none) {
+          report(i, count, _textsFps, null);
+        }
+      }),
       corner: watermark == Watermark.none
           ? null
           : (

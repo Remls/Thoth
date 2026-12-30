@@ -6,6 +6,7 @@ import '../library/library.dart';
 import '../library/library_search.dart';
 import '../library/notes.dart';
 import '../on_screen_text/screen_text.dart';
+import '../on_screen_text/on_screen_text_sheet.dart';
 import '../session.dart';
 import '../settings/settings.dart';
 import '../subtitles/srt.dart';
@@ -41,6 +42,9 @@ class PanelDraft {
 
   /// Null for the default in Settings.
   TranscriptionProvider? transcribeWith;
+
+  /// Whether on-screen text is found after transcribing.
+  bool findText = false;
 
   /// For the next translation.
   String instructions = '';
@@ -362,6 +366,7 @@ class RecordingView extends ChangeNotifier {
     String? into,
     bool viaEnglish = false,
     bool newTextsOnly = false,
+    bool findText = false,
     String instructions = '',
   }) {
     if (_disposed) return;
@@ -400,6 +405,9 @@ class RecordingView extends ChangeNotifier {
     void onChange() {
       if (job.state == JobState.running) return;
       job.removeListener(onChange);
+      if (findText && (job.state == JobState.done || job.hasNoSpeech)) {
+        findOnScreenText(session, recording, onSettings: onOpenSettings);
+      }
       if (_disposed) return;
       notifyListeners();
       final dropped =

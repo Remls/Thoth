@@ -9,6 +9,7 @@ import '../library/notes.dart';
 import '../library/recording_meta.dart';
 import '../library/trash.dart';
 import '../media/media_tools.dart';
+import '../on_screen_text/screen_text.dart';
 import '../subtitles/srt.dart';
 import '../subtitles/transcript_edits.dart';
 import '../voice_over/carried_voice_overs.dart';
@@ -83,6 +84,7 @@ class SplitCarry {
     required this.context,
     required this.notes,
     required this.tracks,
+    required this.screenTexts,
     required this.names,
     required this.lang,
     required this.summaries,
@@ -118,6 +120,7 @@ class SplitCarry {
       context: joinedContext(parts),
       notes: mergeNotes(parts),
       tracks: mergeTracks(parts),
+      screenTexts: mergeScreenTexts(parts),
       names: transcribed ? combinedSpeakerNames(parts, mapping) : const {},
       lang: parts.first.lang,
       summaries: parts.where((part) => part.hasSummary).length,
@@ -152,6 +155,7 @@ class SplitCarry {
   final String context;
   final List<Note> notes;
   final List<Track> tracks;
+  final List<ScreenText> screenTexts;
   final Map<String, String> names;
   final String lang;
 
@@ -207,6 +211,7 @@ String _listed(List<String> items) => items.length < 2
       translationsPhrase(carry.translations.keys.toList(), languageName),
     if (carry.voiceOvers.isNotEmpty)
       voiceOversPhrase(carry.voiceOvers, languageName),
+    if (carry.screenTexts.isNotEmpty) 'the on-screen text',
     if (notes > 0) 'your $notes ${notes == 1 ? 'note' : 'notes'}',
   ];
   if (carried.isEmpty) return null;
@@ -460,6 +465,11 @@ void writeCarried(
   if (furigana.isNotEmpty) {
     writeTo(library.sidecarFile(recording, Sidecar.furigana), furigana);
   }
+  writeScreenTexts(
+    library,
+    recording,
+    screenTextsBetween(carry.screenTexts, start, end),
+  );
   final notes = notesBetween(carry.notes, start, end);
   updateMeta(
     library,

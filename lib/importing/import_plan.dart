@@ -6,7 +6,14 @@ import '../settings/settings.dart';
 /// Stands in an [ImportPlan] for the default language in Settings.
 const settingsLang = 'default';
 
-enum StepKind { download, transcribe, translate, voiceOver, summarize }
+enum StepKind {
+  download,
+  transcribe,
+  screenText,
+  translate,
+  voiceOver,
+  summarize,
+}
 
 /// One step of an import. [lang] is what it transcribes, or writes in.
 class PlanStep {
@@ -33,6 +40,7 @@ class ImportPlan {
     this.lang = defaultLang,
     this.transcribeWith,
     this.context = '',
+    this.screenText = false,
     this.translate = false,
     this.translateInto = const [],
     this.translateInstructions = '',
@@ -51,6 +59,9 @@ class ImportPlan {
   final TranscriptionProvider? transcribeWith;
 
   final String context;
+
+  /// Whether the text shown in a video is found.
+  final bool screenText;
 
   final bool translate;
 
@@ -74,10 +85,14 @@ class ImportPlan {
 
   bool get isEmpty => steps.isEmpty;
 
-  /// In the order they run: English first when the recording is in another
-  /// language. Never the spoken language.
+  /// Whether it makes any text to translate or summarize.
+  bool get makesText => transcribe || screenText;
+
+  /// In the order they run. With a transcript, English is first when the
+  /// recording is in another language, and the spoken language is left out.
   List<String> get translations {
-    if (!transcribe || !translate) return const [];
+    if (!makesText || !translate) return const [];
+    if (!transcribe) return translateInto.toSet().toList();
     return {
       if (lang != englishLang) englishLang,
       for (final code in translateInto)
@@ -86,7 +101,7 @@ class ImportPlan {
   }
 
   /// Whether English is translated into first whatever else is chosen.
-  bool get englishFirst => lang != englishLang;
+  bool get englishFirst => transcribe && lang != englishLang;
 
   /// The spoken language and each language translated into.
   List<String> get summaryChoices =>
@@ -94,9 +109,10 @@ class ImportPlan {
 
   /// The steps in order. Steps without the text they need are left out.
   List<PlanStep> get steps {
-    if (!transcribe) return const [];
+    if (!makesText) return const [];
     return [
-      PlanStep(.transcribe, lang),
+      if (transcribe) PlanStep(.transcribe, lang),
+      if (screenText) PlanStep(.screenText, lang),
       for (final code in translations) PlanStep(.translate, code),
       if (voiceOver)
         for (final code in voiceOvers) PlanStep(.voiceOver, code),
@@ -108,8 +124,9 @@ class ImportPlan {
   /// This plan with each [settingsLang] replaced: by [transcribeLang] for the
   /// recording, [translateLangFor] it for the translation and voice-over, or
   /// the last language translated into, and [translateLang] for the summary, or
-  /// the recording's own language without text in that one. Languages that are
-  /// not [listed] are left out.
+  /// the recording's own language without text in that one. Without a transcript
+  /// the translation follows [translateLang] too. Languages that are not
+  /// [listed] are left out.
   ImportPlan settled({
     required String transcribeLang,
     required String translateLang,
@@ -121,11 +138,11 @@ class ImportPlan {
         if (code == settingsLang) followed else if (listed(code)) code,
     }.toList();
     final spoken = listed(lang) ? lang : transcribeLang;
+    final followed = transcribe ? translateLangFor(spoken) : translateLang;
     final plan = copyWith(
       lang: spoken,
-      translateInto: known(translateInto, translateLangFor(spoken)),
+      translateInto: known(translateInto, followed),
     );
-    final followed = translateLangFor(spoken);
     final translations = plan.translations;
     return plan.copyWith(
       voiceOverIn: known(
@@ -136,20 +153,27 @@ class ImportPlan {
       ),
       summarizeIn: known(
         summarizeIn,
-        plan.summaryChoices.contains(translateLang) ? translateLang : spoken,
+        !transcribe || plan.summaryChoices.contains(translateLang)
+            ? translateLang
+            : spoken,
       ),
     );
   }
 
-  /// The languages in [summarizeIn] that there is text in.
-  List<String> get summaries => [
-    for (final code in summaryChoices)
-      if (summarizeIn.contains(code)) code,
-  ];
+  /// The languages in [summarizeIn] that can be written in: any without a
+  /// transcript, else those there is text in.
+  List<String> get summaries => transcribe
+      ? [
+          for (final code in summaryChoices)
+            if (summarizeIn.contains(code)) code,
+        ]
+      : screenText
+      ? summarizeIn
+      : const [];
 
   /// The languages in [voiceOverIn] that are translated into.
   List<String> get voiceOvers => [
-    for (final code in translations)
+    for (final code in transcribe ? translations : const <String>[])
       if (voiceOverIn.contains(code)) code,
   ];
 
@@ -168,6 +192,7 @@ class ImportPlan {
       lang: lang is String ? lang : defaultLang,
       transcribeWith: TranscriptionProvider.named(json['transcribeWith']),
       context: text(json['context']),
+      screenText: json['screenText'] == true,
       translate: json['translate'] == true,
       translateInto: codes(json['translateInto']),
       translateInstructions: text(json['translateInstructions']),
@@ -184,6 +209,7 @@ class ImportPlan {
     'lang': lang,
     'transcribeWith': transcribeWith?.name,
     'context': context,
+    'screenText': screenText,
     'translate': translate,
     'translateInto': translateInto,
     'translateInstructions': translateInstructions,
@@ -207,6 +233,7 @@ class ImportPlan {
     String? lang,
     TranscriptionProvider? Function()? transcribeWith,
     String? context,
+    bool? screenText,
     bool? translate,
     List<String>? translateInto,
     String? translateInstructions,
@@ -222,6 +249,7 @@ class ImportPlan {
         ? this.transcribeWith
         : transcribeWith(),
     context: context ?? this.context,
+    screenText: screenText ?? this.screenText,
     translate: translate ?? this.translate,
     translateInto: translateInto ?? this.translateInto,
     translateInstructions: translateInstructions ?? this.translateInstructions,
@@ -240,17 +268,18 @@ String? lockedReason(ImportPlan plan, StepKind kind, {String? text}) =>
       .download || .transcribe => null,
       .voiceOver when plan.transcribe && plan.translations.isEmpty =>
         text ?? 'Turn on Translate first',
+      .screenText => text,
+      .voiceOver => plan.transcribe ? text : 'Turn on Transcribe first',
       .translate ||
-      .voiceOver ||
-      .summarize => plan.transcribe ? text : 'Turn on Transcribe first',
+      .summarize => plan.makesText ? text : 'Turn on Transcribe first',
     };
 
 /// Whether [step] cannot run without what [failed] would have made.
 bool dependsOn(PlanStep step, PlanStep failed) => switch (failed.kind) {
   .download => true,
-  .transcribe => step.kind != .transcribe,
+  .transcribe => step.kind != .transcribe && step.kind != .screenText,
   .translate =>
     (step.kind == .voiceOver || step.kind == .summarize) &&
         step.lang == failed.lang,
-  .voiceOver || .summarize => false,
+  .screenText || .voiceOver || .summarize => false,
 };

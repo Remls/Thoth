@@ -91,13 +91,15 @@ const builtInPreset = ImportPreset(
 );
 
 String planSummary(ImportPlan plan) {
-  if (!plan.transcribe) return 'Import only';
-  return [
-    'Transcribe',
+  if (!plan.makesText) return 'Import only';
+  final steps = [
+    if (plan.transcribe) 'transcribe',
+    if (plan.screenText) 'find on-screen text',
     if (plan.translate) 'translate',
-    if (plan.translate && plan.voiceOver) 'voice-over',
+    if (plan.transcribe && plan.translate && plan.voiceOver) 'voice-over',
     if (plan.summarize) 'summarize',
   ].join(', ');
+  return steps[0].toUpperCase() + steps.substring(1);
 }
 
 /// The import presets in [settings]. One is always starred: the one imports

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thoth/importing/import_plan.dart';
+import 'package:thoth/importing/import_presets.dart';
 import 'package:thoth/importing/import_sheet.dart';
 
 void main() {
@@ -214,6 +215,61 @@ void main() {
       expect(followed(['dv']), ['dv']);
       expect(followed([]), ['en']);
     });
+  });
+
+  test('on-screen text comes after the transcript, and is stored', () {
+    const plan = ImportPlan(
+      transcribe: true,
+      lang: 'ja',
+      screenText: true,
+      translate: true,
+    );
+    expect(plan.steps.map((step) => step.kind), [
+      StepKind.transcribe,
+      StepKind.screenText,
+      StepKind.translate,
+    ]);
+    expect(ImportPlan.fromJson(plan.toJson()), plan);
+    expect(
+      ImportPlan.fromJson(const {'transcribe': true})!.screenText,
+      isFalse,
+    );
+  });
+
+  test('on-screen text alone is translated and summarized', () {
+    const plan = ImportPlan(
+      lang: 'en',
+      screenText: true,
+      translate: true,
+      translateInto: [settingsLang, 'en'],
+      voiceOver: true,
+      voiceOverIn: ['ko'],
+      summarize: true,
+      summarizeIn: [settingsLang],
+    );
+    final settled = plan.settled(
+      transcribeLang: 'dv',
+      translateLang: 'ko',
+      translateLangFor: (_) => 'ja',
+      listed: (_) => true,
+    );
+    expect(steps(settled), [
+      'screenText:en',
+      'translate:ko',
+      'translate:en',
+      'summarize:ko',
+    ]);
+    expect(lockedReason(settled, StepKind.translate), isNull);
+    expect(lockedReason(settled, StepKind.summarize), isNull);
+    expect(
+      lockedReason(settled, StepKind.voiceOver),
+      'Turn on Transcribe first',
+    );
+    expect(planSummary(plan), 'Find on-screen text, translate, summarize');
+    expect(
+      importButtonLabel(const ImportPlan(screenText: true)),
+      'Import and find on-screen text',
+    );
   });
 
   test('a failed step takes the steps that need it', () {

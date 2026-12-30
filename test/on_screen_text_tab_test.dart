@@ -72,6 +72,7 @@ void main() {
   late Session session;
   late RecordingView view;
   late _Finder finder;
+  late FakeMediaTools media;
 
   const sign = ScreenText(id: 'a', start: 3, end: 5, text: 'Harbour gate');
   const title = ScreenText(id: 'b', start: 20, end: 22, text: 'Part two');
@@ -90,7 +91,7 @@ void main() {
       library,
       prefs,
       settings,
-      FakeMediaTools()
+      media = FakeMediaTools()
         ..stills = (fps, width, height) =>
             Uint8List(fps == null ? width * height * 3 : 0),
       player: FakePlayback(),
@@ -213,10 +214,10 @@ void main() {
     await show(tester);
     await tester.runAsync(() async {
       findOnScreenText(
-        tester.element(find.byType(TranscriptTab)),
         session,
         session.recording!,
         at: 7,
+        navigator: Navigator.of(tester.element(find.byType(TranscriptTab))),
         onSettings: () {},
       );
     });
@@ -398,5 +399,27 @@ void main() {
     await tester.runAsync(() => view.openHit(hit, 'part'));
     expect(view.tab, RecordingTab.transcript);
     expect(view.search.current(1), 0);
+  });
+
+  testWidgets('one tap also finds the text of a video without sound', (
+    tester,
+  ) async {
+    media.streamsByName['a.mp4'] = (format: 'mov', audio: null, video: 'h264');
+    await show(tester);
+    await tester.ensureVisible(find.text('On-screen text'));
+    await tester.tap(find.text('On-screen text'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Transcribe'));
+    await tester.runAsync(
+      () async => tester.tap(find.widgetWithText(FilledButton, 'Transcribe')),
+    );
+    for (var i = 0; i < 200 && readScreenTexts(library, video).isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump();
+    }
+    expect(readScreenTexts(library, video).single.text, 'Found');
+    await tester.pumpAndSettle();
   });
 }

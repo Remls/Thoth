@@ -120,6 +120,27 @@ void main() {
     );
   });
 
+  test('the video graph lays on-screen texts at their place', () {
+    expect(
+      videoSubtitlesFilter(
+        width: 1280,
+        height: 720,
+        pixelFormat: 'nv12',
+        band: 140,
+        bandInput: 1,
+        textsInput: 2,
+        textsAt: (left: 100, top: 20),
+        cornerInput: 3,
+        cornerMargin: 28,
+      ),
+      '[0:v]scale=1280:720,setsar=1[v];'
+      '[v][1:v]overlay=0:580:eof_action=pass:format=yuv420[banded];'
+      '[banded][2:v]overlay=100:20:eof_action=pass:format=yuv420[texted];'
+      '[texted][3:v]overlay=28:28:eof_action=repeat:format=yuv420[marked];'
+      '[marked]format=nv12[main];[main]settb=1/60000[out]',
+    );
+  });
+
   test('the audio video graph lays the circle and band over in YUV', () {
     expect(
       audioVideoFilter(

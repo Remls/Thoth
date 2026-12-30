@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:path/path.dart' as p;
 
@@ -67,15 +68,20 @@ class ScreenText {
   /// By language code.
   final Map<String, String> translations;
 
-  ScreenText copyWith({String? text, Map<String, String>? translations}) =>
-      ScreenText(
-        id: id,
-        start: start,
-        end: end,
-        text: text ?? this.text,
-        box: box,
-        translations: translations ?? this.translations,
-      );
+  ScreenText copyWith({
+    String? id,
+    double? start,
+    double? end,
+    String? text,
+    Map<String, String>? translations,
+  }) => ScreenText(
+    id: id ?? this.id,
+    start: start ?? this.start,
+    end: end ?? this.end,
+    text: text ?? this.text,
+    box: box,
+    translations: translations ?? this.translations,
+  );
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -114,6 +120,19 @@ List<ScreenText> readScreenTexts(Library library, File recording) {
     return const [];
   }
 }
+
+/// [texts] cut to [start] to [end] seconds, timed from [start]. A null [end]
+/// runs to the end. What is left for less than a tenth of a second is dropped.
+List<ScreenText> screenTextsBetween(
+  List<ScreenText> texts,
+  double start,
+  double? end,
+) => [
+  for (final text in texts)
+    if ((max(text.start, start), min(text.end, end ?? text.end))
+        case (final from, final to) when to - from >= 0.1)
+      text.copyWith(start: from - start, end: to - start),
+];
 
 /// [texts] as they are in [lang], without those not translated into it.
 List<ScreenText> textsIn(List<ScreenText> texts, String lang) => [

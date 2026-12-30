@@ -55,6 +55,27 @@ class ImportRun {
   /// Whether nothing is left to run or decide.
   bool get ended => failedAt == null && runningAt == null && nextAt == null;
 
+  /// Skips what cannot run without step [index].
+  void _skipAfter(int index) {
+    final kind = steps[index].kind;
+    final withoutText =
+        kind == .screenText &&
+        [
+          for (final (i, step) in steps.indexed)
+            if (step.kind == .transcribe) states[i],
+        ].every((state) => state != .done);
+    final screenText = steps.any((step) => step.kind == .screenText);
+    for (var i = index + 1; i < steps.length; i++) {
+      final fromScreenText =
+          kind == .transcribe &&
+          screenText &&
+          (steps[i].kind == .translate || steps[i].kind == .summarize);
+      if (withoutText || dependsOn(steps[i], steps[index]) && !fromScreenText) {
+        states[i] = .skipped;
+      }
+    }
+  }
+
   bool get downloading => download != null && states.first != .done;
 
   bool get _downloadRunning => downloading && states.first == .running;
@@ -114,13 +135,15 @@ class ImportRuns extends ChangeNotifier {
   /// Works through [plan] on the recording at [relPath], replacing a run that
   /// is waiting on the user. Does nothing while a step is running on it.
   void add(String relPath, ImportPlan plan) {
-    if (plan.isEmpty) return;
+    final isVideo = videoExts.contains(p.extension(relPath).toLowerCase());
+    final suited = isVideo ? plan : plan.copyWith(screenText: false);
+    if (suited.isEmpty) return;
     final current = of(relPath);
     if (current != null) {
       if (current.runningAt != null) return;
       _runs.remove(current);
     }
-    _runs.add(ImportRun(relPath, plan));
+    _runs.add(ImportRun(relPath, suited));
     notifyListeners();
     _pump();
   }
@@ -180,11 +203,7 @@ class ImportRuns extends ChangeNotifier {
     if (failed == null || !_runs.contains(run)) return;
     run.states[failed] = .skipped;
     run.error = null;
-    for (var i = failed + 1; i < run.steps.length; i++) {
-      if (dependsOn(run.steps[i], run.steps[failed])) {
-        run.states[i] = .skipped;
-      }
-    }
+    run._skipAfter(failed);
     if (run.ended) _drop(run);
     notifyListeners();
     _pump();
@@ -277,9 +296,12 @@ class ImportRuns extends ChangeNotifier {
   void _begin(ImportRun run, int index) {
     final recording = _recordingAt(run.relPath);
     if (recording == null) return stop(run);
+    final step = run.steps[index];
+    if (step.kind == .screenText && !recording.isVideo) {
+      return _pass(run, index);
+    }
     run.states[index] = .running;
     notifyListeners();
-    final step = run.steps[index];
     final problem = _startStep(recording, run, step);
     if (problem != null) {
       _end(run, index, problem);
@@ -294,11 +316,38 @@ class ImportRuns extends ChangeNotifier {
       if (job.state == .running) return;
       job.removeListener(ended);
       if (job.state == .cancelled) return stop(run);
+      if (job.hasNoSpeech &&
+          step.kind == .transcribe &&
+          run.steps.any((step) => step.kind == .screenText)) {
+        return _pass(run, index);
+      }
+      if (step.kind == .screenText &&
+          job.state == .done &&
+          _recordingAt(run.relPath)?.hasText == false) {
+        return _end(
+          run,
+          index,
+          run.plan.transcribe
+              ? 'No speech or on-screen text found'
+              : 'No on-screen text found',
+        );
+      }
       _end(run, index, job.state == .done ? null : job.error ?? 'Failed');
     }
 
     job.addListener(ended);
     ended();
+  }
+
+  /// Goes on without the step at [index], which has nothing to work on.
+  void _pass(ImportRun run, int index) {
+    if (_runs.contains(run)) {
+      run.states[index] = .skipped;
+      run._skipAfter(index);
+      if (run.ended) _drop(run);
+      notifyListeners();
+    }
+    _pump();
   }
 
   /// Records that a step ended, with [error] when it did not finish.
@@ -323,6 +372,9 @@ String stepLabel(PlanStep step, StepStatus state, String language) =>
       (.transcribe, .done) => 'Transcribed in $language',
       (.transcribe, .running) => 'Transcribing in $language',
       (.transcribe, _) => 'Transcribe in $language',
+      (.screenText, .done) => 'Found on-screen text',
+      (.screenText, .running) => 'Finding on-screen text',
+      (.screenText, _) => 'Find on-screen text',
       (.translate, .done) => 'Translated into $language',
       (.translate, .running) => 'Translating into $language',
       (.translate, _) => 'Translate into $language',

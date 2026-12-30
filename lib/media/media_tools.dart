@@ -68,6 +68,9 @@ class Pictures {
 /// A logo [margin] pixels from the top left of a video.
 typedef CornerLogo = ({Pictures pictures, int margin});
 
+/// [pictures] over a video, [left] and [top] pixels from its corner.
+typedef PlacedPictures = ({Pictures pictures, int left, int top});
+
 /// Pictures shown after a video at its size, with [jingle], an Ogg Opus clip as
 /// long as they last.
 typedef EndCard = ({Pictures pictures, Uint8List jingle});
@@ -139,8 +142,8 @@ String audioVideoFilter({
   ].join(';');
 }
 
-/// Scales a video (input 0) and lays the subtitle band along its bottom and the
-/// corner logo over its top left. The end card's pictures and jingle follow.
+/// Scales a video (input 0) and lays the subtitle band along its bottom, the
+/// on-screen texts at [textsAt] and the corner logo over its top left. The end card's pictures and jingle follow.
 /// Without sound in the video, the jingle starts [leadSeconds] in.
 String videoSubtitlesFilter({
   required int width,
@@ -148,6 +151,8 @@ String videoSubtitlesFilter({
   required String pixelFormat,
   int band = 0,
   int? bandInput,
+  int? textsInput,
+  ({int left, int top}) textsAt = (left: 0, top: 0),
   int? cornerInput,
   int cornerMargin = 0,
   int? cardInput,
@@ -164,6 +169,13 @@ String videoSubtitlesFilter({
       'format=yuv420[banded]',
     );
     picture = 'banded';
+  }
+  if (textsInput != null) {
+    graph.add(
+      '[$picture][$textsInput:v]overlay=${textsAt.left}:${textsAt.top}:'
+      'eof_action=pass:format=yuv420[texted]',
+    );
+    picture = 'texted';
   }
   if (cornerInput != null) {
     graph.add(
@@ -369,8 +381,8 @@ abstract class MediaTools {
   Future<({int width, int height})?> videoSize(File file);
 
   /// Writes an H.264 and AAC MP4 of [video], or a [clip] of it, scaled to
-  /// [width] by [height], with [band] over its bottom and [corner] over its top
-  /// left, then [endCard]. [sound] replaces the video's own. [onRetry] is
+  /// [width] by [height], with [band] over its bottom, [texts] at their place and
+  /// [corner] over its top left, then [endCard]. [sound] replaces the video's own. [onRetry] is
   /// called before it starts over with another encoder.
   Future<void> burnSubtitles({
     required File video,
@@ -382,6 +394,7 @@ abstract class MediaTools {
     Clip? clip,
     SoundPart? sound,
     Pictures? band,
+    PlacedPictures? texts,
     CornerLogo? corner,
     EndCard? endCard,
     void Function()? onRetry,
@@ -1011,12 +1024,14 @@ class FfmpegMediaTools implements MediaTools {
     Clip? clip,
     SoundPart? sound,
     Pictures? band,
+    PlacedPictures? texts,
     CornerLogo? corner,
     EndCard? endCard,
     void Function()? onRetry,
   }) async {
     var next = 1;
     final bandInput = band == null ? null : next++;
+    final textsInput = texts == null ? null : next++;
     final cardInput = endCard == null ? null : next++;
     final cornerInput = corner == null ? null : next++;
     final jingleInput = endCard == null ? null : next++;
@@ -1029,7 +1044,7 @@ class FfmpegMediaTools implements MediaTools {
       onRetry,
       sourceBitrate: source,
       (codec) => _withFramePipes(
-        [?band, ?endCard?.pictures, ?corner?.pictures],
+        [?band, ?texts?.pictures, ?endCard?.pictures, ?corner?.pictures],
         jingle: endCard?.jingle,
         (pictures, jingle) => [
           ..._filterThreads,
@@ -1044,6 +1059,8 @@ class FfmpegMediaTools implements MediaTools {
             pixelFormat: _pixelFormat(codec),
             band: band?.height ?? 0,
             bandInput: bandInput,
+            textsInput: textsInput,
+            textsAt: (left: texts?.left ?? 0, top: texts?.top ?? 0),
             cornerInput: cornerInput,
             cornerMargin: corner?.margin ?? 0,
             cardInput: cardInput,

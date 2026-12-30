@@ -1,8 +1,11 @@
 import '../editing/trim.dart';
+import '../languages/languages.dart';
 import '../library/library.dart';
+import '../on_screen_text/screen_text.dart';
 import '../subtitles/srt.dart';
 import '../subtitles/subtitle_tracks.dart';
 import 'export_recording.dart';
+import 'exported_texts.dart';
 
 /// [full] adds the app's name and address, or the end card after a video.
 enum Watermark { none, icon, full }
@@ -27,6 +30,7 @@ class RecordingShareOptions {
   const RecordingShareOptions({
     this.asVideo = false,
     this.subtitles,
+    this.textsIn,
     this.readings = false,
     this.splitAt,
     this.subtitleSize = SubtitleSize.medium,
@@ -38,6 +42,9 @@ class RecordingShareOptions {
   final bool asVideo;
 
   final SubtitleTrack? subtitles;
+
+  /// The language on-screen text is shown in, or null to leave it out.
+  final String? textsIn;
 
   final bool readings;
 
@@ -56,6 +63,7 @@ class RecordingShareOptions {
   bool drawsVideo(Recording recording) =>
       asVideo ||
       subtitles != null ||
+      textsIn != null ||
       recording.isVideo && watermark != Watermark.none;
 
   /// The lines of [subtitles], timed from the start of [trim].
@@ -71,5 +79,27 @@ class RecordingShareOptions {
     );
     final trim = this.trim;
     return trim == null ? cues : trimCues(cues, trim);
+  }
+
+  /// The translated on-screen text, timed from the start of [trim], or null
+  /// without any.
+  ExportedTexts? texts(
+    Library library,
+    Recording recording,
+    LanguageList languages,
+  ) {
+    final lang = textsIn;
+    if (lang == null || !recording.isVideo) return null;
+    final all = readScreenTexts(library, recording.file);
+    final clip = trim?.clip;
+    return ExportedTexts(
+      clip == null
+          ? all
+          : screenTextsBetween(all, clip.start, clip.start + clip.length),
+      languages.resolve(lang),
+      scale: subtitleSize.scale,
+      subtitled: subtitles != null,
+      logo: watermark != Watermark.none,
+    );
   }
 }

@@ -18,6 +18,7 @@ import '../subtitles/subtitle_tracks.dart';
 import '../ui/theme.dart';
 import 'audio_frame.dart';
 import 'branding.dart';
+import 'exported_texts.dart';
 import 'pen_strokes.dart';
 import 'share_options.dart';
 import 'video_job.dart';
@@ -26,7 +27,7 @@ import 'video_job.dart';
 const _loopSeconds = 5.0;
 
 /// A preview of [recording] shared as [options] say, looping a few seconds from
-/// the first subtitle.
+/// the first on-screen text, or else the first subtitle.
 class SharePreview extends StatefulWidget {
   const SharePreview({
     super.key,
@@ -51,6 +52,7 @@ class _SharePreviewState extends State<SharePreview>
   Duration _elapsed = Duration.zero;
   List<Cue> _cues = const [];
   List<Span> _spans = const [];
+  ExportedTexts? _texts;
 
   /// [videoFps] values a second, or null while it is measured.
   List<double>? _levels;
@@ -78,7 +80,12 @@ class _SharePreviewState extends State<SharePreview>
       _levelsFrom = null;
       _loadLevels();
     }
+    if (old.options.subtitleSize != widget.options.subtitleSize ||
+        old.options.watermark != widget.options.watermark) {
+      _loadTexts();
+    }
     if (old.options.subtitles == widget.options.subtitles &&
+        old.options.textsIn == widget.options.textsIn &&
         old.options.readings == widget.options.readings &&
         old.options.splitAt == widget.options.splitAt &&
         old.options.trim == widget.options.trim) {
@@ -109,7 +116,14 @@ class _SharePreviewState extends State<SharePreview>
   void _loadCues() {
     _cues = widget.options.cues(widget.session.library, widget.recording);
     _spans = penSpans(_cues);
+    _loadTexts();
   }
+
+  void _loadTexts() => _texts = widget.options.texts(
+    widget.session.library,
+    widget.recording,
+    widget.session.languages,
+  );
 
   void _loadLevels() {
     if (widget.recording.isVideo) return;
@@ -196,7 +210,8 @@ class _SharePreviewState extends State<SharePreview>
   double get _shift => (widget.options.trim?.start ?? 0) / 10;
 
   /// Where the loop starts in the kept part, in seconds.
-  double get _loopStart => _cues.isEmpty ? 0 : _cues.first.start;
+  double get _loopStart =>
+      _texts?.firstShown ?? (_cues.isEmpty ? 0 : _cues.first.start);
 
   /// In seconds.
   double get _loopLength {
@@ -318,6 +333,10 @@ class _SharePreviewState extends State<SharePreview>
                               ),
                       ),
               ),
+              if (_texts case final texts?)
+                CustomPaint(
+                  painter: ExportedTextsPainter(texts, _loopStart + _offset),
+                ),
               if (widget.options.watermark != Watermark.none)
                 Positioned(
                   left: logo.margin,

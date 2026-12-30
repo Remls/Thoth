@@ -10,6 +10,7 @@ import 'package:thoth/editing/trim_job.dart';
 import 'package:thoth/jobs/job.dart';
 import 'package:thoth/library/library.dart';
 import 'package:thoth/library/recording_meta.dart';
+import 'package:thoth/on_screen_text/screen_text.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings/settings.dart';
 import 'package:thoth/subtitles/srt.dart';
@@ -261,5 +262,31 @@ void main() {
     appNotices.current!.action!.onPressed();
     expect(names(), containsAll(['talk.mp3', '.talk']));
     expect(changes, 1);
+  });
+
+  test('on-screen text is cut and moved with its translations', () async {
+    final recording = talk(name: 'talk.mp4');
+    writeScreenTexts(library, recording.file, const [
+      ScreenText(id: 'a', start: 1, end: 4, text: 'gone'),
+      ScreenText(
+        id: 'b',
+        start: 3,
+        end: 7,
+        text: 'cut',
+        box: (left: 0.1, top: 0.2, width: 0.3, height: 0.1),
+        translations: {'en': 'cut in English'},
+      ),
+      ScreenText(id: 'c', start: 14, end: 30, text: 'late'),
+    ]);
+    final j = job(recording, 'part');
+    await j.run();
+    expect(j.state, JobState.done, reason: j.error);
+    final texts = readScreenTexts(library, j.result!);
+    expect(texts.map((t) => (t.text, t.start, t.end)), [
+      ('cut', 0, 2),
+      ('late', 9, 10),
+    ]);
+    expect(texts.first.translations, {'en': 'cut in English'});
+    expect(texts.first.box, isNotNull);
   });
 }

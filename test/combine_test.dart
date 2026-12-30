@@ -9,6 +9,7 @@ import 'package:thoth/library/library.dart';
 import 'package:thoth/library/notes.dart';
 import 'package:thoth/library/recording_meta.dart';
 import 'package:thoth/library/trash.dart';
+import 'package:thoth/on_screen_text/screen_text.dart';
 
 import 'fake_media_tools.dart';
 
@@ -639,6 +640,34 @@ void main() {
       expect(read('.ab/transcript.srt'), isNotNull);
       expect(read('.ab/translation.srt'), isNull);
     });
+
+    test(
+      'on-screen text moves, and one cut by a split is whole again',
+      () async {
+        final a = part('a.mp4', 3);
+        final b = part('b.mp4', 2);
+        writeScreenTexts(library, a.file, const [
+          ScreenText(id: 'x', start: 1, end: 3, text: 'sign'),
+          ScreenText(id: 'y', start: 0, end: 1, text: 'one'),
+        ]);
+        writeScreenTexts(library, b.file, const [
+          ScreenText(id: 'x', start: 0, end: 1, text: 'sign'),
+          ScreenText(id: 'y', start: 1, end: 2, text: 'two'),
+        ]);
+        final j = job([
+          CombinePart.load(library, a.file, 3),
+          CombinePart.load(library, b.file, 2),
+        ], 'ab');
+        await j.run();
+        expect(j.state, JobState.done, reason: j.error);
+        final texts = readScreenTexts(library, j.result!);
+        expect(texts.map((t) => (t.id, t.text, t.start, t.end)), [
+          ('y', 'one', 0, 1),
+          ('x', 'sign', 1, 4),
+          ('y-2', 'two', 4, 5),
+        ]);
+      },
+    );
 
     test('joins recordings that have no transcripts', () async {
       final j = job([part('a.mp3', 3), part('b.mp3', 2)], 'ab');

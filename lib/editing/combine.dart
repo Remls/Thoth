@@ -10,6 +10,7 @@ import '../library/notes.dart';
 import '../library/recording_meta.dart';
 import '../library/trash.dart';
 import '../media/media_tools.dart';
+import '../on_screen_text/screen_text.dart';
 import '../recording/line_selection.dart';
 import '../speakers/speakers.dart';
 import '../subtitles/srt.dart';
@@ -35,6 +36,7 @@ class CombinePart {
     required this.hasSummary,
     this.notes = const [],
     this.tracks = const [],
+    this.screenTexts = const [],
     this.context = '',
   });
 
@@ -80,6 +82,7 @@ class CombinePart {
       hasSummary: library.summaryLangs(file).isNotEmpty,
       notes: meta.notes,
       tracks: meta.tracks,
+      screenTexts: readScreenTexts(library, file),
       context: meta.context,
     );
   }
@@ -111,6 +114,8 @@ class CombinePart {
 
   /// The separate recordings this one was mixed from.
   final List<Track> tracks;
+
+  final List<ScreenText> screenTexts;
 
   final String context;
 
@@ -416,6 +421,32 @@ List<Note> mergeNotes(List<CombinePart> parts) {
   ];
 }
 
+/// The parts' on-screen text, moved to its times in the combined recording.
+/// Text that a split cut in two is one again.
+List<ScreenText> mergeScreenTexts(List<CombinePart> parts) {
+  final offsets = partOffsets(parts);
+  final merged = <String, ScreenText>{};
+  for (final (n, part) in parts.indexed) {
+    for (final text in part.screenTexts) {
+      final start = text.start + offsets[n];
+      final end = text.end + offsets[n];
+      final same = merged[text.id];
+      if (same != null &&
+          same.text == text.text &&
+          (start - same.end).abs() < 0.2) {
+        merged[text.id] = same.copyWith(end: end);
+        continue;
+      }
+      var id = text.id;
+      for (var i = 2; merged.containsKey(id); i++) {
+        id = '${text.id}-$i';
+      }
+      merged[id] = text.copyWith(id: id, start: start, end: end);
+    }
+  }
+  return merged.values.toList();
+}
+
 /// The parts' tracks, moved to their part's start. Tracks with the same name
 /// are joined.
 List<Track> mergeTracks(List<CombinePart> parts) {
@@ -583,8 +614,14 @@ List<String> describeCombination(
     }
   } else {
     lines.add(
-      'None of the recordings has a transcript, so only the audio is joined.',
+      parts.any((part) => part.screenTexts.isNotEmpty)
+          ? 'None of the recordings has a transcript.'
+          : 'None of the recordings has a transcript, so only the audio is '
+                'joined.',
     );
+  }
+  if (parts.any((part) => part.screenTexts.isNotEmpty)) {
+    lines.add('The on-screen text is kept, moved to its new times.');
   }
   final noteCount = parts.fold(0, (sum, part) => sum + part.notes.length);
   if (noteCount > 0) {
@@ -792,6 +829,7 @@ class CombineJob extends Job {
         library.translationFuriganaFile(target, lang).writeAsStringSync(srt);
       }
       if (furigana != null) write(Sidecar.furigana, furigana);
+      if (!mixing) writeScreenTexts(library, target, mergeScreenTexts(parts));
       updateMeta(
         library,
         target,

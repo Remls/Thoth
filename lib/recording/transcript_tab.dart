@@ -62,7 +62,6 @@ class TranscriptTab extends StatelessWidget {
             ? (
                 'Find on-screen text',
                 () => findOnScreenText(
-                  context,
                   session,
                   recording,
                   onSettings: view.onOpenSettings,
@@ -73,6 +72,7 @@ class TranscriptTab extends StatelessWidget {
           recording,
           _tab,
           provider: view.draftOf(recording).transcribeWith,
+          findText: recording.isVideo && view.draftOf(recording).findText,
         ),
       );
     }
@@ -144,6 +144,15 @@ class TranscriptTab extends StatelessWidget {
           onChanged: (text) => draft.note = text,
           notesLink: languageNotesLink(session, lang, 'transcript'),
         ),
+        if (recording.isVideo) ...[
+          const SizedBox(height: 8),
+          FindTextSwitch(
+            session: session,
+            value: draft.findText,
+            onChanged: (on) =>
+                view.editDraft(recording, (draft) => draft.findText = on),
+          ),
+        ],
       ],
     );
   }

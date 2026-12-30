@@ -1,0 +1,147 @@
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../languages/font_runs.dart';
+import '../languages/languages.dart';
+import '../subtitles/subtitle_painter.dart';
+import '../ui/theme.dart';
+import 'screen_text.dart';
+import 'text_placement.dart';
+
+const mostTranslationLines = 2;
+
+/// The look of a translation in [language], over [base].
+TextStyle translationStyle(
+  Language language,
+  double fontSize, {
+  TextStyle base = const TextStyle(),
+}) => base
+    .merge(fontOf(language))
+    .copyWith(
+      color: const Color(0xFFFFE082),
+      fontSize: fontSize,
+      fontWeight: .w500,
+      height: 1.35,
+    );
+
+EdgeInsets translationPadding(double fontSize) =>
+    .symmetric(horizontal: fontSize * 0.4, vertical: fontSize * 0.1);
+
+BoxDecoration translationBand(double fontSize) => BoxDecoration(
+  color: Colors.black.withValues(alpha: 0.75),
+  borderRadius: .circular(fontSize * 0.2),
+);
+
+InlineSpan translationSpan(String text, Language language, TextStyle style) =>
+    runSpan(text, 0, latinRunsIn(text, language), style: style);
+
+TextDirection translationDirection(String text, Language language) =>
+    lineIsRtl(text, rtl: language.rtl) ? .rtl : .ltr;
+
+/// The translations of [texts] into [language], laid out over a picture of
+/// [size]. Text that reads the same in [language] is left out.
+class PlacedTranslations {
+  PlacedTranslations(
+    this.texts,
+    this.language,
+    this.size,
+    this.style, {
+    double top = 0,
+    double bottom = 0,
+    List<Rect> taken = const [],
+  }) {
+    places = placeTranslations(
+      texts,
+      {
+        for (final text in texts)
+          if (translatedText(text, language.code) case final translation?)
+            text.id: _measure(translation),
+      },
+      size,
+      top: top,
+      bottom: bottom,
+      taken: taken,
+    );
+  }
+
+  final List<ScreenText> texts;
+  final Language language;
+  final Size size;
+  final TextStyle style;
+
+  /// By the ids of [texts].
+  late final Map<String, Rect> places;
+
+  double get _fontSize => style.fontSize!;
+
+  /// The translations shown at [seconds].
+  List<ScreenText> at(double seconds) => [
+    for (final text in texts)
+      if (text.start <= seconds &&
+          seconds < text.end &&
+          places.containsKey(text.id))
+        text,
+  ];
+
+  void paint(Canvas canvas, List<ScreenText> shown) {
+    final padding = translationPadding(_fontSize);
+    for (final text in shown) {
+      final place = places[text.id]!;
+      canvas.drawRRect(
+        translationBand(_fontSize).borderRadius!.resolve(null).toRRect(place),
+        Paint()..color = translationBand(_fontSize).color!,
+      );
+      final painter = _painter(text.translations[language.code]!)
+        ..layout(
+          minWidth: place.width - padding.horizontal,
+          maxWidth: place.width - padding.horizontal,
+        )
+        ..paint(canvas, padding.topLeft + place.topLeft);
+      painter.dispose();
+    }
+  }
+
+  TextPainter _painter(String text) => TextPainter(
+    text: translationSpan(text, language, style),
+    textAlign: .center,
+    textDirection: translationDirection(text, language),
+    textScaler: .linear(language.textScale),
+    maxLines: mostTranslationLines,
+    ellipsis: '…',
+  );
+
+  /// The size of [text]'s band.
+  Size _measure(String text) {
+    final padding = translationPadding(_fontSize);
+    final scaler = TextScaler.linear(language.textScale);
+    final most = max(
+      0.0,
+      min(size.width * 0.92 - padding.horizontal, scaler.scale(_fontSize) * 26),
+    );
+    final painter = _painter(text)..layout(maxWidth: most);
+    if (!painter.didExceedMaxLines) {
+      painter.layout(
+        maxWidth: balancedWidth(
+          painter.text!,
+          most,
+          textScaler: scaler,
+          textDirection: painter.textDirection!,
+        ),
+      );
+    }
+    final band = padding.inflateSize(
+      Size(painter.width.ceilToDouble(), painter.height.ceilToDouble()),
+    );
+    painter.dispose();
+    return band;
+  }
+}
+
+/// [text] in [lang], or null when it has no translation or reads the same.
+String? translatedText(ScreenText text, String lang) {
+  final translation = text.translations[lang];
+  return translation?.toLowerCase() == text.text.toLowerCase()
+      ? null
+      : translation;
+}

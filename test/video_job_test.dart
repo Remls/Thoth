@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:thoth/editing/trim.dart';
 import 'package:thoth/export/branding.dart';
 import 'package:thoth/export/export_recording.dart';
+import 'package:thoth/export/exported_texts.dart';
 import 'package:thoth/export/pen_strokes.dart';
 import 'package:thoth/export/share_options.dart';
 import 'package:thoth/export/video_job.dart';
@@ -17,6 +18,7 @@ import 'package:thoth/languages/languages.dart';
 import 'package:thoth/library/library.dart';
 import 'package:thoth/library/recording_meta.dart';
 import 'package:thoth/media/media_tools.dart';
+import 'package:thoth/on_screen_text/screen_text.dart';
 import 'package:thoth/subtitles/srt.dart';
 import 'package:thoth/subtitles/subtitle_painter.dart';
 import 'package:thoth/subtitles/subtitle_tracks.dart';
@@ -642,5 +644,77 @@ void main() {
     expect(cornerLogoSize(112.5, 200), cornerLogoSize(200, 112.5));
     expect(cornerLogoBox(1080, 1920), (size: 118, margin: 42));
     expect(cornerLogoBox(1920, 1080), cornerLogoBox(1080, 1920));
+  });
+
+  group('translated on-screen text', () {
+    const sign = ScreenText(
+      id: 'a',
+      start: 1,
+      end: 2,
+      text: 'Hafentor',
+      box: (left: 0.1, top: 0, width: 0.8, height: 0.2),
+      translations: {'en': 'Gate'},
+    );
+
+    testWidgets('is drawn over the video while it shows', (tester) async {
+      final rec = touch('a.mp4', 'abc');
+      writeScreenTexts(library, rec, [sign]);
+      final media = FakeMediaTools()..size = (width: 640, height: 360);
+      final job = VideoJob(
+        library: library,
+        recording: library.describe(rec),
+        languages: LanguageList(root),
+        media: media,
+        video: File(p.join(root.path, 'out.mp4')),
+        colors: darkVariant(appColorScheme(Brightness.dark)),
+        options: const RecordingShareOptions(
+          textsIn: 'en',
+          watermark: Watermark.none,
+        ),
+      ) as VideoSubtitlesJob;
+      await tester.runAsync(job.run);
+      expect(job.state, JobState.done, reason: job.error);
+      expect(media.calls.last, contains(' texts '));
+      expect(media.calls.last, isNot(contains(' band ')));
+      expect(media.textFrames, hasLength(15));
+      bool drawn(int i) => media.textFrames[i].any((byte) => byte != 0);
+      expect(
+        [for (var i = 0; i < 15; i++) drawn(i)],
+        [for (var i = 0; i < 15; i++) i >= 5 && i < 10],
+      );
+      final place = job.texts!.placedIn(const Size(640, 360)).places['a']!;
+      expect(place.top, greaterThan(72));
+    });
+
+    test('follows a trim, and keeps clear of the logo', () {
+      final rec = library.describe(touch('a.mp4', 'abc'));
+      writeScreenTexts(library, rec.file, [sign]);
+      final texts = RecordingShareOptions(
+        textsIn: 'en',
+        trim: TrimRange(500, 1500, 3000),
+      ).texts(library, rec, LanguageList(root))!;
+      expect((texts.texts.single.start, texts.texts.single.end), (0.5, 1));
+      expect(texts.firstShown, 0.5);
+      const size = Size(300, 600);
+      final wide = ExportedTexts(
+        [
+          sign.copyWith(translations: {'en': 'A long line about the harbour'}),
+        ],
+        texts.language,
+        logo: true,
+      ).placedIn(size).places['a']!;
+      final logo = cornerLogoSize(size.width, size.height);
+      expect(wide.top, greaterThan(logo.margin + logo.size));
+    });
+
+    test('makes sharing draw a new video', () {
+      expect(
+        const RecordingShareOptions(
+          watermark: Watermark.none,
+          textsIn: 'en',
+        ).drawsVideo(library.describe(touch('b.mp4'))),
+        isTrue,
+      );
+    });
   });
 }

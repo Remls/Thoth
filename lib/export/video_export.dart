@@ -16,6 +16,7 @@ import '../playback/playback_source.dart';
 import '../session.dart';
 import '../subtitles/subtitle_painter.dart';
 import 'branding.dart';
+import 'exported_texts.dart';
 import 'frame_renderer.dart';
 import 'save_file.dart';
 import 'share_options.dart';
@@ -386,6 +387,10 @@ class _RecordingMomentState extends State<_RecordingMoment> {
                   ? const Center(child: CircularProgressIndicator())
                   : VideoPlayer(video),
             ),
+            if (widget.export.job case VideoSubtitlesJob(:final texts?))
+              CustomPaint(
+                painter: ExportedTextsPainter(texts, _seconds(moment)),
+              ),
             ?_logo(moment),
           ],
         ),
@@ -393,13 +398,16 @@ class _RecordingMomentState extends State<_RecordingMoment> {
     );
   }
 
+  /// How far into the shared video [moment] is.
+  double _seconds(VideoMoment? moment) =>
+      (moment?.source ?? 0) - (widget.export.job.options.trim?.clip.start ?? 0);
+
   /// The corner logo at [moment], or null when it has none.
   Widget? _logo(VideoMoment? moment) {
     final job = widget.export.job;
     if (job is! VideoSubtitlesJob || job.options.watermark == Watermark.none) {
       return null;
     }
-    final seconds = (moment?.source ?? 0) - (job.options.trim?.clip.start ?? 0);
     return LayoutBuilder(
       builder: (context, constraints) {
         final box = cornerLogoBox(
@@ -417,7 +425,7 @@ class _RecordingMomentState extends State<_RecordingMoment> {
                   painter: CornerLogoPainter(
                     colors: job.colors,
                     spans: job.logoSpans,
-                    seconds: seconds,
+                    seconds: _seconds(moment),
                   ),
                 ),
               ),

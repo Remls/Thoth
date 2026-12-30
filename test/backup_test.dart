@@ -220,23 +220,26 @@ void main() {
     final recording = touch(source, 'set/talk.mp4', 'video');
     touch(source, 'set/.talk/transcript.srt', 'srt');
     touch(source, 'set/.talk/metadata.json', '{"notes": []}');
+    touch(source, 'set/.talk/onscreen.json', '{"texts": []}');
     touch(source, 'set/.talk/notes/n1.jpg', 'picture');
     touch(source, 'set/.talk/.DS_Store', 'junk');
     touch(source, 'set/other.mp3', 'not included');
     touch(source, 'set/.other/metadata.json', '{"lang": "en"}');
     touch(source, 'set/.summary-flat.md', 'not included');
 
-    expect(recordingArchiveFiles(library, recording).length, 4);
+    expect(recordingArchiveFiles(library, recording).length, 5);
     createRecordingZip(source.path, recording.path, zipPath, (_, _) {});
     expect(zipEntries(), [
       '.talk/metadata.json',
       '.talk/notes/n1.jpg',
+      '.talk/onscreen.json',
       '.talk/transcript.srt',
       'talk.mp4',
     ]);
 
     final result = restore();
-    expect(result.added, 4);
+    expect(result.added, 5);
+    expect(read(target, '.talk/onscreen.json'), '{"texts": []}');
     expect(read(target, 'talk.mp4'), 'video');
     expect(read(target, '.talk/notes/n1.jpg'), 'picture');
     expect(Library(target).scan().single.recordings.single.name, 'talk');

@@ -78,6 +78,9 @@ abstract class Job extends ChangeNotifier {
   ({int done, int total})? partCount;
   String? error;
 
+  /// Whether it failed because the recording has no speech.
+  bool hasNoSpeech = false;
+
   /// The model text streamed in the current phase.
   final output = StringBuffer();
 
@@ -162,6 +165,7 @@ abstract class Job extends ChangeNotifier {
       if (_cancelled) {
         _finish(JobState.cancelled);
       } else {
+        hasNoSpeech = e is NoSpeechFailure;
         _finish(
           JobState.failed,
           e is http.ClientException

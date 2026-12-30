@@ -9,6 +9,7 @@ import '../export/video_part.dart';
 import '../languages/language_picker.dart';
 import '../languages/languages.dart';
 import '../library/library_actions.dart';
+import '../on_screen_text/on_screen_text_icon.dart';
 import '../recording/context_field.dart';
 import '../session.dart';
 import '../settings/settings_group.dart';
@@ -98,6 +99,8 @@ class _ImportOptionsState extends State<ImportOptions> {
     if (picked == null || picked.isEmpty || !mounted) return;
     _set(turnedOn.copyWith(translateInto: picked));
   }
+
+  void _setScreenText(bool on) => _set(_plan.copyWith(screenText: on));
 
   void _setVoiceOver(bool on) {
     if (!on) return _set(_plan.copyWith(voiceOver: false));
@@ -203,10 +206,10 @@ class _ImportOptionsState extends State<ImportOptions> {
     );
   }
 
-  /// Every listed language but the spoken one.
+  /// Every listed language but that of the transcript.
   List<String> get _translationChoices => [
     for (final l in sortedLanguages(_languages.all))
-      if (l.code != _settled.lang) l.code,
+      if (!_settled.transcribe || l.code != _settled.lang) l.code,
   ];
 
   Future<void> _pickTranslations() async {
@@ -232,7 +235,7 @@ class _ImportOptionsState extends State<ImportOptions> {
 
   Future<void> _pickSummaries() async {
     final picked = await _pickLanguages(
-      _settled.summaryChoices,
+      _settled.transcribe ? _settled.summaryChoices : _translationChoices,
       _plan.summarizeIn,
       followed: _followedSummary,
     );
@@ -482,7 +485,7 @@ class _ImportOptionsState extends State<ImportOptions> {
         const SizedBox(height: 12),
         SettingsGroup([
           _StepRow(
-            icon: Symbols.subject,
+            icon: const Icon(Symbols.subject),
             title: 'Transcribe',
             on: _plan.transcribe,
             languages:
@@ -497,7 +500,15 @@ class _ImportOptionsState extends State<ImportOptions> {
             onLockedTap: _editTranscribe,
           ),
           _StepRow(
-            icon: Symbols.translate,
+            icon: const OnScreenTextIcon(),
+            title: 'Find on-screen text',
+            on: _plan.screenText,
+            languages: 'Videos only',
+            lockedReason: lockedReason(settled, .screenText, text: _text),
+            onChanged: _setScreenText,
+          ),
+          _StepRow(
+            icon: const Icon(Symbols.translate),
             title: 'Translate',
             on: _plan.translate,
             languages: _translationNames,
@@ -507,7 +518,7 @@ class _ImportOptionsState extends State<ImportOptions> {
             onEdit: _editTranslate,
           ),
           _StepRow(
-            icon: Symbols.text_to_speech,
+            icon: const Icon(Symbols.text_to_speech),
             title: 'Voice-over',
             on: _plan.voiceOver,
             languages: _voiceOverNames,
@@ -516,7 +527,7 @@ class _ImportOptionsState extends State<ImportOptions> {
             onEdit: _editVoiceOver,
           ),
           _StepRow(
-            icon: Symbols.summarize,
+            icon: const Icon(Symbols.summarize),
             title: 'Summarize',
             on: _plan.summarize,
             languages: _summaryNames,
@@ -560,7 +571,7 @@ class OptionRow extends StatelessWidget {
 }
 
 /// A step with its switch. Tapping the row turns it on, or edits it when it is
-/// on.
+/// on. Without [onEdit] it turns it off again.
 class _StepRow extends StatelessWidget {
   const _StepRow({
     required this.icon,
@@ -570,18 +581,18 @@ class _StepRow extends StatelessWidget {
     this.note = '',
     required this.lockedReason,
     required this.onChanged,
-    required this.onEdit,
+    this.onEdit,
     this.onLockedTap,
   });
 
-  final IconData icon;
+  final Widget icon;
   final String title;
   final bool on;
   final String languages;
   final String note;
   final String? lockedReason;
   final ValueChanged<bool> onChanged;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
 
   /// Null disables the row while there is a [lockedReason].
   final VoidCallback? onLockedTap;
@@ -599,7 +610,7 @@ class _StepRow extends StatelessWidget {
             : '$languages, with a note');
     return ListTile(
       enabled: reason == null || onLockedTap != null,
-      leading: Icon(icon),
+      leading: icon,
       title: Text(title),
       subtitle: subtitle == null
           ? null
@@ -611,7 +622,7 @@ class _StepRow extends StatelessWidget {
       trailing: Row(
         mainAxisSize: .min,
         children: [
-          if (active)
+          if (active && onEdit != null)
             const SizedBox(height: 32, child: VerticalDivider(width: 24)),
           Semantics(
             label: title,
@@ -625,7 +636,7 @@ class _StepRow extends StatelessWidget {
       onTap: reason != null
           ? onLockedTap
           : active
-          ? onEdit
+          ? onEdit ?? () => onChanged(false)
           : () => onChanged(true),
     );
   }

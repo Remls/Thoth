@@ -1,6 +1,7 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../ai/text_generator.dart';
 import '../jobs/job.dart';
 import '../library/library.dart';
 import '../session.dart';
@@ -34,7 +35,7 @@ Future<void> showOnScreenTextSheet(
   if (choice == null || !context.mounted) return;
   switch (choice) {
     case .find:
-      findOnScreenText(context, session, recording, onSettings: onSettings);
+      findOnScreenText(session, recording, onSettings: onSettings);
     case .findAgain:
       final confirmed = await confirmAction(
         context,
@@ -45,13 +46,13 @@ Future<void> showOnScreenTextSheet(
         action: 'Find again',
       );
       if (!confirmed || !context.mounted) return;
-      findOnScreenText(context, session, recording, onSettings: onSettings);
+      findOnScreenText(session, recording, onSettings: onSettings);
     case .addFromFrame:
       findOnScreenText(
-        context,
         session,
         recording,
         at: at,
+        navigator: Navigator.of(context),
         onSettings: onSettings,
       );
     case .deleteAll:
@@ -69,12 +70,13 @@ Future<void> showOnScreenTextSheet(
 }
 
 /// Finds the text shown in [recording], or only what shows at second [at], and
-/// says how it ended when there is nothing new to see.
+/// says how it ended when there is nothing new to see. With a [navigator], text
+/// that is not found can be typed.
 void findOnScreenText(
-  BuildContext context,
   Session session,
   Recording recording, {
   double? at,
+  NavigatorState? navigator,
   required VoidCallback onSettings,
 }) {
   final problem = session.startFindText(recording, at: at);
@@ -87,7 +89,6 @@ void findOnScreenText(
     );
     return;
   }
-  final navigator = Navigator.of(context);
   final job =
       session.jobFor(JobKind.screenText, recording.relPath)! as FindTextJob;
   void ended() {
@@ -100,7 +101,7 @@ void findOnScreenText(
         at == null
             ? 'No on-screen text found'
             : 'No new text found in this frame',
-        action: at == null
+        action: at == null || navigator == null
             ? null
             : (
                 label: 'Type it',
@@ -166,6 +167,33 @@ class _OnScreenTextSheet extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// The choice to find on-screen text after transcribing.
+class FindTextSwitch extends StatelessWidget {
+  const FindTextSwitch({
+    super.key,
+    required this.session,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final Session session;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final problem = TextGenerator.fromSettings(session.settings).$2;
+    return SwitchListTile(
+      value: value && problem == null,
+      onChanged: problem == null ? onChanged : null,
+      secondary: const OnScreenTextIcon(),
+      title: const Text('On-screen text'),
+      subtitle: problem == null ? null : Text(problem),
+      contentPadding: EdgeInsets.zero,
     );
   }
 }

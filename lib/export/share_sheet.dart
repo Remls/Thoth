@@ -14,6 +14,7 @@ import '../languages/languages.dart';
 import '../languages/unknown_languages.dart';
 import '../library/backup.dart';
 import '../library/library.dart';
+import '../on_screen_text/on_screen_text_icon.dart';
 import '../session.dart';
 import '../settings/settings_group.dart';
 import '../subtitles/furigana_icon.dart';
@@ -239,6 +240,22 @@ class _ShareSheetState extends State<_ShareSheet> {
     ),
     widget.subtitles,
   );
+
+  late bool _showTexts = widget.session.settings.screenTranslations;
+
+  /// The language on-screen text can be shown in beside [_subtitles], or null
+  /// without translations.
+  String? get _textsLang {
+    final langs = widget.recording.textTranslations;
+    if (!widget.recording.isVideo || langs.isEmpty) return null;
+    for (final lang in [
+      if (_subtitles case final track?) track.lang ?? widget.recording.lang,
+      widget.session.translationLang,
+    ]) {
+      if (langs.contains(lang)) return lang;
+    }
+    return langs.first;
+  }
 
   /// The voice-over used, or null for the recording's own sound.
   late String? _voice =
@@ -500,9 +517,12 @@ class _ShareSheetState extends State<_ShareSheet> {
     final readings =
         hasReadings && (_readings ?? widget.session.settings.readings);
     final splitAt = subtitles == null ? null : _splitAt(subtitles);
+    final textsLang = _textsLang;
+    final sized = subtitles != null || textsLang != null && _showTexts;
     final options = RecordingShareOptions(
       asVideo: _asVideo,
       subtitles: subtitles,
+      textsIn: _showTexts ? textsLang : null,
       readings: readings,
       splitAt: splitAt,
       subtitleSize: _subtitleSize,
@@ -631,16 +651,26 @@ class _ShareSheetState extends State<_ShareSheet> {
               ),
           ]),
         ],
-        if (subtitlesAllowed && tracks.isNotEmpty) ...[
+        if (subtitlesAllowed && (tracks.isNotEmpty || textsLang != null)) ...[
           const SettingsHeading('Subtitles'),
           SettingsGroup([
-            _PickerRow(
-              icon: Symbols.subtitles,
-              title: 'Subtitle track',
-              value: trackName(subtitles),
-              onPressed: () => _pickSubtitles(tracks, trackName),
-            ),
-            if (subtitles != null)
+            if (tracks.isNotEmpty)
+              _PickerRow(
+                icon: Symbols.subtitles,
+                title: 'Subtitle track',
+                value: trackName(subtitles),
+                onPressed: () => _pickSubtitles(tracks, trackName),
+              ),
+            if (textsLang != null)
+              SwitchListTile(
+                value: _showTexts,
+                onChanged: (value) => setState(() => _showTexts = value),
+                secondary: const OnScreenTextIcon(),
+                title: const Text('On-screen text'),
+                subtitle: Text(_name(textsLang)),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
+            if (sized)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                 child: Column(

@@ -8,6 +8,7 @@ import 'package:thoth/importing/import_steps.dart';
 import 'package:thoth/importing/link_import.dart';
 import 'package:thoth/jobs/job.dart';
 import 'package:thoth/library/library.dart';
+import 'package:thoth/on_screen_text/screen_text.dart';
 
 class _StepJob extends Job {
   final finish = Completer<void>();
@@ -412,5 +413,102 @@ void main() {
       ),
       'Summarize in Japanese',
     );
+  });
+
+  group('on-screen text', () {
+    const plan = ImportPlan(
+      transcribe: true,
+      lang: 'en',
+      screenText: true,
+      translate: true,
+      translateInto: ['dv'],
+      voiceOver: true,
+      voiceOverIn: ['dv'],
+    );
+
+    void texts() => writeScreenTexts(library, File('${root.path}/v.mp4'), [
+      const ScreenText(id: 'a', start: 0, end: 1, text: 'Sign'),
+    ]);
+
+    setUp(() => File('${root.path}/v.mp4').writeAsStringSync('v'));
+
+    test('is found after transcribing, and only in videos', () async {
+      runs.add('a.mp3', plan);
+      expect(
+        runs.of('a.mp3')!.steps.map((step) => step.kind),
+        isNot(contains(StepKind.screenText)),
+      );
+      runs.stop(runs.of('a.mp3')!);
+      runs.add('v.mp4', plan);
+      expect(runs.of('v.mp4')!.steps.map((step) => step.kind), [
+        StepKind.transcribe,
+        StepKind.screenText,
+        StepKind.translate,
+        StepKind.voiceOver,
+      ]);
+    });
+
+    test('is still found and translated in a video without speech', () async {
+      runs.add('v.mp4', plan);
+      final run = runs.of('v.mp4')!;
+      jobs['v.mp4 transcribe:en']!.finish.completeError(
+        const NoSpeechFailure('no speech found'),
+      );
+      await pumpEventQueue();
+      expect(failures, isEmpty);
+      expect(started.last, 'v.mp4 screenText:en');
+      texts();
+      await finish('v.mp4 screenText:en');
+      expect(started.last, 'v.mp4 translate:dv');
+      await finish('v.mp4 translate:dv');
+      expect(runs.all, isEmpty);
+      expect(run.states, [
+        StepStatus.skipped,
+        StepStatus.done,
+        StepStatus.done,
+        StepStatus.skipped,
+      ]);
+    });
+
+    test('missing as well as speech ends the run when skipped', () async {
+      runs.add('v.mp4', plan);
+      final run = runs.of('v.mp4')!;
+      jobs['v.mp4 transcribe:en']!.finish.completeError(
+        const NoSpeechFailure('no speech found'),
+      );
+      await pumpEventQueue();
+      await finish('v.mp4 screenText:en');
+      expect(run.error, 'No speech or on-screen text found');
+      runs.skip(run);
+      expect(runs.all, isEmpty);
+      expect(run.states, everyElement(StepStatus.skipped));
+    });
+
+    test('needs no transcript, and does nothing for a sound file', () async {
+      const alone = ImportPlan(
+        screenText: true,
+        translate: true,
+        translateInto: ['dv'],
+      );
+      runs.add('a.mp3', alone);
+      expect(runs.all, isEmpty);
+      runs.add('v.mp4', alone);
+      final run = runs.of('v.mp4')!;
+      final find = run.steps.first;
+      await finish('v.mp4 $find');
+      expect(run.error, 'No on-screen text found');
+      runs.retry(run);
+      texts();
+      await finish('v.mp4 $find');
+      expect(started.last, 'v.mp4 translate:dv');
+    });
+
+    test('that fails leaves the steps from the transcript', () async {
+      runs.add('v.mp4', plan);
+      await finish('v.mp4 transcribe:en');
+      await fail('v.mp4 screenText:en', 'offline');
+      runs.skip(runs.of('v.mp4')!);
+      expect(started.last, 'v.mp4 translate:dv');
+    });
   });
 }

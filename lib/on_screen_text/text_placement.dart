@@ -13,8 +13,8 @@ const _gap = 0.02;
 /// ids of [texts]. [bands] has the size of each translation to show.
 ///
 /// Each goes to the highest place, from [top] to [bottom], that is clear of the
-/// text in the picture and of the other translations at that time. When no
-/// place is clear, it goes where it covers least. A translation that would be
+/// text in the picture, of [taken] and of the other translations at that time.
+/// When no place is clear, it goes where it covers least. A translation that would be
 /// one too many at its time is left out.
 Map<String, Rect> placeTranslations(
   List<ScreenText> texts,
@@ -22,6 +22,7 @@ Map<String, Rect> placeTranslations(
   Size size, {
   double top = 0,
   double bottom = 0,
+  List<Rect> taken = const [],
 }) {
   final gap = size.shortestSide * _gap;
   final highest = top + gap;
@@ -36,6 +37,7 @@ Map<String, Rect> placeTranslations(
     final showing = others.where((other) => other.$1.end > text.start);
     if (showing.length >= _mostAtOnce) continue;
     final inPicture = [
+      ...taken,
       for (final other in texts)
         if (other.box case final box? when _showTogether(text, other))
           Rect.fromLTWH(

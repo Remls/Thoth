@@ -423,17 +423,17 @@ class Session extends ChangeNotifier {
   /// [plan] with the default languages filled in, without languages that have
   /// left the list, and without transcription when that is not set up.
   ImportPlan settledPlan(ImportPlan plan) {
-    final settled = plan.settled(
+    ImportPlan settle(ImportPlan plan) => plan.settled(
       transcribeLang: transcribeLang,
       translateLang: settings.translateLang,
       translateLangFor: _translateLangFrom,
       listed: languages.contains,
     );
-    return settled.copyWith(
-      transcribe:
-          settled.transcribe &&
-          transcriberFor(settled.lang, settled.transcribeWith).$1 != null,
-    );
+    final settled = settle(plan);
+    return settled.transcribe &&
+            transcriberFor(settled.lang, settled.transcribeWith).$1 == null
+        ? settle(plan.copyWith(transcribe: false))
+        : settled;
   }
 
   /// Shows the translation in [lang], and the summary in [lang] when there is
@@ -988,6 +988,7 @@ class Session extends ChangeNotifier {
         provider: run.plan.transcribeWith,
         context: run.plan.context.trim().isEmpty ? null : run.plan.context,
       ),
+      StepKind.screenText => startFindText(r),
       StepKind.translate => startTranslation(
         r,
         step.lang,
@@ -1003,6 +1004,7 @@ class Session extends ChangeNotifier {
     jobOf: (r, step) => switch (step.kind) {
       StepKind.download => null,
       StepKind.transcribe => jobFor(JobKind.transcribe, r.relPath),
+      StepKind.screenText => jobFor(JobKind.screenText, r.relPath),
       StepKind.translate => jobFor(
         JobKind.translate,
         r.relPath,

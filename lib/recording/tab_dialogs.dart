@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../languages/language_picker.dart';
 import '../languages/languages.dart';
 import '../library/library.dart';
+import '../on_screen_text/on_screen_text_sheet.dart';
 import '../session.dart';
 import '../settings/settings.dart';
 import '../transcription/transcriber_choice.dart';
@@ -68,6 +69,7 @@ Future<void> regenerate(
   TranscriptionProvider? provider;
   var note = session.library.contextOf(recording.file);
   var instructions = '';
+  var findText = false;
   final first = !view.hasContent(recording, tab);
   final confirmed = await confirmWithOptions(
     context,
@@ -111,6 +113,14 @@ Future<void> regenerate(
               onChanged: (text) => note = text,
               notesLink: languageNotesLink(session, lang, 'transcript'),
             ),
+            if (recording.isVideo && !recording.hasScreenText) ...[
+              const SizedBox(height: 8),
+              FindTextSwitch(
+                session: session,
+                value: findText,
+                onChanged: (on) => setDialogState(() => findText = on),
+              ),
+            ],
           ],
         ),
       ),
@@ -123,6 +133,7 @@ Future<void> regenerate(
     lang: lang,
     provider: provider,
     note: note,
+    findText: findText,
     instructions: instructions,
   );
 }

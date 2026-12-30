@@ -33,7 +33,11 @@ typedef ImportChoice = ({
 String importButtonLabel(ImportPlan plan) {
   final steps = plan.steps;
   if (steps.isEmpty) return 'Import only';
-  if (steps.length == 1) return 'Import and transcribe';
+  if (steps.length == 1) {
+    return plan.transcribe
+        ? 'Import and transcribe'
+        : 'Import and find on-screen text';
+  }
   return 'Import and run ${steps.length} steps';
 }
 

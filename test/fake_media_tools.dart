@@ -258,6 +258,7 @@ class FakeMediaTools implements MediaTools {
     Clip? clip,
     SoundPart? sound,
     Pictures? band,
+    PlacedPictures? texts,
     CornerLogo? corner,
     EndCard? endCard,
     void Function()? onRetry,
@@ -270,6 +271,7 @@ class FakeMediaTools implements MediaTools {
       '${hasSound ? 'sound' : 'silent'}${_band(band)}${_clip(clip)}'
       '${_sound(sound)}'
       '${cards == null ? '' : ' card ${cards.length}x${cards.first.length} ${card!.fps} jingle ${endCard!.jingle.length}'}'
+      '${texts == null ? '' : ' texts ${texts.pictures.width}x${texts.pictures.height} ${texts.left},${texts.top} ${texts.pictures.fps}'}'
       '${logo == null ? '' : ' corner ${logo.width} ${corner!.margin} ${logo.fps}'}',
     );
     frameSizes.clear();
@@ -280,12 +282,19 @@ class FakeMediaTools implements MediaTools {
         burnedFrames.add(frame);
       }
     }
+    textFrames.clear();
+    if (texts != null) {
+      textFrames.addAll(await texts.pictures.frames().toList());
+    }
     cornerFrames = await logo?.frames().length ?? 0;
     output.writeAsStringSync('video ${frameSizes.length}');
   }
 
   /// The frames of the last [burnSubtitles].
   final burnedFrames = <Uint8List>[];
+
+  /// The on-screen text pictures of the last [burnSubtitles].
+  final textFrames = <Uint8List>[];
 
   /// The corner logo pictures of the last [burnSubtitles].
   int cornerFrames = 0;

@@ -6,6 +6,10 @@ Settings, Open-source licenses in the app lists the license of every bundled pac
 
 The app bundles FFmpeg libraries through [ffmpeg_kit_flutter_new_audio](https://github.com/sk3llo/ffmpeg_kit_flutter/tree/audio), licensed under the GNU Lesser General Public License, version 3.0. The source of FFmpeg is at [ffmpeg.org](https://ffmpeg.org/download.html). The full license text is in the app's license list.
 
+## TinyASR
+
+`libtinyasr.so` is built from [TinyASR](https://github.com/dkaraush/tinyasr), licensed under the Apache License, Version 2.0, with the changes in `tool/tinyasr/character-times.patch`. The app downloads its speech models from [Hugging Face](https://huggingface.co/TelegramMessenger/TinyASR). The full license text is in the app's license list, with that of Silero VAD.
+
 ## Unicode CLDR
 
 `assets/languages.json` holds language names, scripts and text directions from the Unicode Common Locale Data Repository (CLDR), read through the Babel Python package.
@@ -56,7 +60,7 @@ SPDX-License-Identifier: Unicode-3.0
 
 ## Noto Sans CJK
 
-The furigana icon in `lib/furigana_icon.dart` draws the outline of ふ from Noto Sans CJK JP Regular, licensed under the SIL Open Font License, Version 1.1.
+The furigana icon in `lib/subtitles/furigana_icon.dart` draws the outline of ふ from Noto Sans CJK JP Regular, licensed under the SIL Open Font License, Version 1.1.
 
 ```
 Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font

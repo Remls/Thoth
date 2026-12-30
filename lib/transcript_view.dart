@@ -110,9 +110,6 @@ class _TranscriptViewState extends State<TranscriptView> {
   /// The row each cue is on.
   late List<int> _rowOfCue;
 
-  /// The row that was active when the list was first built, or 0.
-  late final int _initialIndex;
-
   void _layOutRows() {
     _rows = transcriptRows(widget.cues, widget.notes);
     _rowOfCue = List.filled(widget.cues.length, 0);
@@ -131,12 +128,23 @@ class _TranscriptViewState extends State<TranscriptView> {
   void initState() {
     super.initState();
     _layOutRows();
-    _initialIndex = widget.search?.currentMatch?.row ?? 0;
     widget.activeIndex.addListener(_onActiveChanged);
     _positions.itemPositions.addListener(_onPositionsChanged);
-    if (widget.search == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _follow(jump: true));
+    final match = widget.search?.currentMatch;
+    if (match != null) {
+      _afterLayout(() => _scrollTo(match.row));
+    } else if (widget.search == null) {
+      _afterLayout(() => _follow(jump: true));
     }
+  }
+
+  /// Runs [action] once the list knows where its rows are.
+  void _afterLayout(VoidCallback action) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.isAttached) return;
+      if (_positions.itemPositions.value.isEmpty) return _afterLayout(action);
+      action();
+    });
   }
 
   void _onPositionsChanged() {
@@ -155,10 +163,7 @@ class _TranscriptViewState extends State<TranscriptView> {
     final index = _activeRow;
     if (index < 0 || !_scroll.isAttached) return;
     if (_positions.itemPositions.value.isEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _follow(jump: jump);
-      });
-      return;
+      return _afterLayout(() => _follow(jump: jump));
     }
     final shown = _positions.itemPositions.value.any(
       (p) =>
@@ -297,8 +302,6 @@ class _TranscriptViewState extends State<TranscriptView> {
                 return ScrollablePositionedList.builder(
                   itemScrollController: _scroll,
                   itemPositionsListener: _positions,
-                  initialScrollIndex: _initialIndex,
-                  initialAlignment: _initialIndex > 0 ? 0.35 : 0,
                   padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
                   itemCount: _rows.length,
                   itemBuilder: (context, row) {

@@ -42,6 +42,16 @@ void main() {
     expect(block.y, closeTo(200 + 36 * cos(angle), 0.1));
   });
 
+  test('joins the rows of a message further apart when they line up', () {
+    int blocks(List<TextLine> lines) => blocksOf(lines).length;
+    final row = _line(200, 100, 200);
+    expect(blocks([row, _line(203, 137, 300), _line(198, 174, 90)]), 1);
+    expect(blocks([row, _line(180, 137, 160)]), 1);
+    expect(blocks([row, _line(240, 137, 160)]), 2);
+    expect(blocks([row, _line(200, 146, 200, height: 28)]), 2);
+    expect(blocks([row, _line(200, 144, 200)]), 2);
+  });
+
   test('keeps rows of other colors apart, but not words in one row', () {
     const white = (blue: 0.0, red: 0.0);
     const yellow = (blue: -170.0, red: 25.0);

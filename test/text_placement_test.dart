@@ -1,6 +1,9 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thoth/languages/languages.dart';
+import 'package:thoth/on_screen_text/placed_translations.dart';
 import 'package:thoth/on_screen_text/screen_text.dart';
 import 'package:thoth/on_screen_text/text_placement.dart';
 
@@ -35,6 +38,31 @@ void main() {
     expect(places['a']!.top, 44);
     expect(places['b']!.top, 68);
     expect(_place([_text('a', 0, 4, low), _text('b', 4, 9, top)])['a']!.top, 4);
+  });
+
+  test('a translation has more lines when its text is high', () {
+    final language = LanguageList(Directory.systemTemp).resolve('en');
+    double heightOf(double share, int words) {
+      final text = ScreenText(
+        id: 'a',
+        start: 0,
+        end: 5,
+        text: 'a',
+        box: (left: 0.2, top: 0.3, width: 0.6, height: share),
+        translations: {'en': List.filled(words, 'word').join(' ')},
+      );
+      return PlacedTranslations(
+        [text],
+        language,
+        _size,
+        translationStyle(language, 10),
+      ).places['a']!.height;
+    }
+
+    final two = heightOf(0.1, 200);
+    expect(two, closeTo(2 * 13.5 + 2, 1));
+    expect(heightOf(0.3, 200), closeTo(6 * 13.5 + 2, 4));
+    expect(heightOf(0.3, 1), lessThan(two));
   });
 
   test('covers as little as it can when the picture is full of text', () {

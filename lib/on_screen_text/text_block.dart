@@ -227,6 +227,12 @@ const _otherTint = 60;
 /// The largest gap between two rows of one block, in line heights.
 const _rowGap = 0.6;
 
+/// The largest gap between two rows that line up, in line heights.
+const _alignedGap = 1.0;
+
+/// How far apart the middles or ends of rows that line up are, in line heights.
+const _aligned = 0.6;
+
 /// The share of the lower of two pieces that is level with the other when they
 /// are one text.
 const _sameRows = 0.6;
@@ -278,7 +284,14 @@ bool _belong(TextLine a, TextLine b) {
         gap.abs() < height * _pieceGap;
   }
   if (level) return gap < height * _pieceGap;
-  return gap < 0 && across.abs() - (a.height + b.height) / 2 < height * _rowGap;
+  final offset = along.abs();
+  final linesUp =
+      _isLong(narrow) &&
+      _alike(a.height, b.height, 1.3) &&
+      min(offset, (offset - (wide.width - narrow.width) / 2).abs()) <
+          height * _aligned;
+  final most = height * (linesUp ? _alignedGap : _rowGap);
+  return gap < 0 && across.abs() - (a.height + b.height) / 2 < most;
 }
 
 /// [lines] joined into blocks.

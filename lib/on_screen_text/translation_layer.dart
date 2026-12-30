@@ -7,8 +7,7 @@ import '../session.dart';
 import 'placed_translations.dart';
 
 /// The translations into [lang] of the text shown in the open video now, over
-/// a picture that fills this. Each has at most two lines. Text that reads the
-/// same in [lang] is left out.
+/// a picture that fills this. Text that reads the same in [lang] is left out.
 class TranslationLayer extends StatefulWidget {
   const TranslationLayer({
     super.key,
@@ -93,7 +92,7 @@ class _TranslationLayerState extends State<TranslationLayer> {
               for (final text in session.screenTexts)
                 if (session.shownTexts.value.contains(text.id))
                   if (places[text.id] case final place?)
-                    (text.id, text.translations[language.code]!, place),
+                    (text, text.translations[language.code]!, place),
             ];
             final highest = now.fold(
               double.infinity,
@@ -108,9 +107,9 @@ class _TranslationLayerState extends State<TranslationLayer> {
               child: Stack(
                 clipBehavior: .none,
                 children: [
-                  for (final (id, text, place) in now)
+                  for (final (of, text, place) in now)
                     Positioned.fromRect(
-                      key: ValueKey(id),
+                      key: ValueKey(of.id),
                       rect: place,
                       child: DecoratedBox(
                         decoration: translationBand(fontSize),
@@ -118,7 +117,12 @@ class _TranslationLayerState extends State<TranslationLayer> {
                           padding: translationPadding(fontSize),
                           child: Text.rich(
                             translationSpan(text, language, style),
-                            maxLines: mostTranslationLines,
+                            maxLines: mostTranslationLines(
+                              of,
+                              language,
+                              size.height,
+                              style,
+                            ),
                             overflow: .ellipsis,
                             textAlign: .center,
                             textDirection: translationDirection(text, language),

@@ -9,7 +9,25 @@ import '../ui/theme.dart';
 import 'screen_text.dart';
 import 'text_placement.dart';
 
-const mostTranslationLines = 2;
+/// The lines that a translation can always have.
+const _leastLines = 2;
+
+/// The most height that a longer translation takes, as a share of that of the
+/// text itself.
+const _mostHeight = 1.5;
+
+/// The most lines that the translation of [text] into [language] has over a
+/// picture [height] pixels high.
+int mostTranslationLines(
+  ScreenText text,
+  Language language,
+  double height,
+  TextStyle style,
+) {
+  final line = TextScaler.linear(language.textScale).scale(style.fontSize!);
+  final room = (text.box?.height ?? 0) * height * _mostHeight;
+  return max(_leastLines, room ~/ (line * style.height!));
+}
 
 /// The look of a translation in [language], over [base].
 TextStyle translationStyle(
@@ -56,7 +74,7 @@ class PlacedTranslations {
       {
         for (final text in texts)
           if (translatedText(text, language.code) case final translation?)
-            text.id: _measure(translation),
+            text.id: _measure(text, translation),
       },
       size,
       top: top,
@@ -92,7 +110,7 @@ class PlacedTranslations {
         translationBand(_fontSize).borderRadius!.resolve(null).toRRect(place),
         Paint()..color = translationBand(_fontSize).color!,
       );
-      final painter = _painter(text.translations[language.code]!)
+      final painter = _painter(text, text.translations[language.code]!)
         ..layout(
           minWidth: place.width - padding.horizontal,
           maxWidth: place.width - padding.horizontal,
@@ -102,24 +120,24 @@ class PlacedTranslations {
     }
   }
 
-  TextPainter _painter(String text) => TextPainter(
+  TextPainter _painter(ScreenText of, String text) => TextPainter(
     text: translationSpan(text, language, style),
     textAlign: .center,
     textDirection: translationDirection(text, language),
     textScaler: .linear(language.textScale),
-    maxLines: mostTranslationLines,
+    maxLines: mostTranslationLines(of, language, size.height, style),
     ellipsis: '…',
   );
 
-  /// The size of [text]'s band.
-  Size _measure(String text) {
+  /// The size of the band with [text], the translation of [of].
+  Size _measure(ScreenText of, String text) {
     final padding = translationPadding(_fontSize);
     final scaler = TextScaler.linear(language.textScale);
     final most = max(
       0.0,
       min(size.width * 0.92 - padding.horizontal, scaler.scale(_fontSize) * 26),
     );
-    final painter = _painter(text)..layout(maxWidth: most);
+    final painter = _painter(of, text)..layout(maxWidth: most);
     if (!painter.didExceedMaxLines) {
       painter.layout(
         maxWidth: balancedWidth(

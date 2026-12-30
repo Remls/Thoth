@@ -14,6 +14,7 @@ import '../library/library.dart';
 import '../media/media_tools.dart';
 import '../subtitles/srt.dart';
 import 'found_text.dart';
+import 'read_texts.dart';
 import 'screen_text.dart';
 import 'text_finder.dart';
 import 'text_scan.dart';
@@ -112,12 +113,18 @@ class FindTextJob extends Job {
     final parts = total > _longestWhole ? (total / _partLength).round() : 1;
     final length = total / parts;
     final saved = _SavedTexts(library, recording, parts);
-    final (:done, :texts) = saved.load();
+    final (:done, :texts, :known) = saved.load();
     for (var part = done; part < parts; part++) {
       texts.addAll(
-        await _textsIn(part * length, length, total: total, parts: parts),
+        await _textsIn(
+          part * length,
+          length,
+          known: known,
+          total: total,
+          parts: parts,
+        ),
       );
-      if (parts > 1) saved.save(part + 1, texts);
+      if (parts > 1) saved.save(part + 1, texts, known);
     }
     final transcript = library.sidecarFile(recording, Sidecar.transcriptSrt);
     found = withoutSpeech(
@@ -130,17 +137,20 @@ class FindTextJob extends Job {
     saved.clear();
   }
 
-  /// The text shown in [length] seconds from second [from], read by the model.
+  /// The text shown in [length] seconds from second [from], read by the model
+  /// unless it is in [known], which gets what is new.
   /// [total] is the length of the whole video, of which this is one of [parts].
   Future<List<ScreenText>> _textsIn(
     double from,
     double length, {
+    ReadTexts? known,
     double? total,
     int parts = 1,
   }) async {
     final scanned = await _scan(from, length, total ?? length, parts > 1);
     final read = await _read(
       scanned,
+      known ?? ReadTexts(),
       progress: parts > 1 ? min(1, (from + length) / total!) : null,
     );
     _throwIfCancelled();
@@ -194,14 +204,28 @@ class FindTextJob extends Job {
     }
   }
 
-  /// What each of [scanned] says, by its index. [progress] is how far the job
+  /// What each of [scanned] says, by its index. The model gets one of those that
+  /// look the same, and none that are in [known]. [progress] is how far the job
   /// is meanwhile, or null when this is the rest of it.
   Future<Map<int, String>> _read(
-    List<ScannedText> scanned, {
+    List<ScannedText> scanned,
+    ReadTexts known, {
     double? progress,
   }) async {
     final read = <int, String>{};
-    final batches = _batchesOf(scanned);
+    final fresh = <int>[];
+    final repeats = <int, int>{};
+    for (final (i, scan) in scanned.indexed) {
+      if (known.of(scan.patches) case final text?) {
+        read[i] = text;
+        continue;
+      }
+      final first = fresh
+          .where((k) => showSameText(scan.patches, scanned[k].patches))
+          .firstOrNull;
+      first == null ? fresh.add(i) : repeats[i] = first;
+    }
+    final batches = _batchesOf(scanned, fresh);
     for (final (done, batch) in batches.indexed) {
       if (progress == null) setParts(done, batches.length);
       setStatus(
@@ -220,14 +244,24 @@ class FindTextJob extends Job {
         ];
       }
     }
+    for (final i in fresh) {
+      if (read[i] case final text?) known.add(scanned[i].patches, text);
+    }
+    for (final MapEntry(key: i, value: first) in repeats.entries) {
+      if (read[first] case final text?) read[i] = text;
+    }
     return read;
   }
 
-  /// The indexes in [scanned] that go into each request.
-  static List<List<int>> _batchesOf(List<ScannedText> scanned) {
+  /// The [indexes] in [scanned] that go into each request.
+  static List<List<int>> _batchesOf(
+    List<ScannedText> scanned,
+    List<int> indexes,
+  ) {
     final batches = <List<int>>[];
     var room = 0;
-    for (final (i, scan) in scanned.indexed) {
+    for (final i in indexes) {
+      final scan = scanned[i];
       if (scan.pictures.length > room) {
         batches.add([]);
         room = _picturesAtOnce;
@@ -301,7 +335,7 @@ class _SavedTexts {
   final int parts;
   final File _file;
 
-  ({int done, List<ScreenText> texts}) load() {
+  ({int done, List<ScreenText> texts, ReadTexts known}) load() {
     try {
       final saved = jsonDecode(_file.readAsStringSync()) as Map;
       if (saved['source'] == sourceStamp(recording) &&
@@ -312,15 +346,16 @@ class _SavedTexts {
             for (final text in saved['texts'] as List)
               ?ScreenText.tryParse(text),
           ],
+          known: .fromJson(saved['known'] as List? ?? const []),
         );
       }
     } on Object {
       // Starts over.
     }
-    return (done: 0, texts: []);
+    return (done: 0, texts: [], known: ReadTexts());
   }
 
-  void save(int done, List<ScreenText> texts) {
+  void save(int done, List<ScreenText> texts, ReadTexts known) {
     _file.parent.createSync(recursive: true);
     _file.writeAsStringSync(
       jsonEncode({
@@ -328,6 +363,7 @@ class _SavedTexts {
         'parts': parts,
         'done': done,
         'texts': [for (final text in texts) text.toJson()],
+        'known': known.toJson(),
       }),
     );
   }

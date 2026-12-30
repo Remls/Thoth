@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -455,6 +456,51 @@ void main() {
       [(0, 'Title 1'), (600, 'Title 2'), (1200, 'Title 4'), (1800, 'Title 5')],
     );
     expect(saved.existsSync(), isFalse);
+  });
+
+  testWidgets('sends text that comes back only once, also after a failure', (
+    tester,
+  ) async {
+    video.writeAsStringSync('x' * 2400);
+    final tools = media();
+    // The first text of each part is a banner, and the second one differs.
+    tools.stills = (fps, width, height) {
+      if (fps != null) return Uint8List(0);
+      final at = double.parse(tools.calls.last.split(' at ').last);
+      final letters = Random(at % 600 == 0 ? 0 : at.round());
+      final columns = [
+        for (var x = 0; x <= width ~/ 4; x++) letters.nextInt(200),
+      ];
+      return Uint8List.fromList([
+        for (var i = 0; i < width * height * 3; i++)
+          columns[i ~/ 3 % width ~/ 4],
+      ]);
+    };
+    final sent = <int>[];
+    FindTextJob run({int? failAt}) => job(2, tools: tools, (request) async {
+      sent.add(_picturesIn(request));
+      if (sent.length == failAt) return http.Response('no', 400);
+      return _reply(
+        _pictures(
+          sent.length == 1
+              ? {1: 'Banner', 2: 'Title 1'}
+              : {1: 'Title ${sent.length}'},
+        ),
+      );
+    });
+    final failed = run(failAt: 3);
+    await tester.runAsync(failed.run);
+    expect(failed.state, JobState.failed);
+    final done = run();
+    await tester.runAsync(done.run);
+    expect(done.state, JobState.done, reason: done.error);
+    expect(sent, [2, 1, 1, 1, 1]);
+    expect(
+      [for (final t in done.found) t.text],
+      [
+        for (final title in [1, 2, 4, 5]) ...['Banner', 'Title $title'],
+      ],
+    );
   });
 
   testWidgets('a long video that changed starts over', (tester) async {

@@ -8,6 +8,7 @@ import 'rgb_picture.dart';
 import 'screen_text.dart';
 import 'text_block.dart';
 import 'text_finder.dart';
+import 'text_patch.dart';
 
 /// Text shown in a video from [start] to [end] seconds.
 class ScannedText {
@@ -16,6 +17,7 @@ class ScannedText {
     required this.end,
     required this.box,
     required this.pictures,
+    required this.patches,
   });
 
   final double start;
@@ -28,6 +30,9 @@ class ScannedText {
   /// than one when something covers part of it, from moments that show
   /// different parts.
   final List<Uint8List> pictures;
+
+  /// The same moments as [pictures], for telling whether texts are the same.
+  final List<TextPatch> patches;
 }
 
 /// The longer side of the stills the text is looked for in.
@@ -102,22 +107,24 @@ class TextScan {
       final start = from + track.first / stillsPerSecond;
       final end = from + (track.last + 1) / stillsPerSecond;
       if (at != null && (at < start || at > end)) continue;
+      final cuts = [
+        for (final moment in track.moments)
+          await _cutOut(
+            _media,
+            video,
+            size,
+            still,
+            track.block,
+            from + moment / stillsPerSecond,
+          ),
+      ];
       out.add(
         ScannedText(
           start: start,
           end: end,
           box: track.block.boundsIn(still.width, still.height),
-          pictures: [
-            for (final moment in track.moments)
-              await _cutOut(
-                _media,
-                video,
-                size,
-                still,
-                track.block,
-                from + moment / stillsPerSecond,
-              ),
-          ],
+          pictures: [for (final cut in cuts) cut.png],
+          patches: [for (final cut in cuts) cut.patch],
         ),
       );
     }
@@ -147,7 +154,7 @@ Future<Uint8List?> pictureIn(
   final size = await media.videoSize(video);
   if (size == null) return null;
   final (:width, :height) = size;
-  return _cutOut(
+  final cut = await _cutOut(
     media,
     video,
     size,
@@ -164,10 +171,11 @@ Future<Uint8List?> pictureIn(
     ),
     at,
   );
+  return cut.png;
 }
 
 /// The [block] of stills sized [still] in [video] at second [at].
-Future<Uint8List> _cutOut(
+Future<({Uint8List png, TextPatch patch})> _cutOut(
   MediaTools media,
   File video,
   ({int width, int height}) size,
@@ -188,12 +196,24 @@ Future<Uint8List> _cutOut(
   if (bytes.length < width * height * 3) {
     throw const MediaException('reading the video failed');
   }
-  final text = RgbPicture(bytes, width, height).upright(
+  final picture = RgbPicture(bytes, width, height);
+  final box = block.boundsIn(still.width, still.height);
+  final patch = TextPatch.of(
+    picture,
+    Rectangle(
+      box.left * width,
+      box.top * height,
+      box.width * width,
+      box.height * height,
+    ),
+    block.lineHeight * height / still.height,
+  );
+  final text = picture.upright(
     block.level.grownBy(block.lineHeight * _margin),
     scaleX: width / still.width,
     scaleY: height / still.height,
   );
-  return _png(text.rgba, text.width, text.height);
+  return (png: await _png(text.rgba, text.width, text.height), patch: patch);
 }
 
 Future<Uint8List> _png(Uint8List rgba, int width, int height) async {

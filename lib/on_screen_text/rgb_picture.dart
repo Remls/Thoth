@@ -107,6 +107,18 @@ class RgbPicture {
     return GrayPicture(out, width, height);
   }
 
+  /// How bright each pixel in [area] is, from 0 to 255.
+  Uint8List grayIn(Rectangle<int> area) {
+    final out = Uint8List(area.width * area.height);
+    var to = 0;
+    for (var y = area.top; y < area.bottom; y++) {
+      for (var x = area.left; x < area.right; x++) {
+        out[to++] = _brightnessAt((y * width + x) * 3);
+      }
+    }
+    return out;
+  }
+
   /// The brightness from 0 to 255 of the pixel that starts at byte [at].
   int _brightnessAt(int at) =>
       (bytes[at] * 77 + bytes[at + 1] * 150 + bytes[at + 2] * 29) >> 8;

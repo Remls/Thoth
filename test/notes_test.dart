@@ -1,5 +1,3 @@
-import 'package:thoth/text_provider.dart';
-
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,6 +13,7 @@ import 'package:thoth/prompts.dart';
 import 'package:thoth/srt.dart';
 import 'package:thoth/text_generator.dart';
 import 'package:thoth/text_jobs.dart';
+import 'package:thoth/text_provider.dart';
 
 const _srt =
     '1\n00:00:00,000 --> 00:00:10,000\nSpeaker 1: one\n\n'

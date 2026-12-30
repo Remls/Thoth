@@ -1,5 +1,3 @@
-import 'text_provider.dart';
-
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,6 +11,7 @@ import 'recording_meta.dart';
 import 'session.dart';
 import 'sheet.dart';
 import 'speakers.dart';
+import 'text_provider.dart';
 import 'voice_over.dart';
 import 'voices.dart';
 

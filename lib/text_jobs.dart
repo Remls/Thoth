@@ -1,15 +1,14 @@
-import 'ai_client.dart';
-
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'ai_client.dart';
 import 'job.dart';
 import 'languages.dart';
 import 'library.dart';
-import 'recording_meta.dart';
 import 'notes.dart';
 import 'prompts.dart';
+import 'recording_meta.dart';
 import 'ruby.dart';
 import 'speakers.dart';
 import 'srt.dart';

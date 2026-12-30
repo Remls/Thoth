@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit_config.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/ffprobe_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_audio/media_information.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
 import 'package:path/path.dart' as p;
 
@@ -30,6 +31,46 @@ typedef Silence = ({double start, double end});
 
 /// [length] seconds of a recording from [start].
 typedef Clip = ({double start, double length});
+
+/// A file's first sound stream, only its [clip] when given.
+typedef SoundPart = ({File file, Clip? clip});
+
+/// Raw RGBA pictures with straight alpha, [width] by [height] pixels at
+/// [fps] a second. Each call of [frames] starts them again from the first.
+class Pictures {
+  const Pictures(
+    this.frames, {
+    required this.width,
+    required this.height,
+    required this.fps,
+  });
+
+  final Stream<Uint8List> Function() frames;
+  final int width;
+  final int height;
+  final int fps;
+
+  /// The ffmpeg options that read the pictures from [pipe].
+  List<String> _input(String pipe) => [
+    '-f',
+    'rawvideo',
+    '-pix_fmt',
+    'rgba',
+    '-s',
+    '${width}x$height',
+    '-r',
+    '$fps',
+    '-i',
+    pipe,
+  ];
+}
+
+/// A logo [margin] pixels in from the top left of a video.
+typedef CornerLogo = ({Pictures pictures, int margin});
+
+/// Pictures of a video's full size that follow it, with [jingle], an Ogg
+/// Opus clip as long as they last.
+typedef EndCard = ({Pictures pictures, Uint8List jingle});
 
 final _silenceStart = RegExp(r'silence_start[:=] ?(-?[\d.]+)');
 final _silenceEnd = RegExp(r'silence_end[:=] ?([\d.]+)');
@@ -106,11 +147,10 @@ String audioVideoFilter({
 /// and lays over it a [band] pixel subtitle band from input [bandInput]
 /// along the bottom and a corner logo from input [cornerInput] at
 /// [cornerMargin] from the top left, in YUV, ending in [pixelFormat]. The
-/// end card's pictures from input [cardInput] follow, fading in. Under
-/// the card, the sound is padded by [endSeconds] of silence when [hasSound],
-/// or the end card's jingle from input [jingleInput] plays. Without sound,
-/// the jingle starts [leadSeconds] in, after the video. The sound is input
-/// [soundInput]'s.
+/// end card's pictures from input [cardInput] follow, fading in, with its
+/// jingle from input [jingleInput]. When [hasSound], the video's sound is
+/// input [soundInput]'s. Without, the jingle starts [leadSeconds] in, after
+/// the video.
 String videoSubtitlesFilter({
   required int width,
   required int height,
@@ -120,7 +160,6 @@ String videoSubtitlesFilter({
   int? cornerInput,
   int cornerMargin = 0,
   int? cardInput,
-  double endSeconds = 0,
   int? jingleInput,
   double leadSeconds = 0,
   bool hasSound = false,
@@ -144,28 +183,19 @@ String videoSubtitlesFilter({
   }
   graph.add('[$picture]format=$pixelFormat[main]');
   if (cardInput != null) {
+    const stereo = 'aformat=sample_rates=48000:channel_layouts=stereo';
     graph.addAll([
       '[$cardInput:v]format=yuv420p,fps=30,setsar=1,'
           'fade=t=in:st=0:d=0.4,format=$pixelFormat[card]',
       '[main][card]concat=n=2:v=1:a=0,settb=1/60000[out]',
+      if (hasSound) ...[
+        '[$soundInput:a:0]$stereo[speech]',
+        '[$jingleInput:a]$stereo[jingle]',
+        '[speech][jingle]concat=n=2:v=0:a=1[sound]',
+      ] else
+        '[$jingleInput:a]$stereo,'
+            'adelay=delays=${(leadSeconds * 1000).round()}:all=1[sound]',
     ]);
-    if (jingleInput != null) {
-      const stereo = 'aformat=sample_rates=48000:channel_layouts=stereo';
-      graph.addAll(
-        hasSound
-            ? [
-                '[$soundInput:a:0]$stereo[speech]',
-                '[$jingleInput:a]$stereo[jingle]',
-                '[speech][jingle]concat=n=2:v=0:a=1[sound]',
-              ]
-            : [
-                '[$jingleInput:a]$stereo,'
-                    'adelay=delays=${(leadSeconds * 1000).round()}:all=1[sound]',
-              ],
-      );
-    } else if (hasSound) {
-      graph.add('[$soundInput:a:0]apad=pad_dur=$endSeconds[sound]');
-    }
   } else {
     graph.add('[main]settb=1/60000[out]');
   }
@@ -320,7 +350,7 @@ abstract class MediaTools {
   /// Writes [clip] of [input] to [output]. Sound alone is copied as it is.
   /// With a [picture], the picture is encoded as H.264 and the first sound
   /// stream as AAC, so the cut falls where asked. The sound comes from
-  /// [soundClip] of [sound] instead when given. [onRetry] is called before
+  /// [sound] instead when given. [onRetry] is called before
   /// it starts over with another encoder. [onProgress] gets how much is
   /// written, from 0 to 1.
   Future<void> trim(
@@ -328,8 +358,7 @@ abstract class MediaTools {
     File output, {
     required Clip clip,
     required bool picture,
-    File? sound,
-    Clip? soundClip,
+    SoundPart? sound,
     void Function()? onRetry,
     void Function(double done)? onProgress,
   });
@@ -345,28 +374,19 @@ abstract class MediaTools {
     int sampleRate = levelSampleRate,
   });
 
-  /// Writes an MP4 to [output], [size] pixels square at [fps] a second and
-  /// [seconds] long, as H.264 with the first sound stream of [audio] as
-  /// AAC, only its [clip] when given. The picture is [background], one raw
-  /// RGBA picture, with the raw RGBA pictures [circle] gives, [circleSize]
-  /// pixels square at [fps] a second, laid over its middle, and the ones
-  /// [band] gives, [bandHeight] pixels tall at [bandFps] a second, over its
-  /// bottom, or none when [bandHeight] is 0. Both have straight alpha.
-  /// [circle] and [band] may be called again to start over with another
-  /// encoder, after [onRetry] is called.
+  /// Writes an MP4 to [output], [size] pixels square and [seconds] long at
+  /// the rate of [circle], as H.264 with [sound] as AAC. The picture is
+  /// [background], one raw RGBA picture, with the square [circle] laid over
+  /// its middle and [band] over its bottom. Their pictures may be started
+  /// again with another encoder, after [onRetry] is called.
   Future<void> encodeVideo({
     required Uint8List background,
-    required Stream<Uint8List> Function() circle,
-    required int circleSize,
-    required Stream<Uint8List> Function() band,
-    required int bandHeight,
-    required int bandFps,
     required int size,
-    required int fps,
+    required Pictures circle,
+    required Pictures? band,
     required double seconds,
-    required File audio,
+    required SoundPart sound,
     required File output,
-    Clip? clip,
     void Function()? onRetry,
   });
 
@@ -375,41 +395,23 @@ abstract class MediaTools {
   Future<({int width, int height})?> videoSize(File file);
 
   /// Writes an MP4 to [output] of [video], only its [clip] when given,
-  /// scaled to [width] by [height] with a band [band] pixels tall laid over
-  /// its bottom, or none when [band] is 0. [frames] gives the band's raw
-  /// RGBA pictures, with straight alpha, at [fps] a second. With [corner],
-  /// raw RGBA pictures [cornerSize] pixels square at [cornerFps] a second,
-  /// they sit [cornerMargin] pixels in from the top left. With [endCard],
-  /// raw RGBA pictures of the full size at [endFps] a second, lasting
-  /// [endSeconds], it follows, faded in, with [jingle], an Ogg Opus clip
-  /// as long as the card, under it. The picture is H.264 and the first
-  /// sound stream, when [hasSound], AAC. Without sound, the jingle is the
-  /// only sound, after [leadSeconds] of silence. With no jingle, the sound
-  /// is silent under the end card. The sound comes from [soundClip] of
-  /// [sound] instead of [video] when given.
-  /// [frames], [endCard] and [corner] may be called again to start over with
-  /// another encoder, after [onRetry] is called.
+  /// [seconds] long and scaled to [width] by [height], with [band] laid over
+  /// its bottom and [corner] over its top left. [endCard] follows, faded in.
+  /// The picture is H.264. The sound is AAC, [video]'s own when it
+  /// [hasSound], or [sound] when given. The pictures may be started again
+  /// with another encoder, after [onRetry] is called.
   Future<void> burnSubtitles({
     required File video,
     required File output,
     required int width,
     required int height,
-    required int band,
-    required int fps,
-    required Stream<Uint8List> Function() frames,
+    required double seconds,
     required bool hasSound,
     Clip? clip,
-    File? sound,
-    Clip? soundClip,
-    Stream<Uint8List> Function()? endCard,
-    int endFps = 30,
-    double endSeconds = 0,
-    Uint8List? jingle,
-    double leadSeconds = 0,
-    Stream<Uint8List> Function()? corner,
-    int cornerSize = 0,
-    int cornerMargin = 0,
-    int cornerFps = 30,
+    SoundPart? sound,
+    Pictures? band,
+    CornerLogo? corner,
+    EndCard? endCard,
     void Function()? onRetry,
   });
 
@@ -454,17 +456,29 @@ class FfmpegMediaTools implements MediaTools {
   /// or null before it has been tried.
   static bool? _hardwareH264;
 
+  /// The options that end an MP4's: its sound as AAC, and its index first.
+  static const _mp4 = [
+    '-c:a',
+    'aac',
+    '-b:a',
+    '160k',
+    '-movflags',
+    '+faststart',
+  ];
+
+  /// What ffprobe reads of [file], or null when it cannot be read.
+  Future<MediaInformation?> _info(File file) async =>
+      (await FFprobeKit.getMediaInformation(file.path)).getMediaInformation();
+
   @override
   Future<double?> duration(File file) async {
-    final session = await FFprobeKit.getMediaInformation(file.path);
-    final raw = session.getMediaInformation()?.getDuration();
+    final raw = (await _info(file))?.getDuration();
     return raw == null ? null : double.tryParse(raw);
   }
 
   @override
   Future<int?> bitrate(File file) async {
-    final info = (await FFprobeKit.getMediaInformation(file.path))
-        .getMediaInformation();
+    final info = await _info(file);
     if (info == null) return null;
     final sound = info
         .getStreams()
@@ -530,8 +544,7 @@ class FfmpegMediaTools implements MediaTools {
 
   @override
   Future<MediaStreams?> streams(File file) async {
-    final info = (await FFprobeKit.getMediaInformation(file.path))
-        .getMediaInformation();
+    final info = await _info(file);
     final format = info?.getFormat();
     if (info == null || format == null) return null;
     String? first(String type) {
@@ -790,8 +803,7 @@ class FfmpegMediaTools implements MediaTools {
     File output, {
     required Clip clip,
     required bool picture,
-    File? sound,
-    Clip? soundClip,
+    SoundPart? sound,
     void Function()? onRetry,
     void Function(double done)? onProgress,
   }) async {
@@ -826,18 +838,13 @@ class FfmpegMediaTools implements MediaTools {
           ..._clipArgs(clip),
           '-i',
           input.path,
-          if (sound != null) ...[..._clipArgs(soundClip), '-i', sound.path],
+          if (sound != null) ..._soundInput(sound),
           '-map',
           '0:v:0',
           '-map',
           sound == null ? '0:a:0?' : '1:a:0',
           ...codec,
-          '-c:a',
-          'aac',
-          '-b:a',
-          '160k',
-          '-movflags',
-          '+faststart',
+          ..._mp4,
           output.path,
         ],
         'trimming',
@@ -845,6 +852,13 @@ class FfmpegMediaTools implements MediaTools {
       ),
     );
   }
+
+  /// The options that read [sound].
+  List<String> _soundInput(SoundPart sound) => [
+    ..._clipArgs(sound.clip),
+    '-i',
+    sound.file.path,
+  ];
 
   /// Input options that read only [clip] of the next input.
   List<String> _clipArgs(Clip? clip) => clip == null
@@ -894,76 +908,55 @@ class FfmpegMediaTools implements MediaTools {
   @override
   Future<void> encodeVideo({
     required Uint8List background,
-    required Stream<Uint8List> Function() circle,
-    required int circleSize,
-    required Stream<Uint8List> Function() band,
-    required int bandHeight,
-    required int bandFps,
     required int size,
-    required int fps,
+    required Pictures circle,
+    required Pictures? band,
     required double seconds,
-    required File audio,
+    required SoundPart sound,
     required File output,
-    Clip? clip,
     void Function()? onRetry,
-  }) {
-    final banded = bandHeight > 0;
-    List<String> raw(String pipe, int w, int h, int rate) => [
-      '-f',
-      'rawvideo',
-      '-pix_fmt',
-      'rgba',
-      '-s',
-      '${w}x$h',
-      '-r',
-      '$rate',
-      '-i',
-      pipe,
-    ];
-    return _withEncoder(
-      size * size,
-      output,
-      onRetry,
-      (codec) => _withFramePipes(
-        (pipes) => [
-          ..._filterThreads,
-          ...raw(pipes[0], size, size, 1),
-          ...raw(pipes[1], circleSize, circleSize, fps),
-          if (banded) ...raw(pipes[2], size, bandHeight, bandFps),
-          ..._clipArgs(clip),
-          '-i',
-          audio.path,
-          '-filter_complex',
-          audioVideoFilter(
-            size: size,
-            circleSize: circleSize,
-            bandHeight: bandHeight,
-            fps: fps,
-            seconds: seconds,
-            pixelFormat: _pixelFormat(codec),
-          ),
-          '-map',
-          '[out]',
-          '-map',
-          '${banded ? 3 : 2}:a:0',
-          ...codec,
-          '-c:a',
-          'aac',
-          '-b:a',
-          '160k',
-          '-movflags',
-          '+faststart',
-          output.path,
-        ],
-        [Stream.value(background), circle(), if (banded) band()],
-      ),
-    );
-  }
+  }) => _withEncoder(
+    size * size,
+    output,
+    onRetry,
+    (codec) => _withFramePipes(
+      [
+        Pictures(
+          () => Stream.value(background),
+          width: size,
+          height: size,
+          fps: 1,
+        ),
+        circle,
+        ?band,
+      ],
+      (pictures, _) => [
+        ..._filterThreads,
+        ...pictures,
+        ..._soundInput(sound),
+        '-filter_complex',
+        audioVideoFilter(
+          size: size,
+          circleSize: circle.width,
+          bandHeight: band?.height ?? 0,
+          fps: circle.fps,
+          seconds: seconds,
+          pixelFormat: _pixelFormat(codec),
+        ),
+        '-map',
+        '[out]',
+        '-map',
+        '${band == null ? 2 : 3}:a:0',
+        ...codec,
+        ..._mp4,
+        output.path,
+      ],
+    ),
+  );
 
   @override
   Future<({int width, int height})?> videoSize(File file) async {
-    final info = (await FFprobeKit.getMediaInformation(file.path))
-        .getMediaInformation();
+    final info = await _info(file);
     final picture = info
         ?.getStreams()
         .where((s) => s.getType() == 'video')
@@ -980,8 +973,7 @@ class FfmpegMediaTools implements MediaTools {
   /// The bits per second of [file]'s first picture stream, else of the
   /// whole file less its sound, or null when neither is known.
   Future<int?> _videoBitrate(File file) async {
-    final info = (await FFprobeKit.getMediaInformation(file.path))
-        .getMediaInformation();
+    final info = await _info(file);
     if (info == null) return null;
     int? rateOf(String type) => int.tryParse(
       info
@@ -1019,45 +1011,21 @@ class FfmpegMediaTools implements MediaTools {
     required File output,
     required int width,
     required int height,
-    required int band,
-    required int fps,
-    required Stream<Uint8List> Function() frames,
+    required double seconds,
     required bool hasSound,
     Clip? clip,
-    File? sound,
-    Clip? soundClip,
-    Stream<Uint8List> Function()? endCard,
-    int endFps = 30,
-    double endSeconds = 0,
-    Uint8List? jingle,
-    double leadSeconds = 0,
-    Stream<Uint8List> Function()? corner,
-    int cornerSize = 0,
-    int cornerMargin = 0,
-    int cornerFps = 30,
+    SoundPart? sound,
+    Pictures? band,
+    CornerLogo? corner,
+    EndCard? endCard,
     void Function()? onRetry,
   }) async {
     var next = 1;
-    final bandInput = band > 0 ? next++ : null;
-    final cardInput = endCard != null ? next++ : null;
-    final cornerInput = corner != null ? next++ : null;
-    final jingleInput = endCard != null && jingle != null ? next++ : null;
+    final bandInput = band == null ? null : next++;
+    final cardInput = endCard == null ? null : next++;
+    final cornerInput = corner == null ? null : next++;
+    final jingleInput = endCard == null ? null : next++;
     final soundInput = sound == null ? 0 : next++;
-    final soundMap = cardInput == null
-        ? (hasSound ? '$soundInput:a:0' : null)
-        : (hasSound || jingleInput != null ? '[sound]' : null);
-    List<String> raw(String pipe, int w, int h, int rate) => [
-      '-f',
-      'rawvideo',
-      '-pix_fmt',
-      'rgba',
-      '-s',
-      '${w}x$h',
-      '-r',
-      '$rate',
-      '-i',
-      pipe,
-    ];
     final source = await _videoBitrate(video);
     return _withEncoder(
       width * height,
@@ -1065,56 +1033,38 @@ class FfmpegMediaTools implements MediaTools {
       onRetry,
       sourceBitrate: source,
       (codec) => _withFramePipes(
-        (pipes) => [
+        [?band, ?endCard?.pictures, ?corner?.pictures],
+        jingle: endCard?.jingle,
+        (pictures, jingle) => [
           ..._filterThreads,
           ..._clipArgs(clip),
           '-i',
           video.path,
-          if (bandInput != null) ...raw(pipes[bandInput - 1], width, band, fps),
-          if (cardInput != null)
-            ...raw(pipes[cardInput - 1], width, height, endFps),
-          if (cornerInput != null)
-            ...raw(pipes[cornerInput - 1], cornerSize, cornerSize, cornerFps),
-          if (jingleInput != null) ...[
-            '-f',
-            'ogg',
-            '-i',
-            pipes[jingleInput - 1],
-          ],
-          if (sound != null) ...[..._clipArgs(soundClip), '-i', sound.path],
+          ...pictures,
+          if (jingle != null) ...['-f', 'ogg', '-i', jingle],
+          if (sound != null) ..._soundInput(sound),
           '-filter_complex',
           videoSubtitlesFilter(
             width: width,
             height: height,
             pixelFormat: _pixelFormat(codec),
-            band: band,
+            band: band?.height ?? 0,
             bandInput: bandInput,
             cornerInput: cornerInput,
-            cornerMargin: cornerMargin,
+            cornerMargin: corner?.margin ?? 0,
             cardInput: cardInput,
-            endSeconds: endSeconds,
             jingleInput: jingleInput,
-            leadSeconds: leadSeconds,
+            leadSeconds: seconds,
             hasSound: hasSound,
             soundInput: soundInput,
           ),
           '-map',
           '[out]',
-          if (soundMap != null) ...['-map', soundMap],
+          if (endCard != null) ...['-map', '[sound]'],
+          if (endCard == null && hasSound) ...['-map', '$soundInput:a:0'],
           ...codec,
-          '-c:a',
-          'aac',
-          '-b:a',
-          '160k',
-          '-movflags',
-          '+faststart',
+          ..._mp4,
           output.path,
-        ],
-        [
-          if (bandInput != null) frames(),
-          if (endCard != null) endCard(),
-          if (corner != null) corner(),
-          if (jingleInput != null) Stream.value(jingle!),
         ],
       ),
     );
@@ -1165,13 +1115,19 @@ class FfmpegMediaTools implements MediaTools {
     }
   }
 
-  /// Runs ffmpeg with the arguments [arguments] gives for one pipe per
-  /// stream in [streams], writing each stream into its pipe while it runs.
-  /// Fails when ffmpeg stops reading before the last picture.
+  /// Runs ffmpeg with the arguments [arguments] gives for the options that
+  /// read [pictures], and for the pipe [jingle] is in when given, writing
+  /// each into a pipe of its own while it runs. Fails when ffmpeg stops
+  /// reading before the last picture.
   Future<void> _withFramePipes(
-    List<String> Function(List<String> pipes) arguments,
-    List<Stream<Uint8List>> streams,
-  ) async {
+    List<Pictures> pictures,
+    List<String> Function(List<String> pictures, String? jingle) arguments, {
+    Uint8List? jingle,
+  }) async {
+    final streams = [
+      for (final p in pictures) p.frames(),
+      if (jingle != null) Stream.value(jingle),
+    ];
     final pipes = <String>[];
     try {
       for (final _ in streams) {
@@ -1183,7 +1139,9 @@ class FfmpegMediaTools implements MediaTools {
       }
       var finished = false;
       final done = _run(
-        arguments(pipes),
+        arguments([
+          for (final (i, p) in pictures.indexed) ...p._input(pipes[i]),
+        ], jingle == null ? null : pipes.last),
         'making the video',
       ).whenComplete(() => finished = true);
 

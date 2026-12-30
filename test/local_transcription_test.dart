@@ -1,5 +1,3 @@
-import 'package:thoth/text_provider.dart';
-
 import 'dart:async';
 import 'dart:io';
 
@@ -10,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/import_plan.dart';
+import 'package:thoth/gemini_transcription.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/local_models.dart';
@@ -18,6 +17,7 @@ import 'package:thoth/recording_meta.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings.dart';
 import 'package:thoth/spoken_words.dart';
+import 'package:thoth/text_provider.dart';
 import 'package:thoth/tiny_asr.dart';
 import 'package:thoth/transcription_job.dart';
 

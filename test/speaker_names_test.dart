@@ -1,5 +1,3 @@
-import 'package:thoth/text_provider.dart';
-
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,6 +12,7 @@ import 'package:thoth/recording_meta.dart';
 import 'package:thoth/speaker_names.dart';
 import 'package:thoth/srt.dart';
 import 'package:thoth/text_generator.dart';
+import 'package:thoth/text_provider.dart';
 
 const _srt =
     '1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: Morning, Sam.\n\n'

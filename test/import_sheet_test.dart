@@ -1,5 +1,3 @@
-import 'package:thoth/text_provider.dart';
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -14,6 +12,7 @@ import 'package:thoth/library.dart';
 import 'package:thoth/link_import.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings.dart';
+import 'package:thoth/text_provider.dart';
 import 'package:thoth/video_quality.dart';
 
 import 'fake_media_tools.dart';

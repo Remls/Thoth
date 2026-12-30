@@ -1,5 +1,3 @@
-import 'ai_client.dart';
-
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
@@ -11,6 +9,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
+import 'ai_client.dart';
 import 'dates.dart';
 import 'gemini.dart';
 import 'job.dart';

@@ -1,10 +1,9 @@
-import 'ai_client.dart';
-
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+import 'ai_client.dart';
 import 'font_catalog.dart';
 import 'font_store.dart';
 import 'gemini.dart';

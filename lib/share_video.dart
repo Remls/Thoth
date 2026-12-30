@@ -113,7 +113,7 @@ typedef VoiceTrack = ({String lang, bool underneath});
 /// is, or null when it is all of it. The voice-over is mixed with the
 /// original into [dir] when they play together, with [onProgress] told how
 /// far that is from 0 to 1.
-Future<({File file, Clip? clip})> voicedSound(
+Future<SoundPart> voicedSound(
   Library library,
   MediaTools media,
   File recording,
@@ -198,8 +198,7 @@ Future<File> exportRecording(
       out,
       clip: clip!,
       picture: picture,
-      sound: picture && voice != null ? sound.file : null,
-      soundClip: sound.clip,
+      sound: picture && voice != null ? sound : null,
       onProgress: (done) => onProgress?.call(half ? 0.5 + done / 2 : done),
       onRetry: () => onProgress?.call(half ? 0.5 : 0),
     );
@@ -953,7 +952,7 @@ sealed class VideoJob extends Job {
   }
 
   /// The video's sound, [seconds] long, as [voicedSound] gives it.
-  Future<({File file, Clip? clip})> _sound(double seconds) async {
+  Future<SoundPart> _sound(double seconds) async {
     final voice = options.voice;
     var dir = video.parent;
     if (voice != null && voice.underneath) {
@@ -1005,14 +1004,27 @@ sealed class VideoJob extends Job {
     await fonts.ready(language.font);
   }
 
-  /// The pictures of [subtitles] over [seconds] of video. [onPicture] hears
-  /// of each one once it is used, with how many there are and its text.
-  Stream<Uint8List> _bands(
+  /// The pictures of [subtitles] over [seconds] of video, or null when it has
+  /// none. [onPicture] hears of each one once it is used, with how many there
+  /// are and its text.
+  Pictures? _band(
     _SubtitleBand subtitles,
     double seconds, {
     void Function(int i, int count, String? text)? onPicture,
-  }) async* {
-    if (subtitles.band == 0) return;
+  }) => subtitles.band == 0
+      ? null
+      : Pictures(
+          () => _bands(subtitles, seconds, onPicture),
+          width: subtitles.width,
+          height: subtitles.band,
+          fps: _overlayFps,
+        );
+
+  Stream<Uint8List> _bands(
+    _SubtitleBand subtitles,
+    double seconds,
+    void Function(int i, int count, String? text)? onPicture,
+  ) async* {
     Uint8List? picture;
     String? drawn;
     final count = (seconds * _overlayFps).ceil();
@@ -1260,18 +1272,13 @@ class AudioVideoJob extends VideoJob {
 
     await media.encodeVideo(
       background: background,
-      circle: circles,
-      circleSize: circle,
-      band: () => _bands(subtitles, duration),
-      bandHeight: subtitles.band,
-      bandFps: _overlayFps,
-      onRetry: _onRetry,
       size: side.toInt(),
-      fps: videoFps,
+      circle: Pictures(circles, width: circle, height: circle, fps: videoFps),
+      band: _band(subtitles, duration),
       seconds: duration,
-      audio: sound.file,
+      sound: sound,
       output: video,
-      clip: sound.clip,
+      onRetry: _onRetry,
     );
   }
 }
@@ -1392,36 +1399,44 @@ class VideoSubtitlesJob extends VideoJob {
       output: video,
       width: width,
       height: height,
-      band: subtitles.band,
-      fps: _overlayFps,
-      frames: () => _bands(
+      seconds: duration,
+      hasSound: hasSound,
+      clip: clip,
+      sound: voice == null ? null : sound,
+      band: _band(
         subtitles,
         duration,
         onPicture: (i, count, text) => report(i, count, _overlayFps, text),
       ),
-      onRetry: _onRetry,
+      corner: watermark == Watermark.none
+          ? null
+          : (
+              pictures: Pictures(
+                logo,
+                width: corner.size,
+                height: corner.size,
+                fps: _cornerFps,
+              ),
+              margin: corner.margin,
+            ),
       endCard: watermark == Watermark.full
-          ? () => endCardFrames(
-              colors: colors,
-              subtitled: options.subtitles != null,
-              width: width,
-              height: height,
+          ? (
+              pictures: Pictures(
+                () => endCardFrames(
+                  colors: colors,
+                  subtitled: options.subtitles != null,
+                  width: width,
+                  height: height,
+                ),
+                width: width,
+                height: height,
+                fps: endCardFps,
+              ),
+              jingle: (await rootBundle.load(endCardJingle)).buffer
+                  .asUint8List(),
             )
           : null,
-      endFps: endCardFps,
-      endSeconds: endCardSeconds,
-      jingle: watermark == Watermark.full
-          ? (await rootBundle.load(endCardJingle)).buffer.asUint8List()
-          : null,
-      leadSeconds: duration,
-      corner: watermark == Watermark.none ? null : logo,
-      cornerSize: corner.size,
-      cornerMargin: corner.margin,
-      cornerFps: _cornerFps,
-      hasSound: hasSound,
-      clip: clip,
-      sound: voice == null ? null : sound.file,
-      soundClip: voice == null ? null : sound.clip,
+      onRetry: _onRetry,
     );
   }
 }

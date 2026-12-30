@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/combine.dart';
 import 'package:thoth/durations.dart';
+import 'package:thoth/gemini_transcription.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/media_tools.dart';
@@ -65,7 +66,7 @@ void main() {
         cardInput: 2,
         cornerInput: 3,
         cornerMargin: 28,
-        endSeconds: 3,
+        jingleInput: 4,
         hasSound: true,
       ),
       '[0:v]scale=1280:720,setsar=1[v];'
@@ -75,7 +76,9 @@ void main() {
       '[2:v]format=yuv420p,fps=30,setsar=1,fade=t=in:st=0:d=0.4,'
       'format=nv12[card];'
       '[main][card]concat=n=2:v=1:a=0,settb=1/60000[out];'
-      '[0:a:0]apad=pad_dur=3.0[sound]',
+      '[0:a:0]aformat=sample_rates=48000:channel_layouts=stereo[speech];'
+      '[4:a]aformat=sample_rates=48000:channel_layouts=stereo[jingle];'
+      '[speech][jingle]concat=n=2:v=0:a=1[sound]',
     );
     expect(
       videoSubtitlesFilter(
@@ -83,7 +86,6 @@ void main() {
         height: 720,
         pixelFormat: 'yuv420p',
         cardInput: 1,
-        endSeconds: 3,
         jingleInput: 2,
         leadSeconds: 12.5,
         hasSound: true,
@@ -102,7 +104,6 @@ void main() {
         height: 720,
         pixelFormat: 'yuv420p',
         cardInput: 1,
-        endSeconds: 3,
         jingleInput: 2,
         leadSeconds: 12.5,
       ),

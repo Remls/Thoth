@@ -146,14 +146,13 @@ class FakeMediaTools implements MediaTools {
     File output, {
     required Clip clip,
     required bool picture,
-    File? sound,
-    Clip? soundClip,
+    SoundPart? sound,
     void Function()? onRetry,
     void Function(double done)? onProgress,
   }) async {
     _record(
       'trim ${p.basename(input.path)} ${clip.start} ${clip.length} '
-      '${picture ? 'picture' : 'sound'}${_sound(sound, soundClip)}',
+      '${picture ? 'picture' : 'sound'}${_sound(sound)}',
     );
     final text = input.readAsStringSync();
     final from = clip.start.toInt();
@@ -190,31 +189,26 @@ class FakeMediaTools implements MediaTools {
   @override
   Future<void> encodeVideo({
     required Uint8List background,
-    required Stream<Uint8List> Function() circle,
-    required int circleSize,
-    required Stream<Uint8List> Function() band,
-    required int bandHeight,
-    required int bandFps,
     required int size,
-    required int fps,
+    required Pictures circle,
+    required Pictures? band,
     required double seconds,
-    required File audio,
+    required SoundPart sound,
     required File output,
-    Clip? clip,
     void Function()? onRetry,
   }) async {
     _record(
-      'encode ${p.basename(audio.path)} $size $fps ${seconds}s '
-      'circle $circleSize band $bandHeight $bandFps${_clip(clip)}',
+      'encode ${p.basename(sound.file.path)} $size ${circle.fps} ${seconds}s '
+      'circle ${circle.width}${_band(band)}${_clip(sound.clip)}',
     );
     backgroundSize = background.length;
     frameSizes.clear();
-    await for (final frame in circle()) {
+    await for (final frame in circle.frames()) {
       frameSizes.add(frame.length);
     }
     bandSizes.clear();
-    if (bandHeight > 0) {
-      await for (final frame in band()) {
+    if (band != null) {
+      await for (final frame in band.frames()) {
         bandSizes.add(frame.length);
       }
     }
@@ -236,40 +230,34 @@ class FakeMediaTools implements MediaTools {
     required File output,
     required int width,
     required int height,
-    required int band,
-    required int fps,
-    required Stream<Uint8List> Function() frames,
+    required double seconds,
     required bool hasSound,
     Clip? clip,
-    File? sound,
-    Clip? soundClip,
-    Stream<Uint8List> Function()? endCard,
-    int endFps = 30,
-    double endSeconds = 0,
-    Uint8List? jingle,
-    double leadSeconds = 0,
-    Stream<Uint8List> Function()? corner,
-    int cornerSize = 0,
-    int cornerMargin = 0,
-    int cornerFps = 30,
+    SoundPart? sound,
+    Pictures? band,
+    CornerLogo? corner,
+    EndCard? endCard,
     void Function()? onRetry,
   }) async {
-    final card = endCard == null ? null : await endCard().toList();
+    final card = endCard?.pictures;
+    final cards = await card?.frames().toList();
+    final logo = corner?.pictures;
     _record(
-      'burn ${p.basename(video.path)} ${width}x$height $band $fps '
-      '${hasSound ? 'sound' : 'silent'}${_clip(clip)}'
-      '${_sound(sound, soundClip)}'
-      '${card == null ? '' : ' card ${card.length}x${card.first.length} $endFps ${endSeconds}s'}'
-      '${jingle == null ? '' : ' jingle ${jingle.length} ${leadSeconds}s'}'
-      '${corner == null ? '' : ' corner $cornerSize $cornerMargin $cornerFps'}',
+      'burn ${p.basename(video.path)} ${width}x$height ${seconds}s '
+      '${hasSound ? 'sound' : 'silent'}${_band(band)}${_clip(clip)}'
+      '${_sound(sound)}'
+      '${cards == null ? '' : ' card ${cards.length}x${cards.first.length} ${card!.fps} jingle ${endCard!.jingle.length}'}'
+      '${logo == null ? '' : ' corner ${logo.width} ${corner!.margin} ${logo.fps}'}',
     );
     frameSizes.clear();
     burnedFrames.clear();
-    await for (final frame in frames()) {
-      frameSizes.add(frame.length);
-      burnedFrames.add(frame);
+    if (band != null) {
+      await for (final frame in band.frames()) {
+        frameSizes.add(frame.length);
+        burnedFrames.add(frame);
+      }
     }
-    cornerFrames = corner == null ? 0 : await corner().length;
+    cornerFrames = await logo?.frames().length ?? 0;
     output.writeAsStringSync('video ${frameSizes.length}');
   }
 
@@ -279,8 +267,12 @@ class FakeMediaTools implements MediaTools {
   /// How many corner logo pictures [burnSubtitles] was given last.
   int cornerFrames = 0;
 
-  String _sound(File? sound, Clip? clip) =>
-      sound == null ? '' : ' with ${p.basename(sound.path)}${_clip(clip)}';
+  String _sound(SoundPart? sound) => sound == null
+      ? ''
+      : ' with ${p.basename(sound.file.path)}${_clip(sound.clip)}';
+
+  String _band(Pictures? band) =>
+      band == null ? '' : ' band ${band.height} ${band.fps}';
 
   String _clip(Clip? clip) =>
       clip == null ? '' : ' clip ${clip.start} ${clip.length}';

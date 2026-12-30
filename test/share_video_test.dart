@@ -356,8 +356,8 @@ void main() {
       'size a.mp4',
       'duration a.mp4',
       'streams a.mp4',
-      'burn a.mp4 64x36 8 10 sound card 90x${64 * 36 * 4} 30 3.0s '
-          'jingle ${File('assets/audio/end_card.opus').lengthSync()} 3.0s '
+      'burn a.mp4 64x36 3.0s sound band 8 10 card 90x${64 * 36 * 4} 30 '
+          'jingle ${File('assets/audio/end_card.opus').lengthSync()} '
           'corner 2 0 30',
     ]);
     expect(media.frameSizes, hasLength(30));
@@ -386,7 +386,7 @@ void main() {
     await tester.runAsync(job.run);
 
     expect(job.state, JobState.done, reason: job.error);
-    final band = int.parse(media.calls.last.split(' ')[3]);
+    final band = int.parse(media.calls.last.split(' ')[6]);
     final medium = subtitleReach('hi', const Size(640, 360), null).ceil();
     expect(band, greaterThan(medium + 3));
   });
@@ -416,7 +416,7 @@ void main() {
       await tester.runAsync(job.run);
 
       expect(job.state, JobState.done, reason: job.error);
-      expect(media.calls.last, 'burn a.mp4 64x36 8 10 sound$extra');
+      expect(media.calls.last, 'burn a.mp4 64x36 3.0s sound band 8 10$extra');
       expect(media.cornerFrames, watermark == Watermark.icon ? 90 : 0);
     });
   }
@@ -548,7 +548,7 @@ void main() {
     expect(media.calls, [
       'duration a.mp3',
       'levels a.mp3 1.5 2.5',
-      'encode a.mp3 720 $videoFps 2.5s circle 392 band 0 10 clip 1.5 2.5',
+      'encode a.mp3 720 $videoFps 2.5s circle 392 clip 1.5 2.5',
     ]);
     expect(media.frameSizes, hasLength(60));
     expect(job.progress, closeTo(59 / 60, 1e-9));
@@ -575,7 +575,7 @@ void main() {
     expect(job.state, JobState.done, reason: job.error);
     expect(
       media.calls.last,
-      'burn a.mp4 64x36 0 10 sound clip 1.5 2.5 corner 2 0 30',
+      'burn a.mp4 64x36 2.5s sound clip 1.5 2.5 corner 2 0 30',
     );
     expect(media.frameSizes, isEmpty);
     expect(media.cornerFrames, 75);

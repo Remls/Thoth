@@ -1,5 +1,3 @@
-import 'package:thoth/text_provider.dart';
-
 import 'dart:async';
 import 'dart:io';
 
@@ -14,6 +12,7 @@ import 'package:thoth/recording_meta.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings.dart';
 import 'package:thoth/text_jobs.dart';
+import 'package:thoth/text_provider.dart';
 import 'package:thoth/trim.dart';
 
 import 'fake_media_tools.dart';

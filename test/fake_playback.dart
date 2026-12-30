@@ -13,6 +13,9 @@ class FakePlayback implements Playback {
   /// The name of a file that cannot be loaded, when set.
   String? failFor;
 
+  /// Holds each load until completed, when set.
+  Completer<void>? loadHold;
+
   final _position = StreamController<Duration>.broadcast();
   final _playing = StreamController<bool>.broadcast();
   final _completed = StreamController<void>.broadcast();
@@ -51,6 +54,7 @@ class FakePlayback implements Playback {
     required PlaybackLabel label,
     Duration position = Duration.zero,
   }) async {
+    await loadHold?.future;
     if (failWith != null) throw PlaybackException(failWith!);
     if (failFor == file.uri.pathSegments.last) {
       throw const PlaybackException('cannot be played');

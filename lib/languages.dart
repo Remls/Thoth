@@ -43,7 +43,10 @@ class Language {
         final int chars when chars > 0 => chars,
         _ => lineCharsFor(json['code'] as String),
       },
-      font: json['font'] as String? ?? fontFor(json['code'] as String),
+      font: switch (json['font']) {
+        final String font when font.isNotEmpty => font,
+        _ => fontFor(json['code'] as String),
+      },
     );
   }
 
@@ -65,7 +68,7 @@ class Language {
   /// counting combining marks.
   final int lineChars;
 
-  /// The font family for text in this language, or empty for the app's font.
+  /// The font family for text in this language.
   final String font;
 
   /// The line length subtitles are cut at, or null when they are not cut.
@@ -235,7 +238,8 @@ const defaultLanguages = [
 
 /// [language] with the direction, text size, notes, subtitle line settings
 /// and font its code ships with. A language the app does not ship gets left
-/// to right, normal size, no notes and [lineCharsFor] its code.
+/// to right, normal size, no notes, [lineCharsFor] its code and the app's
+/// font.
 Language withDefaults(Language language) {
   final shipped = defaultLanguages
       .where((l) => l.code == language.code)
@@ -249,7 +253,7 @@ Language withDefaults(Language language) {
     notes: shipped?.notes ?? '',
     splitLines: shipped?.splitLines ?? true,
     lineChars: shipped?.lineChars ?? lineCharsFor(language.code),
-    font: shipped?.font ?? '',
+    font: fontFor(language.code),
   );
 }
 

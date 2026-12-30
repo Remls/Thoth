@@ -68,6 +68,19 @@ void main() {
     expect(playback.label!.album, isNull);
   });
 
+  test('a recording left before it fails to load reports nothing', () async {
+    final hold = playback.loadHold = Completer<void>();
+    playback.failFor = 'a.mp3';
+    final first = session.open(recording('a.mp3'));
+    await pumpEventQueue();
+    playback.loadHold = null;
+    await session.open(recording('b.mp3'));
+    hold.complete();
+    await first;
+    expect(session.recording!.name, 'b');
+    expect(session.loadError, isNull);
+  });
+
   group('a recording that needs converting', () {
     late Completer<void> hold;
 

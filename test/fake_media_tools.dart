@@ -264,12 +264,17 @@ class FakeMediaTools implements MediaTools {
       '${corner == null ? '' : ' corner $cornerSize $cornerMargin $cornerFps'}',
     );
     frameSizes.clear();
+    burnedFrames.clear();
     await for (final frame in frames()) {
       frameSizes.add(frame.length);
+      burnedFrames.add(frame);
     }
     cornerFrames = corner == null ? 0 : await corner().length;
     output.writeAsStringSync('video ${frameSizes.length}');
   }
+
+  /// The frames [burnSubtitles] was given last.
+  final burnedFrames = <Uint8List>[];
 
   /// How many corner logo pictures [burnSubtitles] was given last.
   int cornerFrames = 0;

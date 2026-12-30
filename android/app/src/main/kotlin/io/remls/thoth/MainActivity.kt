@@ -101,9 +101,7 @@ class MainActivity : AudioServiceActivity() {
                 when (call.method) {
                     "notify" -> {
                         val update = call.argument<String>("title")!! to call.argument<String>("text")!!
-                        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-                            PackageManager.PERMISSION_GRANTED
-                        ) {
+                        if (canNotify()) {
                             notifyUpdate(update)
                         } else {
                             pendingUpdate = update
@@ -353,13 +351,15 @@ class MainActivity : AudioServiceActivity() {
         pipChannel?.invokeMethod("modeChanged", isInPictureInPictureMode)
     }
 
+    // Whether the app may show notifications. Android asks for this from version 13.
+    private fun canNotify() = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
     // Asks once per launch for permission to show notifications.
     private fun askToNotify() {
         if (askedToNotify) return
         askedToNotify = true
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
+        if (!canNotify()) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFY)
         }
     }

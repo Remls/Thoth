@@ -786,7 +786,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
           choice: _shownChoice,
           step: _swipedStep,
           aspectRatio: widget.picture.controller.value.aspectRatio,
-          speakerOverrides: translated ? const {} : _session.speakerOverrides,
+          speakerOverrides: _session.speakerOverrides,
         );
       },
     );

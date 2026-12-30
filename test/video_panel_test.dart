@@ -24,12 +24,14 @@ class _FakeWindow extends Fake implements PipWindow {
 }
 
 void main() {
-  testWidgets('holding beside a narrow video plays it faster', (tester) async {
+  late FakePlayback player;
+
+  Future<void> show(WidgetTester tester) async {
     final root = Directory.systemTemp.createTempSync('video_panel_test');
     addTearDown(() => root.deleteSync(recursive: true));
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final player = FakePlayback();
+    player = FakePlayback();
     final session = Session(
       Library(root),
       prefs,
@@ -60,7 +62,10 @@ void main() {
         ),
       ),
     );
+  }
 
+  testWidgets('holding beside a narrow video plays it faster', (tester) async {
+    await show(tester);
     final video = tester.getRect(find.byType(VideoPlayer));
     expect(video.left, greaterThan(100));
     for (final x in [10.0, tester.getSize(find.byType(Scaffold)).width - 10]) {
@@ -71,5 +76,22 @@ void main() {
       await tester.pump();
       expect(player.speed, 1);
     }
+  });
+
+  testWidgets('a second drag leaves none of the first behind', (tester) async {
+    await show(tester);
+    final centre = tester.getCenter(find.byType(VideoPlayer));
+    for (var i = 0; i < 2; i++) {
+      final drag = await tester.startGesture(centre);
+      for (var step = 0; step < 4; step++) {
+        await drag.moveBy(const Offset(0, -25));
+      }
+      await tester.pump();
+      expect(find.byType(FullscreenFrame), findsOneWidget);
+      await drag.up();
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(find.byType(FullscreenFrame), findsNothing);
   });
 }

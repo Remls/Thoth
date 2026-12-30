@@ -133,6 +133,7 @@ class _VideoPanelState extends State<VideoPanel>
 
   void _dragStart(DragStartDetails details) {
     final from = _videoRect();
+    _preview?.remove();
     _opening.value = 0;
     _preview = OverlayEntry(
       builder: (context) => AnimatedBuilder(

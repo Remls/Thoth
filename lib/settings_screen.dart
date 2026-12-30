@@ -421,7 +421,11 @@ class _ProviderScreenState extends State<_ProviderScreen> {
   Future<void> _pickModel() => _pick(
     title: '${_names.$1} model',
     current: _modelId,
-    example: 'gemini-3.8-flash',
+    example: switch (_provider) {
+      TextProvider.gemini => defaultGeminiModel,
+      TextProvider.anthropic => 'claude-opus-5-6',
+      TextProvider.openai => 'gpt-5-mini',
+    },
     list: (key, client) => switch (_provider) {
       TextProvider.gemini => GeminiClient(
         apiKey: key,

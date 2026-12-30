@@ -17,6 +17,7 @@ import 'languages.dart';
 import 'library.dart';
 import 'media_tools.dart';
 import 'progress_text.dart';
+import 'recording_meta.dart';
 import 'ruby.dart';
 import 'ruby_text.dart';
 import 'srt.dart';
@@ -221,9 +222,10 @@ SubtitleTrack? startingTrack(
   SubtitleTrack? wanted,
 ) => tracks.contains(wanted) ? wanted : tracks.firstOrNull;
 
-/// The cues of [track] for [recording] as subtitles, with furigana in ruby
-/// notation when [readings] and it has them, cut by [splitLongCues] at
-/// [splitAt] characters when set.
+/// The cues of [track] for [recording] as subtitles, each line under the
+/// speaker the user moved it to, with furigana in ruby notation when
+/// [readings] and it has them, cut by [splitLongCues] at [splitAt]
+/// characters when set.
 List<Cue> subtitleCues(
   Library library,
   File recording,
@@ -231,17 +233,20 @@ List<Cue> subtitleCues(
   bool readings = false,
   required int? splitAt,
 }) {
-  List<Cue> split(List<Cue> cues) =>
-      splitAt == null ? cues : splitLongCues(cues, maxChars: splitAt);
+  List<Cue> shown(String srt) => subtitleCuesShown(
+    parseSrt(srt),
+    speakerOverrides: readMeta(library, recording).speakerOverrides,
+    splitAt: splitAt,
+  );
   final marked = readings ? readingsFile(library, recording, track) : null;
   if (marked != null && marked.existsSync()) {
-    return split(parseSrt(marked.readAsStringSync()));
+    return shown(marked.readAsStringSync());
   }
   final file = track.isTranscript
       ? library.sidecarFile(recording, Sidecar.transcriptSrt)
       : library.translationFile(recording, track.lang!);
   if (!file.existsSync()) return const [];
-  return split(parseSrt(stripRuby(file.readAsStringSync())));
+  return shown(stripRuby(file.readAsStringSync()));
 }
 
 /// [track] with furigana for [recording], which exists only when it has
@@ -257,10 +262,8 @@ String subtitleText(Cue cue) => subtitleLines(cue).join('\n');
 
 /// The text shown at [seconds] in [cues], or null between cues.
 String? subtitleAt(List<Cue> cues, double seconds) {
-  for (final cue in cues) {
-    if (cue.start <= seconds && seconds < cue.end) return subtitleText(cue);
-  }
-  return null;
+  final i = activeCueIndex(cues, seconds);
+  return i < 0 ? null : subtitleText(cues[i]);
 }
 
 /// The layers of a frame of a video made from an audio recording.
@@ -1169,15 +1172,9 @@ class AudioVideoJob extends Job with MakesVideo {
       String? drawn;
       var first = true;
       final count = (duration * _overlayFps).ceil();
-      var cue = 0;
       for (var i = 0; i < count && !cancelled; i++) {
         final seconds = i / _overlayFps;
-        while (cue < cues.length && cues[cue].end <= seconds) {
-          cue++;
-        }
-        final text = cue < cues.length && cues[cue].start <= seconds
-            ? subtitleText(cues[cue])
-            : null;
+        final text = subtitleAt(cues, seconds);
         if (first || text != drawn) {
           first = false;
           drawn = text;
@@ -1437,15 +1434,9 @@ class VideoSubtitlesJob extends Job with MakesVideo {
       Uint8List? frame;
       String? drawn;
       var first = true;
-      var cue = 0;
       for (var i = 0; i < total && !cancelled && band > 0; i++) {
         final seconds = i / _overlayFps;
-        while (cue < cues.length && cues[cue].end <= seconds) {
-          cue++;
-        }
-        final text = cue < cues.length && cues[cue].start <= seconds
-            ? subtitleText(cues[cue])
-            : null;
+        final text = subtitleAt(cues, seconds);
         if (first || text != drawn) {
           first = false;
           drawn = text;

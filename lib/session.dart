@@ -350,6 +350,7 @@ class Session extends ChangeNotifier {
       }
       notifyListeners();
     } on PlaybackException catch (e) {
+      if (!isCurrent()) return;
       loadError = e.message;
       notifyListeners();
     } on MediaException {

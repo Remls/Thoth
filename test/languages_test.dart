@@ -485,6 +485,12 @@ void main() {
       ],
     );
     expect(Language.unknown('fr').font, 'Noto Sans');
+    const french = Language(code: 'fr', name: 'French', script: 'Latin');
+    expect(hasCustomSettings(french), isFalse);
+    expect(
+      Language.fromJson({...french.toJson(), 'font': ''}).font,
+      'Noto Sans',
+    );
     final old = {'code': 'dv', 'name': 'Dhivehi', 'script': 'Thaana'};
     expect(Language.fromJson(old).font, 'Faruma');
     expect(
@@ -538,8 +544,9 @@ void main() {
         reset.notes,
         reset.splitLines,
         reset.lineChars,
+        reset.font,
       ),
-      ('Hebrew', false, 1.0, '', true, 80),
+      ('Hebrew', false, 1.0, '', true, 80, 'Noto Sans'),
     );
     expect(hasCustomSettings(reset), isFalse);
     expect(hasCustomSettings(shipped('ja')), isFalse);

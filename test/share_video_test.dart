@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Brightness, Size;
 import 'package:path/path.dart' as p;
@@ -167,6 +168,64 @@ void main() {
       expect(subtitleAt(cues, 2.5), isNull);
     },
   );
+
+  test('subtitles mark speakers as the user moved their lines', () {
+    final rec = touch('a.mp3');
+    const srt =
+        '1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: One\nSpeaker 2: Two\n';
+    touch('.a/transcript.srt', srt);
+    touch('.a/translation.srt', srt);
+    touch('.a/metadata.json', '{"speakerOverrides": {"0:1": "1"}}');
+    for (final track in const [
+      SubtitleTrack.transcript(),
+      SubtitleTrack.translation('en'),
+    ]) {
+      expect(
+        subtitleAt(subtitleCues(library, rec, track, splitAt: 80), 1.5),
+        'One\nTwo',
+      );
+    }
+  });
+
+  test('the shortest of overlapping subtitles is shown', () {
+    final cues = [
+      Cue(0, 10, [CueItem(null, 'long')]),
+      Cue(2, 4, [CueItem(null, 'short')]),
+    ];
+    expect(
+      [
+        for (final at in [1.0, 3.0, 5.0]) subtitleAt(cues, at),
+      ],
+      ['long', 'short', 'long'],
+    );
+  });
+
+  testWidgets('a video with overlapping subtitles shows each in turn', (
+    tester,
+  ) async {
+    final rec = touch('a.mp4', 'abc');
+    touch(
+      '.a/transcript.srt',
+      '1\n00:00:00,000 --> 00:00:03,000\nlong line of text\n\n'
+          '2\n00:00:01,000 --> 00:00:02,000\ni\n',
+    );
+    final media = FakeMediaTools()..size = (width: 640, height: 360);
+    final job = VideoSubtitlesJob(
+      library: library,
+      recording: library.describe(rec),
+      languages: LanguageList(root),
+      media: media,
+      video: File(p.join(root.path, 'out.mp4')),
+      subtitles: const SubtitleTrack.transcript(),
+      colors: darkVariant(appColorScheme(Brightness.dark)),
+      watermark: Watermark.none,
+    );
+    await tester.runAsync(job.run);
+    expect(job.state, JobState.done, reason: job.error);
+    final frames = media.burnedFrames;
+    expect(frames[25], frames[5]);
+    expect(listEquals(frames[15], frames[5]), isFalse);
+  });
 
   test('subtitles keep furigana only when asked and it exists', () {
     final rec = touch('a.mp3');

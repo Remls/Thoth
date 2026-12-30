@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:thoth/ai/prompts.dart';
 import 'package:thoth/jobs/job.dart';
 import 'package:thoth/library/library.dart';
+import 'package:thoth/library/recording_meta.dart';
 import 'package:thoth/media/media_tools.dart';
 import 'package:thoth/transcription/gemini_transcription.dart';
 import 'package:thoth/transcription/transcription_job.dart';
@@ -103,6 +104,36 @@ void main() {
   String sidecar(Sidecar key) {
     return library.sidecarFile(recording.file, key).readAsStringSync();
   }
+
+  test('the model gets the note and what the uploader wrote', () async {
+    updateMeta(
+      library,
+      recording.file,
+      (m) => m.copyWith(
+        context: 'A boat trip.',
+        originalTitle: 'Reef day',
+        description: 'With Ana.\n#reef',
+      ),
+    );
+    late String prompt;
+    final j = job((req) {
+      prompt = (jsonDecode(req.body) as Map)['contents'][0]['parts'][0]['text'];
+      return _sse('1\n00:00:01,000 --> 00:00:02,000\nhi\n');
+    });
+    await j.run();
+
+    expect(j.state, JobState.done, reason: j.error);
+    expect(
+      prompt,
+      withBackground(
+        buildTranscriptionPrompt(shipped('ja')),
+        title: 'talk',
+        note: 'A boat trip.',
+        originalTitle: 'Reef day',
+        description: 'With Ana.\n#reef',
+      ),
+    );
+  });
 
   test('writes the cleaned transcript, plain text and language', () async {
     late String prompt;

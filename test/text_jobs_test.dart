@@ -142,6 +142,27 @@ void main() {
       withBackground('<prompt>\n', title: 'Title', note: '  '),
       fixture('background_prompt_no_note'),
     );
+    expect(
+      withBackground(
+        '<prompt>\n',
+        title: 'Title',
+        note: 'Note.',
+        originalTitle: 'Original title',
+        description: ' Line one.\n\n"""\nLine two. ',
+      ),
+      fixture('background_prompt_video'),
+    );
+    expect(
+      withBackground('<prompt>\n', title: 'Title', originalTitle: 'Title'),
+      withBackground('<prompt>\n', title: 'Title'),
+    );
+    final long = withBackground(
+      '',
+      title: 'Title',
+      description: '😀' * (descriptionLimit + 1),
+    );
+    expect('😀'.allMatches(long), hasLength(descriptionLimit));
+    expect(long, contains('😀…\n'));
     expect(summaryPrompt, fixture('summary_prompt'));
     expect(buildSummaryPrompt(shipped('en')), summaryPrompt);
     expect(buildSummaryPrompt(shipped('dv')), fixture('summary_prompt_dv'));

@@ -1,8 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
-
+import '../ai/background.dart';
 import '../ai/prompts.dart';
 import '../ai/text_generator.dart';
 import '../jobs/job.dart';
@@ -129,11 +128,7 @@ class SpeakerNamesJob extends Job {
     final reply = StringBuffer();
     await for (final chunk in generator.generate(
       openClient(),
-      prompt: withBackground(
-        speakerNamesPrompt,
-        title: p.basenameWithoutExtension(recording.path),
-        note: meta.context,
-      ),
+      prompt: aboutRecording(speakerNamesPrompt, library, recording),
       input: speakerNamesInput(cues, meta, asked),
       onThought: setThought,
       onTokens: addTokens,

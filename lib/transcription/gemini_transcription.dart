@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../ai/ai_client.dart';
+import '../ai/background.dart';
 import '../ai/gemini.dart';
 import '../ai/prompts.dart';
 import '../ai/writing_progress.dart';
@@ -283,11 +284,7 @@ class _GeminiRun {
     required double seconds,
     String? part,
   }) async {
-    final full = withBackground(
-      prompt,
-      title: p.basenameWithoutExtension(recording.path),
-      note: library.contextOf(recording),
-    );
+    final full = aboutRecording(prompt, library, recording);
     for (final delay in transcriber.retryDelays) {
       try {
         return await _tryTranscribe(file, full, seconds, part);

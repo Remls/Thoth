@@ -15,6 +15,7 @@ import '../subtitles/ruby.dart';
 import '../subtitles/srt.dart';
 import '../transcription/transcription_job.dart';
 import 'ai_client.dart';
+import 'background.dart';
 import 'prompts.dart';
 import 'text_generator.dart';
 import 'writing_progress.dart';
@@ -160,14 +161,6 @@ SummaryInput? summaryInput(
 bool hasTextNotes(Library library, File recording) =>
     readNotes(library, recording).any((n) => n.text.trim().isNotEmpty);
 
-/// [prompt] with [recording]'s file name and the user's note about it.
-String _aboutRecording(String prompt, Library library, File recording) =>
-    withBackground(
-      prompt,
-      title: p.basenameWithoutExtension(recording.path),
-      note: library.contextOf(recording),
-    );
-
 /// The model's answer to [prompt] about [input], streamed into [job]'s output
 /// when [live]. [writing] estimates how far a live answer is.
 Future<String> _generate(
@@ -238,7 +231,7 @@ Future<void> translateRecording(
   final out = await _generate(
     job,
     generator,
-    prompt: _aboutRecording(
+    prompt: aboutRecording(
       withInstructions(
         viaEnglish
             ? buildTranslationPrompt(
@@ -363,7 +356,7 @@ Future<void> _translateTexts(
     final reply = await _generate(
       job,
       generator,
-      prompt: _aboutRecording(
+      prompt: aboutRecording(
         withInstructions(
           buildScreenTranslationPrompt(languages.resolve(to)),
           instructions,
@@ -404,7 +397,7 @@ Future<void> summarizeRecording(
   final out = await _generate(
     job,
     generator,
-    prompt: _aboutRecording(
+    prompt: aboutRecording(
       withInstructions(
         input.hasSpeech
             ? summaryPromptFor(

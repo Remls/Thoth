@@ -51,7 +51,8 @@ class InstructionsField extends StatelessWidget {
   );
 }
 
-/// Asks whether to make what [tab] shows again, and with what, then starts it.
+/// Asks whether to make what [tab] shows, again if there is one, and with what,
+/// then starts it.
 Future<void> regenerate(
   BuildContext context,
   RecordingView view,
@@ -67,9 +68,17 @@ Future<void> regenerate(
   TranscriptionProvider? provider;
   var note = session.library.contextOf(recording.file);
   var instructions = '';
-  final confirmed = await confirmRegenerate(
+  final first = !view.hasContent(recording, tab);
+  final confirmed = await confirmWithOptions(
     context,
-    what: view.nounOf(tab),
+    title: first
+        ? 'New ${view.nounOf(tab)}'
+        : 'Regenerate ${view.nounOf(tab)}?',
+    body: first
+        ? null
+        : 'The current ${view.nounOf(tab)} is replaced when the new one '
+              'finishes.',
+    action: first ? 'Start' : 'Regenerate',
     options: switch (tab) {
       .summary => null,
       .translation => InstructionsField(

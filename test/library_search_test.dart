@@ -111,6 +111,19 @@ void main() {
     expect(recordingTitle('loose.m4a'), ('Other', 'loose'));
   });
 
+  test('finds on-screen text', () {
+    touch('film.mp4', 'video');
+    touch(
+      '.film/onscreen.json',
+      '{"texts": [{"id": "t1", "start": 3, "end": 5, "text": "Ferry times"}]}',
+    );
+    final hit = searchLibrary(root.path, 'ferry').hits.single;
+    expect(
+      (hit.relPath, hit.source, hit.time, hit.screenTextId),
+      ('film.mp4', HitSource.screenText, 3.0, 't1'),
+    );
+  });
+
   testWidgets('tapping a hit returns it with the query', (tester) async {
     const hit = LibraryHit(
       relPath: 'set/a.mp3',

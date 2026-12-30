@@ -16,8 +16,12 @@ import 'text_scan.dart';
 /// How many pictures one request has at most.
 const _picturesAtOnce = 20;
 
+/// How far around a frame its text is followed, in seconds.
+const _aroundFrame = 25.0;
+
 /// Finds the text shown in a video, reads it with a model and stores it in
-/// place of what was stored before.
+/// place of what was stored before. With [at], finds only the text shown at
+/// that second, and adds what is not stored yet.
 class FindTextJob extends Job {
   FindTextJob({
     required this.library,
@@ -25,6 +29,7 @@ class FindTextJob extends Job {
     required this.media,
     required this.finder,
     required this.generator,
+    this.at,
     this.retryDelays = const [Duration(seconds: 3), Duration(seconds: 10)],
     super.clientFactory,
   });
@@ -35,9 +40,13 @@ class FindTextJob extends Job {
   final TextFinder finder;
   final TextGenerator generator;
 
+  /// In seconds.
+  final double? at;
+
   /// The waits before trying a request again.
   final List<Duration> retryDelays;
 
+  /// What was stored by this job.
   List<ScreenText> found = const [];
 
   @override
@@ -60,6 +69,14 @@ class FindTextJob extends Job {
         ),
       );
     }
+    if (at != null) {
+      final stored = readScreenTexts(library, recording);
+      found = withoutStored(joinSameText(texts), stored);
+      if (found.isNotEmpty) {
+        writeScreenTexts(library, recording, [...stored, ...found]);
+      }
+      return;
+    }
     final transcript = library.sidecarFile(recording, Sidecar.transcriptSrt);
     found = withoutSpeech(
       joinSameText(texts),
@@ -72,13 +89,22 @@ class FindTextJob extends Job {
 
   Future<List<ScannedText>> _scan() async {
     setStatus('Looking for text', progress: 0);
-    final length = await media.duration(recording) ?? 0;
+    final total = await media.duration(recording) ?? 0;
+    final at = this.at;
+    final from = at == null ? 0.0 : max(0.0, at - _aroundFrame);
+    final length = at == null
+        ? total
+        : (total > 0 ? min(total, at + _aroundFrame) : at + _aroundFrame) -
+              from;
     final scan = TextScan(media, finder);
     onCancel = scan.stop;
     try {
       _throwIfCancelled();
       final scanned = await scan.scan(
         recording,
+        from: from,
+        length: at == null ? null : length,
+        at: at,
         onProgress: (seconds) => length > 0
             ? setStatus(
                 'Looking for text (${formatClock(min(seconds, length))} of '

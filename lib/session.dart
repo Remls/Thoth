@@ -31,6 +31,7 @@ import 'library/notes.dart';
 import 'library/recording_meta.dart';
 import 'media/media_tools.dart';
 import 'on_screen_text/find_text_job.dart';
+import 'on_screen_text/screen_text.dart';
 import 'on_screen_text/text_finder.dart';
 import 'playback/playback.dart';
 import 'playback/playback_source.dart';
@@ -183,6 +184,12 @@ class Session extends ChangeNotifier {
 
   String? summary;
   List<Note> notes = const [];
+
+  /// The text shown in the open video.
+  List<ScreenText> screenTexts = const [];
+
+  /// The ids of the [screenTexts] shown at the playback position.
+  final shownTexts = ValueNotifier<Set<String>>(const {});
   Map<String, String> speakerNames = const {};
   Map<String, String> speakerOverrides = const {};
 
@@ -453,6 +460,7 @@ class Session extends ChangeNotifier {
     speakerNames = meta.speakerNames;
     speakerOverrides = meta.speakerOverrides;
     notes = meta.notes;
+    screenTexts = readScreenTexts(library, file);
     tracks = meta.tracks;
     suggestedNames = unnamedSuggestions(cues, meta);
     speakersToName = cues.isEmpty ? const [] : namesWanted(cues, meta);
@@ -484,6 +492,7 @@ class Session extends ChangeNotifier {
     translationFuriganaCues = const [];
     summary = null;
     notes = const [];
+    screenTexts = const [];
     loadError = null;
     notifyListeners();
     await prefs.remove(_lastAudioKey);
@@ -533,6 +542,24 @@ class Session extends ChangeNotifier {
       for (final n in notes)
         if (n.id != note.id) n,
     ]);
+    _loadSidecars();
+    notifyListeners();
+  }
+
+  /// Adds [text], or replaces the one with its id.
+  void saveScreenText(ScreenText text) =>
+      _writeScreenTexts([..._textsWithout(text), text]);
+
+  void deleteScreenText(ScreenText text) =>
+      _writeScreenTexts(_textsWithout(text));
+
+  List<ScreenText> _textsWithout(ScreenText text) => [
+    for (final t in screenTexts)
+      if (t.id != text.id) t,
+  ];
+
+  void _writeScreenTexts(List<ScreenText> texts) {
+    writeScreenTexts(library, recording!.file, texts);
     _loadSidecars();
     notifyListeners();
   }
@@ -609,6 +636,7 @@ class Session extends ChangeNotifier {
         library.translationFuriganaFile(file, lang),
       ],
       JobKind.summary => [library.summaryFile(file, lang!)],
+      JobKind.screenText => [library.sidecarFile(file, Sidecar.screenText)],
       _ => const <File>[],
     };
     for (final f in files) {
@@ -989,9 +1017,10 @@ class Session extends ChangeNotifier {
     return null;
   }
 
-  /// Finds and reads the text shown in the video [r]. Returns a message when it
-  /// cannot start. Does nothing while [r] is being looked through.
-  String? startFindText(Recording r) {
+  /// Finds and reads the text shown in the video [r], or only what shows at
+  /// second [at]. Returns a message when it cannot start. Does nothing while [r]
+  /// is being looked through.
+  String? startFindText(Recording r, {double? at}) {
     final (generator, problem) = TextGenerator.fromSettings(settings);
     if (generator == null) return problem;
     if (isRunning(JobKind.screenText, r.relPath)) return null;
@@ -1005,6 +1034,7 @@ class Session extends ChangeNotifier {
         media: media.fresh(),
         finder: textFinder(),
         generator: generator,
+        at: at,
         clientFactory: httpClient,
       ),
     );
@@ -1182,6 +1212,11 @@ class Session extends ChangeNotifier {
     this.seconds.value = seconds;
     activeIndex.value = activeCueIndex(cues, seconds);
     translationActiveIndex.value = activeCueIndex(translatedCues, seconds);
+    final shown = {
+      for (final text in screenTexts)
+        if (text.start <= seconds && seconds < text.end) text.id,
+    };
+    if (!setEquals(shown, shownTexts.value)) shownTexts.value = shown;
   }
 
   void _onPosition(Duration position) {
@@ -1203,6 +1238,7 @@ class Session extends ChangeNotifier {
     player.dispose();
     activeIndex.dispose();
     translationActiveIndex.dispose();
+    shownTexts.dispose();
     seconds.dispose();
     preparingProgress.dispose();
     audio.dispose();

@@ -223,7 +223,8 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
         JobTab(
           t.label,
           running: t == RecordingTab.transcript
-              ? _session.isRunning(t.kind, recording.relPath)
+              ? _session.isRunning(t.kind, recording.relPath) ||
+                    _session.isRunning(JobKind.screenText, recording.relPath)
               : _session.runningLangs(t.kind, recording.relPath).isNotEmpty ||
                     t == RecordingTab.translation &&
                         _session

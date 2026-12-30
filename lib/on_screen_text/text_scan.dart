@@ -56,10 +56,15 @@ class TextScan {
   final TextFinder _finder;
   var _stopped = false;
 
-  /// [onProgress] gets the seconds of [video] done. Empty when [video] has no
-  /// picture. Fails as cancelled after [stop].
+  /// Looks through [length] seconds of [video] from second [from], or all of it.
+  /// [onProgress] gets the seconds done. Keeps the text that shows at second
+  /// [at], or all of it. Empty when [video] has no picture. Fails as cancelled
+  /// after [stop].
   Future<List<ScannedText>> scan(
     File video, {
+    double from = 0,
+    double? length,
+    double? at,
     void Function(double seconds)? onProgress,
   }) async {
     final size = await _media.videoSize(video);
@@ -71,6 +76,8 @@ class TextScan {
       width: still.width,
       height: still.height,
       fps: stillsPerSecond,
+      at: length == null ? null : from,
+      length: length,
       read: (pipe) => _finder.find(
         pipe,
         width: still.width,
@@ -85,49 +92,30 @@ class TextScan {
     final out = <ScannedText>[];
     for (final track in tracks) {
       _throwIfStopped();
+      final start = from + track.first / stillsPerSecond;
+      final end = from + (track.last + 1) / stillsPerSecond;
+      if (at != null && (at < start || at > end)) continue;
       out.add(
         ScannedText(
-          start: track.first / stillsPerSecond,
-          end: (track.last + 1) / stillsPerSecond,
+          start: start,
+          end: end,
           box: track.block.boundsIn(still.width, still.height),
           pictures: [
             for (final moment in track.moments)
-              await _cutOut(video, size, still, track.block, moment),
+              await _cutOut(
+                _media,
+                video,
+                size,
+                still,
+                track.block,
+                from + moment / stillsPerSecond,
+              ),
           ],
         ),
       );
     }
     _throwIfStopped();
     return out;
-  }
-
-  Future<Uint8List> _cutOut(
-    File video,
-    ({int width, int height}) size,
-    ({int width, int height}) still,
-    TextBlock block,
-    int moment,
-  ) async {
-    _throwIfStopped();
-    final scale = min(1, _pictureSide / max(size.width, size.height));
-    final width = (size.width * scale).round();
-    final height = (size.height * scale).round();
-    final bytes = await _media.readStills(
-      video,
-      width: width,
-      height: height,
-      at: moment / stillsPerSecond,
-      read: (pipe) => pipe.readAsBytes(),
-    );
-    if (bytes.length < width * height * 3) {
-      throw const MediaException('reading the video failed');
-    }
-    final text = RgbPicture(bytes, width, height).upright(
-      block.level.grownBy(block.lineHeight * _margin),
-      scaleX: width / still.width,
-      scaleY: height / still.height,
-    );
-    return _png(text.rgba, text.width, text.height);
   }
 
   void _throwIfStopped() {
@@ -139,6 +127,66 @@ class TextScan {
     _finder.stop();
     _media.cancel();
   }
+}
+
+/// What [video] shows in [box] at second [at], as PNG. Null when it has no
+/// picture.
+Future<Uint8List?> pictureIn(
+  MediaTools media,
+  File video,
+  ScreenBox box,
+  double at,
+) async {
+  final size = await media.videoSize(video);
+  if (size == null) return null;
+  final (:width, :height) = size;
+  return _cutOut(
+    media,
+    video,
+    size,
+    size,
+    TextBlock(
+      x: (box.left + box.width / 2) * width,
+      y: (box.top + box.height / 2) * height,
+      width: box.width * width,
+      height: box.height * height,
+      angle: 0,
+      rows: 1,
+      lineHeight: 0,
+      score: 1,
+    ),
+    at,
+  );
+}
+
+/// The [block] of stills sized [still] in [video] at second [at].
+Future<Uint8List> _cutOut(
+  MediaTools media,
+  File video,
+  ({int width, int height}) size,
+  ({int width, int height}) still,
+  TextBlock block,
+  double at,
+) async {
+  final scale = min(1, _pictureSide / max(size.width, size.height));
+  final width = (size.width * scale).round();
+  final height = (size.height * scale).round();
+  final bytes = await media.readStills(
+    video,
+    width: width,
+    height: height,
+    at: at,
+    read: (pipe) => pipe.readAsBytes(),
+  );
+  if (bytes.length < width * height * 3) {
+    throw const MediaException('reading the video failed');
+  }
+  final text = RgbPicture(bytes, width, height).upright(
+    block.level.grownBy(block.lineHeight * _margin),
+    scaleX: width / still.width,
+    scaleY: height / still.height,
+  );
+  return _png(text.rgba, text.width, text.height);
 }
 
 Future<Uint8List> _png(Uint8List rgba, int width, int height) async {

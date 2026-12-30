@@ -9,6 +9,8 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../languages/font_runs.dart';
 import '../languages/languages.dart';
 import '../library/notes.dart';
+import '../on_screen_text/on_screen_text_icon.dart';
+import '../on_screen_text/screen_text.dart';
 import '../subtitles/ruby.dart';
 import '../subtitles/ruby_text.dart';
 import '../subtitles/srt.dart';
@@ -31,8 +33,9 @@ Color speakerColor(String speaker) {
   return _speakerColors[(n - 1).clamp(0, 1 << 30) % _speakerColors.length];
 }
 
-/// The cue list. It follows the active cue until the user scrolls away, then
-/// offers a button to jump back.
+/// The cue list. It follows the active cue, or the on-screen text showing when
+/// there are no cues, until the user scrolls away. Then it offers a button to
+/// jump back.
 class TranscriptView extends StatefulWidget {
   const TranscriptView({
     super.key,
@@ -47,6 +50,9 @@ class TranscriptView extends StatefulWidget {
     required this.onNoteTap,
     required this.noteImage,
     required this.onPictureTap,
+    this.screenTexts = const [],
+    this.shownTexts,
+    this.onScreenTextTap,
     this.search,
     this.selected,
     this.onLineTap,
@@ -76,6 +82,12 @@ class TranscriptView extends StatefulWidget {
   final File? Function(Note note) noteImage;
   final ValueChanged<File> onPictureTap;
 
+  final List<ScreenText> screenTexts;
+
+  /// The ids of the [screenTexts] on screen now.
+  final ValueListenable<Set<String>>? shownTexts;
+  final ValueChanged<ScreenText>? onScreenTextTap;
+
   /// The open search, or null. While one is open the list shows the current
   /// match instead of following playback.
   final SearchHighlight? search;
@@ -102,22 +114,34 @@ class _TranscriptViewState extends State<TranscriptView> {
   bool _userScrolled = false;
   bool? _scrolledUnder;
 
-  /// Cue indexes and notes, in reading order.
+  /// Cue indexes, notes and on-screen texts, in reading order.
   late List<Object> _rows;
 
   /// The row of each cue.
   late List<int> _rowOfCue;
 
   void _layOutRows() {
-    _rows = transcriptRows(widget.cues, widget.notes);
+    _rows = transcriptRows(widget.cues, widget.notes, widget.screenTexts);
     _rowOfCue = List.filled(widget.cues.length, 0);
     for (final (row, entry) in _rows.indexed) {
       if (entry is int) _rowOfCue[entry] = row;
     }
   }
 
-  /// The active cue's row, or -1.
+  Set<String> get _shownTexts => widget.shownTexts?.value ?? const {};
+
+  /// What changes the active row.
+  Listenable get _playing =>
+      Listenable.merge([widget.activeIndex, widget.shownTexts]);
+
+  /// The row of the active cue, or without cues that of the on-screen text that
+  /// showed up last. -1 when there is none.
   int get _activeRow {
+    if (widget.cues.isEmpty) {
+      return _rows.lastIndexWhere(
+        (row) => row is ScreenText && _shownTexts.contains(row.id),
+      );
+    }
     final active = widget.activeIndex.value;
     return active >= 0 && active < _rowOfCue.length ? _rowOfCue[active] : -1;
   }
@@ -127,6 +151,7 @@ class _TranscriptViewState extends State<TranscriptView> {
     super.initState();
     _layOutRows();
     widget.activeIndex.addListener(_onActiveChanged);
+    widget.shownTexts?.addListener(_onActiveChanged);
     _positions.itemPositions.addListener(_onPositionsChanged);
     final match = widget.search?.currentMatch;
     if (match != null) {
@@ -178,7 +203,15 @@ class _TranscriptViewState extends State<TranscriptView> {
   @override
   void didUpdateWidget(TranscriptView old) {
     super.didUpdateWidget(old);
-    if (old.cues != widget.cues || old.notes != widget.notes) _layOutRows();
+    if (old.cues != widget.cues ||
+        old.notes != widget.notes ||
+        old.screenTexts != widget.screenTexts) {
+      _layOutRows();
+    }
+    if (old.shownTexts != widget.shownTexts) {
+      old.shownTexts?.removeListener(_onActiveChanged);
+      widget.shownTexts?.addListener(_onActiveChanged);
+    }
     if (old.activeIndex != widget.activeIndex) {
       old.activeIndex.removeListener(_onActiveChanged);
       widget.activeIndex.addListener(_onActiveChanged);
@@ -200,6 +233,7 @@ class _TranscriptViewState extends State<TranscriptView> {
   @override
   void dispose() {
     widget.activeIndex.removeListener(_onActiveChanged);
+    widget.shownTexts?.removeListener(_onActiveChanged);
     _positions.itemPositions.removeListener(_onPositionsChanged);
     super.dispose();
   }
@@ -291,9 +325,11 @@ class _TranscriptViewState extends State<TranscriptView> {
           },
           child: Directionality(
             textDirection: language.rtl ? .rtl : .ltr,
-            child: ValueListenableBuilder<int>(
-              valueListenable: widget.activeIndex,
-              builder: (context, active, _) {
+            child: ListenableBuilder(
+              listenable: _playing,
+              builder: (context, _) {
+                final active = widget.activeIndex.value;
+                final shown = _shownTexts;
                 return ScrollablePositionedList.builder(
                   itemScrollController: _scroll,
                   itemPositionsListener: _positions,
@@ -308,6 +344,15 @@ class _TranscriptViewState extends State<TranscriptView> {
                         highlights: highlights[row] ?? const [],
                         onTap: () => widget.onNoteTap(entry),
                         onPictureTap: widget.onPictureTap,
+                      );
+                    }
+                    if (entry is ScreenText) {
+                      return _ScreenTextTile(
+                        text: entry,
+                        shown: shown.contains(entry.id),
+                        language: language,
+                        highlights: highlights[row] ?? const [],
+                        onTap: () => widget.onScreenTextTap?.call(entry),
                       );
                     }
                     final i = entry as int;
@@ -350,10 +395,7 @@ class _TranscriptViewState extends State<TranscriptView> {
           ),
         ),
         ListenableBuilder(
-          listenable: Listenable.merge([
-            widget.activeIndex,
-            _positions.itemPositions,
-          ]),
+          listenable: Listenable.merge([_playing, _positions.itemPositions]),
           builder: (context, _) {
             final above = _activeIsAbove();
             if (!_userScrolled || above == null || widget.search != null) {
@@ -421,7 +463,7 @@ class _RunOutline extends CustomPainter {
       old.color != color || old.top != top || old.bottom != bottom;
 }
 
-/// A search match in a row. [item] is null in a note.
+/// A search match in a row. [item] is null in a note or on-screen text.
 typedef _Highlight = ({int? item, int start, int end, bool current});
 
 /// [text] with [highlights], ordered by offset, marked.
@@ -490,13 +532,131 @@ class _NoteTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    return _BoxedRow(
+      icon: const Icon(Symbols.sticky_note_2),
+      title: 'Note at ${formatClock(note.time)}',
+      background: scheme.tertiaryContainer,
+      foreground: scheme.onTertiaryContainer,
+      onTap: onTap,
+      children: [
+        if (note.text.isNotEmpty)
+          Text.rich(
+            _highlighted(
+              note.text,
+              highlights,
+              theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onTertiaryContainer,
+              ),
+            ),
+          ),
+        if (picture != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: GestureDetector(
+              onTap: () => onPictureTap(picture!),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.file(
+                  picture!,
+                  height: 140,
+                  width: double.infinity,
+                  fit: .cover,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Text shown in the video, between cues, with an outline while it is [shown].
+class _ScreenTextTile extends StatelessWidget {
+  const _ScreenTextTile({
+    required this.text,
+    required this.shown,
+    required this.language,
+    required this.highlights,
+    required this.onTap,
+  });
+
+  final ScreenText text;
+  final bool shown;
+  final Language language;
+  final List<_Highlight> highlights;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final (background, foreground) = theme.brightness == .dark
+        ? (const Color(0xFF463A12), const Color(0xFFFFE3A0))
+        : (const Color(0xFFFFECC0), const Color(0xFF4A3800));
+    final rtl = lineIsRtl(text.text, rtl: false);
+    return _BoxedRow(
+      icon: const OnScreenTextIcon(),
+      title: 'On screen at ${formatClock(text.start)}',
+      background: background,
+      foreground: foreground,
+      outline: shown ? theme.colorScheme.primary : null,
+      onTap: onTap,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: Text.rich(
+            _highlighted(
+              text.text,
+              highlights,
+              theme.textTheme.bodyLarge
+                  ?.merge(fontOf(language))
+                  .copyWith(color: foreground),
+              runs: latinRunsIn(text.text, language),
+            ),
+            textDirection: rtl ? .rtl : .ltr,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A colored box between cues, with a small [title] over its [children]. It is
+/// laid out left to right.
+class _BoxedRow extends StatelessWidget {
+  const _BoxedRow({
+    required this.icon,
+    required this.title,
+    required this.background,
+    required this.foreground,
+    this.outline,
+    required this.onTap,
+    required this.children,
+  });
+
+  final Widget icon;
+  final String title;
+  final Color background;
+  final Color foreground;
+  final Color? outline;
+  final VoidCallback onTap;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Directionality(
       textDirection: .ltr,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Material(
-          color: scheme.tertiaryContainer,
-          borderRadius: BorderRadius.circular(12),
+          color: background,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: switch (outline) {
+              final color? => BorderSide(color: color, width: 1.5),
+              null => BorderSide.none,
+            },
+          ),
           clipBehavior: .antiAlias,
           child: InkWell(
             onTap: onTap,
@@ -505,10 +665,9 @@ class _NoteTile extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: .start,
                 children: [
-                  Icon(
-                    Symbols.sticky_note_2,
-                    size: 18,
-                    color: scheme.onTertiaryContainer,
+                  IconTheme.merge(
+                    data: IconThemeData(size: 18, color: foreground),
+                    child: icon,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -516,37 +675,12 @@ class _NoteTile extends StatelessWidget {
                       crossAxisAlignment: .start,
                       children: [
                         Text(
-                          'Note at ${formatClock(note.time)}',
+                          title,
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: scheme.onTertiaryContainer,
+                            color: foreground,
                           ),
                         ),
-                        if (note.text.isNotEmpty)
-                          Text.rich(
-                            _highlighted(
-                              note.text,
-                              highlights,
-                              theme.textTheme.bodyMedium?.copyWith(
-                                color: scheme.onTertiaryContainer,
-                              ),
-                            ),
-                          ),
-                        if (picture != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: GestureDetector(
-                              onTap: () => onPictureTap(picture!),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: Image.file(
-                                  picture!,
-                                  height: 140,
-                                  width: double.infinity,
-                                  fit: .cover,
-                                ),
-                              ),
-                            ),
-                          ),
+                        ...children,
                       ],
                     ),
                   ),

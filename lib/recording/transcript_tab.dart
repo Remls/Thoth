@@ -6,6 +6,7 @@ import '../languages/language_editor.dart';
 import '../languages/language_picker.dart';
 import '../languages/languages.dart';
 import '../library/library.dart';
+import '../on_screen_text/on_screen_text_sheet.dart';
 import '../session.dart';
 import '../speakers/name_suggestions.dart';
 import '../speakers/speakers.dart';
@@ -33,7 +34,22 @@ class TranscriptTab extends StatelessWidget {
     final session = view.session;
     final job = view.jobOn(recording, _tab);
     final language = session.languages.resolve(recording.lang);
-    if (!recording.hasTranscript || job?.state == JobState.running) {
+    final finding = runningFindText(session, recording);
+    final texts = session.screenTexts;
+    if (job?.state != JobState.running &&
+        !recording.hasTranscript &&
+        texts.isEmpty &&
+        finding != null) {
+      return JobPanel(
+        icon: Symbols.subject,
+        title: '',
+        actionLabel: '',
+        job: finding,
+        onStart: null,
+      );
+    }
+    if (!recording.hasTranscript && texts.isEmpty ||
+        job?.state == JobState.running) {
       return JobPanel(
         icon: Symbols.subject,
         title: 'No transcript yet',
@@ -42,6 +58,17 @@ class TranscriptTab extends StatelessWidget {
         outputRtl: job is TranscriptionJob ? job.language.rtl : language.rtl,
         showOutput: stripRuby,
         options: _options(),
+        secondary: recording.isVideo && !recording.hasTranscript
+            ? (
+                'Find on-screen text',
+                () => findOnScreenText(
+                  context,
+                  session,
+                  recording,
+                  onSettings: view.onOpenSettings,
+                ),
+              )
+            : null,
         onStart: () => view.start(
           recording,
           _tab,
@@ -56,6 +83,18 @@ class TranscriptTab extends StatelessWidget {
           recording,
           _tab,
           below: [
+            if (finding != null) OnScreenTextBar(finding),
+            if (!recording.hasTranscript)
+              OfferBar(
+                icon: const Icon(Symbols.subject),
+                text: 'No transcript yet',
+                actions: [
+                  TextButton(
+                    onPressed: () => regenerate(context, view, recording, _tab),
+                    child: const Text('Transcribe'),
+                  ),
+                ],
+              ),
             _SpeakerBar(session, recording),
             if (!session.languages.contains(recording.lang))
               _UnknownLanguageBar(
@@ -123,7 +162,7 @@ class _SpeakerBar extends StatelessWidget {
     final tracks = session.suggestedNames;
     if (tracks.isNotEmpty && !session.trackNamesHidden) {
       return OfferBar(
-        icon: Symbols.graphic_eq,
+        icon: const Icon(Symbols.graphic_eq),
         accent: true,
         text: 'Track names found: ${_ordered(tracks)}',
         actions: [
@@ -138,7 +177,7 @@ class _SpeakerBar extends StatelessWidget {
     final job = session.jobFor(JobKind.speakerNames, recording.relPath);
     if (job != null && job.state == JobState.running) {
       return OfferBar(
-        icon: Symbols.auto_awesome,
+        icon: const Icon(Symbols.auto_awesome),
         busy: true,
         text: 'Suggesting names…',
         actions: [
@@ -150,7 +189,7 @@ class _SpeakerBar extends StatelessWidget {
     if (suggestions.isNotEmpty) {
       final names = suggestions.map((id, s) => MapEntry(id, s.name));
       return OfferBar(
-        icon: Symbols.auto_awesome,
+        icon: const Icon(Symbols.auto_awesome),
         accent: true,
         text: 'Names suggested: ${_ordered(names)}',
         actions: [
@@ -165,7 +204,7 @@ class _SpeakerBar extends StatelessWidget {
     final count = session.speakersToName.length;
     if (count >= 2 && !session.nameHintHidden) {
       return OfferBar(
-        icon: Symbols.auto_awesome,
+        icon: const Icon(Symbols.auto_awesome),
         text: 'Suggest names for the $count speakers?',
         actions: [
           TextButton(

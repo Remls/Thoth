@@ -154,7 +154,8 @@ List<List<LibraryHit>> _byLine(List<LibraryHit> hits) {
         last.source == hit.source &&
         last.cue == hit.cue &&
         last.item == hit.item &&
-        last.noteId == hit.noteId) {
+        last.noteId == hit.noteId &&
+        last.screenTextId == hit.screenTextId) {
       lines.last.add(hit);
     } else {
       lines.add([hit]);

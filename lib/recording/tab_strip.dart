@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../editing/trim.dart';
 import '../export/share_sheet.dart';
 import '../library/library.dart';
+import '../on_screen_text/on_screen_text_icon.dart';
+import '../on_screen_text/on_screen_text_sheet.dart';
 import '../speakers/speakers.dart';
 import '../speakers/speakers_sheet.dart';
 import '../subtitles/furigana_icon.dart';
@@ -50,6 +52,7 @@ class TabStrip extends StatelessWidget {
     };
     final lines = allLines(cues).length;
     final furigana = session.settings.readings;
+    final made = view.hasContent(recording, tab);
     return ActionStrip(
       scrolledUnder: view.isScrolledUnder(tab),
       below: below,
@@ -62,7 +65,7 @@ class TabStrip extends StatelessWidget {
             onPressed: () => session.settings.setReadings(!furigana),
             icon: FuriganaIcon(off: !furigana),
           ),
-        if (tab == RecordingTab.transcript)
+        if (made && tab == RecordingTab.transcript)
           IconButton(
             tooltip: 'Speakers',
             onPressed: () =>
@@ -70,19 +73,42 @@ class TabStrip extends StatelessWidget {
             icon: const Icon(Symbols.record_voice_over),
           ),
         if (tab == RecordingTab.translation) _voiceOverButton(context),
-        IconButton(
-          tooltip: 'Regenerate',
-          onPressed: () => regenerate(context, view, recording, tab),
-          icon: const Icon(Symbols.refresh),
-        ),
-        IconButton(
-          tooltip: 'Delete',
-          onPressed: session.recordingBusy(recording.relPath)
-              ? null
-              : () => deleteOutput(context, view, tab),
-          icon: const Icon(Symbols.delete),
-        ),
+        if (tab == RecordingTab.transcript && recording.isVideo)
+          _onScreenTextButton(context),
+        if (made) ...[
+          IconButton(
+            tooltip: 'Regenerate',
+            onPressed: () => regenerate(context, view, recording, tab),
+            icon: const Icon(Symbols.refresh),
+          ),
+          IconButton(
+            tooltip: 'Delete',
+            onPressed: session.recordingBusy(recording.relPath)
+                ? null
+                : () => deleteOutput(context, view, tab),
+            icon: const Icon(Symbols.delete),
+          ),
+        ],
       ],
+    );
+  }
+
+  Widget _onScreenTextButton(BuildContext context) {
+    final session = view.session;
+    final running = runningFindText(session, recording) != null;
+    return IconButton(
+      tooltip: 'On-screen text',
+      color: !running && session.screenTexts.isNotEmpty
+          ? Theme.of(context).colorScheme.primary
+          : null,
+      onPressed: running
+          ? null
+          : () => showOnScreenTextSheet(
+              context,
+              session,
+              onSettings: view.onOpenSettings,
+            ),
+      icon: const OnScreenTextIcon(),
     );
   }
 

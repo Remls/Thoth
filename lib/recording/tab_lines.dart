@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/library.dart';
+import '../on_screen_text/screen_text_editor.dart';
 import 'line_actions.dart';
 import 'note_editor.dart';
 import 'recording_view.dart';
@@ -21,7 +22,8 @@ class TabLines extends StatelessWidget {
     final session = view.session;
     final translated = tab == RecordingTab.translation;
     final cues = translated ? session.translatedCues : session.cues;
-    if (cues.isEmpty) {
+    final texts = view.textsOn(tab);
+    if (cues.isEmpty && texts.isEmpty) {
       return NoLines(
         translated
             ? session.library.translationFile(
@@ -48,6 +50,10 @@ class TabLines extends StatelessWidget {
       noteImage: session.noteImageOf,
       onPictureTap: (picture) => showPicture(context, picture),
       onNoteTap: (note) => editNote(context, session, existing: note),
+      screenTexts: texts,
+      shownTexts: session.shownTexts,
+      onScreenTextTap: (text) =>
+          editScreenText(context, session, existing: text),
       language: session.languages.resolve(
         translated ? session.translationLang : recording.lang,
       ),

@@ -102,6 +102,39 @@ void main() {
     expect(header.getUint32(20), closeTo(79, 1));
   });
 
+  testWidgets('looks through a part for what shows at one second', (
+    tester,
+  ) async {
+    final media = _Video((width: 1280, height: 720))
+      ..stills = (fps, width, height) =>
+          Uint8List(fps == null ? width * height * 3 : 0);
+    Future<List<ScannedText>> at(double second) async => (await tester.runAsync(
+      () => TextScan(
+        media,
+        _Finder([_track]),
+      ).scan(video, from: 100, length: 50, at: second),
+    ))!;
+    final found = (await at(103)).single;
+    expect((found.start, found.end), (102, 105));
+    expect(media.calls, [
+      'stills a.mp4 960x544 fps 5 for 50.0 from 100.0',
+      'stills a.mp4 1280x720 at 103.0',
+      'stills a.mp4 1280x720 at 104.0',
+    ]);
+    expect(await at(106), isEmpty);
+  });
+
+  testWidgets('cuts a stored place out of the picture', (tester) async {
+    final media = _Video((width: 1280, height: 720))
+      ..stills = (_, width, height) => Uint8List(width * height * 3);
+    const box = (left: 0.25, top: 0.5, width: 0.5, height: 0.1);
+    final picture = await tester.runAsync(
+      () => pictureIn(media, video, box, 3),
+    );
+    final header = ByteData.sublistView(picture!);
+    expect((header.getUint32(16), header.getUint32(20)), (640, 72));
+  });
+
   test('finds nothing in a file without a picture', () async {
     final media = _Video(null);
     expect(await TextScan(media, _Finder([_track])).scan(video), isEmpty);

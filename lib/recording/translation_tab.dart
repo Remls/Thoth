@@ -122,7 +122,7 @@ class _VoiceOverBar extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: job,
     builder: (context, _) => OfferBar(
-      icon: Symbols.text_to_speech,
+      icon: const Icon(Symbols.text_to_speech),
       busy: true,
       progress: job.progress,
       text: job.isLimited

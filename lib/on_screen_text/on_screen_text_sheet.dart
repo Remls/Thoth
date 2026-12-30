@@ -1,0 +1,190 @@
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../jobs/job.dart';
+import '../library/library.dart';
+import '../session.dart';
+import '../ui/confirm_dialog.dart';
+import '../ui/notice.dart';
+import '../ui/offer_bar.dart';
+import '../ui/sheet.dart';
+import 'find_text_job.dart';
+import 'on_screen_text_icon.dart';
+import 'screen_text_editor.dart';
+
+/// The running job that finds text in [recording], or null.
+FindTextJob? runningFindText(Session session, Recording recording) =>
+    switch (session.jobFor(JobKind.screenText, recording.relPath)) {
+      final FindTextJob job when job.state == JobState.running => job,
+      _ => null,
+    };
+
+/// What can be done with the text shown in the open video.
+Future<void> showOnScreenTextSheet(
+  BuildContext context,
+  Session session, {
+  required VoidCallback onSettings,
+}) async {
+  final recording = session.recording!;
+  final at = session.position.inMilliseconds / 1000;
+  final choice = await showSheet<_Choice>(
+    context,
+    builder: (_) => _OnScreenTextSheet(found: session.screenTexts.isNotEmpty),
+  );
+  if (choice == null || !context.mounted) return;
+  switch (choice) {
+    case .find:
+      findOnScreenText(context, session, recording, onSettings: onSettings);
+    case .findAgain:
+      final confirmed = await confirmAction(
+        context,
+        title: 'Find on-screen text again?',
+        body:
+            'The current on-screen text and your edits to it are replaced when '
+            'this finishes.',
+        action: 'Find again',
+      );
+      if (!confirmed || !context.mounted) return;
+      findOnScreenText(context, session, recording, onSettings: onSettings);
+    case .addFromFrame:
+      findOnScreenText(
+        context,
+        session,
+        recording,
+        at: at,
+        onSettings: onSettings,
+      );
+    case .deleteAll:
+      final confirmed = await confirmAction(
+        context,
+        title: 'Delete all on-screen text?',
+        body: 'This cannot be undone.',
+        action: 'Delete',
+        destructive: true,
+      );
+      if (!confirmed) return;
+      if (blockedByJob(session.recordingBusy(recording.relPath))) return;
+      session.deleteOutput(JobKind.screenText);
+  }
+}
+
+/// Finds the text shown in [recording], or only what shows at second [at], and
+/// says how it ended when there is nothing new to see.
+void findOnScreenText(
+  BuildContext context,
+  Session session,
+  Recording recording, {
+  double? at,
+  required VoidCallback onSettings,
+}) {
+  final problem = session.startFindText(recording, at: at);
+  if (problem != null) {
+    showNotice(
+      problem,
+      action: problem == Session.busyMessage
+          ? null
+          : (label: 'Settings', onPressed: onSettings),
+    );
+    return;
+  }
+  final navigator = Navigator.of(context);
+  final job =
+      session.jobFor(JobKind.screenText, recording.relPath)! as FindTextJob;
+  void ended() {
+    if (job.state == JobState.running) return;
+    job.removeListener(ended);
+    if (job.state == JobState.failed) {
+      showFailure('Finding on-screen text failed', detail: job.error);
+    } else if (job.state == JobState.done && job.found.isEmpty) {
+      showNotice(
+        at == null
+            ? 'No on-screen text found'
+            : 'No new text found in this frame',
+        action: at == null
+            ? null
+            : (
+                label: 'Type it',
+                onPressed: () {
+                  if (!navigator.mounted) return;
+                  if (session.recording?.relPath != recording.relPath) return;
+                  editScreenText(navigator.context, session, at: at);
+                },
+              ),
+      );
+    }
+  }
+
+  job.addListener(ended);
+}
+
+enum _Choice { find, findAgain, addFromFrame, deleteAll }
+
+class _OnScreenTextSheet extends StatelessWidget {
+  const _OnScreenTextSheet({required this.found});
+
+  /// Whether there is on-screen text already.
+  final bool found;
+
+  @override
+  Widget build(BuildContext context) {
+    void choose(_Choice choice) => Navigator.pop(context, choice);
+    return SheetBody(
+      title: 'On-screen text',
+      header: found
+          ? null
+          : const Text(
+              'Finds text shown in the video and adds it to the transcript.',
+            ),
+      children: [
+        if (!found) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+            child: FilledButton(
+              onPressed: () => choose(.find),
+              child: const Text('Find text'),
+            ),
+          ),
+          const SizedBox(height: 6),
+          const SheetDivider(),
+        ],
+        SheetOption(
+          leading: const Icon(Symbols.add),
+          title: 'Add from this frame',
+          onTap: () => choose(.addFromFrame),
+        ),
+        if (found) ...[
+          SheetOption(
+            leading: const Icon(Symbols.refresh),
+            title: 'Find again',
+            onTap: () => choose(.findAgain),
+          ),
+          SheetOption(
+            leading: const Icon(Symbols.delete),
+            title: 'Delete all',
+            destructive: true,
+            onTap: () => choose(.deleteAll),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// How far [job] is, with a button to cancel it.
+class OnScreenTextBar extends StatelessWidget {
+  const OnScreenTextBar(this.job, {super.key});
+
+  final FindTextJob job;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: job,
+    builder: (context, _) => OfferBar(
+      icon: const OnScreenTextIcon(),
+      busy: true,
+      progress: job.progress,
+      text: job.status,
+      actions: [TextButton(onPressed: job.cancel, child: const Text('Cancel'))],
+    ),
+  );
+}

@@ -1,0 +1,275 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:thoth/jobs/job.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/library/library_search.dart';
+import 'package:thoth/on_screen_text/on_screen_text_icon.dart';
+import 'package:thoth/on_screen_text/on_screen_text_sheet.dart';
+import 'package:thoth/on_screen_text/screen_text.dart';
+import 'package:thoth/on_screen_text/text_block.dart';
+import 'package:thoth/on_screen_text/text_finder.dart';
+import 'package:thoth/on_screen_text/text_tracker.dart';
+import 'package:thoth/recording/recording_view.dart';
+import 'package:thoth/recording/transcript_tab.dart';
+import 'package:thoth/session.dart';
+import 'package:thoth/settings/settings.dart';
+import 'package:thoth/ui/notice.dart';
+
+import 'fake_media_tools.dart';
+import 'fake_playback.dart';
+import 'settings_test.dart' show MemorySecretStore;
+
+/// Finds one text from 0 to 1 s, or none when not [any].
+class _Finder implements TextFinder {
+  bool any = true;
+
+  @override
+  Future<List<TextTrack>> find(
+    File stills, {
+    required int width,
+    required int height,
+    void Function(int done)? onStill,
+  }) async {
+    onStill?.call(6);
+    return [
+      if (any)
+        TextTrack(
+          first: 0,
+          last: 4,
+          block: TextBlock(
+            x: width / 2,
+            y: height / 2,
+            width: width / 2,
+            height: 20,
+            angle: 0,
+            rows: 1,
+            lineHeight: 20,
+            score: 0.99,
+          ),
+          moments: const [0],
+        ),
+    ];
+  }
+
+  @override
+  void stop() {}
+}
+
+void main() {
+  late Directory root;
+  late Library library;
+  late File video;
+  late Session session;
+  late RecordingView view;
+  late _Finder finder;
+
+  const sign = ScreenText(id: 'a', start: 3, end: 5, text: 'Harbour gate');
+  const title = ScreenText(id: 'b', start: 20, end: 22, text: 'Part two');
+
+  setUp(() async {
+    root = Directory.systemTemp.createTempSync('on_screen_text_tab_test');
+    library = Library(root);
+    video = File(p.join(root.path, 'a.mp4'))..writeAsStringSync('x' * 200);
+    finder = _Finder();
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final settings = await Settings.load(prefs, MemorySecretStore());
+    await settings.setKey(.gemini, 'key');
+    await settings.setModel(.gemini, 'model-x');
+    session = Session(
+      library,
+      prefs,
+      settings,
+      FakeMediaTools()
+        ..stills = (fps, width, height) =>
+            Uint8List(fps == null ? width * height * 3 : 0),
+      player: FakePlayback(),
+      textFinder: () => finder,
+      httpClient: () => MockClient(
+        (_) async => http.Response(
+          'data: ${jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {'text': '{"texts": [{"number": 1, "text": "Found"}]}'},
+                  ],
+                },
+              },
+            ],
+          })}\n\n',
+          200,
+        ),
+      ),
+    );
+    view = RecordingView(session, onOpenSettings: () {});
+  });
+
+  tearDown(() {
+    appNotices.dismiss();
+    view.dispose();
+    root.deleteSync(recursive: true);
+  });
+
+  void transcribe() => library.sidecarFile(video, Sidecar.transcriptSrt)
+    ..createSync(recursive: true)
+    ..writeAsStringSync('1\n00:00:01,000 --> 00:00:08,000\nred boat\n');
+
+  Future<void> show(WidgetTester tester) async {
+    await tester.runAsync(() => session.open(library.describe(video)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: Listenable.merge([session, view]),
+            builder: (_, _) => TranscriptTab(view, session.recording!),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> finish(WidgetTester tester) async {
+    final job = session.jobFor(JobKind.screenText, 'a.mp4')!;
+    for (var i = 0; i < 400 && job.state == JobState.running; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump();
+    }
+    expect(job.state, JobState.done, reason: job.error);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a video without a transcript offers to find its text', (
+    tester,
+  ) async {
+    await show(tester);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Find on-screen text'));
+    });
+    await finish(tester);
+    expect(find.text('Found'), findsOneWidget);
+    expect(find.text('On screen at 0:00'), findsOneWidget);
+    expect(find.text('No transcript yet'), findsOneWidget);
+    expect(find.byTooltip('Speakers'), findsNothing);
+    expect(find.byTooltip('Delete'), findsNothing);
+  });
+
+  testWidgets('a sound recording has no button for it', (tester) async {
+    video = File(p.join(root.path, 'a.mp3'))..writeAsStringSync('x');
+    transcribe();
+    await show(tester);
+    expect(find.text('red boat'), findsOneWidget);
+    expect(find.byType(OnScreenTextIcon), findsNothing);
+  });
+
+  testWidgets('the sheet finds, and then adds and deletes', (tester) async {
+    transcribe();
+    await show(tester);
+    await tester.tap(find.byTooltip('On-screen text'));
+    await tester.pumpAndSettle();
+    expect(find.text('Find again'), findsNothing);
+    await tester.tap(find.text('Find text'));
+    await tester.pump(const Duration(seconds: 1));
+    await finish(tester);
+    expect(find.text('Found'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('On-screen text'));
+    await tester.pumpAndSettle();
+    expect(find.text('Find text'), findsNothing);
+    expect(find.text('Add from this frame'), findsOneWidget);
+    await tester.tap(find.text('Delete all'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Found'), findsNothing);
+    expect(find.text('red boat'), findsOneWidget);
+    expect(readScreenTexts(library, video), isEmpty);
+  });
+
+  testWidgets('text the app cannot find in a frame can be typed', (
+    tester,
+  ) async {
+    finder.any = false;
+    transcribe();
+    await show(tester);
+    await tester.runAsync(() async {
+      findOnScreenText(
+        tester.element(find.byType(TranscriptTab)),
+        session,
+        session.recording!,
+        at: 7,
+        onSettings: () {},
+      );
+    });
+    await finish(tester);
+    final notice = appNotices.current!;
+    expect(notice.text, 'No new text found in this frame');
+    notice.action!.onPressed();
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Text'), 'Typed');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    final text = readScreenTexts(library, video).single;
+    expect((text.start, text.end, text.text), (7, 11, 'Typed'));
+    expect(find.text('On screen at 0:07'), findsOneWidget);
+  });
+
+  testWidgets('a row opens its text and times to edit or delete', (
+    tester,
+  ) async {
+    transcribe();
+    writeScreenTexts(library, video, [sign, title]);
+    await show(tester);
+    await tester.tap(find.text('Harbour gate'));
+    await tester.pumpAndSettle();
+    FilledButton save() => tester.widget(find.byType(FilledButton));
+    await tester.enterText(find.widgetWithText(TextField, 'To'), '2000');
+    await tester.pump();
+    expect(find.text('Ends too early'), findsOneWidget);
+    expect(save().onPressed, isNull);
+    await tester.enterText(find.widgetWithText(TextField, 'To'), '6500');
+    await tester.enterText(find.widgetWithText(TextField, 'Text'), 'East gate');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    final edited = readScreenTexts(library, video).first;
+    expect((edited.id, edited.end, edited.text), ('a', 6.5, 'East gate'));
+
+    await tester.tap(find.text('East gate'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('East gate'), findsNothing);
+    expect(readScreenTexts(library, video).single.id, 'b');
+  });
+
+  testWidgets('search finds on-screen text, also from the library', (
+    tester,
+  ) async {
+    transcribe();
+    writeScreenTexts(library, video, [sign, title]);
+    await show(tester);
+    view.search
+      ..open()
+      ..onSubmitted('gate', 0);
+    expect(view.matchesOn(session.recording!, .transcript), hasLength(1));
+    final hit = searchLibrary(root.path, 'part').hits.single;
+    await tester.runAsync(() => view.openHit(hit, 'part'));
+    expect(view.tab, RecordingTab.transcript);
+    expect(view.search.current(1), 0);
+  });
+}

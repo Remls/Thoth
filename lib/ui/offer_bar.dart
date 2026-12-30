@@ -15,7 +15,7 @@ class OfferBar extends StatelessWidget {
     this.progress,
   });
 
-  final IconData icon;
+  final Widget icon;
   final String text;
   final List<Widget> actions;
   final VoidCallback? onClose;
@@ -40,7 +40,10 @@ class OfferBar extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(16, 4, onClose == null ? 8 : 4, 4),
             child: Row(
               children: [
-                Icon(icon, size: 18, color: foreground),
+                IconTheme.merge(
+                  data: IconThemeData(size: 18, color: foreground),
+                  child: icon,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(

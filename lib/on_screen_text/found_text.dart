@@ -63,6 +63,21 @@ List<ScreenText> joinSameText(List<ScreenText> texts) {
   return out;
 }
 
+/// [texts] without those that [stored] already has at the same time.
+List<ScreenText> withoutStored(
+  List<ScreenText> texts,
+  List<ScreenText> stored,
+) => [
+  for (final text in texts)
+    if (!stored.any(
+      (s) =>
+          s.start <= text.end &&
+          s.end >= text.start &&
+          (s.text == text.text || _letters(s.text) == _letters(text.text)),
+    ))
+      text,
+];
+
 /// How far speech can be from the text that repeats it, in seconds.
 const _speechNear = 2.0;
 

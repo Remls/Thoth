@@ -1,7 +1,9 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:path/path.dart' as p;
 
+import '../on_screen_text/screen_text.dart';
 import '../subtitles/srt.dart';
 import 'library.dart';
 import 'recording_meta.dart';
@@ -74,19 +76,27 @@ List<Note> readNotes(Library library, File recording) =>
 void writeNotes(Library library, File recording, List<Note> notes) =>
     updateMeta(library, recording, (m) => m.copyWith(notes: notes));
 
-/// Cue indexes and [Note]s in reading order. A note comes after the cue it
-/// falls in.
-List<Object> transcriptRows(List<Cue> cues, List<Note> notes) {
-  final sorted = [...notes]..sort((a, b) => a.time.compareTo(b.time));
+/// Cue indexes, [Note]s and [ScreenText]s in reading order. A note or on-screen
+/// text comes after the cue it starts in.
+List<Object> transcriptRows(
+  List<Cue> cues,
+  List<Note> notes, [
+  List<ScreenText> texts = const [],
+]) {
+  final between = <(double, Object)>[
+    for (final text in texts) (text.start, text),
+    for (final note in notes) (note.time, note),
+  ];
+  mergeSort(between, compare: (a, b) => a.$1.compareTo(b.$1));
   final rows = <Object>[];
   var next = 0;
   for (final (i, cue) in cues.indexed) {
-    while (next < sorted.length && sorted[next].time < cue.start) {
-      rows.add(sorted[next++]);
+    while (next < between.length && between[next].$1 < cue.start) {
+      rows.add(between[next++].$2);
     }
     rows.add(i);
   }
-  rows.addAll(sorted.skip(next));
+  rows.addAll([for (final (_, row) in between.skip(next)) row]);
   return rows;
 }
 

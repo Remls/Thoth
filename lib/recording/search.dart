@@ -1,11 +1,12 @@
 import 'dart:ui';
 
 import '../library/notes.dart';
+import '../on_screen_text/screen_text.dart';
 import '../subtitles/srt.dart';
 
-/// One match: in line [item] of cue [cue], or in a note when [cue] is null.
-/// [row] is its row in [transcriptRows], and [start] and [end] are code-unit
-/// offsets.
+/// One match: in line [item] of cue [cue], or in a note or on-screen text when
+/// [cue] is null. [row] is its row in [transcriptRows], and [start] and [end]
+/// are code-unit offsets.
 class SearchMatch {
   const SearchMatch({
     required this.row,
@@ -62,8 +63,12 @@ List<SearchMatch> findMatches(List<Object> rows, List<Cue> cues, String query) {
   final folded = foldForSearch(query);
   final matches = <SearchMatch>[];
   for (final (row, entry) in rows.indexed) {
-    if (entry is Note) {
-      for (final (start, end) in _find(entry.text, folded)) {
+    final text = switch (entry) {
+      Note(:final text) || ScreenText(:final text) => text,
+      _ => null,
+    };
+    if (text != null) {
+      for (final (start, end) in _find(text, folded)) {
         matches.add(
           SearchMatch(row: row, cue: null, item: null, start: start, end: end),
         );

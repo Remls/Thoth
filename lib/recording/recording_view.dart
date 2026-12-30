@@ -5,6 +5,7 @@ import '../languages/languages.dart';
 import '../library/library.dart';
 import '../library/library_search.dart';
 import '../library/notes.dart';
+import '../on_screen_text/screen_text.dart';
 import '../session.dart';
 import '../settings/settings.dart';
 import '../subtitles/srt.dart';
@@ -122,15 +123,25 @@ class RecordingView extends ChangeNotifier {
 
   /// The lines shown on [tab], or null when it shows none.
   List<Cue>? _cuesOn(Recording recording, RecordingTab tab) => switch (tab) {
-    .transcript => recording.hasTranscript ? session.cues : null,
+    .transcript =>
+      recording.hasTranscript || session.screenTexts.isNotEmpty
+          ? session.cues
+          : null,
     .translation => recording.hasTranslation ? session.translatedCues : null,
     .summary => null,
   };
 
+  List<Object> _rowsOn(RecordingTab tab, List<Cue> cues) =>
+      transcriptRows(cues, session.notes, textsOn(tab));
+
+  /// The on-screen text shown on [tab].
+  List<ScreenText> textsOn(RecordingTab tab) =>
+      tab == RecordingTab.transcript ? session.screenTexts : const [];
+
   List<SearchMatch> _find(Recording recording, RecordingTab tab, String query) {
     final cues = _cuesOn(recording, tab);
     if (cues == null) return const [];
-    return findMatches(transcriptRows(cues, session.notes), cues, query);
+    return findMatches(_rowsOn(tab, cues), cues, query);
   }
 
   /// The matches of the open search.
@@ -164,23 +175,22 @@ class RecordingView extends ChangeNotifier {
     if (hit.source == HitSource.translation) session.showTranslation(hit.lang);
     if (_disposed) return null;
     tab = switch (hit.source) {
-      .transcript => .transcript,
+      .transcript || .screenText => .transcript,
       .translation => .translation,
       .note =>
         recording.hasTranscript || !recording.hasTranslation
             ? .transcript
             : .translation,
     };
-    final rows = transcriptRows(
-      _cuesOn(recording, tab) ?? const [],
-      session.notes,
-    );
+    final rows = _rowsOn(tab, _cuesOn(recording, tab) ?? const []);
     final at = _find(recording, tab, query).indexWhere(
-      (m) => hit.source == HitSource.note
-          ? m.cue == null &&
-                (rows[m.row] as Note).id == hit.noteId &&
-                m.start == hit.start
-          : m.cue == hit.cue && m.item == hit.item && m.start == hit.start,
+      (m) =>
+          m.start == hit.start &&
+          switch (rows[m.row]) {
+            Note(:final id) => id == hit.noteId,
+            ScreenText(:final id) => id == hit.screenTextId,
+            _ => m.cue == hit.cue && m.item == hit.item,
+          },
     );
     search.openAt(query, at < 0 ? 0 : at);
     return recording;
@@ -322,7 +332,7 @@ class RecordingView extends ChangeNotifier {
     final previous = shownLang(tab);
     final target = into ?? previous;
     final hadContent = tab == RecordingTab.transcript
-        ? recording.hasTranscript
+        ? recording.hasTranscript || session.screenTexts.isNotEmpty
         : langsOn(recording, tab).contains(target);
     final problem = switch (tab) {
       .transcript => session.startTranscription(

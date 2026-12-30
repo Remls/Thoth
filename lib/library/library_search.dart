@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
+import '../on_screen_text/screen_text.dart';
 import '../recording/search.dart';
 import '../subtitles/srt.dart';
 import 'library.dart';
@@ -12,7 +13,8 @@ import 'notes.dart';
 enum HitSource {
   transcript('Transcript'),
   translation('Translation'),
-  note('Note');
+  note('Note'),
+  screenText('On screen');
 
   const HitSource(this.label);
 
@@ -29,6 +31,7 @@ class LibraryHit {
     required this.cue,
     required this.item,
     required this.noteId,
+    this.screenTextId,
     required this.text,
     required this.start,
     required this.end,
@@ -37,7 +40,7 @@ class LibraryHit {
   final String relPath;
 
   /// The recording's for a transcript line, the translation's for a translation
-  /// line, English for a note.
+  /// line, English for a note. The recording's for on-screen text.
   final String lang;
   final HitSource source;
 
@@ -46,6 +49,7 @@ class LibraryHit {
   final int? cue;
   final int? item;
   final String? noteId;
+  final String? screenTextId;
   final String text;
   final int start;
   final int end;
@@ -60,7 +64,8 @@ class LibrarySearchResult {
   final bool capped;
 }
 
-/// Every match of [query] in transcripts, translations and notes, up to
+/// Every match of [query] in transcripts, translations, on-screen text and
+/// notes, up to
 /// [limit]. Subtitle files are read with [readCues] when given.
 LibrarySearchResult searchLibrary(
   String rootPath,
@@ -130,6 +135,29 @@ List<LibraryHit> _searchRecording(
       library.translationFile(recording.file, lang),
       HitSource.translation,
       lang,
+    );
+  }
+  final texts = transcriptRows(
+    const [],
+    const [],
+    readScreenTexts(library, recording.file),
+  );
+  for (final m in findMatches(texts, const [], query)) {
+    final text = texts[m.row] as ScreenText;
+    hits.add(
+      LibraryHit(
+        relPath: recording.relPath,
+        lang: recording.lang,
+        source: HitSource.screenText,
+        time: text.start,
+        cue: null,
+        item: null,
+        noteId: null,
+        screenTextId: text.id,
+        text: text.text,
+        start: m.start,
+        end: m.end,
+      ),
     );
   }
   final notes = readNotes(library, recording.file);

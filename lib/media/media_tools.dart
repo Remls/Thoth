@@ -397,6 +397,7 @@ abstract class MediaTools {
     required int height,
     int? fps,
     double? at,
+    double? length,
     required Future<T> Function(File pipe) read,
   });
 
@@ -1180,6 +1181,7 @@ class FfmpegMediaTools implements MediaTools {
     required int height,
     int? fps,
     double? at,
+    double? length,
     required Future<T> Function(File pipe) read,
   }) async {
     final path = await FFmpegKitConfig.registerNewFFmpegPipe();
@@ -1193,6 +1195,7 @@ class FfmpegMediaTools implements MediaTools {
     try {
       final opened = await _pictureInput(video, [
         if (at != null) ...['-ss', '$at'],
+        if (length != null) ...['-t', '$length'],
       ]);
       final writing =
           _run([

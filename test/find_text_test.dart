@@ -117,6 +117,7 @@ void main() {
     int count,
     Future<http.Response> Function(http.Request) on, {
     int moments = 1,
+    double? at,
   }) => FindTextJob(
     library: library,
     recording: video,
@@ -127,6 +128,7 @@ void main() {
       apiKey: 'key',
       model: 'model-x',
     ),
+    at: at,
     retryDelays: const [Duration.zero],
     clientFactory: () => MockClient(on),
   );
@@ -299,6 +301,29 @@ void main() {
     await tester.runAsync(empty.run);
     expect(empty.state, JobState.done, reason: empty.error);
     expect(empty.found, isEmpty);
+  });
+
+  testWidgets('adds the text shown at one second to what is stored', (
+    tester,
+  ) async {
+    final stored = [_text(0, 0.5, 'Before'), _text(100, 101, 'Title')];
+    writeScreenTexts(library, video, stored);
+    Future<FindTextJob> add(double at) async {
+      final adding = job(3, at: at, (request) async {
+        expect(_picturesIn(request), 1);
+        return _reply(_pictures({1: 'Title'}));
+      });
+      await tester.runAsync(adding.run);
+      expect(adding.state, JobState.done, reason: adding.error);
+      return adding;
+    }
+
+    expect((await add(4.5)).found.single.start, 4);
+    expect((await add(4.5)).found, isEmpty);
+    expect(
+      [for (final t in readScreenTexts(library, video)) (t.start, t.text)],
+      [(0, 'Before'), (4, 'Title'), (100, 'Title')],
+    );
   });
 
   testWidgets('cancelling keeps what was stored', (tester) async {

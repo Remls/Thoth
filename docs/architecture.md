@@ -76,7 +76,7 @@ Three guards repair SRT timestamps at different points, and all three are needed
 
 ## On-screen text
 
-`FindTextJob` looks a video through with `TextScan`, reads what it finds with the text model, and stores it in `onscreen.json` in place of what was there.
+`FindTextJob` looks a video through with `TextScan`, reads what it finds with the text model, and stores it in `onscreen.json` in place of what was there. Given a second of the video, it looks through the 25 seconds either side, keeps the text shown at that second, and adds what is not stored yet.
 
 `TextScan` finds the text and when it shows, in any language, without reading it. Each result has its times, its place and PNGs of the text, turned upright.
 
@@ -88,6 +88,7 @@ Three guards repair SRT timestamps at different points, and all three are needed
 - **Reading.** The pictures go to the model at most 20 at a time, and it writes down each text as it is written. Texts it left out are asked for once more. A request that fails with a network error, 429 or 5xx is tried twice more.
 - **Tidying.** `joinSameText()` joins finds of the same text less than 2 seconds apart. `withoutSpeech()` drops text that repeats the transcript, such as subtitles in the picture.
 - `libtextfinder.so` holds ncnn with only the layers this model needs, listed in `tool/text_finder/CMakeLists.txt`. ncnn crashes without an error when a layer it needs is missing, so another model may need more of them. `tool/text_finder/build.sh` builds it and `model.sh` converts the model in `assets/text_finder/`.
+- **Screens.** A video's `TabStrip` on the Transcript tab has the button that opens `showOnScreenTextSheet()`. `transcriptRows()` puts each `ScreenText` after the line it starts in. With on-screen text and no transcript the tab shows the text alone. `editScreenText()` edits one, and shows the picture inside its `box`.
 
 ## Translations and summaries
 

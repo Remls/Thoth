@@ -67,11 +67,13 @@ class FakeMediaTools implements MediaTools {
     required int height,
     int? fps,
     double? at,
+    double? length,
     required Future<T> Function(File pipe) read,
   }) async {
     _record(
       'stills ${p.basename(video.path)} ${width}x$height '
-      '${fps == null ? 'at $at' : 'fps $fps'}',
+      '${fps == null ? 'at $at' : 'fps $fps'}'
+      '${length == null ? '' : ' for $length from $at'}',
     );
     final file = File('${video.path}.stills')
       ..writeAsBytesSync(stills?.call(fps, width, height) ?? const []);

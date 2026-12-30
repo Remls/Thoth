@@ -13,6 +13,7 @@ import 'package:thoth/jobs/job.dart';
 import 'package:thoth/languages/languages.dart';
 import 'package:thoth/library/library.dart';
 import 'package:thoth/library/notes.dart';
+import 'package:thoth/on_screen_text/screen_text.dart';
 import 'package:thoth/subtitles/srt.dart';
 
 const _srt =
@@ -87,6 +88,24 @@ void main() {
     ]);
     expect(transcriptRows(cues, const []), [0, 1, 2]);
     expect(transcriptRows(const [], const [inFirst]), [inFirst]);
+  });
+
+  test('transcriptRows puts on-screen text after the cue it starts in', () {
+    const text = ScreenText(id: 'a', start: 4, end: 30, text: 'Sign');
+    const later = ScreenText(id: 'b', start: 99, end: 100, text: 'End');
+    const note = Note(id: '1', time: 5, text: 'note');
+    expect(transcriptRows(parseSrt(_srt), const [note], const [later, text]), [
+      0,
+      text,
+      note,
+      1,
+      2,
+      later,
+    ]);
+    expect(transcriptRows(const [], const [], const [later, text]), [
+      text,
+      later,
+    ]);
   });
 
   test('the summary input carries notes in place', () {

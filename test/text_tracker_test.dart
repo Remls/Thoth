@@ -91,6 +91,109 @@ void main() {
     );
   });
 
+  test('separates texts that share some of their letters', () {
+    final before = _still(0, [text]);
+    final after = _still(0, [(seed: 2, x: 160, y: 80)]);
+    const shared = 80 + _textWidth * 2 ~/ 5;
+    for (var y = 0; y < _height; y++) {
+      final row = y * _width * 3;
+      after.bytes.setRange(row, row + shared * 3, before.bytes, row);
+    }
+    final tracker = TextTracker(every: _every);
+    for (var i = 0; i < 40; i++) {
+      tracker.add(i < 17 ? before : after, [if (tracker.isDue) _block(text)]);
+    }
+    expect(
+      [for (final t in tracker.finish()) (t.first, t.last)],
+      [(0, 16), (17, 39)],
+    );
+  });
+
+  test('separates texts of other lengths that replace each other', () {
+    final tracker = TextTracker(every: _every);
+    for (var i = 0; i < 40; i++) {
+      final seed = i < 17 ? 1 : 2;
+      tracker.add(_still(i, [(seed: seed, x: 160, y: 80)]), [
+        if (tracker.isDue)
+          TextBlock(
+            x: 160,
+            y: 80,
+            width: i < 17 ? 160 : 110,
+            height: 20,
+            angle: 0,
+            rows: 1,
+            lineHeight: 20,
+            score: 0.98,
+          ),
+      ]);
+    }
+    expect(
+      [for (final t in tracker.finish()) (t.first, t.last)],
+      [(0, 16), (17, 39)],
+    );
+  });
+
+  group('rows in two colors', () {
+    const other = (seed: 2, x: 160.0, y: 104.0);
+    TextBlock row(_Text text, Tint tint) => TextBlock(
+      x: text.x,
+      y: text.y,
+      width: 160,
+      height: 20,
+      angle: 0,
+      rows: 1,
+      lineHeight: 20,
+      score: 0.95,
+      tint: tint,
+    );
+    List<TextTrack> track(int until) {
+      final tracker = TextTracker(every: _every);
+      for (var i = 0; i < 40; i++) {
+        tracker.add(_still(0, [text, if (i < until) other]), [
+          if (tracker.isDue) ...[
+            row(text, (blue: 0, red: 0)),
+            if (i < until) row(other, (blue: -170, red: 25)),
+          ],
+        ]);
+      }
+      return tracker.finish();
+    }
+
+    test('are one text when they show together', () {
+      expect(track(40).single.block.height, closeTo(44, 1));
+    });
+
+    test('are two when one leaves first', () {
+      expect([
+        for (final t in track(20)) (t.first, t.last),
+      ], unorderedEquals([(0, 39), (0, 19)]));
+    });
+  });
+
+  test('takes in the rest of text that moves', () {
+    final tracker = TextTracker(every: _every);
+    for (var i = 0; i < 30; i++) {
+      final now = (seed: 1, x: 100 + i * 4.0, y: 80.0);
+      final whole = i >= 10;
+      tracker.add(_still(0, [now]), [
+        if (tracker.isDue)
+          TextBlock(
+            x: now.x + (whole ? 0 : 40),
+            y: 80,
+            width: whole ? 160 : 80,
+            height: 20,
+            angle: 0,
+            rows: 1,
+            lineHeight: 20,
+            score: 0.95,
+          ),
+      ]);
+    }
+    final track = tracker.finish().single;
+    expect((track.first, track.last), (0, 29));
+    expect(track.block.width, 160);
+  });
+
   test('follows text that moves', () {
     final track = _track(
       40,

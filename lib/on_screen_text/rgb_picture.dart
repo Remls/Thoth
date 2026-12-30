@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'text_block.dart';
+import 'text_line.dart';
 
 /// A picture as raw RGB.
 class RgbPicture {
@@ -10,8 +11,6 @@ class RgbPicture {
   final Uint8List bytes;
   final int width;
   final int height;
-
-  RgbPicture copy() => RgbPicture(Uint8List.fromList(bytes), width, height);
 
   /// The text of [block] turned upright, as raw RGBA. [scaleX] and [scaleY] are
   /// how much larger this picture is than the one [block] was found in.
@@ -64,11 +63,60 @@ class RgbPicture {
     }
   }
 
-  /// The brightness from 0 to 255 at ([x], [y]), or at the nearest edge.
-  double brightness(double x, double y) {
-    final column = x.floor().clamp(0, width - 1);
-    final row = y.floor().clamp(0, height - 1);
-    final at = (row * width + column) * 3;
-    return bytes[at] * 0.299 + bytes[at + 1] * 0.587 + bytes[at + 2] * 0.114;
+  /// The color of the brightest fifth of [line]'s box.
+  Tint tintOf(TextLine line) {
+    final dx = cos(line.angle), dy = sin(line.angle);
+    final columns = max(1, line.width.floor());
+    final rows = max(1, line.height.floor());
+    final pixels = <int>[];
+    final counts = Int32List(256);
+    for (var row = 0; row < rows; row++) {
+      final across = row + 0.5 - rows / 2;
+      for (var column = 0; column < columns; column++) {
+        final along = column + 0.5 - columns / 2;
+        final x = (line.x + along * dx - across * dy).floor();
+        final y = (line.y + along * dy + across * dx).floor();
+        if (x < 0 || x >= width || y < 0 || y >= height) continue;
+        final at = (y * width + x) * 3;
+        pixels.add(at);
+        counts[_brightnessAt(at)]++;
+      }
+    }
+    var least = 256;
+    for (var count = 0; least > 0 && count * 5 < pixels.length;) {
+      count += counts[--least];
+    }
+    var blue = 0.0, red = 0.0, count = 0;
+    for (final at in pixels) {
+      final brightness = _brightnessAt(at);
+      if (brightness < least) continue;
+      red += bytes[at] - brightness;
+      blue += bytes[at + 2] - brightness;
+      count++;
+    }
+    return count == 0
+        ? (blue: 0, red: 0)
+        : (blue: blue / count, red: red / count);
   }
+
+  GrayPicture get gray {
+    final out = Uint8List(width * height);
+    for (var i = 0, at = 0; i < out.length; i++, at += 3) {
+      out[i] = _brightnessAt(at);
+    }
+    return GrayPicture(out, width, height);
+  }
+
+  /// The brightness from 0 to 255 of the pixel that starts at byte [at].
+  int _brightnessAt(int at) =>
+      (bytes[at] * 77 + bytes[at + 1] * 150 + bytes[at + 2] * 29) >> 8;
+}
+
+/// How bright each pixel of a picture is, from 0 to 255.
+class GrayPicture {
+  const GrayPicture(this.bytes, this.width, this.height);
+
+  final Uint8List bytes;
+  final int width;
+  final int height;
 }

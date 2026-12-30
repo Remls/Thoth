@@ -15,6 +15,7 @@ class TextBlock {
     required this.rows,
     required this.lineHeight,
     required this.score,
+    this.tint,
     this.lines = const [],
   });
 
@@ -33,6 +34,9 @@ class TextBlock {
   /// How sure the model is, from 0 to 1.
   final double score;
 
+  /// The color of its widest line, or null when it is not known.
+  final Tint? tint;
+
   /// What it is made of, as the model found it.
   final List<TextLine> lines;
 
@@ -45,6 +49,7 @@ class TextBlock {
     rows: rows,
     lineHeight: lineHeight,
     score: score,
+    tint: tint,
   );
 
   TextBlock grownBy(double margin) => TextBlock(
@@ -110,8 +115,15 @@ class TextBlock {
   (double, double) _placeOf(TextBlock other) =>
       _place(other.x - x, other.y - y, angle);
 
-  /// Whether [other] is lettered at about the same size and tilt.
+  /// Whether [other] is in about the same color, as far as is known.
+  bool isColoredLike(TextBlock other) => _tintedAlike(tint, other.tint);
+
+  /// Whether [other] is lettered at about the same size and tilt, in about the
+  /// same color.
   bool isLetteredLike(TextBlock other) =>
+      isColoredLike(other) && _isSetLike(other);
+
+  bool _isSetLike(TextBlock other) =>
       _alike(lineHeight, other.lineHeight, 1.7) &&
       _turn(angle, other.angle).abs() <
           (_isShort || other._isShort ? 2 * _sameTilt : _sameTilt);
@@ -131,6 +143,15 @@ class TextBlock {
     return gap < max(lineHeight, other.lineHeight) * _hiddenGap;
   }
 
+  /// Whether [other] is right above or below this, in any color.
+  bool isNextTo(TextBlock other) {
+    if (!_isSetLike(other)) return false;
+    final (along, across) = _placeOf(other);
+    return along.abs() < max(width, other.width) / 2 &&
+        across.abs() - (height + other.height) / 2 <
+            max(lineHeight, other.lineHeight) * _rowGap;
+  }
+
   /// How far this has moved from [before], in pixels. A side that something
   /// covers or uncovers does not count.
   double movedFrom(TextBlock before) {
@@ -147,9 +168,37 @@ class TextBlock {
     );
   }
 
+  double get area => width * height;
+
+  /// The part of this block that [other] covers, or null when that is too small
+  /// to compare.
+  TextBlock? sharedWith(TextBlock other) {
+    final (along, across) = _placeOf(other);
+    final left = max(-width / 2, along - other.width / 2);
+    final right = min(width / 2, along + other.width / 2);
+    final top = max(-height / 2, across - other.height / 2);
+    final bottom = min(height / 2, across + other.height / 2);
+    if (right - left < lineHeight * _longLine ||
+        bottom - top < lineHeight / 2) {
+      return null;
+    }
+    final x = (left + right) / 2, y = (top + bottom) / 2;
+    return TextBlock(
+      x: this.x + x * cos(angle) - y * sin(angle),
+      y: this.y + x * sin(angle) + y * cos(angle),
+      width: right - left,
+      height: bottom - top,
+      angle: angle,
+      rows: max(1, ((bottom - top) / lineHeight).round()),
+      lineHeight: lineHeight,
+      score: score,
+      tint: tint,
+    );
+  }
+
   /// Whether nearly all of the smaller [other] is in this block.
   bool contains(TextBlock other) {
-    if (other.width * other.height > width * height * 0.8) return false;
+    if (other.area > area * 0.8) return false;
     final (along, across) = _placeOf(other);
     final slack = other.lineHeight / 4;
     return along.abs() + other.width / 2 <= width / 2 + slack &&
@@ -171,6 +220,9 @@ const _sameTilt = 0.17;
 /// A line at least this many times as wide as it is high has a tilt that can be
 /// trusted.
 const _longLine = 2.5;
+
+/// How far apart the colors of two texts are.
+const _otherTint = 60;
 
 /// The largest gap between two rows of one block, in line heights.
 const _rowGap = 0.6;
@@ -199,6 +251,13 @@ double _turn(double a, double b) {
 
 bool _isLong(TextLine line) => line.width >= line.height * _longLine;
 
+/// Whether [a] and [b] are about the same color, as far as is known.
+bool _tintedAlike(Tint? a, Tint? b) => switch ((a, b)) {
+  (final a?, final b?) =>
+    (a.blue - b.blue).abs() + (a.red - b.red).abs() < _otherTint,
+  _ => true,
+};
+
 bool _belong(TextLine a, TextLine b) {
   if (!_alike(a.height, b.height, 1.7)) return false;
   final (wide, narrow) = a.width >= b.width ? (a, b) : (b, a);
@@ -212,7 +271,13 @@ bool _belong(TextLine a, TextLine b) {
   );
   final height = max(a.height, b.height);
   final gap = along.abs() - (a.width + b.width) / 2;
-  if (across.abs() < height * 0.4) return gap < height * _pieceGap;
+  final level = across.abs() < height * 0.4;
+  if (!_tintedAlike(a.tint, b.tint)) {
+    return level &&
+        _alike(a.height, b.height, 1.3) &&
+        gap.abs() < height * _pieceGap;
+  }
+  if (level) return gap < height * _pieceGap;
   return gap < 0 && across.abs() - (a.height + b.height) / 2 < height * _rowGap;
 }
 
@@ -277,6 +342,7 @@ TextBlock _blockOf(List<TextLine> lines) {
     rows: rows,
     lineHeight: lineHeight,
     score: score / weight,
+    tint: first.tint,
     lines: lines,
   );
 }
@@ -305,5 +371,6 @@ TextBlock boxAround(List<TextBlock> blocks) {
     rows: blocks.map((block) => block.rows).reduce(max),
     lineHeight: widest.lineHeight,
     score: blocks.map((block) => block.score).reduce(max),
+    tint: widest.tint,
   );
 }

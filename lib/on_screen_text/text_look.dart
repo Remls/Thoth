@@ -12,26 +12,30 @@ class TextLook {
   /// The look of [block]'s box in [picture], in [rows] rows of cells. Each cell
   /// is the average of [parts] places across it.
   factory TextLook.of(
-    RgbPicture picture,
+    GrayPicture picture,
     TextBlock block, {
     int? rows,
     int parts = 3,
   }) {
     final tall = rows ?? (block.rows * 16).clamp(24, 96);
     final brightness = Float32List(_columns * tall);
+    final GrayPicture(:bytes, :width, :height) = picture;
     final dx = cos(block.angle), dy = sin(block.angle);
+    final samples = _columns * parts;
+    final step = block.width / samples;
     var at = 0;
     for (var row = 0; row < tall; row++) {
       final across = ((row + 0.5) / tall - 0.5) * block.height;
+      var x = block.x + (step - block.width) / 2 * dx - across * dy;
+      var y = block.y + (step - block.width) / 2 * dy + across * dx;
       for (var column = 0; column < _columns; column++) {
-        var sum = 0.0;
+        var sum = 0;
         for (var part = 0; part < parts; part++) {
-          final place = (column + (part + 0.5) / parts) / _columns - 0.5;
-          final along = place * block.width;
-          sum += picture.brightness(
-            block.x + along * dx - across * dy,
-            block.y + along * dy + across * dx,
-          );
+          final left = x < 0 ? 0 : (x >= width ? width - 1 : x.toInt());
+          final top = y < 0 ? 0 : (y >= height ? height - 1 : y.toInt());
+          sum += bytes[top * width + left];
+          x += step * dx;
+          y += step * dy;
         }
         brightness[at++] = sum / parts;
       }

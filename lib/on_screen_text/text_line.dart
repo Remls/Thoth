@@ -1,6 +1,9 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+/// A color without its brightness: how much more blue and red it is than gray.
+typedef Tint = ({double blue, double red});
+
 /// A line of text in a picture, in pixels. The box is [width] along the text
 /// and [height] across it, around ([x], [y]), turned clockwise by [angle]
 /// radians.
@@ -12,6 +15,7 @@ class TextLine {
     required this.height,
     required this.angle,
     required this.score,
+    this.tint,
   });
 
   final double x;
@@ -22,6 +26,19 @@ class TextLine {
 
   /// How sure the model is, from 0 to 1.
   final double score;
+
+  /// The color of its letters, or null when it is not known.
+  final Tint? tint;
+
+  TextLine tinted(Tint tint) => TextLine(
+    x: x,
+    y: y,
+    width: width,
+    height: height,
+    angle: angle,
+    score: score,
+    tint: tint,
+  );
 
   /// Whether the point at [px], [py] is in the box.
   bool holds(double px, double py) {

@@ -1,6 +1,8 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thoth/on_screen_text/rgb_picture.dart';
 import 'package:thoth/on_screen_text/text_block.dart';
 import 'package:thoth/on_screen_text/text_line.dart';
 
@@ -38,6 +40,27 @@ void main() {
     expect(block.height, closeTo(3 * 24 + 20, 0.1));
     expect(block.x, closeTo(300 - 36 * sin(angle), 0.1));
     expect(block.y, closeTo(200 + 36 * cos(angle), 0.1));
+  });
+
+  test('keeps rows of other colors apart, but not words in one row', () {
+    const white = (blue: 0.0, red: 0.0);
+    const yellow = (blue: -170.0, red: 25.0);
+    final line = _line(100, 50, 80).tinted(white);
+    expect(blocksOf([line, _line(100, 72, 80).tinted(white)]), hasLength(1));
+    expect(blocksOf([line, _line(100, 72, 80).tinted(yellow)]), hasLength(2));
+    expect(blocksOf([line, _line(190, 50, 80).tinted(yellow)]), hasLength(1));
+  });
+
+  test('takes the color of the letters from the brightest pixels', () {
+    final bytes = Uint8List(100 * 40 * 3);
+    for (var y = 15; y < 25; y++) {
+      for (var x = 20; x < 80; x += 2) {
+        bytes.setAll((y * 100 + x) * 3, [255, 240, 0]);
+      }
+    }
+    final tint = RgbPicture(bytes, 100, 40).tintOf(_line(50, 20, 60));
+    expect(tint.blue, lessThan(-200));
+    expect(tint.red, greaterThan(20));
   });
 
   test('joins the pieces of one row', () {

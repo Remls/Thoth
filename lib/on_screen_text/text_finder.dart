@@ -149,7 +149,13 @@ List<TextTrack> _find(_Request request) {
       if (finder.run(model, picture, width, height, map) != 0) {
         throw const TextFinderException('could not look for text');
       }
-      tracker.add(still, blocksOf(linesIn(likelihoods, width)));
+      tracker.add(
+        still,
+        blocksOf([
+          for (final line in linesIn(likelihoods, width))
+            line.tinted(still.tintOf(line)),
+        ]),
+      );
       request.done.send(index + 1);
     }
     return tracker.finish();

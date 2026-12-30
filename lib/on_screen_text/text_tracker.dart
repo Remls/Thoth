@@ -43,19 +43,21 @@ class TextTracker {
   final _looks = <(int, List<TextLine>)>[];
 
   /// The stills since the last one the model looked at, oldest first.
-  final _recent = <RgbPicture>[];
+  final _recent = <GrayPicture>[];
   var _index = -1;
 
   /// Whether the model looks at the next still.
   bool get isDue => (_index + 1) % every == 0;
 
-  /// Takes the next still, with its [blocks] when [isDue]. [picture] may change
+  /// Takes the next still, with its [blocks] when [isDue]. [still] may change
   /// after the call.
-  void add(RgbPicture picture, List<TextBlock> blocks) {
+  void add(RgbPicture still, List<TextBlock> blocks) {
+    final picture = still.gray;
     final due = isDue;
     _index++;
+    (double, double)? shift;
     for (final text in _live) {
-      text.follow(picture, _index);
+      shift = text.follow(picture, _index, shift) ?? shift;
     }
     if (due) {
       _looks.add((_index, [for (final block in blocks) ...block.lines]));
@@ -63,25 +65,27 @@ class TextTracker {
       _recent.clear();
     }
     _live.removeWhere((text) {
-      if (!text.endedBefore(_index, every) && _index - text.last <= every) {
+      if (!text.isReplaced &&
+          !text.endedBefore(_index, every) &&
+          _index - text.last <= every) {
         return false;
       }
       _done.add(text);
       return true;
     });
-    _recent.add(picture.copy());
+    _recent.add(picture);
   }
 
-  void _match(RgbPicture picture, List<TextBlock> blocks) {
+  void _match(GrayPicture picture, List<TextBlock> blocks) {
     final free = [...blocks.where((block) => block.isReadable)];
     for (final text in _live) {
       final here = text.last == _index;
       TextBlock? best;
-      var likeness = here ? -1.0 : _sameText;
+      var likeness = here ? -1.0 : text._least;
       for (final block in free) {
         if (here ? !block.overlaps(text.block) : !text.canBe(block)) continue;
         if (here && !block.isShapedLike(text.block)) {
-          text.findPart(block, _index);
+          text.findPart(picture, block, _index);
           continue;
         }
         final value = text.likenessAt(picture, block);
@@ -94,7 +98,11 @@ class TextTracker {
     }
     free.removeWhere(
       (block) => _live.any(
-        (text) => text.last == _index && block.overlaps(text.block),
+        (text) =>
+            text.last == _index &&
+            !text.isReplaced &&
+            block.isColoredLike(text.block) &&
+            block.overlaps(text.block),
       ),
     );
     for (final block in free) {
@@ -234,13 +242,19 @@ const _sure = 0.9;
 const _certain = 0.975;
 
 /// The lowest likeness of two pictures of the same text.
-const _sameText = 0.35;
+const _sameText = 0.45;
+
+/// The lowest likeness of two pictures of the same text while it moves.
+const _sameMoving = 0.35;
+
+/// How many stills apart the ends of the rows of one text can be.
+const _together = 1;
 
 /// How far text can move between two stills, in pixels.
 const _reach = 24;
 
 class _Live {
-  _Live(RgbPicture picture, this.block, int index)
+  _Live(GrayPicture picture, this.block, int index)
     : first = index,
       last = index,
       best = block,
@@ -250,6 +264,7 @@ class _Live {
       _start = block,
       look = .of(picture, block) {
     _foundLook = look;
+    _foundIn = picture;
   }
 
   int first;
@@ -261,6 +276,9 @@ class _Live {
 
   /// The look of the text when the model last found it.
   late TextLook _foundLook;
+
+  /// The still the model last found it in.
+  late GrayPicture _foundIn;
 
   /// The first still since then where the text looks like something else.
   int? _doubtedFrom;
@@ -288,6 +306,11 @@ class _Live {
   /// Whether [other] could be the rest of this text at the same time.
   bool continuesIn(_Live other) {
     if (hasMoved || other.hasMoved) return false;
+    if ((first - other.first).abs() <= _together &&
+        (last - other.last).abs() <= _together &&
+        whole.isNextTo(other.whole)) {
+      return true;
+    }
     final shared = min(last, other.last) - max(first, other.first) + 1;
     final shorter = min(last - first, other.last - other.first) + 1;
     return shared * 2 > shorter && whole.continuesIn(other.whole);
@@ -298,14 +321,41 @@ class _Live {
     hasMoved = hasMoved || place.movedFrom(_start) > _start.lineHeight / 2;
   }
 
-  /// Counts [part], more or less of this text than before.
-  void findPart(TextBlock part, int index) {
+  /// Whether the model found other text in this one's place.
+  bool get isReplaced => _isReplaced;
+  var _isReplaced = false;
+
+  /// Whether [part] of [picture] looks like something else than when the model
+  /// last found this.
+  bool _isOtherText(GrayPicture picture, TextBlock part) {
+    final shared = block.sharedWith(part);
+    if (shared == null) return false;
+    final before = TextLook.of(_foundIn, shared);
+    return before.likeness(.of(picture, shared)) < _sameText;
+  }
+
+  /// Counts [part], more or less of this text than before. Text that moves
+  /// becomes [part] when that is more of it. Text that already looked like
+  /// something else ends when [part] does too.
+  void findPart(GrayPicture picture, TextBlock part, int index) {
     if (!part.isLetteredLike(block)) return;
-    if (_doubtedFrom != null && !hasMoved) return;
+    if (_doubtedFrom case final from? when !hasMoved) {
+      if (_isOtherText(picture, part)) {
+        _isReplaced = true;
+        last = from - 1;
+      }
+      return;
+    }
     _doubtedFrom = null;
     if (_foundAt < index) found++;
     _foundAt = index;
+    if (hasMoved && part.area > block.area) {
+      block = best = part;
+      bestAt = index;
+      look = .of(picture, part);
+    }
     _foundLook = look;
+    _foundIn = picture;
     if (!hasMoved) whole = boxAround([whole, part]);
   }
 
@@ -318,17 +368,21 @@ class _Live {
     return found > 1 || best.isLong || best.score >= _certain;
   }
 
-  double likenessAt(RgbPicture picture, TextBlock block, {int parts = 3}) =>
-      look.likeness(TextLook.of(picture, block, rows: look.rows, parts: parts));
+  /// The lowest likeness of another picture of this text.
+  double get _least => hasMoved ? _sameMoving : _sameText;
+
+  double likenessAt(GrayPicture picture, TextBlock block, {int parts = 3}) =>
+      look.likeness(.of(picture, block, rows: look.rows, parts: parts));
 
   /// Whether text that was lost could have moved to [other].
   bool canBe(TextBlock other) => other.isShapedLike(block);
 
-  void find(RgbPicture picture, TextBlock found, int index) {
+  void find(GrayPicture picture, TextBlock found, int index) {
     _moveTo(found);
     _doubtedFrom = null;
     if (!hasMoved) whole = boxAround([whole, found]);
     _foundLook = look = .of(picture, found, rows: look.rows);
+    _foundIn = picture;
     last = index;
     if (_foundAt < index) this.found++;
     _foundAt = index;
@@ -338,30 +392,41 @@ class _Live {
     }
   }
 
-  /// Looks for the text near where it last was.
-  void follow(RgbPicture picture, int index) {
+  /// Looks for the text where it last was, then where [shift] takes it, then
+  /// near there. Returns how far it moved, or null when it did not or is gone.
+  (double, double)? follow(
+    GrayPicture picture,
+    int index,
+    (double, double)? shift,
+  ) {
     final now = TextLook.of(picture, block, rows: look.rows);
-    if (look.likeness(now) >= _sameText) return _see(now, index);
-    if (index - last > 1) return;
-    final moved = _nearby(picture);
-    if (moved == null) return;
+    if (look.likeness(now) >= _least) {
+      _see(now, index);
+      return null;
+    }
+    if (index - last > 1) return null;
+    final moved = _nearby(picture, shift);
+    if (moved == null) return null;
+    final by = (moved.x - block.x, moved.y - block.y);
     _moveTo(moved);
     _see(.of(picture, moved, rows: look.rows), index);
+    return by;
   }
 
   /// Takes [now] as the look of the text in the still at [index].
   void _see(TextLook now, int index) {
     look = now;
     last = index;
-    if (_foundLook.likeness(now) >= _sameText) {
+    if (_foundLook.likeness(now) >= _least) {
       _doubtedFrom = null;
     } else {
       _doubtedFrom ??= index;
     }
   }
 
-  /// Where the text moved to, or null when it is not within [_reach].
-  TextBlock? _nearby(RgbPicture picture) {
+  /// Where the text moved to, trying [shift] first, or null when it is not
+  /// within [_reach].
+  TextBlock? _nearby(GrayPicture picture, (double, double)? shift) {
     var likeness = 0.0;
     var x = block.x, y = block.y;
     void search(double x0, double y0, int reach, int step) {
@@ -381,13 +446,17 @@ class _Live {
       }
     }
 
-    search(x, y, _reach, 3);
-    search(x, y, 1, 1);
-    return likeness >= _sameText ? block.movedTo(x, y) : null;
+    if (shift case (final dx, final dy)) search(x + dx, y + dy, 2, 1);
+    for (final reach in [_reach ~/ 4, _reach]) {
+      if (likeness >= _least) break;
+      search(block.x, block.y, reach, 3);
+      search(x, y, 1, 1);
+    }
+    return likeness >= _least ? block.movedTo(x, y) : null;
   }
 
   /// Moves the start to [index] when the text is already in [picture].
-  bool wasIn(RgbPicture picture, int index) {
+  bool wasIn(GrayPicture picture, int index) {
     if (likenessAt(picture, block) < _sameText) return false;
     first = index;
     return true;

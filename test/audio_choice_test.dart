@@ -67,16 +67,16 @@ void main() {
     await open('a.mp3', langs: ['en', 'ja']);
     await playback.seek(const Duration(seconds: 9));
     await playback.play();
-    await session.playAudio('ja');
+    await session.audio.play('ja');
     expect(loaded(), 'voiceover.ja.m4a');
     expect(playback.position, const Duration(seconds: 9));
     expect(playback.playing, isTrue);
-    expect(session.audioLang, 'ja');
+    expect(session.audio.lang, 'ja');
     expect(media.calls.where((c) => c.startsWith('addVoiceOver')), isEmpty);
 
-    await session.playAudio(null);
+    await session.audio.play(null);
     expect(loaded(), 'a.mp3');
-    expect(session.audioLang, isNull);
+    expect(session.audio.lang, isNull);
   });
 
   int made() => media.calls.where((c) => c.startsWith('addVoiceOver')).length;
@@ -84,9 +84,9 @@ void main() {
   test('the original underneath needs a copy, made once', () async {
     final file = await open('a.mp3');
     await session.settings.setOriginalUnderneath(true);
-    await session.playAudio('en');
+    await session.audio.play('en');
     expect(media.calls, contains('addVoiceOver voiceover.m4a underneath'));
-    expect(playback.loaded!.path, session.audioCopy!.path);
+    expect(playback.loaded!.path, session.audio.copy!.path);
     expect(copies(file), [playback.loaded!.path]);
     final cache = Directory(p.join(root.path, 'cache'))..createSync();
     expect(findTemporaryFiles(root.path, cache.path).paths, copies(file));
@@ -94,51 +94,51 @@ void main() {
       findTemporaryFiles(
         root.path,
         cache.path,
-        keep: {session.audioCopy!.path},
+        keep: {session.audio.copy!.path},
       ).paths,
       isEmpty,
     );
 
-    await session.playAudio(null);
-    await session.playAudio('en');
+    await session.audio.play(null);
+    await session.audio.play('en');
     await open('b.mp3');
     await session.open(library.describe(file));
-    expect(session.audioLang, isNull);
-    await session.playAudio('en');
+    expect(session.audio.lang, isNull);
+    await session.audio.play('en');
     expect(made(), 1);
     expect(copies(file), [playback.loaded!.path]);
 
-    await session.playAudio(null);
+    await session.audio.play(null);
     File(copies(file).single).deleteSync();
-    await session.playAudio('en');
+    await session.audio.play('en');
     expect(made(), 2);
   });
 
   test('a video keeps a copy with and without the original', () async {
     final file = await open('clip.mp4');
-    await session.playAudio('en');
+    await session.audio.play('en');
     await session.settings.setOriginalUnderneath(true);
-    await session.playAudio('en');
+    await session.audio.play('en');
     expect(copies(file), hasLength(2));
     await session.settings.setOriginalUnderneath(false);
-    await session.playAudio('en');
+    await session.audio.play('en');
     expect(made(), 2);
   });
 
   test('copies of a replaced or deleted voice-over are deleted', () async {
     final file = await open('clip.mp4', langs: ['en', 'ja']);
-    await session.playAudio('en');
-    final old = session.audioCopy!.path;
-    await session.playAudio('ja');
+    await session.audio.play('en');
+    final old = session.audio.copy!.path;
+    await session.audio.play('ja');
     expect(copies(file), hasLength(2));
 
     library.voiceOverFile(file, 'en').writeAsStringSync('a new voice');
-    await session.playAudio('en');
+    await session.audio.play('en');
     expect(copies(file), hasLength(2));
     expect(copies(file), isNot(contains(old)));
 
     session.deleteOutput(JobKind.voiceOver, lang: 'ja');
-    expect(copies(file), [session.audioCopy!.path]);
+    expect(copies(file), [session.audio.copy!.path]);
     session.deleteOutput(JobKind.voiceOver, lang: 'en');
     await pumpEventQueue();
     expect(copies(file), isEmpty);
@@ -146,11 +146,11 @@ void main() {
 
   test('a copy that cannot be played is not kept', () async {
     final file = await open('clip.mp4');
-    await session.playAudio('en');
-    playback.failFor = p.basename(session.audioCopy!.path);
-    await session.playAudio(null);
+    await session.audio.play('en');
+    playback.failFor = p.basename(session.audio.copy!.path);
+    await session.audio.play(null);
     await expectLater(
-      session.playAudio('en'),
+      session.audio.play('en'),
       throwsA(isA<PlaybackException>()),
     );
     expect(loaded(), 'clip.mp4');
@@ -159,42 +159,42 @@ void main() {
 
   test('a video gets a copy in a container like its own', () async {
     await open('clip.mp4');
-    await session.playAudio('en');
+    await session.audio.play('en');
     expect(media.calls, contains('addVoiceOver voiceover.m4a picture'));
     expect(p.extension(loaded()), '.mp4');
     await open('clip.webm');
-    await session.playAudio('en');
+    await session.audio.play('en');
     expect(p.extension(loaded()), '.mkv');
   });
 
   test('the sound carries on while a voice-over is prepared', () async {
     final hold = media.voiceHold = Completer<void>();
     final file = await open('clip.mp4');
-    final choosing = session.playAudio('en');
+    final choosing = session.audio.play('en');
     await pumpEventQueue();
-    expect(session.preparingAudio, isTrue);
-    expect(session.makingAudioCopy, isTrue);
-    expect(session.chosenAudio, 'en');
-    expect(session.audioLang, isNull);
+    expect(session.audio.preparing, isTrue);
+    expect(session.audio.makingCopy, isTrue);
+    expect(session.audio.chosen, 'en');
+    expect(session.audio.lang, isNull);
     expect(loaded(), 'clip.mp4');
 
-    await session.playAudio(null);
-    expect(session.preparingAudio, isFalse);
-    expect(session.makingAudioCopy, isFalse);
+    await session.audio.play(null);
+    expect(session.audio.preparing, isFalse);
+    expect(session.audio.makingCopy, isFalse);
     hold.complete();
     await choosing;
     expect(loaded(), 'clip.mp4');
-    expect(session.audioLang, isNull);
+    expect(session.audio.lang, isNull);
     expect(copies(file), isEmpty);
   });
 
   test('a copy that cannot be made leaves the sound as it was', () async {
     final file = await open('clip.mp4');
     media.failOn = 'addVoiceOver';
-    await expectLater(session.playAudio('en'), throwsA(isA<MediaException>()));
+    await expectLater(session.audio.play('en'), throwsA(isA<MediaException>()));
     expect(loaded(), 'clip.mp4');
-    expect(session.audioLang, isNull);
-    expect(session.preparingAudio, isFalse);
+    expect(session.audio.lang, isNull);
+    expect(session.audio.preparing, isFalse);
     expect(copies(file), isEmpty);
   });
 
@@ -204,21 +204,21 @@ void main() {
       await open('a.mp3');
       playback.failFor = 'voiceover.m4a';
       await expectLater(
-        session.playAudio('en'),
+        session.audio.play('en'),
         throwsA(isA<PlaybackException>()),
       );
       expect(loaded(), 'a.mp3');
-      expect(session.audioLang, isNull);
+      expect(session.audio.lang, isNull);
     },
   );
 
   test('deleting the voice-over playing goes back to the original', () async {
     await open('a.mp3');
-    await session.playAudio('en');
+    await session.audio.play('en');
     session.deleteOutput(JobKind.voiceOver, lang: 'en');
     await pumpEventQueue();
     expect(loaded(), 'a.mp3');
-    expect(session.audioLang, isNull);
+    expect(session.audio.lang, isNull);
   });
 
   testWidgets('the sheet offers the original and each voice-over', (
@@ -237,7 +237,7 @@ void main() {
     await tester.tap(find.text('Japanese voice-over'));
     await tester.pumpAndSettle();
     expect(find.text('Original'), findsNothing);
-    expect(session.audioLang, 'ja');
+    expect(session.audio.lang, 'ja');
 
     await tester.tap(find.byTooltip('Audio'));
     await tester.pumpAndSettle();

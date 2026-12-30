@@ -148,7 +148,7 @@ void main() {
   test('a download is listed under its recording path', () async {
     final answer = Completer<http.Response>();
     final s = await session(answer.future);
-    final job = s.startLinkImport(
+    final job = s.linkImports.start(
       craig,
       Directory(p.join(root.path, 'calls')),
       'call',
@@ -171,7 +171,7 @@ void main() {
   test('a video download lands in its folder', () async {
     final s = await session(Completer<http.Response>().future);
     final calls = Directory(p.join(root.path, 'calls'));
-    final job = s.startLinkImport(
+    final job = s.linkImports.start(
       const VideoLink('https://example.com/v', (
         title: 'Clip',
         duration: null,
@@ -198,7 +198,7 @@ void main() {
     final notes = <String>[];
     final keeper = _Keeper();
     JobKeeper(keeper, isOnScreen: () => false).attach(s);
-    final job = s.startLinkImport(
+    final job = s.linkImports.start(
       ReadingLink(read),
       root,
       'example.com',
@@ -223,31 +223,31 @@ void main() {
     final calls = Directory(p.join(root.path, 'calls'))..createSync();
     File(p.join(calls.path, 'old.mp3')).writeAsStringSync('x');
 
-    expect(s.newNameProblem(calls, 'new'), isNull);
-    expect(s.newNameProblem(calls, '.new'), isNotNull);
+    expect(s.linkImports.newNameProblem(calls, 'new'), isNull);
+    expect(s.linkImports.newNameProblem(calls, '.new'), isNotNull);
     expect(
-      s.newNameProblem(calls, 'old'),
+      s.linkImports.newNameProblem(calls, 'old'),
       'A recording with that name already exists here',
     );
 
-    s.startLinkImport(craig, calls, 'new');
+    s.linkImports.start(craig, calls, 'new');
     await pumpEventQueue();
     const taken = 'A recording with that name is already being imported here';
-    expect(s.newNameProblem(calls, ' new '), taken);
-    expect(s.newNameProblem(root, 'new'), isNull);
+    expect(s.linkImports.newNameProblem(calls, ' new '), taken);
+    expect(s.linkImports.newNameProblem(root, 'new'), isNull);
 
-    expect(s.freeLinkImportName(calls, 'fresh'), 'fresh');
-    expect(s.freeLinkImportName(calls, 'old'), 'old (2)');
-    expect(s.freeLinkImportName(calls, 'new'), 'new (2)');
+    expect(s.linkImports.freeName(calls, 'fresh'), 'fresh');
+    expect(s.linkImports.freeName(calls, 'old'), 'old (2)');
+    expect(s.linkImports.freeName(calls, 'new'), 'new (2)');
     File(p.join(calls.path, 'old (2).mp4')).writeAsStringSync('x');
-    expect(s.freeLinkImportName(calls, 'old'), 'old (3)');
-    expect(s.freeLinkImportName(calls, '.new'), '.new');
+    expect(s.linkImports.freeName(calls, 'old'), 'old (3)');
+    expect(s.linkImports.freeName(calls, '.new'), '.new');
 
     answer.complete(http.Response('', 500));
     await pumpEventQueue();
-    expect(s.newNameProblem(calls, 'new'), taken);
+    expect(s.linkImports.newNameProblem(calls, 'new'), taken);
 
     s.imports.stop(s.imports.downloading.single);
-    expect(s.newNameProblem(calls, 'new'), isNull);
+    expect(s.linkImports.newNameProblem(calls, 'new'), isNull);
   });
 }

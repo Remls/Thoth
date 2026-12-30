@@ -12,7 +12,7 @@ import 'sheet.dart';
 /// when null, with a message when that fails.
 Future<void> _play(Session session, String? lang) async {
   try {
-    await session.playAudio(lang);
+    await session.audio.play(lang);
   } on Exception catch (e) {
     showFailure('Could not play the voice-over', detail: '$e');
   }
@@ -35,7 +35,7 @@ Future<void> showAudioSheet(BuildContext context, Session session) =>
       builder: (context) => ListenableBuilder(
         listenable: Listenable.merge([session, session.settings]),
         builder: (context, _) {
-          final chosen = session.chosenAudio;
+          final chosen = session.audio.chosen;
           void choose(String? lang) {
             Navigator.pop(context);
             unawaited(_play(session, lang));
@@ -67,7 +67,7 @@ Future<void> showAudioSheet(BuildContext context, Session session) =>
                   leading: Icon(audioIcon(lang)),
                   title: audioName(session.languages, lang),
                   selected: chosen == lang,
-                  trailing: chosen == lang && session.preparingAudio
+                  trailing: chosen == lang && session.audio.preparing
                       ? _PreparingRing(session)
                       : null,
                   onTap: () => choose(lang),
@@ -88,7 +88,7 @@ class _PreparingRing extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox.square(
     dimension: 20,
     child: ValueListenableBuilder(
-      valueListenable: session.audioProgress,
+      valueListenable: session.audio.progress,
       builder: (context, done, _) => CircularProgressIndicator(
         value: done == null || done <= 0 ? null : done,
         strokeWidth: 2,
@@ -129,12 +129,12 @@ class AudioButton extends StatelessWidget {
                 await showAudioSheet(context, session);
                 onClose?.call();
               },
-        icon: session.preparingAudio
+        icon: session.audio.preparing
             ? _PreparingRing(session)
             : Icon(
                 Symbols.headphones,
-                fill: session.audioLang == null ? 0 : 1,
-                color: session.audioLang == null
+                fill: session.audio.lang == null ? 0 : 1,
+                color: session.audio.lang == null
                     ? null
                     : Theme.of(context).colorScheme.primary,
               ),

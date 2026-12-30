@@ -252,8 +252,8 @@ class _ShareSheetState extends State<_ShareSheet> {
   /// sound. It starts as the one the recording plays with.
   late String? _voice =
       widget.session.recording?.relPath == widget.recording.relPath &&
-          widget.recording.voiceOvers.contains(widget.session.chosenAudio)
-      ? widget.session.chosenAudio
+          widget.recording.voiceOvers.contains(widget.session.audio.chosen)
+      ? widget.session.audio.chosen
       : null;
 
   late bool _underneath = widget.session.settings.originalUnderneath;

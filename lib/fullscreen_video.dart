@@ -550,10 +550,10 @@ class _FullscreenVideoState extends State<FullscreenVideo>
 
   /// Says that a voice-over is being prepared, and how far it is.
   Widget _preparingMarker() => ListenableBuilder(
-    listenable: Listenable.merge([_session, _session.audioProgress]),
+    listenable: Listenable.merge([_session, _session.audio.progress]),
     builder: (context, _) {
-      if (!_session.makingAudioCopy) return const SizedBox.shrink();
-      final done = _session.audioProgress.value;
+      if (!_session.audio.makingCopy) return const SizedBox.shrink();
+      final done = _session.audio.progress.value;
       return _marker(
         done == null
             ? 'Preparing voice-over…'

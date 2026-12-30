@@ -166,7 +166,7 @@ class _ImportSheetState extends State<_ImportSheet> {
     if (_nameEdited) return;
     _name.text = switch (link) {
       null || ReadingLink() => '',
-      _ => _session.freeLinkImportName(
+      _ => _session.linkImports.freeName(
         _folder ?? _session.library.root,
         link.suggestedName,
       ),
@@ -178,7 +178,10 @@ class _ImportSheetState extends State<_ImportSheet> {
   String? get _nameProblem {
     final name = _name.text.trim();
     if (_link == null || name.isEmpty) return null;
-    return _session.newNameProblem(_folder ?? _session.library.root, name);
+    return _session.linkImports.newNameProblem(
+      _folder ?? _session.library.root,
+      name,
+    );
   }
 
   /// Whether the sheet has what it needs to start the import.

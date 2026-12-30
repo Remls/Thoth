@@ -127,7 +127,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     final video = _session.player.video;
     final path = recording?.relPath;
     final picture = _picture;
-    if (!_session.switchingAudio && !identical(video, picture?.controller)) {
+    if (!_session.audio.switching && !identical(video, picture?.controller)) {
       if (video != null && picture != null && path == _openPath) {
         picture.controller = video;
       } else {
@@ -361,10 +361,10 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                       'Preparing this file for playback. This happens once.',
                       progress: _session.preparingProgress,
                     ),
-                  if (_session.makingAudioCopy)
+                  if (_session.audio.makingCopy)
                     _Notice(
                       'Preparing this voice-over for playback.',
-                      progress: _session.audioProgress,
+                      progress: _session.audio.progress,
                     ),
                   if (_session.pictureUnavailable)
                     const _Notice(

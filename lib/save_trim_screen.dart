@@ -128,7 +128,10 @@ class _SaveTrimScreenState extends State<SaveTrimScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final range = widget.range;
-    final nameProblem = widget.session.newNameProblem(_folder, _name.text);
+    final nameProblem = widget.session.linkImports.newNameProblem(
+      _folder,
+      _name.text,
+    );
     return Scaffold(
       appBar: AppBar(title: const Text('Trim recording')),
       body: ListView(

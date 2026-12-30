@@ -19,11 +19,11 @@ import 'languages.dart';
 import 'library.dart';
 import 'local_models.dart';
 import 'local_transcription.dart';
+import 'link_imports.dart';
+import 'recording_audio.dart';
 import 'recording_meta.dart';
 import 'media_tools.dart';
 import 'share_video.dart';
-import 'craig_import.dart';
-import 'link_import.dart';
 import 'import_plan.dart';
 import 'notes.dart';
 import 'speaker_match.dart';
@@ -307,7 +307,7 @@ class Session extends ChangeNotifier {
     final before = recording;
     recording = r;
     _startAt = position;
-    _endAudio();
+    audio.reset();
     subtitleSplit = null;
     final translating = runningLangs(JobKind.translate, r.relPath);
     translationLang = translating.isNotEmpty
@@ -343,10 +343,9 @@ class Session extends ChangeNotifier {
       if (!isCurrent()) return;
       preparing = false;
       pictureUnavailable = source.pictureUnavailable;
-      await player.load(source.file, label: _labelOf(r), position: _startAt);
-      await player.setSpeed(speed);
+      await _loadFile(r, source.file, _startAt);
       for (final file in {r.file.path, ?before?.file.path}) {
-        _deleteOldAudioCopies(File(file));
+        audio.deleteOldCopies(File(file));
       }
       notifyListeners();
     } on PlaybackException catch (e) {
@@ -361,179 +360,30 @@ class Session extends ChangeNotifier {
     }
   }
 
-  PlaybackLabel _labelOf(Recording r) => (
-    id: r.relPath,
-    title: r.name,
-    album: r.file.parent.path == library.root.path
-        ? null
-        : p.basename(r.file.parent.path),
-  );
-
-  /// The language of the voice-over the open recording plays with, or null
-  /// for its own sound.
-  String? audioLang;
-
-  /// The copy being played with a voice-over added, if any.
-  File? audioCopy;
-
-  /// Whether a copy with the chosen voice-over is being made.
-  bool makingAudioCopy = false;
-
-  /// How far the copy with the chosen voice-over is, from 0 to 1, when
-  /// known.
-  final audioProgress = ValueNotifier<double?>(null);
-
-  /// Whether the player is moving to another sound of the same recording.
-  bool switchingAudio = false;
-
-  /// The voice-over last chosen, while it is being prepared.
-  ({String? lang, MediaTools tools})? _nextAudio;
-
-  /// Whether the chosen voice-over is being prepared. The player carries on
-  /// with the sound it has.
-  bool get preparingAudio => _nextAudio != null;
-
-  /// The voice-over chosen, playing or not yet, or null for the recording's
-  /// own sound.
-  String? get chosenAudio => _nextAudio == null ? audioLang : _nextAudio!.lang;
-
-  void _endAudio() {
-    _nextAudio?.tools.cancel();
-    _nextAudio = null;
-    makingAudioCopy = false;
-    audioLang = null;
-    audioCopy = null;
+  Future<void> _loadFile(Recording r, File file, Duration position) async {
+    final folder = r.file.parent.path;
+    await player.load(
+      file,
+      label: (
+        id: r.relPath,
+        title: r.name,
+        album: folder == library.root.path ? null : p.basename(folder),
+      ),
+      position: position,
+    );
+    await player.setSpeed(speed);
   }
 
-  /// The names of copies with a voice-over added: its language, the
-  /// [_audioStamp] of the voice-over, and whether the original plays
-  /// underneath.
-  static final _audioCopyName = RegExp(
-    r'^\.listen\.(\w+)\.(\d+-\d+)(\.under)?\.tmp\.\w+$',
-  );
-
-  /// Tells one version of [voiceOver] from another.
-  static String _audioStamp(File voiceOver) {
-    final stat = voiceOver.statSync();
-    return '${stat.modified.millisecondsSinceEpoch}-${stat.size}';
-  }
-
-  /// Deletes the copies of [recording] made with a voice-over that has been
-  /// replaced or deleted, other than the one being played.
-  void _deleteOldAudioCopies(File recording) {
-    final dir = library.sidecarDir(recording);
-    if (!dir.existsSync()) return;
-    for (final file in dir.listSync()) {
-      final name = _audioCopyName.firstMatch(p.basename(file.path));
-      if (name == null || file.path == audioCopy?.path) continue;
-      final voiceOver = library.voiceOverFile(recording, name[1]!);
-      if (!voiceOver.existsSync() || _audioStamp(voiceOver) != name[2]) {
-        file.deleteSync();
-      }
-    }
-  }
-
-  /// Plays the open recording with its voice-over in [lang], or its own
-  /// sound when null, from where it is. A copy with the voice-over added is
-  /// made the first time it is needed. Throws a [MediaException] or a
-  /// [PlaybackException] when that fails, leaving the sound that was
-  /// playing or going back to the recording's own.
-  Future<void> playAudio(String? lang) async {
-    final r = recording;
-    if (r == null || !playable) return;
-    _nextAudio?.tools.cancel();
-    makingAudioCopy = false;
-    if (lang == null && audioLang == null) {
-      _nextAudio = null;
-      return notifyListeners();
-    }
-    final tools = media.fresh();
-    final next = _nextAudio = (lang: lang, tools: tools);
-    bool isCurrent() => identical(_nextAudio, next);
-    audioProgress.value = null;
-    notifyListeners();
-    File? copy;
-    File? partial;
-    try {
-      final source = await _sourceOf(r);
-      if (!isCurrent()) return;
-      final picture = r.isVideo && !source.pictureUnavailable;
-      final underneath = settings.originalUnderneath;
-      var file = source.file;
-      if (lang != null) {
-        file = library.voiceOverFile(r.file, lang);
-        if (picture || underneath) {
-          final ext = picture ? pictureCopyExtension(source.file) : '.m4a';
-          final dir = library.sidecarDir(r.file).path;
-          final name =
-              '.listen.$lang.${_audioStamp(file)}'
-              '${underneath ? '.under' : ''}.tmp$ext';
-          copy = File(p.join(dir, name));
-          if (!copy.existsSync()) {
-            final now = DateTime.now().microsecondsSinceEpoch;
-            partial = File(p.join(dir, '.partial-$now$name'));
-            makingAudioCopy = true;
-            notifyListeners();
-            final length = (player.duration?.inMilliseconds ?? 0) / 1000;
-            await tools.addVoiceOver(
-              source.file,
-              file,
-              partial,
-              picture: picture,
-              underneath: underneath,
-              onTime: length <= 0
-                  ? null
-                  : (seconds) {
-                      if (isCurrent()) {
-                        audioProgress.value = (seconds / length).clamp(0, 1);
-                      }
-                    },
-            );
-            if (!isCurrent()) return;
-            partial.renameSync(copy.path);
-          }
-          file = copy;
-        }
-      }
-      if (!isCurrent()) return;
-      await _switchTo(r, file);
-      if (!isCurrent()) return;
-      audioLang = lang;
-      audioCopy = copy;
-      _deleteOldAudioCopies(r.file);
-    } on PlaybackException {
-      if (copy != null && copy.existsSync()) copy.deleteSync();
-      if (!isCurrent()) return;
-      audioLang = null;
-      audioCopy = null;
-      await _switchTo(r, (await _sourceOf(r)).file);
-      rethrow;
-    } on MediaException {
-      if (isCurrent()) rethrow;
-    } finally {
-      if (partial != null && partial.existsSync()) partial.deleteSync();
-      if (isCurrent()) {
-        _nextAudio = null;
-        makingAudioCopy = false;
-        notifyListeners();
-      }
-    }
-  }
-
-  /// Loads [file] in place of what the player has of [r], keeping its
-  /// position and whether it plays.
-  Future<void> _switchTo(Recording r, File file) async {
-    final playing = player.playing;
-    final position = player.position;
-    switchingAudio = true;
-    try {
-      await player.load(file, label: _labelOf(r), position: position);
-      await player.setSpeed(speed);
-    } finally {
-      switchingAudio = false;
-    }
-    if (playing && recording?.relPath == r.relPath) unawaited(player.play());
-  }
+  /// The sound the open recording plays with.
+  late final audio = RecordingAudio(
+    library: library,
+    media: media,
+    settings: settings,
+    player: player,
+    openRecording: () => playable ? recording : null,
+    sourceOf: _sourceOf,
+    load: _loadFile,
+  )..addListener(notifyListeners);
 
   /// The language [r] opens on: the preferred one when [r] has it or has
   /// no translation, else the first it has.
@@ -632,9 +482,9 @@ class Session extends ChangeNotifier {
   /// Closes the open recording and forgets it as the one to restore.
   Future<void> close() async {
     final closed = recording;
-    _endAudio();
+    audio.reset();
     await player.stop();
-    if (closed != null) _deleteOldAudioCopies(closed.file);
+    if (closed != null) audio.deleteOldCopies(closed.file);
     recording = null;
     subtitleSplit = null;
     cues = const [];
@@ -782,10 +632,10 @@ class Session extends ChangeNotifier {
     if (kind == JobKind.translate || kind == JobKind.voiceOver) {
       deleteVoiceOver(library, file, lang!);
       _jobs.remove((JobKind.voiceOver, open.relPath, lang));
-      if (chosenAudio == lang) {
-        unawaited(playAudio(null).catchError((Object _) {}));
+      if (audio.chosen == lang) {
+        unawaited(audio.play(null).catchError((Object _) {}));
       }
-      _deleteOldAudioCopies(file);
+      audio.deleteOldCopies(file);
     }
     if (kind == JobKind.transcribe) {
       updateMeta(
@@ -848,10 +698,10 @@ class Session extends ChangeNotifier {
         if (kind == JobKind.voiceOver &&
             job.state == JobState.done &&
             target == open.relPath) {
-          if (lang == chosenAudio) {
-            unawaited(playAudio(lang).catchError((Object _) {}));
+          if (lang == audio.chosen) {
+            unawaited(audio.play(lang).catchError((Object _) {}));
           }
-          _deleteOldAudioCopies(open.file);
+          audio.deleteOldCopies(open.file);
         }
       }
       notifyListeners();
@@ -926,9 +776,10 @@ class Session extends ChangeNotifier {
   }
 
   /// Starts transcribing [r] in [lang] with [provider], or the default in
-  /// Settings, first saving [context] as the note about it when given. Returns a message instead when a setting is
-  /// missing or a folder summary is working through [r]'s folder. Does
-  /// nothing while [r] is being transcribed.
+  /// Settings, first saving [context] as the note about it when given.
+  /// Returns a message instead when a setting is missing or a folder summary
+  /// is working through [r]'s folder. Does nothing while [r] is being
+  /// transcribed.
   String? startTranscription(
     Recording r,
     String lang, {
@@ -1090,7 +941,7 @@ class Session extends ChangeNotifier {
       _updateOpenMeta((m) => m.copyWith(voices: {...m.voices, speaker: name}));
 
   /// The steps chosen at import that are still being worked through.
-  late final imports = ImportRuns(
+  late final ImportRuns imports = ImportRuns(
     recordingAt: (relPath) {
       final file = library.recordingAt(relPath);
       return file == null ? null : library.describe(file);
@@ -1130,9 +981,21 @@ class Session extends ChangeNotifier {
       ),
       StepKind.summarize => jobFor(JobKind.summary, r.relPath, lang: step.lang),
     },
-    startDownload: _startDownload,
+    startDownload: (run) {
+      final job = linkImports.jobFor(run);
+      _start(JobKind.linkImport, run.relPath, job);
+      return job;
+    },
     onFailed: (run, index) => onImportStepFailed?.call(run, index),
   )..addListener(notifyListeners);
+
+  late final linkImports = LinkImports(
+    library: library,
+    runs: imports,
+    media: media,
+    downloader: downloader,
+    httpClient: httpClient,
+  );
 
   /// Called when a step chosen at import fails.
   void Function(ImportRun run, int index)? onImportStepFailed;
@@ -1273,105 +1136,6 @@ class Session extends ChangeNotifier {
     return job;
   }
 
-  /// Why a new recording cannot go into [folder] as [stem], or null when it
-  /// can.
-  String? newNameProblem(Directory folder, String stem) {
-    final String name;
-    try {
-      name = library.checkName(stem);
-    } on LibraryException catch (e) {
-      return e.message;
-    }
-    if (library.stemTaken(folder, name)) {
-      return 'A recording with that name already exists here';
-    }
-    final inFolder = p.relative(folder.path, from: library.root.path);
-    if (imports.downloading.any(
-      (run) =>
-          p.dirname(run.relPath) == inFolder &&
-          p.basenameWithoutExtension(run.relPath) == name,
-    )) {
-      return 'A recording with that name is already being imported here';
-    }
-    return null;
-  }
-
-  /// [stem], or the first of "stem (2)", "stem (3)" and so on that a
-  /// recording from a link can be imported into [folder] as. [stem] itself
-  /// when it is not a usable name.
-  String freeLinkImportName(Directory folder, String stem) {
-    try {
-      library.checkName(stem);
-    } on LibraryException {
-      return stem;
-    }
-    if (newNameProblem(folder, stem) == null) return stem;
-    for (var n = 2; ; n++) {
-      final candidate = '$stem ($n)';
-      if (newNameProblem(folder, candidate) == null) return candidate;
-    }
-  }
-
-  /// Starts importing the recording at [link] into [folder] as
-  /// [outputStem], then working through [plan] on it. When it is not
-  /// [named] and [link] is still being read, the name gives way to the one
-  /// from the link. Returns the download.
-  LinkImportJob startLinkImport(
-    CheckedLink link,
-    Directory folder,
-    String outputStem, {
-    ImportPlan plan = const ImportPlan(),
-    bool named = true,
-  }) {
-    final planned = p.join(folder.path, '${outputStem.trim()}${link.ext}');
-    return imports.addDownload(
-      p.split(p.relative(planned, from: library.root.path)).join('/'),
-      link,
-      plan,
-      named: named,
-    );
-  }
-
-  /// Starts downloading [run]'s recording to its path.
-  LinkImportJob _startDownload(ImportRun run) {
-    final path = p.join(library.root.path, run.relPath);
-    final folder = Directory(p.dirname(path));
-    final stem = p.basenameWithoutExtension(path);
-    final job = switch (run.download!) {
-      CraigCheckedLink(:final link) => CraigImportJob(
-        library: library,
-        link: link,
-        folder: folder,
-        outputStem: stem,
-        media: media.fresh(),
-        clientFactory: httpClient,
-      ),
-      ReadingLink(:final read, :final quality) => VideoImportJob(
-        library: library,
-        url: read.url,
-        read: read,
-        quality: quality,
-        named: run.named,
-        folder: folder,
-        outputStem: stem,
-        downloader: downloader,
-      ),
-      VideoLink(:final url, :final info, :final part, :final quality) =>
-        VideoImportJob(
-          library: library,
-          url: url,
-          info: info,
-          part: part,
-          quality: quality,
-          folder: folder,
-          outputStem: stem,
-          downloader: downloader,
-        ),
-    };
-    _start(JobKind.linkImport, run.relPath, job);
-    return job;
-  }
-
   /// Starts making a video of [recording] at [output], as [options] say, with
   /// the app's branding in the dark scheme [colors].
   VideoJob startVideo(
@@ -1428,7 +1192,7 @@ class Session extends ChangeNotifier {
   }
 
   void persistPosition() {
-    if (recording == null || preparing || switchingAudio) return;
+    if (recording == null || preparing || audio.switching) return;
     prefs.setInt(_lastPositionKey, player.position.inMilliseconds);
   }
 
@@ -1440,7 +1204,7 @@ class Session extends ChangeNotifier {
   }
 
   void _onPosition(Duration position) {
-    if (preparing || switchingAudio) return;
+    if (preparing || audio.switching) return;
     _updateActive(position);
     final now = DateTime.now();
     if (player.playing &&
@@ -1460,7 +1224,7 @@ class Session extends ChangeNotifier {
     translationActiveIndex.dispose();
     seconds.dispose();
     preparingProgress.dispose();
-    audioProgress.dispose();
+    audio.dispose();
     super.dispose();
   }
 }

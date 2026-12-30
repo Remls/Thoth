@@ -1315,7 +1315,7 @@ class _StorageGroupState extends State<_StorageGroup> {
       (cache) => scanTemporaryFiles(
         _root,
         cache.path,
-        keep: {...liveVideoFolders, ?widget.session.audioCopy?.path},
+        keep: {...liveVideoFolders, ?widget.session.audio.copy?.path},
       ),
     );
   }
@@ -1369,7 +1369,7 @@ class _StorageGroupState extends State<_StorageGroup> {
           future: _temporary,
           builder: (context, found) {
             final busy =
-                widget.session.anyJobRunning || widget.session.makingAudioCopy;
+                widget.session.anyJobRunning || widget.session.audio.makingCopy;
             final data = found.data;
             return _Row(
               icon: Symbols.cleaning_services,

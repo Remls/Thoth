@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/library/library.dart';
 import 'package:thoth/library/library_search.dart';
 import 'package:thoth/library/recording_meta.dart';
+import 'package:thoth/recording/description_sheet.dart';
 import 'package:thoth/recording/recording_view.dart';
 import 'package:thoth/recording/summary_tab.dart';
 import 'package:thoth/session.dart';
@@ -167,5 +168,58 @@ void main() {
     expect(copied, [
       {'text': summary, 'secret': false},
     ]);
+  });
+
+  testWidgets('the description can be copied and deleted', (tester) async {
+    final copied = <Object?>[];
+    const channel = MethodChannel('thoth/clipboard');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      copied.add(call.arguments);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final library = session.library;
+    final file = make('a').file;
+    updateMeta(library, file, (m) => m.copyWith(originalTitle: 'a'));
+    expect(library.describe(file).hasDescription, isFalse);
+    updateMeta(library, file, (m) => m.copyWith(originalTitle: 'Reef day'));
+    expect(library.describe(file).hasDescription, isTrue);
+    updateMeta(
+      library,
+      file,
+      (m) => m.copyWith(context: 'Note', description: 'One.\n\nTwo.'),
+    );
+    await tester.runAsync(() => session.open(library.describe(file)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () =>
+                showDescriptionSheet(context, session, session.recording!),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reef day'), findsOneWidget);
+    expect(find.text('One.\n\nTwo.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Copy'));
+    await tester.pump();
+    expect(copied, [
+      {'text': 'Reef day\n\nOne.\n\nTwo.', 'secret': false},
+    ]);
+
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reef day'), findsNothing);
+    expect(session.recording!.hasDescription, isFalse);
+    final meta = readMeta(library, file);
+    expect((meta.originalTitle, meta.description), (null, ''));
+    expect(meta.context, 'Note');
   });
 }

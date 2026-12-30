@@ -33,6 +33,7 @@ enum FolderAction { summary, combine, shareZip, rename, trash }
 enum RecordingAction {
   share,
   openLink,
+  description,
   trim,
   split,
   combine,
@@ -48,8 +49,11 @@ List<List<(RecordingAction, IconData, String)>> recordingActionsFor(
   for (final group in _recordingActionGroups)
     [
       for (final entry in group)
-        if (entry.$1 != RecordingAction.openLink ||
-            recording.importedFrom != null)
+        if (switch (entry.$1) {
+          .openLink => recording.importedFrom != null,
+          .description => recording.hasDescription,
+          _ => true,
+        })
           entry,
     ],
 ];
@@ -58,6 +62,7 @@ const _recordingActionGroups = [
   [
     (RecordingAction.share, Symbols.ios_share, 'Export and share'),
     (RecordingAction.openLink, Symbols.open_in_new, 'Open link'),
+    (RecordingAction.description, Symbols.description, 'Description'),
   ],
   [
     (RecordingAction.trim, Symbols.content_cut, 'Trim'),

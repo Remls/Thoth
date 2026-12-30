@@ -62,6 +62,7 @@ class Recording {
     required this.size,
     required this.importedAt,
     this.importedFrom,
+    this.hasDescription = false,
   });
 
   final File file;
@@ -90,6 +91,10 @@ class Recording {
   final DateTime importedAt;
 
   final String? importedFrom;
+
+  /// Whether it has a description, or a title other than its name, from the
+  /// site it was downloaded from.
+  final bool hasDescription;
 
   /// The languages its transcript or on-screen text is translated into, English
   /// first.
@@ -293,12 +298,15 @@ class Library {
   Recording describe(File file) {
     final meta = readMeta(this, file);
     final texts = readScreenTexts(this, file);
+    final stem = p.basenameWithoutExtension(file.path);
     return Recording(
       file: file,
       relPath: p.split(p.relative(file.path, from: root.path)).join('/'),
       lang: meta.lang ?? defaultLang,
       importedAt: meta.importedAt ?? file.lastModifiedSync().toUtc(),
       importedFrom: meta.importedFrom,
+      hasDescription:
+          meta.description.isNotEmpty || (meta.originalTitle ?? stem) != stem,
       hasTranscript: sidecarFile(file, Sidecar.transcriptSrt).existsSync(),
       hasScreenText: texts.isNotEmpty,
       translations: translationLangs(file),

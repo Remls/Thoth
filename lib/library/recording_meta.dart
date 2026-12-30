@@ -141,6 +141,7 @@ class RecordingMeta {
       description.isEmpty &&
       unknown.isEmpty;
 
+  /// An empty [originalTitle] removes it.
   RecordingMeta copyWith({
     String? lang,
     String? context,
@@ -170,7 +171,9 @@ class RecordingMeta {
     voices: voices ?? this.voices,
     importedAt: importedAt ?? this.importedAt,
     importedFrom: importedFrom ?? this.importedFrom,
-    originalTitle: _filled(originalTitle) ?? this.originalTitle,
+    originalTitle: originalTitle == null
+        ? this.originalTitle
+        : _filled(originalTitle),
     description: description?.trim() ?? this.description,
     unknown: unknown,
   );

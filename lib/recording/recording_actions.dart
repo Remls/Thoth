@@ -14,6 +14,7 @@ import '../library/library_list.dart';
 import '../session.dart';
 import '../subtitles/subtitle_tracks.dart';
 import '../ui/open_link.dart';
+import 'description_sheet.dart';
 
 /// Combines recordings in [folder], starting with [preselected]. Resolves to
 /// the result, or null when nothing was combined.
@@ -70,6 +71,8 @@ Future<File?> runRecordingAction(
       await showShareSheet(context, session, recording, subtitles: subtitles);
     case RecordingAction.openLink:
       if (recording.importedFrom case final url?) await openLink(url);
+    case RecordingAction.description:
+      await showDescriptionSheet(context, session, recording);
     case RecordingAction.trim:
       return trimRecording(
         context,

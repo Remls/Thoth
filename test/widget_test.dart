@@ -21,6 +21,7 @@ Recording _recording(
   int size = 0,
   DateTime? importedAt,
   String? importedFrom,
+  bool hasDescription = false,
 }) {
   return Recording(
     file: File('/library/$relPath'),
@@ -32,6 +33,7 @@ Recording _recording(
     size: size,
     importedAt: importedAt ?? DateTime.utc(2025),
     importedFrom: importedFrom,
+    hasDescription: hasDescription,
   );
 }
 
@@ -740,17 +742,28 @@ void main() {
     ]);
   });
 
-  test('Open link shows only for a recording with a link', () {
+  test('Open link and Description show only when there is one', () {
     List<RecordingAction> actions(Recording r) => [
       for (final group in recordingActionsFor(r))
         for (final (action, _, _) in group) action,
     ];
     expect(
       actions(_recording('a.mp3')),
-      isNot(contains(RecordingAction.openLink)),
+      isNot(
+        anyOf(
+          contains(RecordingAction.openLink),
+          contains(RecordingAction.description),
+        ),
+      ),
     );
     expect(
-      actions(_recording('a.mp3', importedFrom: 'https://example.com/v')),
+      actions(
+        _recording(
+          'a.mp3',
+          importedFrom: 'https://example.com/v',
+          hasDescription: true,
+        ),
+      ),
       RecordingAction.values,
     );
   });

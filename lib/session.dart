@@ -1099,6 +1099,20 @@ class Session extends ChangeNotifier {
   void hideTrackNames() =>
       _updateOpenMeta((m) => m.copyWith(trackNamesHidden: true));
 
+  /// Removes the title and description from the site the open recording was
+  /// downloaded from.
+  void deleteDescription() {
+    final open = recording;
+    if (open == null) return;
+    updateMeta(
+      library,
+      open.file,
+      (m) => m.copyWith(originalTitle: '', description: ''),
+    );
+    recording = library.describe(open.file);
+    notifyListeners();
+  }
+
   void _updateOpenMeta(RecordingMeta Function(RecordingMeta) change) {
     final open = recording;
     if (open == null) return;

@@ -141,7 +141,7 @@ Three guards repair SRT timestamps at different points, and all three are needed
 
 ## Android
 
-- `MainActivity.kt` extends `AudioServiceActivity` and hosts the share, save-as, job service and picture-in-picture channels. There must only ever be one, since every copy draws with the same Flutter engine. `ShareActivity.kt` takes what other apps share and passes it on.
+- `MainActivity.kt` extends `AudioServiceActivity` and hosts the share, save-as, job service, picture-in-picture and screen channels. Fullscreen turns to landscape through the screen channel (`turnToLandscape()`), because Flutter's own landscape does not follow the phone when auto-rotate is off. There must only ever be one, since every copy draws with the same Flutter engine. `ShareActivity.kt` takes what other apps share and passes it on.
 - Nothing may declare `android.permission.CAMERA`, or the system camera intent stops working. After adding a package, run `aapt2 dump permissions` on the APK.
 - Release builds shrink resources. A drawable that code looks up by name must be listed in `res/raw/keep.xml`, or the lookup fails only in release builds.
 

@@ -13,6 +13,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -222,6 +223,15 @@ class MainActivity : AudioServiceActivity() {
                         result.success(null)
                     }
                     else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/screen")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "landscape") {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    result.success(null)
+                } else {
+                    result.notImplemented()
                 }
             }
         pipChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/pip").also {

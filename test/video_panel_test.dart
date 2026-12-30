@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -34,6 +35,7 @@ void main() {
     WidgetTester tester, {
     List<ScreenText> texts = const [],
     bool translations = true,
+    Size size = const Size(90, 160),
   }) async {
     final root = Directory.systemTemp.createTempSync('video_panel_test');
     addTearDown(() => root.deleteSync(recursive: true));
@@ -60,7 +62,7 @@ void main() {
     final controller = VideoPlayerController.file(File('a.mp4'));
     controller.value = controller.value.copyWith(
       isInitialized: true,
-      size: const Size(90, 160),
+      size: size,
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -186,6 +188,28 @@ void main() {
     expect(session.settings.screenTranslations, isFalse);
     expect(tester.widget<Switch>(find.byType(Switch).last).value, isFalse);
     expect(shown, findsNothing);
+  });
+
+  testWidgets('only a wide video turns the screen', (tester) async {
+    final calls = <String>[];
+    const channel = MethodChannel('thoth/screen');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    for (final (size, turns) in const [
+      (Size(90, 160), <String>[]),
+      (Size(160, 90), ['landscape']),
+    ]) {
+      await show(tester, size: size);
+      await tester.tap(find.byTooltip('Fullscreen'));
+      await tester.pumpAndSettle();
+      expect(calls, turns);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    }
   });
 
   testWidgets('without translated text there is no switch', (tester) async {

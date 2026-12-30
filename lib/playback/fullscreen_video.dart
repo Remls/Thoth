@@ -24,6 +24,7 @@ import 'hold_speed.dart';
 import 'pip.dart';
 import 'playback.dart';
 import 'player_bar.dart';
+import 'screen_turn.dart';
 import 'video_panel.dart';
 
 /// The height of the row at the top of the controls, in logical pixels.
@@ -297,10 +298,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     _entered = true;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     if (widget.picture.controller.value.aspectRatio > 1) {
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
+      unawaited(turnToLandscape());
     }
   }
 

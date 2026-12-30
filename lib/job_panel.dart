@@ -511,41 +511,44 @@ Future<bool> confirmRegenerate(
 
 /// Runs [task] behind a progress dialog titled [title] that cannot be
 /// dismissed. [task] reports how far it has got as a fraction and a line of
-/// text.
+/// text. [run] runs the job made of it, by default just [Job.run].
 Future<T> runWithProgressDialog<T>(
   BuildContext context,
   String title,
-  Future<T> Function(void Function(double fraction, String text) report) task,
-) async {
-  final progress = ValueNotifier<(double, String)>((0, ''));
-  showDialog<void>(
+  Future<T> Function(void Function(double fraction, String text) report) task, {
+  Future<void> Function(Job job)? run,
+}) async {
+  final job = TaskJob(task);
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final dialog = DialogRoute<void>(
     context: context,
     barrierDismissible: false,
     builder: (context) => PopScope(
       canPop: false,
       child: AlertDialog(
         title: Text(title),
-        content: ValueListenableBuilder(
-          valueListenable: progress,
-          builder: (context, value, _) => Column(
+        content: ListenableBuilder(
+          listenable: job,
+          builder: (context, _) => Column(
             mainAxisSize: .min,
             crossAxisAlignment: .start,
             children: [
-              LinearProgressIndicator(value: value.$1),
+              LinearProgressIndicator(value: job.progress ?? 0),
               const SizedBox(height: 12),
-              Text(value.$2),
+              Text(job.status),
             ],
           ),
         ),
       ),
     ),
   );
-  final navigator = Navigator.of(context, rootNavigator: true);
-  try {
-    return await task((fraction, text) => progress.value = (fraction, text));
-  } finally {
-    navigator.pop();
+  unawaited(navigator.push(dialog));
+  await (run?.call(job) ?? job.run());
+  if (dialog.isActive) navigator.removeRoute(dialog);
+  if (job.failure case (final error, final trace)) {
+    Error.throwWithStackTrace(error, trace);
   }
+  return job.result;
 }
 
 /// Passes byte counts to a progress dialog's [report] as a fraction and

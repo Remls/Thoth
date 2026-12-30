@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'backup.dart';
+import 'job_keeper.dart';
 import 'job_panel.dart';
 import 'notice.dart';
 import 'save_file.dart';
@@ -78,7 +79,7 @@ Future<bool?> _askUnwrap(BuildContext context) {
 }
 
 /// Restores the zip at [zipPath] into the library after asking how, then
-/// reports the outcome in a snackbar. With [askLanguages], then asks about
+/// reports the outcome in a notice. With [askLanguages], then asks about
 /// language codes the library uses that the language list lacks.
 Future<void> restoreZip(
   BuildContext context,
@@ -116,6 +117,7 @@ Future<void> restoreZip(
         bytesTo(report),
         unwrap: unwrap,
       ),
+      run: (job) => session.runAppJob(.restore, p.basename(zipPath), job),
     );
     final languages = result.languages;
     if (languages != null) session.languages.merge(languages);
@@ -155,7 +157,9 @@ class BackupSection extends StatelessWidget {
           zip.path,
           bytesTo(report),
         ),
+        run: (job) => session.runAppJob(.backup, name, job),
       );
+      await untilOnScreen();
       final saved = await saveFileAs(zip, name, 'application/zip');
       if (context.mounted) {
         showNotice(saved ? 'Backup saved' : 'Backup not saved');

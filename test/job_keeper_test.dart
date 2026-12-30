@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/job_keeper.dart';
+import 'package:thoth/job_panel.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/updates.dart';
 
@@ -280,6 +283,99 @@ void main() {
       'announce: Model download failed | Aa, Bb: boom',
     ]);
     expect(keeper.opens, [null, null]);
+  });
+
+  test('a finished backup asks to be saved when off screen', () {
+    void run(JobKind kind, JobState state, [String? error]) {
+      final job = _FakeJob();
+      start(kind, 'copy.zip', job);
+      job.end(state, error);
+      finish(kind, 'copy.zip', job);
+    }
+
+    run(JobKind.backup, JobState.done);
+    expect(keeper.calls, [
+      'keep: Creating backup: copy.zip /  / null',
+      'release',
+    ]);
+    onScreen = false;
+    run(JobKind.backup, JobState.done);
+    run(JobKind.restore, JobState.done);
+    run(JobKind.restore, JobState.failed, 'boom');
+    expect(keeper.calls.where((c) => c.startsWith('announce')), [
+      'announce: Backup is ready | Tap to save copy.zip',
+      'announce: Restore finished | copy.zip',
+      'announce: Restore failed | copy.zip: boom',
+    ]);
+  });
+
+  testWidgets('untilOnScreen waits for the app to return', (tester) async {
+    void enter(AppLifecycleState state) =>
+        tester.binding.handleAppLifecycleStateChanged(state);
+    enter(.resumed);
+    await untilOnScreen();
+    enter(.inactive);
+    enter(.hidden);
+    enter(.paused);
+    var back = false;
+    unawaited(untilOnScreen().then((_) => back = true));
+    await tester.pump();
+    expect(back, isFalse);
+    enter(.hidden);
+    enter(.inactive);
+    enter(.resumed);
+    await tester.pump();
+    expect(back, isTrue);
+  });
+
+  testWidgets('a task behind a progress dialog returns or throws', (
+    tester,
+  ) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (c) {
+            context = c;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    final gate = Completer<int>();
+    Job? ran;
+    final result = runWithProgressDialog(
+      context,
+      'Working',
+      (report) {
+        report(0.5, '1 of 2');
+        return gate.future;
+      },
+      run: (job) {
+        ran = job;
+        return job.run();
+      },
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Working'), findsOneWidget);
+    expect(find.text('1 of 2'), findsOneWidget);
+    expect(ran!.progress, 0.5);
+    gate.complete(7);
+    expect(await result, 7);
+    await tester.pumpAndSettle();
+    expect(find.text('Working'), findsNothing);
+
+    await expectLater(
+      runWithProgressDialog<void>(
+        context,
+        'Working',
+        (_) async => throw const FormatException('bad'),
+      ),
+      throwsFormatException,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Working'), findsNothing);
   });
 
   test('an update downloaded off screen installs when tapped', () async {

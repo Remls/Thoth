@@ -364,15 +364,15 @@ Future<T> runWithProgress<T>(
   port.listen((message) {
     if (message case (int done, int total)) onProgress(done, total);
   });
-  final send = port.sendPort;
   try {
-    return await Isolate.run(
-      () => task((done, total) => send.send((done, total))),
-    );
+    return await _runApart(task, port.sendPort);
   } finally {
     port.close();
   }
 }
+
+Future<T> _runApart<T>(T Function(ByteProgress report) task, SendPort send) =>
+    Isolate.run(() => task((done, total) => send.send((done, total))));
 
 Future<void> createBackupInBackground(
   String rootPath,

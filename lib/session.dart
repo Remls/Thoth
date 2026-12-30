@@ -63,6 +63,8 @@ enum JobKind {
   speakerNames,
   localModel,
   appUpdate,
+  backup,
+  restore,
 }
 
 JobKind folderJobKind(FolderSummaryMode mode) {
@@ -793,8 +795,9 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Runs [job], which downloads [name] and works on no recording.
-  Future<void> runDownload(JobKind kind, String name, Job job) async {
+  /// Runs [job], which works on [name], a download or a backup, and on no
+  /// recording.
+  Future<void> runAppJob(JobKind kind, String name, Job job) async {
     onJobStarted?.call(kind, name, job);
     await job.run();
     onJobFinished?.call(kind, name, job);

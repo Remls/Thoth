@@ -1,5 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart'
-    show AppLifecycleState, StringCharacters, WidgetsBinding;
+    show
+        AppLifecycleListener,
+        AppLifecycleState,
+        StringCharacters,
+        WidgetsBinding;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -15,6 +21,20 @@ import 'updates.dart';
 /// Whether the app is on screen and in use.
 bool get appOnScreen =>
     WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+/// Completes when the app is on screen, at once if it already is.
+Future<void> untilOnScreen() {
+  if (appOnScreen) return Future.value();
+  final resumed = Completer<void>();
+  late final AppLifecycleListener listener;
+  listener = AppLifecycleListener(
+    onResume: () {
+      listener.dispose();
+      resumed.complete();
+    },
+  );
+  return resumed.future;
+}
 
 /// A running job as its notification shows it: what it does and to which
 /// recording, its status, what the model is thinking about, if anything,
@@ -76,17 +96,22 @@ const _labels = {
   JobKind.speakerNames: 'Speaker names',
   JobKind.localModel: 'Model download',
   JobKind.appUpdate: 'Update download',
+  JobKind.backup: 'Backup',
+  JobKind.restore: 'Restore',
 };
 
 /// Whether a job of [kind] works on one recording, named by its target.
 bool _onRecording(JobKind kind) => switch (kind) {
   .folderFlat || .folderHierarchical || .combine => false,
-  _ => !_isDownload(kind),
+  _ => !_isForApp(kind),
 };
 
-/// Whether a job of [kind] downloads something for the app itself. Its
-/// target is the name of what it downloads.
-bool _isDownload(JobKind kind) => kind == .localModel || kind == .appUpdate;
+/// Whether a job of [kind] works on no recording or folder. Its target is the
+/// name of what it downloads, makes or restores.
+bool _isForApp(JobKind kind) => switch (kind) {
+  .localModel || .appUpdate || .backup || .restore => true,
+  _ => false,
+};
 
 /// What a running job does, before its recording's name, given the language
 /// it works in.
@@ -104,6 +129,8 @@ String jobDoing(JobKind kind, String? language) => switch (kind) {
   JobKind.speakerNames => 'Suggesting speaker names',
   JobKind.localModel => 'Downloading model',
   JobKind.appUpdate => 'Downloading',
+  JobKind.backup => 'Creating backup',
+  JobKind.restore => 'Restoring backup',
 };
 
 /// What a finished model job did, in the [language] it worked in when
@@ -122,7 +149,7 @@ String? _did(JobKind kind, String? language) {
 }
 
 /// What [job]'s recording, folder or download at [target] is called.
-String _nameOf(JobKind kind, String target, Job job) => _isDownload(kind)
+String _nameOf(JobKind kind, String target, Job job) => _isForApp(kind)
     ? target
     : p.basenameWithoutExtension(switch (job) {
         LinkImportJob(:final result?) => result.path,
@@ -134,7 +161,7 @@ String _nameOf(JobKind kind, String target, Job job) => _isDownload(kind)
 /// job's status into its notification, and announces jobs that end. A
 /// failure always gets a notification. A finished job gets one while the
 /// app is off screen, else a message through [_showMessage]. Downloads for
-/// the app itself are announced only while it is off screen.
+/// the app itself and backups are announced only while it is off screen.
 class JobKeeper {
   JobKeeper(
     this._keeper, {
@@ -212,7 +239,7 @@ class JobKeeper {
       _refresh();
     }
     if (job.state == JobState.cancelled) return;
-    if (_isDownload(kind) && _isOnScreen()) return;
+    if (_isForApp(kind) && _isOnScreen()) return;
     final name = _nameOf(kind, target, job);
     final recording = switch (job) {
       LinkImportJob(:final result?, :final library) =>
@@ -234,6 +261,10 @@ class JobKeeper {
         'Tap to install',
         open: '$installTap${p.basename(apk.path)}',
       );
+      return;
+    }
+    if (kind == .backup) {
+      _keeper.announce('Backup is ready', 'Tap to save $name');
       return;
     }
     final verb = _did(kind, language);

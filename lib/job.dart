@@ -27,6 +27,32 @@ JobFailure noSubtitlesIn(String reply, {String? where}) {
   return JobFailure('${prefix}the model replied without subtitles: "$quoted"');
 }
 
+/// Runs a task that reports how far it has got as a fraction and a line of
+/// text, and keeps its [result].
+class TaskJob<T> extends Job {
+  TaskJob(this._task);
+
+  final Future<T> Function(void Function(double fraction, String text) report)
+  _task;
+
+  late final T result;
+
+  /// What the task threw, if it failed.
+  (Object, StackTrace)? failure;
+
+  @override
+  Future<void> perform() async {
+    try {
+      result = await _task(
+        (fraction, text) => setStatus(text, progress: fraction),
+      );
+    } catch (e, trace) {
+      failure = (e, trace);
+      rethrow;
+    }
+  }
+}
+
 /// A cancellable unit of API work with a status line and streamed output.
 abstract class Job extends ChangeNotifier {
   Job({http.Client Function()? clientFactory})

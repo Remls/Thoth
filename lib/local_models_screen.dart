@@ -21,7 +21,7 @@ class LocalModelsScreen extends StatelessWidget {
 
   Future<void> _download(LocalModel model) async {
     final job = ModelDownloadJob(store, model);
-    await session.runDownload(.localModel, model.title, job);
+    await session.runAppJob(.localModel, model.title, job);
     if (job.state != JobState.failed) return;
     showFailure(
       'Could not download the model',

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -392,6 +393,42 @@ void main() {
 
     writeZip({'__MACOSX/x': 'only junk'});
     expect(restore, throwsA(isA<BackupException>()));
+  });
+
+  test('progress can go to objects that cannot leave the isolate', () async {
+    final dir = Directory.systemTemp.createTempSync('backup_apart');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final root = Directory(p.join(dir.path, 'audios'))..createSync();
+    File(p.join(root.path, 'talk.mp3')).writeAsStringSync('sound');
+    final zip = p.join(dir.path, 'copy.zip');
+    final reported = Completer<void>();
+    void report(int done, int total) {
+      if (!reported.isCompleted) reported.complete();
+    }
+
+    await createBackupInBackground(root.path, zip, report);
+    await reported.future;
+    final restored = await restoreBackupInBackground(
+      zip,
+      p.join(dir.path, 'other'),
+      RestoreMode.merge,
+      report,
+      unwrap: false,
+    );
+    expect(restored.added, 1);
+    await createRecordingZipInBackground(
+      root.path,
+      p.join(root.path, 'talk.mp3'),
+      zip,
+      report,
+    );
+    await createRecordingsZipInBackground(
+      root.path,
+      [p.join(root.path, 'talk.mp3')],
+      zip,
+      report,
+    );
+    await createFolderZipInBackground(root.path, zip, report);
   });
 
   test('runWithProgress returns the result and relays progress', () async {

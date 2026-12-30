@@ -841,11 +841,7 @@ class _AboutScreenState extends State<AboutScreen> {
       ),
     );
     unawaited(navigator.push(dialog));
-    await widget.session.runDownload(
-      .appUpdate,
-      'Thoth ${release.version}',
-      job,
-    );
+    await widget.session.runAppJob(.appUpdate, 'Thoth ${release.version}', job);
     if (dialog.isActive) navigator.removeRoute(dialog);
     if (job.state == JobState.failed) {
       showFailure('Could not download the update', detail: job.error);

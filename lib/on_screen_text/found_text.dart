@@ -4,9 +4,9 @@ import 'dart:math';
 import '../subtitles/srt.dart';
 import 'screen_text.dart';
 
-/// The texts in a model's [reply] with JSON like `screenTextPrompt` asks for, by
-/// their numbers from 1 to [count]. Empty for pictures without text. Null when [reply] is not the
-/// JSON asked for.
+/// The texts in a model's [reply] with JSON like `screenTextPrompt` asks for,
+/// by their numbers from 1 to [count]. Empty for pictures without text. Null
+/// when [reply] is not the JSON asked for.
 Map<int, String>? parseScreenTexts(String reply, int count) {
   final text = stripCodeFence(reply);
   final start = text.indexOf('{');

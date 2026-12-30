@@ -192,8 +192,9 @@ class Session extends ChangeNotifier {
   /// translated into it.
   List<ScreenText> translatedTexts = const [];
 
-  /// The language on-screen text shows in over the video, or null when it has no
-  /// translations. With the transcript as subtitles, its language comes first.
+  /// The language on-screen text shows in over the video, or null when it has
+  /// no translations. With the transcript as subtitles, its language comes
+  /// first.
   String? overlayLang({bool withTranscript = false}) {
     final open = recording;
     if (open == null || open.textTranslations.isEmpty) return null;
@@ -1058,8 +1059,8 @@ class Session extends ChangeNotifier {
   }
 
   /// Finds and reads the text shown in the video [r], or only what shows at
-  /// second [at]. Returns a message when it cannot start. Does nothing while [r]
-  /// is being looked through.
+  /// second [at]. Returns a message when it cannot start. Does nothing while
+  /// [r] is being looked through.
   String? startFindText(Recording r, {double? at}) {
     final (generator, problem) = TextGenerator.fromSettings(settings);
     if (generator == null) return problem;

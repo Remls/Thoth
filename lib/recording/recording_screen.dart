@@ -47,8 +47,8 @@ class RecordingScreen extends StatefulWidget {
 
   final VoidCallback onLibraryChanged;
 
-  /// Opens the recording a trim, split or combine made. May be called after this
-  /// screen has closed.
+  /// Opens the recording a trim, split or combine made. May be called after
+  /// this screen has closed.
   final ValueChanged<File> onProduced;
 
   /// A library search hit to show, found by [query].

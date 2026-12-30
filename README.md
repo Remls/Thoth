@@ -28,6 +28,8 @@ Download the APK from the [latest release](https://github.com/Remls/Thoth/releas
 - Translations and summaries in any language\*, and summaries of whole folders
   - Several languages per recording
   - Add new languages in Settings > Languages and fonts
+- Tappable times in summaries that play the recording from that point
+- On-screen text in videos found, translated and shown over the picture, in the app and in exported videos
 - Voice-overs that read a translation aloud in time with the recording, with a voice for each speaker
 - Automatic splitting and combination of transcripts for long recordings
   - See [demo video](https://youtu.be/nphvimXPy2I) of 45+ minute documentary handled with no additional tweaking
@@ -40,7 +42,7 @@ Download the APK from the [latest release](https://github.com/Remls/Thoth/releas
 - Line editing, speaker renaming, trimming, splitting and combining recordings
 - Speaker names suggested from the transcript
 - Search within a recording or across your library
-- Import files, a video link or a [Craig](https://craig.chat) link, then transcribe, translate, add voice-overs and summarize in one step
+- Import files, a video link or a [Craig](https://craig.chat) link, then transcribe, find on-screen text, translate, add voice-overs and summarize in one step
 - Sharing, and backup to one zip
 - Shareable videos with the subtitles burned in
 - Gemini, Claude or ChatGPT, with your own API keys

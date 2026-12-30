@@ -143,8 +143,9 @@ String audioVideoFilter({
 }
 
 /// Scales a video (input 0) and lays the subtitle band along its bottom, the
-/// on-screen texts at [textsAt] and the corner logo over its top left. The end card's pictures and jingle follow.
-/// Without sound in the video, the jingle starts [leadSeconds] in.
+/// on-screen texts at [textsAt] and the corner logo over its top left. The end
+/// card's pictures and jingle follow. Without sound in the video, the jingle
+/// starts [leadSeconds] in.
 String videoSubtitlesFilter({
   required int width,
   required int height,
@@ -381,9 +382,10 @@ abstract class MediaTools {
   Future<({int width, int height})?> videoSize(File file);
 
   /// Writes an H.264 and AAC MP4 of [video], or a [clip] of it, scaled to
-  /// [width] by [height], with [band] over its bottom, [texts] at their place and
-  /// [corner] over its top left, then [endCard]. [sound] replaces the video's own. [onRetry] is
-  /// called before it starts over with another encoder.
+  /// [width] by [height], with [band] over its bottom, [texts] at their place
+  /// and [corner] over its top left, then [endCard]. [sound] replaces the
+  /// video's own. [onRetry] is called before it starts over with another
+  /// encoder.
   Future<void> burnSubtitles({
     required File video,
     required File output,

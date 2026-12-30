@@ -48,8 +48,8 @@ const contextLimit = 2000;
 /// The most characters of a video's description that are sent.
 const descriptionLimit = 5000;
 
-/// [prompt] after the recording's file name [title], the user's [note] about it,
-/// and the [originalTitle] and [description] of the video it is from.
+/// [prompt] after the recording's file name [title], the user's [note] about
+/// it, and the [originalTitle] and [description] of the video it is from.
 String withBackground(
   String prompt, {
   required String title,
@@ -416,8 +416,8 @@ String _withContext(String prompt, String lastLine, String paragraphs) {
       lastLine;
 }
 
-/// The summary prompt in [language], or English, explaining note lines, pictures
-/// and [screenTexts] when the input has them.
+/// The summary prompt in [language], or English, explaining note lines,
+/// pictures and [screenTexts] when the input has them.
 String summaryPromptFor({
   required bool notes,
   bool pictures = false,

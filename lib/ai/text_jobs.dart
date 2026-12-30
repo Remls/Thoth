@@ -22,7 +22,8 @@ import 'text_generator.dart';
 import 'writing_progress.dart';
 
 /// [srt]'s text as "Name: text" lines, with [notes] and [texts] between them at
-/// their times. With [times], each line starts with its own. Null when the file does not exist and there are no [texts].
+/// their times. With [times], each line starts with its own. Null when the file
+/// does not exist and there are no [texts].
 String? speakerLines(
   Library library,
   File recording,
@@ -496,8 +497,8 @@ class TranslationJob extends Job {
   }
 }
 
-/// Summarizes a recording in [lang], translating it first when its transcript is
-/// not in that language.
+/// Summarizes a recording in [lang], translating it first when its transcript
+/// is not in that language.
 class SummaryJob extends Job {
   SummaryJob({
     required this.library,

@@ -56,10 +56,10 @@ class TextScan {
   final TextFinder _finder;
   var _stopped = false;
 
-  /// Looks through [length] seconds of [video] from second [from], or all of it.
-  /// [onProgress] gets the seconds done. Keeps the text that shows at second
-  /// [at], or all of it. Empty when [video] has no picture. Fails as cancelled
-  /// after [stop].
+  /// Looks through [length] seconds of [video] from second [from], or all of
+  /// it. [onProgress] gets the seconds done. Keeps the text that shows at
+  /// second [at], or all of it. Empty when [video] has no picture. Fails as
+  /// cancelled after [stop].
   Future<List<ScannedText>> scan(
     File video, {
     double from = 0,

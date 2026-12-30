@@ -124,9 +124,9 @@ class ImportPlan {
   /// This plan with each [settingsLang] replaced: by [transcribeLang] for the
   /// recording, [translateLangFor] it for the translation and voice-over, or
   /// the last language translated into, and [translateLang] for the summary, or
-  /// the recording's own language without text in that one. Without a transcript
-  /// the translation follows [translateLang] too. Languages that are not
-  /// [listed] are left out.
+  /// the recording's own language without text in that one. Without a
+  /// transcript the translation follows [translateLang] too. Languages that are
+  /// not [listed] are left out.
   ImportPlan settled({
     required String transcribeLang,
     required String translateLang,

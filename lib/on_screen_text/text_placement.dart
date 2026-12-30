@@ -14,8 +14,8 @@ const _gap = 0.02;
 ///
 /// Each goes to the highest place, from [top] to [bottom], that is clear of the
 /// text in the picture, of [taken] and of the other translations at that time.
-/// When no place is clear, it goes where it covers least. A translation that would be
-/// one too many at its time is left out.
+/// When no place is clear, it goes where it covers least. A translation that
+/// would be one too many at its time is left out.
 Map<String, Rect> placeTranslations(
   List<ScreenText> texts,
   Map<String, Size> bands,

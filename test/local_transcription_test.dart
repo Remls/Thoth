@@ -231,6 +231,29 @@ void main() {
       expect(session.transcriberFor('dv').$1, isA<GeminiTranscriber>());
     });
 
+    test('what is chosen for a transcription goes before Settings', () async {
+      expect(
+        session.transcriberFor('ja', TranscriptionProvider.local).$1,
+        isA<LocalTranscriber>(),
+      );
+      await settings.setTranscriptionProvider(TranscriptionProvider.local);
+      await settings.setGeminiKey('key');
+      expect(
+        session.transcriberFor('ja', TranscriptionProvider.gemini).$1,
+        isA<GeminiTranscriber>(),
+      );
+      const plan = ImportPlan(transcribe: true, lang: 'ja');
+      await settings.setGeminiKey('');
+      expect(
+        session
+            .settledPlan(
+              plan.copyWith(transcribeWith: () => TranscriptionProvider.gemini),
+            )
+            .transcribe,
+        isFalse,
+      );
+    });
+
     test('an import transcribes without a Gemini key where it can', () async {
       await settings.setTranscriptionProvider(TranscriptionProvider.local);
       const plan = ImportPlan(transcribe: true, lang: 'ja');

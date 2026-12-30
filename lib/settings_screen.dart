@@ -38,6 +38,7 @@ import 'sheet.dart';
 import 'text_generator.dart';
 import 'temporary_files.dart';
 import 'theme.dart';
+import 'transcriber_choice.dart';
 import 'trash_screen.dart';
 import 'updates.dart';
 import 'video_downloader.dart';
@@ -214,15 +215,11 @@ class SettingsScreen extends StatelessWidget {
                 _Choice<TranscriptionProvider>(
                   icon: Symbols.graphic_eq,
                   title: 'Transcribe with',
-                  options: const [
-                    (TranscriptionProvider.gemini, 'Gemini'),
-                    (TranscriptionProvider.local, 'Local model'),
+                  options: [
+                    for (final provider in TranscriptionProvider.values)
+                      (provider, provider.label),
                   ],
-                  icons: {
-                    TranscriptionProvider.gemini:
-                        ?_providerLogos[TextProvider.gemini],
-                    TranscriptionProvider.local: const Icon(Symbols.smartphone),
-                  },
+                  icons: transcriptionIcons,
                   value: _settings.transcriptionProvider,
                   onChanged: _settings.setTranscriptionProvider,
                   note:

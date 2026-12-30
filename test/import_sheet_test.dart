@@ -69,23 +69,31 @@ void main() {
       };
     }
 
-    testWidgets('transcription is locked without a Gemini key', (tester) async {
-      await open(tester)();
-      expect(find.text(Session.noGeminiKey), findsOneWidget);
-      await tester.tap(find.text('Transcribe'));
-      await tester.pumpAndSettle();
-      expect(find.text('Context'), findsNothing);
-    });
-
-    testWidgets('the language can be changed to one with a local model', (
+    testWidgets('without a Gemini key a local model can be chosen', (
       tester,
     ) async {
-      await settings.setTranscriptionProvider(TranscriptionProvider.local);
+      await settings.setTranscribeLang('en');
       await open(tester)();
-      expect(find.text(Session.noGeminiKey), findsOneWidget);
+      expect(find.text(Session.noGeminiKey), findsWidgets);
+      await tester.tap(find.text('Transcribe'));
+      await tester.pumpAndSettle();
+      expect(find.text('Gemini (default)'), findsOneWidget);
+      await tester.tap(find.text('Transcribe with'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Local model'));
+      await tester.pumpAndSettle();
+      expect(find.text('Local model'), findsOneWidget);
+      expect(find.text('English (default), local model'), findsOneWidget);
+    });
+
+    testWidgets('a language without a local model offers no choice', (
+      tester,
+    ) async {
+      await open(tester)();
       await tester.tap(find.text('Transcribe'));
       await tester.pumpAndSettle();
       expect(find.text('Context'), findsOneWidget);
+      expect(find.text('Transcribe with'), findsNothing);
     });
 
     testWidgets('a language with a local model needs no Gemini key', (
@@ -94,7 +102,7 @@ void main() {
       await settings.setTranscriptionProvider(TranscriptionProvider.local);
       await settings.setTranscribeLang('en');
       await open(tester)();
-      expect(find.text('English (default), with local model'), findsOneWidget);
+      expect(find.text('English (default), local model'), findsOneWidget);
     });
 
     testWidgets('a link can be imported before its details are read', (

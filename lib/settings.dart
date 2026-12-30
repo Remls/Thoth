@@ -37,7 +37,18 @@ enum TextProvider { gemini, anthropic, openai }
 
 /// What transcribes recordings. Languages without a local model always use
 /// Gemini.
-enum TranscriptionProvider { gemini, local }
+enum TranscriptionProvider {
+  gemini('Gemini'),
+  local('Local model');
+
+  const TranscriptionProvider(this.label);
+
+  final String label;
+
+  /// The provider called [name], or null when there is none.
+  static TranscriptionProvider? named(Object? name) =>
+      values.where((p) => p.name == name).firstOrNull;
+}
 
 const defaultGeminiModel = 'gemini-3.8-flash';
 const defaultVoiceModel = 'gemini-3.8-flash-lite-tts';
@@ -178,13 +189,12 @@ class Settings extends ChangeNotifier {
         : chosen;
   }
 
-  TranscriptionProvider get transcriptionProvider {
-    final name = _prefs.getString(_transcriptionProviderPref);
-    return TranscriptionProvider.values.firstWhere(
-      (p) => p.name == name,
-      orElse: () => TranscriptionProvider.gemini,
-    );
-  }
+  /// What transcribes recordings unless another is chosen for one.
+  TranscriptionProvider get transcriptionProvider =>
+      TranscriptionProvider.named(
+        _prefs.getString(_transcriptionProviderPref),
+      ) ??
+      TranscriptionProvider.gemini;
 
   ThemeMode get themeMode {
     final name = _prefs.getString(_themePref);

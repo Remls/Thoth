@@ -9,8 +9,10 @@ import 'job_panel.dart';
 import 'markdown_view.dart';
 import 'notice.dart';
 import 'session.dart';
+import 'settings.dart';
 import 'share_sheet.dart';
 import 'text_jobs.dart';
+import 'transcriber_choice.dart';
 
 const _notes = {
   FolderSummaryMode.flat:
@@ -46,8 +48,17 @@ class _FolderScreenState extends State<FolderScreen> {
   /// default in Settings.
   late var _lang = session.transcribeLang;
 
+  /// What was chosen to transcribe them with, or null for the default in
+  /// Settings.
+  TranscriptionProvider? _transcribeWith;
+
   void _start(BuildContext context, FolderSummaryMode mode) {
-    final problem = session.startFolderSummary(folder, mode, _lang);
+    final problem = session.startFolderSummary(
+      folder,
+      mode,
+      _lang,
+      provider: _transcribeWith,
+    );
     if (problem == null) return;
     showNotice(
       problem,
@@ -120,12 +131,23 @@ class _FolderScreenState extends State<FolderScreen> {
       note: _notes[mode],
       actionLabel: 'Generate',
       job: job,
-      options: LanguageRow(
-        label: 'Language of untranscribed recordings',
-        languages: session.languages,
-        lookup: session.languageLookup,
-        value: _lang,
-        onChanged: (code) => setState(() => _lang = code),
+      options: Column(
+        mainAxisSize: .min,
+        children: [
+          LanguageRow(
+            label: 'Language of untranscribed recordings',
+            languages: session.languages,
+            lookup: session.languageLookup,
+            value: _lang,
+            onChanged: (code) => setState(() => _lang = code),
+          ),
+          TranscriberChoice(
+            session: session,
+            lang: _lang,
+            value: _transcribeWith,
+            onChanged: (provider) => setState(() => _transcribeWith = provider),
+          ),
+        ],
       ),
       onStart: () => _start(context, mode),
     );

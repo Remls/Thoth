@@ -565,7 +565,9 @@ class Session extends ChangeNotifier {
       listed: languages.contains,
     );
     return settled.copyWith(
-      transcribe: settled.transcribe && transcriberFor(settled.lang).$1 != null,
+      transcribe:
+          settled.transcribe &&
+          transcriberFor(settled.lang, settled.transcribeWith).$1 != null,
     );
   }
 
@@ -884,14 +886,20 @@ class Session extends ChangeNotifier {
   }
 
   /// The local model that transcribes [lang], or null when Gemini does.
-  LocalModel? localModelFor(String lang) =>
-      settings.transcriptionProvider == TranscriptionProvider.local
+  /// [provider] is the one chosen, or null for the default in Settings.
+  LocalModel? localModelFor(String lang, [TranscriptionProvider? provider]) =>
+      (provider ?? settings.transcriptionProvider) ==
+          TranscriptionProvider.local
       ? localModels.modelFor(lang)
       : null;
 
-  /// What transcribes [lang], or a message naming the setting it still needs.
-  (Transcriber?, String?) transcriberFor(String lang) {
-    if (localModelFor(lang) case final model?) {
+  /// What transcribes [lang] when [provider] is chosen, as [localModelFor]
+  /// takes it, or a message naming the setting it still needs.
+  (Transcriber?, String?) transcriberFor(
+    String lang, [
+    TranscriptionProvider? provider,
+  ]) {
+    if (localModelFor(lang, provider) case final model?) {
       return (LocalTranscriber(localModels, model, media: media.fresh()), null);
     }
     if (settings.geminiKey.isEmpty) return (null, noGeminiKey);
@@ -908,12 +916,17 @@ class Session extends ChangeNotifier {
     );
   }
 
-  /// Starts transcribing [r] in [lang], first saving [context] as the note
-  /// about it when given. Returns a message instead when a setting is
+  /// Starts transcribing [r] in [lang] with [provider], or the default in
+  /// Settings, first saving [context] as the note about it when given. Returns a message instead when a setting is
   /// missing or a folder summary is working through [r]'s folder. Does
   /// nothing while [r] is being transcribed.
-  String? startTranscription(Recording r, String lang, {String? context}) {
-    final (transcriber, problem) = transcriberFor(lang);
+  String? startTranscription(
+    Recording r,
+    String lang, {
+    TranscriptionProvider? provider,
+    String? context,
+  }) {
+    final (transcriber, problem) = transcriberFor(lang, provider);
     if (transcriber == null) return problem;
     if (isRunning(JobKind.transcribe, r.relPath)) return null;
     if (_folderSummaryOn(r.file.parent)) return busyMessage;
@@ -1078,6 +1091,7 @@ class Session extends ChangeNotifier {
       StepKind.transcribe => startTranscription(
         r,
         step.lang,
+        provider: run.plan.transcribeWith,
         context: run.plan.context.trim().isEmpty ? null : run.plan.context,
       ),
       StepKind.translate => startTranslation(
@@ -1166,13 +1180,15 @@ class Session extends ChangeNotifier {
   }
 
   /// Starts summarizing [folder], transcribing its untranscribed recordings
-  /// in [lang] first. Returns a message instead when a setting is missing
-  /// or another job is running in [folder].
+  /// in [lang] first, with [provider] or the default in Settings. Returns a
+  /// message instead when a setting is missing or another job is running in
+  /// [folder].
   String? startFolderSummary(
     Directory folder,
     FolderSummaryMode mode,
-    String lang,
-  ) {
+    String lang, {
+    TranscriptionProvider? provider,
+  }) {
     final (generator, problem) = TextGenerator.fromSettings(settings);
     if (generator == null) return problem;
     if (folderBusy(folder)) return busyMessage;
@@ -1186,7 +1202,7 @@ class Session extends ChangeNotifier {
         language: languages.resolve(lang),
         languages: languages,
         generator: generator,
-        transcriber: transcriberFor(lang).$1,
+        transcriber: transcriberFor(lang, provider).$1,
       ),
     );
     return null;

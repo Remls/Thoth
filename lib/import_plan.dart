@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'languages.dart';
+import 'settings.dart';
 
 /// Stands in an [ImportPlan] for the default language in Settings.
 const settingsLang = 'default';
@@ -34,6 +35,7 @@ class ImportPlan {
   const ImportPlan({
     this.transcribe = false,
     this.lang = defaultLang,
+    this.transcribeWith,
     this.context = '',
     this.translate = false,
     this.translateInto = const [],
@@ -50,6 +52,9 @@ class ImportPlan {
 
   /// The language spoken in the recording.
   final String lang;
+
+  /// What transcribes the recording, or null for the default in Settings.
+  final TranscriptionProvider? transcribeWith;
 
   /// The user's note about the recording, saved with it.
   final String context;
@@ -183,6 +188,7 @@ class ImportPlan {
     return ImportPlan(
       transcribe: json['transcribe'] == true,
       lang: lang is String ? lang : defaultLang,
+      transcribeWith: TranscriptionProvider.named(json['transcribeWith']),
       context: text(json['context']),
       translate: json['translate'] == true,
       translateInto: codes(json['translateInto']),
@@ -198,6 +204,7 @@ class ImportPlan {
   Map<String, Object?> toJson() => {
     'transcribe': transcribe,
     'lang': lang,
+    'transcribeWith': transcribeWith?.name,
     'context': context,
     'translate': translate,
     'translateInto': translateInto,
@@ -216,9 +223,12 @@ class ImportPlan {
   @override
   int get hashCode => jsonEncode(toJson()).hashCode;
 
+  /// This plan with other values. [transcribeWith] is a function, since null
+  /// is a value of its own.
   ImportPlan copyWith({
     bool? transcribe,
     String? lang,
+    TranscriptionProvider? Function()? transcribeWith,
     String? context,
     bool? translate,
     List<String>? translateInto,
@@ -231,6 +241,9 @@ class ImportPlan {
   }) => ImportPlan(
     transcribe: transcribe ?? this.transcribe,
     lang: lang ?? this.lang,
+    transcribeWith: transcribeWith == null
+        ? this.transcribeWith
+        : transcribeWith(),
     context: context ?? this.context,
     translate: translate ?? this.translate,
     translateInto: translateInto ?? this.translateInto,

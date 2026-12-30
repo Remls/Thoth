@@ -73,6 +73,21 @@ void main() {
     });
   });
 
+  test('what transcribes is kept, and follows Settings when missing', () {
+    const plan = ImportPlan(transcribe: true, transcribeWith: .local);
+    final json = plan.toJson();
+    expect(ImportPlan.fromJson(json), plan);
+    expect(
+      ImportPlan.fromJson({...json}..remove('transcribeWith')),
+      plan.copyWith(transcribeWith: () => null),
+    );
+    expect(
+      ImportPlan.fromJson({...json, 'transcribeWith': 'other'})!.transcribeWith,
+      isNull,
+    );
+    expect(plan.copyWith(lang: 'ja').transcribeWith, plan.transcribeWith);
+  });
+
   test('a step without its settings is locked with what it needs', () {
     const plan = ImportPlan(transcribe: true, lang: 'ja');
     const key = 'Add a Gemini API key in Settings';

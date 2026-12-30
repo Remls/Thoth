@@ -32,6 +32,7 @@ import 'player_bar.dart';
 import 'ruby.dart';
 import 'search.dart';
 import 'session.dart';
+import 'settings.dart';
 import 'media_tools.dart';
 import 'share_sheet.dart';
 import 'trim.dart';
@@ -40,6 +41,7 @@ import 'sheet.dart';
 import 'settings_screen.dart';
 import 'srt.dart';
 import 'swipe_back.dart';
+import 'transcriber_choice.dart';
 import 'transcript_view.dart';
 import 'updates.dart';
 import 'video_panel.dart';
@@ -47,8 +49,6 @@ import 'voice_over.dart';
 import 'voice_over_sheet.dart';
 import 'transcription_job.dart';
 import 'menu.dart';
-import 'prompts.dart';
-import 'progress_text.dart';
 
 enum _Tab {
   transcript('Transcript', 'transcript', JobKind.transcribe),
@@ -145,6 +145,10 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   /// The language chosen for the open recording in the transcription panel.
   var _transcribeLang = '';
   String? _transcribeLangPath;
+
+  /// What was chosen there to transcribe with, or null for the default in
+  /// Settings.
+  TranscriptionProvider? _transcribeWith;
   Timer? _searchDebounce;
   String _query = '';
   int _matchIndex = 0;
@@ -736,6 +740,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     if (_transcribeLangPath != recording.relPath) {
       _transcribeLangPath = recording.relPath;
       _transcribeLang = _session.transcribeLang;
+      _transcribeWith = null;
     }
     return pickerLanguage(_session.languages, _transcribeLang) ??
         _transcribeLang;
@@ -766,6 +771,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     Recording recording,
     _Tab tab, {
     String? lang,
+    TranscriptionProvider? provider,
     String? note,
     String? into,
     bool viaEnglish = false,
@@ -780,6 +786,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
       _Tab.transcript => _session.startTranscription(
         recording,
         lang ?? _transcribeLangFor(recording),
+        provider: provider,
         context: note ?? _contextFor(recording),
       ),
       _Tab.translation => _session.startTranslation(
@@ -828,6 +835,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
         ? recording.lang
         : pickerLanguage(_session.languages, _session.transcribeLang) ??
               _session.transcribeLang;
+    TranscriptionProvider? provider;
     var note = _session.library.contextOf(recording.file);
     var instructions = '';
     final confirmed = await confirmRegenerate(
@@ -855,7 +863,13 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                     value: lang,
                     onChanged: (code) => setDialogState(() => lang = code),
                   ),
-                  _TranscriberNote(_session, lang),
+                  TranscriberChoice(
+                    session: _session,
+                    lang: lang,
+                    value: provider,
+                    onChanged: (chosen) =>
+                        setDialogState(() => provider = chosen),
+                  ),
                   const SizedBox(height: 16),
                   ContextField(
                     initialText: note,
@@ -871,6 +885,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
         recording,
         tab,
         lang: lang,
+        provider: provider,
         note: note,
         instructions: instructions,
       );
@@ -1334,7 +1349,13 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                   value: _transcribeLangFor(recording),
                   onChanged: (code) => setState(() => _transcribeLang = code),
                 ),
-                _TranscriberNote(_session, _transcribeLangFor(recording)),
+                TranscriberChoice(
+                  session: _session,
+                  lang: _transcribeLangFor(recording),
+                  value: _transcribeWith,
+                  onChanged: (provider) =>
+                      setState(() => _transcribeWith = provider),
+                ),
                 const SizedBox(height: 16),
                 ContextField(
                   key: ValueKey('${recording.relPath}:context'),
@@ -1347,7 +1368,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                 ),
               ],
             ),
-            onStart: () => _start(recording, tab),
+            onStart: () => _start(recording, tab, provider: _transcribeWith),
           );
         }
         return Column(
@@ -1786,47 +1807,6 @@ class _NoCues extends StatelessWidget {
           child: SelectableText(text, style: theme.textTheme.bodyMedium),
         ),
       ],
-    );
-  }
-}
-
-/// Says whether Gemini or the local model transcribes [lang], when the local
-/// model is chosen in Settings.
-class _TranscriberNote extends StatelessWidget {
-  const _TranscriberNote(this.session, this.lang);
-
-  final Session session;
-  final String lang;
-
-  String get _text {
-    final language = session.languages.resolve(lang);
-    final model = session.localModelFor(lang);
-    if (model == null) {
-      return 'There is no local model for ${language.name}, so this will be '
-          'transcribed with Gemini.';
-    }
-    final missing = hasReadings(language) ? 'speaker or furigana' : 'speaker';
-    final download = session.localModels.has(model)
-        ? ''
-        : ' Downloads ${formatBytes(model.bytes)} first.';
-    return 'This will be transcribed with the local model, without $missing '
-        'support.$download';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (session.settings.transcriptionProvider != .local) {
-      return const SizedBox.shrink();
-    }
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Text(
-        _text,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
     );
   }
 }

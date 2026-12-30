@@ -14,6 +14,7 @@ import 'session.dart';
 import 'settings_group.dart';
 import 'sheet.dart';
 import 'text_generator.dart';
+import 'transcriber_choice.dart';
 import 'video_downloader.dart';
 import 'video_part.dart';
 import 'video_quality.dart';
@@ -53,7 +54,8 @@ class ImportOptions extends StatefulWidget {
 
 class _ImportOptionsState extends State<ImportOptions> {
   /// What transcription in the plan's language still needs in Settings.
-  String? get _transcription => _session.transcriberFor(_settled.lang).$2;
+  String? get _transcription =>
+      _session.transcriberFor(_settled.lang, _plan.transcribeWith).$2;
   late final String? _text = TextGenerator.fromSettings(_session.settings).$2;
 
   Session get _session => widget.session;
@@ -335,6 +337,25 @@ class _ImportOptionsState extends State<ImportOptions> {
         subtitle: _spokenName,
         onTap: after(_pickSpokenLanguage),
       ),
+      if (_session.localModels.modelFor(_settled.lang) != null)
+        SheetOption(
+          leading: const Icon(Symbols.graphic_eq),
+          title: 'Transcribe with',
+          subtitle: switch (_plan.transcribeWith) {
+            null =>
+              '${_session.settings.transcriptionProvider.label} (default)',
+            final provider => provider.label,
+          },
+          onTap: after(() async {
+            final picked = await pickTranscriber(
+              context,
+              current: _plan.transcribeWith,
+              followed: _session.settings.transcriptionProvider,
+            );
+            if (picked == null || !mounted) return;
+            _set(_plan.copyWith(transcribeWith: () => picked.provider));
+          }),
+        ),
       SheetOption(
         leading: const Icon(Symbols.sticky_note_2),
         title: 'Context',
@@ -475,16 +496,16 @@ class _ImportOptionsState extends State<ImportOptions> {
             icon: Symbols.subject,
             title: 'Transcribe',
             on: _plan.transcribe,
-            languages: _session.localModelFor(_settled.lang) == null
+            languages:
+                _session.localModelFor(_settled.lang, _plan.transcribeWith) ==
+                    null
                 ? _spokenName
-                : '$_spokenName, with local model',
+                : '$_spokenName, local model',
             note: _plan.context,
             lockedReason: _transcription,
             onChanged: (on) => _set(_plan.copyWith(transcribe: on)),
             onEdit: _editTranscribe,
-            onLockedTap: _session.settings.transcriptionProvider == .local
-                ? _editTranscribe
-                : null,
+            onLockedTap: _editTranscribe,
           ),
           _StepRow(
             icon: Symbols.translate,

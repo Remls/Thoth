@@ -41,16 +41,17 @@ Future<void> showAudioSheet(BuildContext context, Session session) =>
 
           return SheetBody(
             title: 'Audio',
-            trailing: chosen == null
-                ? null
-                : SheetSwitch(
-                    label: 'Original underneath',
-                    value: session.settings.originalUnderneath,
-                    onChanged: (value) async {
-                      await session.settings.setOriginalUnderneath(value);
-                      await _play(session, chosen);
-                    },
-                  ),
+            switches: [
+              if (chosen != null)
+                SheetSwitch(
+                  label: 'Original underneath',
+                  value: session.settings.originalUnderneath,
+                  onChanged: (value) async {
+                    await session.settings.setOriginalUnderneath(value);
+                    await _play(session, chosen);
+                  },
+                ),
+            ],
             children: [
               SheetOption(
                 leading: Icon(audioIcon(null)),

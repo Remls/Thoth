@@ -382,6 +382,10 @@ void main() {
     expect(find.text('The transcript is not translated yet'), findsNothing);
     expect(session.recording!.translations, isEmpty);
     expect(session.overlayLang(withTranscript: true), 'en');
+    updateMeta(library, video, (m) => m.copyWith(lang: 'ja'));
+    await tester.runAsync(() => session.open(library.describe(video)));
+    expect(session.overlayLang(withTranscript: true), isNull);
+    expect(session.overlayLang(), 'en');
   });
 
   testWidgets('changing the text drops its translations', (tester) async {

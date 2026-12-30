@@ -9,7 +9,6 @@ import 'package:video_player/video_player.dart';
 
 import '../languages/font_runs.dart';
 import '../languages/languages.dart';
-import '../on_screen_text/on_screen_text_icon.dart';
 import '../on_screen_text/translation_layer.dart';
 import '../session.dart';
 import '../subtitles/ruby.dart';
@@ -440,8 +439,8 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     return switch (choice.$1) {
       .off => 'Off',
       .transcript =>
-        'Transcript (${languages.resolve(_session.recording?.lang ?? defaultLang).name})',
-      .translation => 'Translation (${languages.resolve(choice.$2!).name})',
+        '${languages.resolve(_session.recording?.lang ?? defaultLang).name} (transcript)',
+      .translation => languages.resolve(choice.$2!).name,
     };
   }
 
@@ -538,14 +537,21 @@ class _FullscreenVideoState extends State<FullscreenVideo>
       builder: (context) => StatefulBuilder(
         builder: (context, setSheetState) => SheetBody(
           title: 'Subtitles',
-          trailing: choices.isEmpty || _subtitleMode == .off
-              ? null
-              : SheetSwitch(
-                  label: 'Split long lines',
-                  value: _session.subtitleSplitAt(shownLanguage) != null,
-                  onChanged: (split) =>
-                      setSheetState(() => _setSplit(shownLanguage, split)),
-                ),
+          switches: [
+            if (choices.isNotEmpty && _subtitleMode != .off)
+              SheetSwitch(
+                label: 'Split long lines',
+                value: _session.subtitleSplitAt(shownLanguage) != null,
+                onChanged: (split) =>
+                    setSheetState(() => _setSplit(shownLanguage, split)),
+              ),
+            if (_overlayLang != null)
+              SheetSwitch(
+                label: 'On-screen text',
+                value: _session.settings.screenTranslations,
+                onChanged: (on) => setSheetState(() => _showTexts(on)),
+              ),
+          ],
           header: choices.isEmpty
               ? Text(
                   'Transcribe this recording to show subtitles.',
@@ -555,31 +561,26 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                 )
               : null,
           children: [
-            for (final choice in choices)
-              SheetOption(
-                leading: Icon(switch (choice.$1) {
-                  .off => Symbols.closed_caption_disabled,
-                  .transcript => Symbols.subject,
-                  .translation => Symbols.translate,
-                }),
-                title: _choiceName(choice),
-                selected: choice == shown,
-                onTap: () => Navigator.pop(context, choice),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  for (final choice in choices)
+                    ChoiceChip(
+                      avatar: switch (choice.$1) {
+                        _ when choice == shown => null,
+                        .off => const Icon(Symbols.closed_caption_disabled),
+                        .transcript => const Icon(Symbols.subject),
+                        .translation => null,
+                      },
+                      label: Text(_choiceName(choice)),
+                      selected: choice == shown,
+                      onSelected: (_) => Navigator.pop(context, choice),
+                    ),
+                ],
               ),
-            if (_session.overlayLang() != null) ...[
-              if (choices.isNotEmpty) const SheetDivider(),
-              SheetOption(
-                leading: const OnScreenTextIcon(),
-                title: 'On-screen text',
-                trailing: Switch(
-                  value: _session.settings.screenTranslations,
-                  onChanged: (on) => setSheetState(() => _showTexts(on)),
-                ),
-                onTap: () => setSheetState(
-                  () => _showTexts(!_session.settings.screenTranslations),
-                ),
-              ),
-            ],
+            ),
           ],
         ),
       ),
@@ -698,13 +699,14 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     );
   }
 
+  String? get _overlayLang =>
+      _session.overlayLang(withTranscript: _subtitleMode == .transcript);
+
   /// The translated on-screen text over the video, on a screen of [screen].
   Widget _translations(Size screen) => ListenableBuilder(
     listenable: _session,
     builder: (context, _) {
-      final lang = _session.overlayLang(
-        withTranscript: _subtitleMode == .transcript,
-      );
+      final lang = _overlayLang;
       if (lang == null) return const SizedBox.shrink();
       final aspectRatio = widget.picture.controller.value.aspectRatio;
       final height = min(screen.height, screen.width / aspectRatio);

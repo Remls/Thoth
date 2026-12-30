@@ -162,7 +162,7 @@ void main() {
     expect(find.text('Harbour gate'), findsNothing);
   });
 
-  testWidgets('a switch in fullscreen turns translated text off', (
+  testWidgets('translated text shows with a translation, until switched off', (
     tester,
   ) async {
     await show(tester, texts: [sign]);
@@ -172,6 +172,12 @@ void main() {
       of: find.byType(FullscreenVideo),
       matching: find.text('Harbour gate'),
     );
+    expect(shown, findsNothing);
+    await tester.tap(find.byTooltip('Subtitles'));
+    await tester.pumpAndSettle();
+    expect(find.text('On-screen text'), findsNothing);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'English'));
+    await tester.pumpAndSettle();
     expect(shown, findsOneWidget);
     await tester.tap(find.byTooltip('Subtitles'));
     await tester.pumpAndSettle();

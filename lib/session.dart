@@ -194,14 +194,13 @@ class Session extends ChangeNotifier {
   List<ScreenText> translatedTexts = const [];
 
   /// The language on-screen text shows in over the video, or null when it has
-  /// no translations. With the transcript as subtitles, its language comes
-  /// first.
+  /// no translations into it. With the transcript as subtitles, that is the
+  /// transcript's.
   String? overlayLang({bool withTranscript = false}) {
     final open = recording;
     if (open == null || open.textTranslations.isEmpty) return null;
-    return withTranscript && open.textTranslations.contains(open.lang)
-        ? open.lang
-        : translationLang;
+    if (!withTranscript) return translationLang;
+    return open.textTranslations.contains(open.lang) ? open.lang : null;
   }
 
   /// The ids of the [screenTexts] shown at the playback position.

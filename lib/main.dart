@@ -18,6 +18,7 @@ import 'library_screen.dart';
 import 'font_store.dart';
 import 'job_keeper.dart';
 import 'library.dart';
+import 'local_models.dart';
 import 'media_session.dart';
 import 'media_tools.dart';
 import 'notice.dart';
@@ -61,6 +62,11 @@ Future<void> main() async {
     fonts: FontStore(
       dir: Directory(
         p.join((await getApplicationSupportDirectory()).path, 'fonts'),
+      ),
+    ),
+    localModels: LocalModelStore(
+      dir: Directory(
+        p.join((await getApplicationSupportDirectory()).path, 'tinyasr'),
       ),
     ),
     player: MediaSessionPlayback(

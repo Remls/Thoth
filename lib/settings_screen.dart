@@ -21,6 +21,7 @@ import 'job_panel.dart';
 import 'languages.dart';
 import 'languages_screen.dart';
 import 'library_actions.dart';
+import 'local_models_screen.dart';
 import 'markdown_view.dart';
 import 'notice.dart';
 import 'openai.dart';
@@ -190,6 +191,25 @@ class SettingsScreen extends StatelessWidget {
                     _ProviderScreen(
                       settings: _settings,
                       provider: TextProvider.openai,
+                    ),
+                  ),
+                ),
+                ListenableBuilder(
+                  listenable: session.localModels,
+                  builder: (context, _) => _Row(
+                    icon: Symbols.smartphone,
+                    title: 'Local model (TinyASR)',
+                    value: switch (session.localModels.downloaded) {
+                      [] => 'No languages downloaded',
+                      final models => models.map((m) => m.title).join(', '),
+                    },
+                    page: true,
+                    onTap: () => _push(
+                      context,
+                      LocalModelsScreen(
+                        store: session.localModels,
+                        languages: languages,
+                      ),
                     ),
                   ),
                 ),

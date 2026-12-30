@@ -54,6 +54,7 @@ dependencies:
   material_symbols_icons: ^4.2960.0
   flutter_svg: ^2.5.1
   package_info_plus: ^10.2.2
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:

@@ -17,6 +17,7 @@ import 'job.dart';
 import 'language_lookup.dart';
 import 'languages.dart';
 import 'library.dart';
+import 'local_models.dart';
 import 'recording_meta.dart';
 import 'media_tools.dart';
 import 'share_video.dart';
@@ -78,9 +79,11 @@ class Session extends ChangeNotifier {
     Playback? player,
     this.httpClient = http.Client.new,
     FontStore? fonts,
+    LocalModelStore? localModels,
     VideoDownloader? downloader,
   }) : player = player ?? JustAudioPlayback(),
        fonts = fonts ?? FontStore(),
+       localModels = localModels ?? LocalModelStore(),
        downloader = downloader ?? AndroidVideoDownloader() {
     _positionSub = this.player.positionStream.listen(_onPosition);
     _completedSub = this.player.completed.listen((_) {
@@ -99,6 +102,9 @@ class Session extends ChangeNotifier {
 
   /// The downloaded fonts of the listed languages.
   final FontStore fonts;
+
+  /// The speech recognition models on this phone.
+  final LocalModelStore localModels;
 
   /// Downloads videos from links.
   final VideoDownloader downloader;

@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
 import android.content.BroadcastReceiver
+import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
@@ -21,6 +22,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.provider.OpenableColumns
 import android.util.Rational
 import android.view.textclassifier.TextClassifier
@@ -127,7 +129,11 @@ class MainActivity : AudioServiceActivity() {
             }
         clipboardChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/clipboard").also {
             it.setMethodCallHandler { call, result ->
-                if (call.method == "linkStamp") result.success(copiedLinkStamp()) else result.notImplemented()
+                when (call.method) {
+                    "linkStamp" -> result.success(copiedLinkStamp())
+                    "copySecret" -> result.success(copySecret(call.arguments as String))
+                    else -> result.notImplemented()
+                }
             }
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thoth/artwork")
@@ -282,6 +288,17 @@ class MainActivity : AudioServiceActivity() {
         if (description.classificationStatus != ClipDescription.CLASSIFICATION_COMPLETE) return null
         if (description.getConfidenceScore(TextClassifier.TYPE_URL) < 0.5f) return null
         return description.timestamp.toString()
+    }
+
+    // Copies text that clipboard previews hide. Returns whether the system
+    // shows that something was copied.
+    private fun copySecret(text: String): Boolean {
+        val clip = ClipData.newPlainText("", text)
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

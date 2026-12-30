@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -294,7 +295,47 @@ class _KeyField extends StatefulWidget {
 }
 
 class _KeyFieldState extends State<_KeyField> {
+  static const _clipboard = MethodChannel('thoth/clipboard');
+
+  /// True again whenever the field is emptied.
   bool _hidden = true;
+  late bool _empty = widget.controller.text.trim().isEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onTextChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onTextChanged);
+    super.dispose();
+  }
+
+  void _onTextChanged() {
+    final empty = widget.controller.text.trim().isEmpty;
+    if (empty == _empty) return;
+    setState(() {
+      _empty = empty;
+      if (empty) _hidden = true;
+    });
+  }
+
+  Future<void> _copy() async {
+    final shown = await _clipboard.invokeMethod<bool>(
+      'copySecret',
+      widget.controller.text.trim(),
+    );
+    if (shown != true) showNotice('Copied the API key');
+  }
+
+  Future<void> _paste() async {
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim();
+    if (text == null || text.isEmpty || !mounted) return;
+    widget.controller.text = text;
+    widget.onChanged(text);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -306,11 +347,29 @@ class _KeyFieldState extends State<_KeyField> {
       decoration: InputDecoration(
         border: const OutlineInputBorder(),
         labelText: widget.label,
-        suffixIcon: IconButton(
-          tooltip: _hidden ? 'Show' : 'Hide',
-          icon: Icon(_hidden ? Symbols.visibility : Symbols.visibility_off),
-          onPressed: () => setState(() => _hidden = !_hidden),
-        ),
+        suffixIcon: _empty
+            ? IconButton(
+                tooltip: 'Paste',
+                icon: const Icon(Symbols.content_paste),
+                onPressed: _paste,
+              )
+            : Row(
+                mainAxisSize: .min,
+                children: [
+                  IconButton(
+                    tooltip: 'Copy',
+                    icon: const Icon(Symbols.content_copy),
+                    onPressed: _copy,
+                  ),
+                  IconButton(
+                    tooltip: _hidden ? 'Show' : 'Hide',
+                    icon: Icon(
+                      _hidden ? Symbols.visibility : Symbols.visibility_off,
+                    ),
+                    onPressed: () => setState(() => _hidden = !_hidden),
+                  ),
+                ],
+              ),
       ),
       onChanged: widget.onChanged,
     );

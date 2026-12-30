@@ -74,6 +74,12 @@ Prompts in `ai/prompts.dart` match fixtures in `test/fixtures/`. A prompt change
 
 Three guards repair SRT timestamps at different points, and all three are needed: the clamp in `parseSrt`, `cleanModelSrt` before a model's reply is stored, and `repairSrtFile` on restore.
 
+## On-screen text
+
+- `NcnnTextFinder` finds where there is text in raw RGB pictures, in any language, without reading it. It runs PP-OCRv5's mobile detection model in its own isolate. Pictures come from a file or pipe, one after another, with sides that are multiples of 32.
+- `linesIn()` turns the model's map into `TextLine`s, boxes that keep the tilt of the text.
+- `libtextfinder.so` holds ncnn with only the layers this model needs, listed in `tool/text_finder/CMakeLists.txt`. ncnn crashes without an error when a layer it needs is missing, so another model may need more of them. `tool/text_finder/build.sh` builds it and `model.sh` converts the model in `assets/text_finder/`.
+
 ## Translations and summaries
 
 - A translation into a language other than English reads `translation.srt` when the recording is not English and has one, with the transcript after it as a reference (`withOriginal()`). Otherwise it reads the transcript.

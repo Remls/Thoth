@@ -1,0 +1,1 @@
+{ global: text_finder_*; local: *; };

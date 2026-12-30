@@ -47,6 +47,7 @@ flutter:
     - assets/audio/end_card.opus
     - assets/logos/
     - assets/licenses/
+    - assets/text_finder/
     - assets/fonts/BricolageGrotesque-OFL.txt
     - assets/fonts/InstrumentSans-OFL.txt
     - assets/fonts/NotoSans-OFL.txt

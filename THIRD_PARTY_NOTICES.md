@@ -10,6 +10,10 @@ The app bundles FFmpeg libraries through [ffmpeg_kit_flutter_new_audio](https://
 
 `libtinyasr.so` is built from [TinyASR](https://github.com/dkaraush/tinyasr), licensed under the Apache License, Version 2.0, with the changes in `tool/tinyasr/character-times.patch`. The app downloads its speech models from [Hugging Face](https://huggingface.co/TelegramMessenger/TinyASR). The full license text is in the app's license list, with that of Silero VAD.
 
+## ncnn and PP-OCRv5
+
+`libtextfinder.so` contains [ncnn](https://github.com/Tencent/ncnn), licensed under the BSD 3-Clause License. `assets/text_finder/` holds the mobile text detection model of [PP-OCRv5](https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx), licensed under the Apache License, Version 2.0, converted to ncnn's format. The full license texts are in the app's license list.
+
 ## Unicode CLDR
 
 `assets/languages.json` holds language names, scripts and text directions from the Unicode Common Locale Data Repository (CLDR), read through the Babel Python package.

@@ -37,7 +37,7 @@ import 'ui/theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(_fontLicenses);
-  LicenseRegistry.addLicense(_speechLicenses);
+  LicenseRegistry.addLicense(_modelLicenses);
   final handler = await AudioService.init(
     builder: PlaybackHandler.new,
     config: const AudioServiceConfig(
@@ -206,8 +206,8 @@ class ThothApp extends StatelessWidget {
   }
 }
 
-Stream<LicenseEntry> _speechLicenses() async* {
-  for (final name in ['TinyASR', 'Silero VAD']) {
+Stream<LicenseEntry> _modelLicenses() async* {
+  for (final name in ['TinyASR', 'Silero VAD', 'PP-OCRv5', 'ncnn']) {
     yield LicenseEntryWithLineBreaks([
       name,
     ], await rootBundle.loadString('assets/licenses/$name.txt'));

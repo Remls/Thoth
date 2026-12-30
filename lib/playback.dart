@@ -61,6 +61,15 @@ abstract class Playback {
   Future<void> dispose();
 }
 
+/// Where skipping [by] from the current position of [player] lands, kept
+/// within the recording.
+Duration skipTarget(Playback player, Duration by) {
+  final to = player.position + by;
+  final end = player.duration;
+  if (to < Duration.zero) return Duration.zero;
+  return end != null && to > end ? end : to;
+}
+
 /// [Playback] through `just_audio`.
 class JustAudioPlayback implements Playback {
   final _player = AudioPlayer();

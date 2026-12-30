@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'session.dart';
+
 /// How long a notice that is not a failure stays up.
 const noticeDuration = Duration(seconds: 4);
 
@@ -304,4 +306,10 @@ class NoticeCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Whether [busy], telling the user to wait for the running job when so.
+bool blockedByJob(bool busy) {
+  if (busy) showNotice(Session.busyMessage);
+  return busy;
 }

@@ -10,6 +10,7 @@ import 'notice.dart';
 import 'recording_meta.dart';
 import 'session.dart';
 import 'sheet.dart';
+import 'speakers.dart';
 import 'voice_over.dart';
 import 'voices.dart';
 
@@ -247,7 +248,7 @@ class _VoiceOverSheet extends StatelessWidget {
                   child: Text(
                     speaker == noSpeaker
                         ? 'Voice'
-                        : session.speakerNames[speaker] ?? 'Speaker $speaker',
+                        : speakerLabel(session.speakerNames, speaker),
                     maxLines: 1,
                     overflow: .ellipsis,
                     style: theme.textTheme.bodyLarge,

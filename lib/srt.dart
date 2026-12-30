@@ -63,6 +63,15 @@ List<Cue> parseSrt(String text) {
   return out;
 }
 
+/// A line of a transcript: its cue and its place in the cue.
+typedef LineRef = (int, int);
+
+/// Every line of [cues], in reading order.
+List<LineRef> allLines(List<Cue> cues) => [
+  for (final (c, cue) in cues.indexed)
+    for (var i = 0; i < cue.items.length; i++) (c, i),
+];
+
 /// Index of the shortest cue containing [t], or -1.
 int activeCueIndex(List<Cue> cues, double t) {
   var idx = -1;
@@ -135,6 +144,9 @@ int _tsToMs(RegExpMatch m, int from) {
           1000 +
       int.parse(m[from + 3]!);
 }
+
+/// [seconds] as an SRT timestamp.
+String srtTime(double seconds) => _msToTs((seconds * 1000).round());
 
 String _msToTs(int ms) {
   String pad(int v, int w) => v.toString().padLeft(w, '0');

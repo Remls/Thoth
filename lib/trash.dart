@@ -118,8 +118,6 @@ class Trash {
     return total;
   }
 
-  int totalBytes() => items().fold(0, (sum, item) => sum + item.bytes);
-
   /// Puts [item] back where it came from, under a free name when its own is
   /// taken. Returns the restored recording or folder.
   FileSystemEntity restore(TrashItem item) {

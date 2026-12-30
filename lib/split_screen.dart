@@ -41,6 +41,7 @@ class _SplitScreenState extends State<SplitScreen> {
   late final _max = TextEditingController(
     text: '${widget.session.prefs.getInt(_maxPref) ?? chunkMaxMinutes}',
   );
+  late final List<CombinePart> _parts;
   bool _loading = true;
 
   @override
@@ -53,7 +54,12 @@ class _SplitScreenState extends State<SplitScreen> {
     for (final f in _members) {
       _durations[f.path] = await widget.session.media.duration(f) ?? 0;
     }
-    if (mounted) setState(() => _loading = false);
+    if (!mounted) return;
+    _parts = [
+      for (final f in _members)
+        CombinePart.load(widget.session.library, f, _durations[f.path]!),
+    ];
+    setState(() => _loading = false);
   }
 
   @override
@@ -66,8 +72,7 @@ class _SplitScreenState extends State<SplitScreen> {
   Future<void> _run(int targetMin, int maxMin) async {
     final session = widget.session;
     final described = [for (final m in _members) session.library.describe(m)];
-    if (described.any((r) => session.recordingBusy(r.relPath))) {
-      showNotice('Wait for the running job to finish');
+    if (blockedByJob(described.any((r) => session.recordingBusy(r.relPath)))) {
       return;
     }
     await session.prefs.setInt(_targetPref, targetMin);
@@ -86,10 +91,8 @@ class _SplitScreenState extends State<SplitScreen> {
     switch (job.state) {
       case JobState.done:
         Navigator.pop(context, job.chunks.first);
-      case JobState.failed:
-        showFailure('Split failed', detail: job.error);
       default:
-        showNotice('Split cancelled');
+        showUnfinished(job, 'Split');
     }
   }
 
@@ -103,7 +106,6 @@ class _SplitScreenState extends State<SplitScreen> {
       );
     }
     final theme = Theme.of(context);
-    final library = widget.session.library;
     final members = [
       for (final f in _members)
         (p.basenameWithoutExtension(f.path), _durations[f.path] ?? 0.0),
@@ -111,10 +113,7 @@ class _SplitScreenState extends State<SplitScreen> {
     final total = members.fold(0.0, (sum, m) => sum + m.$2);
     final targetMin = int.tryParse(_target.text) ?? 0;
     final maxMin = int.tryParse(_max.text) ?? 0;
-    final carry = SplitCarry.of([
-      for (final f in _members)
-        CombinePart.load(library, f, _durations[f.path] ?? 0),
-    ]);
+    final carry = SplitCarry.of(_parts);
     final problem =
         splitProblem(total, targetMin * 60, maxMin * 60) ??
         carry.problems.firstOrNull;

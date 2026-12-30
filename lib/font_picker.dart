@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'font_catalog.dart';
 import 'font_store.dart';
 import 'languages.dart';
+import 'progress_text.dart';
 import 'sheet.dart';
 import 'theme.dart';
 
@@ -38,7 +39,7 @@ Future<String?> showFontPicker(
       FontState.downloading => (
         switch (fonts.progressOf(family)) {
           (final got, final total) when total >= got && total > 0 =>
-            'Downloading font, ${_mb(got)} of ${_mb(total)} MB',
+            'Downloading font, ${formatBytesOf(got, total)}',
           _ => 'Downloading font',
         },
         false,
@@ -46,14 +47,6 @@ Future<String?> showFontPicker(
       FontState.failed => ('Font not downloaded', true),
       _ => null,
     };
-
-/// [bytes] in whole megabytes, at least 1.
-String _mb(int bytes) => '${(bytes / 1000000).round().clamp(1, 1 << 20)}';
-
-/// [bytes] as megabytes, or kilobytes below one megabyte.
-String fileSize(int bytes) => bytes < 1000000
-    ? '${(bytes / 1000).ceil()} KB'
-    : '${(bytes / 1000000).round()} MB';
 
 class _FontSheet extends StatefulWidget {
   const _FontSheet({
@@ -116,7 +109,7 @@ class _FontSheetState extends State<_FontSheet> {
       return switch (widget.fonts.stateOf(value)) {
         FontState.ready => 'downloaded',
         FontState.downloading => 'downloading',
-        _ => fileSize(widget.catalog[value]?.bytes ?? 0),
+        _ => formatBytes(widget.catalog[value]?.bytes ?? 0),
       };
     }
 

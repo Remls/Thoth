@@ -8,9 +8,9 @@ import 'library.dart';
 import 'prompts.dart';
 import 'recording_meta.dart';
 import 'speaker_match.dart';
+import 'speakers.dart';
 import 'srt.dart';
 import 'text_generator.dart';
-import 'transcript_edits.dart';
 
 /// The speakers of [cues] a model can suggest names for: those with lines
 /// that have no name and no track name.
@@ -42,7 +42,7 @@ String speakerNamesInput(
   for (var c = 0; c < cues.length; c++) {
     final time = formatClock(cues[c].start);
     for (var i = 0; i < cues[c].items.length; i++) {
-      final speaker = effectiveSpeaker(cues, meta.speakerOverrides, c, i);
+      final speaker = speakerOfLine(cues, meta.speakerOverrides, (c, i));
       final text = cues[c].items[i].text;
       lines.add(
         speaker == null ? '[$time] $text' : '[$time] Speaker $speaker: $text',
@@ -144,10 +144,8 @@ class SpeakerNamesJob extends Job {
     }
     final names = parseSpeakerNames(reply.toString(), asked);
     if (names == null) {
-      final quoted = reply.toString().trim().replaceAll(RegExp(r'\s+'), ' ');
       throw JobFailure(
-        'the model replied without names: "'
-        '${quoted.length > 300 ? '${quoted.substring(0, 300)}…' : quoted}"',
+        'the model replied without names: ${quotedReply(reply.toString())}',
       );
     }
     found = names;

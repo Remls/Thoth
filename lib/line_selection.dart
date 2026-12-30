@@ -1,29 +1,11 @@
+import 'speakers.dart';
 import 'srt.dart';
-
-/// A line of a transcript: its cue and its place in the cue.
-typedef LineRef = (int, int);
-
-/// Every line of [cues], in reading order.
-List<LineRef> allLines(List<Cue> cues) => [
-  for (final (c, cue) in cues.indexed)
-    for (var i = 0; i < cue.items.length; i++) (c, i),
-];
 
 /// The lines of [cues] not in [selected].
 Set<LineRef> invertedLines(List<Cue> cues, Set<LineRef> selected) => {
   for (final line in allLines(cues))
     if (!selected.contains(line)) line,
 };
-
-/// The speaker of line [line] of [cues], after [overrides].
-String? speakerOfLine(
-  List<Cue> cues,
-  Map<String, String> overrides,
-  LineRef line,
-) {
-  final (c, i) = line;
-  return overrides['$c:$i'] ?? cues[c].items[i].speaker;
-}
 
 /// The first line each speaker says in [cues], after [overrides].
 Map<String, LineRef> firstSpeakerLines(

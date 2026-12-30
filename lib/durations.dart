@@ -56,6 +56,11 @@ class DurationCache extends ChangeNotifier {
     return entry[2].toDouble();
   }
 
+  /// The length of [recording] in seconds, measured when it is not cached,
+  /// or null when it cannot be read.
+  Future<double?> measure(Recording recording) async =>
+      of(recording) ?? await _media.duration(recording.file);
+
   /// Measures the recordings that have no valid entry, a few at a time,
   /// saving and telling listeners as it goes. Recordings passed while it
   /// runs are measured once it is done.

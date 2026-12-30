@@ -77,9 +77,9 @@ void main() {
 
   testWidgets('one is starred, and deleting it stars built-in', (tester) async {
     await open(tester);
-    await tap(tester, inRow('Talks', 'Start with'));
+    await tap(tester, inRow('Talks', 'Make default'));
     expect(presets.starred.name, 'Talks');
-    expect(find.byTooltip('Imports start with this'), findsOneWidget);
+    expect(find.byTooltip('Default preset'), findsOneWidget);
 
     await tap(tester, inRow('Talks', 'Delete'));
     await tap(tester, find.text('Cancel'));
@@ -87,7 +87,7 @@ void main() {
     await tap(tester, inRow('Talks', 'Delete'));
     await tap(tester, find.widgetWithText(FilledButton, 'Delete'));
     expect(presets.called('Talks'), isNull);
-    expect(inRow('Built-in', 'Imports start with this'), findsOneWidget);
+    expect(inRow('Built-in', 'Default preset'), findsOneWidget);
   });
 
   testWidgets('adding needs a free name', (tester) async {

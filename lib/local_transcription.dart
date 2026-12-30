@@ -109,23 +109,12 @@ class LocalTranscriber implements Transcriber {
     }
     final total = await media.duration(recording);
     _stopIfCancelled(job);
-    final throttle = Throttle();
     audio.parent.createSync(recursive: true);
     job.onCancel = media.cancel;
     await media.decodeForRecognition(
       recording,
       audio,
-      onTime: total == null || total <= 0
-          ? null
-          : (seconds) {
-              if (!throttle.ready) return;
-              final at = seconds.clamp(0.0, total);
-              status(
-                'Preparing the audio '
-                '(${formatClock(at)} of ${formatClock(total)})',
-                progress: at / total,
-              );
-            },
+      onTime: preparingAudio(total, status),
     );
     _stopIfCancelled(job);
   }

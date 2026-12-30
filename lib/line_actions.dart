@@ -7,7 +7,6 @@ import 'font_runs.dart';
 import 'languages.dart';
 import 'library.dart';
 import 'line_selection.dart';
-import 'media_tools.dart';
 import 'menu.dart';
 import 'note_editor.dart';
 import 'notice.dart';
@@ -16,6 +15,7 @@ import 'ruby.dart';
 import 'session.dart';
 import 'sheet.dart';
 import 'speaker_names.dart';
+import 'speakers.dart';
 import 'srt.dart';
 import 'theme.dart';
 import 'transcript_edits.dart';
@@ -26,18 +26,11 @@ import 'trim_screen.dart';
 int _ms(double seconds) => (seconds * 1000).round();
 
 String _speakerLabel(Session session, String speaker) =>
-    session.speakerNames[speaker] ?? 'Speaker $speaker';
+    speakerLabel(session.speakerNames, speaker);
 
 /// Runs [change] on the open recording unless a job is rewriting its files.
-void _edit(
-  BuildContext context,
-  Session session,
-  void Function(TranscriptEditor editor) change,
-) {
-  if (session.recordingBusy(session.recording!.relPath)) {
-    showNotice('Wait for the running job to finish');
-    return;
-  }
+void _edit(Session session, void Function(TranscriptEditor editor) change) {
+  if (blockedByJob(session.recordingBusy(session.recording!.relPath))) return;
   try {
     session.edit(change);
   } on LibraryException catch (e) {
@@ -86,7 +79,7 @@ Future<void> showLineActions(
 }) async {
   final cues = translation == null ? session.cues : session.translatedCues;
   final line = cues[cue].items[item];
-  final speaker = effectiveSpeaker(cues, session.speakerOverrides, cue, item);
+  final speaker = speakerOfLine(cues, session.speakerOverrides, (cue, item));
   final language = session.languages.resolve(
     translation ?? session.recording!.lang,
   );
@@ -105,7 +98,7 @@ Future<void> showLineActions(
   if (result == null || !context.mounted) return;
   switch (result) {
     case _NewSpeaker(:final to, :final scope):
-      _edit(context, session, (e) {
+      _edit(session, (e) {
         switch (scope) {
           case _Scope.line:
             e.setLineSpeaker(cue, item, to);
@@ -146,9 +139,7 @@ Future<void> _changeTiming(
   int cue,
 ) async {
   final recording = session.recording!;
-  final seconds =
-      session.durations.of(recording) ??
-      await FfmpegMediaTools().duration(recording.file);
+  final seconds = await session.durations.measure(recording);
   if (seconds == null || !context.mounted) return;
   final cues = translation == null ? session.cues : session.translatedCues;
   final total = TrimRange.whole(seconds).total;
@@ -165,7 +156,7 @@ Future<void> _changeTiming(
             language: session.languages.resolve(translation ?? recording.lang),
           ),
         ],
-        media: FfmpegMediaTools(),
+        media: session.media.fresh(),
         player: session.player,
         picture: recording.isVideo,
         title: 'Change timing',
@@ -177,7 +168,6 @@ Future<void> _changeTiming(
   if (picked == null || !context.mounted) return;
   final clip = picked.clip;
   _edit(
-    context,
     session,
     (e) => e.setCueTimes(cue, clip.start, clip.start + clip.length),
   );
@@ -463,7 +453,7 @@ Future<bool> changeSpeakerOf(
     allowNew: true,
   );
   if (picked == null || !context.mounted) return false;
-  _edit(context, session, (e) => e.setLinesSpeaker(lines, picked));
+  _edit(session, (e) => e.setLinesSpeaker(lines, picked));
   return true;
 }
 
@@ -494,7 +484,7 @@ Future<bool> deleteLines(
     },
   );
   if (!ok || !context.mounted) return false;
-  _edit(context, session, (e) => e.deleteLines(lines));
+  _edit(session, (e) => e.deleteLines(lines));
   return true;
 }
 
@@ -550,11 +540,7 @@ Future<void> _editText(
     ),
   );
   if (text == null || text == current || !context.mounted) return;
-  _edit(
-    context,
-    session,
-    (e) => e.setText(cue, item, text, translation: translation),
-  );
+  _edit(session, (e) => e.setText(cue, item, text, translation: translation));
 }
 
 /// Asks for a name for [speaker] in the open recording.
@@ -624,7 +610,7 @@ Future<void> renameSpeaker(
     ),
   );
   if (name == null || !context.mounted) return;
-  _edit(context, session, (e) => e.setSpeakerName(speaker, name));
+  _edit(session, (e) => e.setSpeakerName(speaker, name));
 }
 
 /// [confidence] as the review sheet labels it.
@@ -678,8 +664,7 @@ void declineNameHint(BuildContext context, Session session) {
 /// and use. Sure and likely names start ticked.
 Future<void> reviewNameSuggestions(BuildContext context, Session session) {
   final suggestions = session.nameSuggestions;
-  final speakers = suggestions.keys.toList()
-    ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
+  final speakers = suggestions.keys.toList()..sort(compareSpeakers);
   final ticked = {
     for (final s in speakers)
       if (suggestions[s]!.confidence != Confidence.guess) s,
@@ -718,10 +703,9 @@ Future<void> reviewNameSuggestions(BuildContext context, Session session) {
                         ? null
                         : () {
                             Navigator.pop(sheetContext);
-                            if (session.recordingBusy(
-                              session.recording!.relPath,
+                            if (blockedByJob(
+                              session.recordingBusy(session.recording!.relPath),
                             )) {
-                              showNotice('Wait for the running job to finish');
                               return;
                             }
                             session.useNameSuggestions({
@@ -850,7 +834,7 @@ class _SuggestionRow extends StatelessWidget {
 /// talk over.
 void useTrackNames(BuildContext context, Session session) {
   final names = session.suggestedNames;
-  _edit(context, session, (e) => e.setSpeakerNames(names));
+  _edit(session, (e) => e.setSpeakerNames(names));
 }
 
 /// One sheet row per speaker of the open recording, leaving out [exclude],
@@ -890,7 +874,6 @@ Future<String?> _pickSpeaker(
   BuildContext context,
   Session session, {
   required String title,
-  String? current,
   String? exclude,
   bool allowNew = false,
 }) {
@@ -900,7 +883,6 @@ Future<String?> _pickSpeaker(
       title: title,
       children: _speakerOptions(
         session,
-        current: current,
         exclude: exclude,
         allowNew: allowNew,
         onPick: (s) => Navigator.pop(context, s),
@@ -931,7 +913,7 @@ Future<void> _swap(BuildContext context, Session session) async {
         '$nameA.',
   );
   if (ok && context.mounted) {
-    _edit(context, session, (e) => e.swapSpeakers(a, b));
+    _edit(session, (e) => e.swapSpeakers(a, b));
   }
 }
 
@@ -939,7 +921,7 @@ Future<void> _merge(BuildContext context, Session session) async {
   final from = await _pickSpeaker(
     context,
     session,
-    title: 'Merge which speaker away?',
+    title: 'Merge which speaker?',
   );
   if (from == null || !context.mounted) return;
   final into = await _pickSpeaker(
@@ -956,7 +938,7 @@ Future<void> _merge(BuildContext context, Session session) async {
         '${_speakerLabel(session, into)}.',
   );
   if (ok && context.mounted) {
-    _edit(context, session, (e) => e.mergeSpeakers(from, into));
+    _edit(session, (e) => e.mergeSpeakers(from, into));
   }
 }
 
@@ -969,7 +951,7 @@ Future<void> _reset(BuildContext context, Session session) async {
         'transcript gave. Names are kept.',
   );
   if (ok && context.mounted) {
-    _edit(context, session, (e) => e.resetSpeakerChanges());
+    _edit(session, (e) => e.resetSpeakerChanges());
   }
 }
 

@@ -116,11 +116,7 @@ class PlaybackHandler extends BaseAudioHandler {
   Future<void> _skip(Duration by) async {
     final playback = _playback;
     if (playback == null) return;
-    final end = playback.duration ?? Duration.zero;
-    var to = playback.position + by;
-    if (to < Duration.zero) to = Duration.zero;
-    if (to > end) to = end;
-    await playback.seek(to);
+    await playback.seek(skipTarget(playback, by));
   }
 
   @override

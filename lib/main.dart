@@ -85,7 +85,7 @@ Future<void> main() async {
   void fetchFonts() => session.fonts.fetch(fontsOf(session.languages.all));
   session.languages.addListener(fetchFonts);
   fetchFonts();
-  const updater = AndroidUpdateInstaller();
+  const updater = UpdateInstaller();
   appUpdates = UpdateWatcher(
     settings: settings,
     installed: await installedVersion,

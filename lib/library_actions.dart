@@ -291,17 +291,12 @@ Future<void> createFolder(BuildContext context, Session session) async {
   }
 }
 
-bool _blockedByJob(BuildContext context, bool busy) {
-  if (busy) showNotice('Wait for the running job to finish');
-  return busy;
-}
-
 Future<void> renameRecording(
   BuildContext context,
   Session session,
   Recording recording,
 ) async {
-  if (_blockedByJob(context, session.recordingBusy(recording.relPath))) return;
+  if (blockedByJob(session.recordingBusy(recording.relPath))) return;
   final name = await promptName(
     context,
     title: 'Rename recording',
@@ -348,7 +343,7 @@ Future<bool> moveRecordings(
   List<Recording> recordings,
 ) async {
   bool busy(Recording r) => session.recordingBusy(r.relPath);
-  if (_blockedByJob(context, recordings.every(busy))) return false;
+  if (blockedByJob(recordings.every(busy))) return false;
   final library = session.library;
   final parents = {for (final r in recordings) r.file.parent.path};
   final choice = await pickFolder(
@@ -408,7 +403,7 @@ Future<bool> trashRecordings(
   VoidCallback onChanged,
 ) async {
   bool busy(Recording r) => session.recordingBusy(r.relPath);
-  if (_blockedByJob(context, recordings.every(busy))) return false;
+  if (blockedByJob(recordings.every(busy))) return false;
   final trash = Trash(session.library);
   final trashed = <Recording>[];
   final slots = <String>{};
@@ -441,7 +436,7 @@ Future<void> renameFolder(
   Session session,
   Directory folder,
 ) async {
-  if (_blockedByJob(context, session.folderBusy(folder))) return;
+  if (blockedByJob(session.folderBusy(folder))) return;
   final name = await promptName(
     context,
     title: 'Rename folder',
@@ -475,7 +470,7 @@ Future<void> trashFolder(
   Directory folder,
   VoidCallback onChanged,
 ) async {
-  if (_blockedByJob(context, session.folderBusy(folder))) return;
+  if (blockedByJob(session.folderBusy(folder))) return;
   if (session.recording?.file.parent.path == folder.path) await session.close();
   final name = p.basename(folder.path);
   final trash = Trash(session.library)..trashFolder(folder);

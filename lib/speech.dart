@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'speakers.dart';
 import 'srt.dart';
 import 'voices.dart';
 
@@ -88,7 +89,7 @@ List<Passage> passagesOf(
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
       if (!_spoken.hasMatch(text)) continue;
-      final speaker = overrides['$ci:$ii'] ?? item.speaker ?? noSpeaker;
+      final speaker = speakerOfLine(cues, overrides, (ci, ii)) ?? noSpeaker;
       if (turns.isNotEmpty && turns.last.$1 == speaker) {
         turns.last = (speaker, '${turns.last.$2} $text');
       } else {

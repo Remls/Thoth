@@ -97,10 +97,7 @@ class _SaveTrimScreenState extends State<SaveTrimScreen> {
 
   Future<void> _run() async {
     final session = widget.session;
-    if (session.recordingBusy(widget.recording.relPath)) {
-      showNotice('Wait for the running job to finish');
-      return;
-    }
+    if (blockedByJob(session.recordingBusy(widget.recording.relPath))) return;
     final job = session.startTrim(widget.recording, widget.range, _name.text);
     await showJobProgress(context, job, title: 'Trimming');
     if (!mounted) return;
@@ -109,10 +106,8 @@ class _SaveTrimScreenState extends State<SaveTrimScreen> {
         final result = job.result!;
         if (_trashOriginal) await _trash(result);
         if (mounted) Navigator.pop(context, result);
-      case JobState.failed:
-        showFailure('Trim failed', detail: job.error);
       default:
-        showNotice('Trim cancelled');
+        showUnfinished(job, 'Trim');
     }
   }
 

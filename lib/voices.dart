@@ -1,3 +1,5 @@
+import 'speakers.dart';
+
 /// A voice Gemini speaks with, and its gender and character as Google
 /// describes them.
 typedef Voice = ({String name, String gender, String about});
@@ -88,8 +90,7 @@ Map<String, String> voicesFor(
   Iterable<String> speakers,
   Map<String, String> chosen,
 ) {
-  final ordered = speakers.toSet().toList()
-    ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
+  final ordered = speakers.toSet().toList()..sort(compareSpeakers);
   return {
     for (final (i, speaker) in ordered.indexed)
       speaker: chosen[speaker] ?? voices[i % voices.length].name,

@@ -1,8 +1,8 @@
 import 'dart:math';
 
 import 'recording_meta.dart';
+import 'speakers.dart';
 import 'srt.dart';
-import 'transcript_edits.dart';
 
 /// The least overlap, in seconds, for a track to be suggested for a speaker.
 const minSuggestionOverlap = 5.0;
@@ -23,7 +23,7 @@ Map<String, String> suggestSpeakerNames(
     final cue = cues[c];
     final share = 1 / cue.items.length;
     for (var i = 0; i < cue.items.length; i++) {
-      final speaker = effectiveSpeaker(cues, overrides, c, i);
+      final speaker = speakerOfLine(cues, overrides, (c, i));
       if (speaker == null) continue;
       final sums = overlap[speaker] ??= List.filled(tracks.length, 0);
       for (final (t, track) in tracks.indexed) {

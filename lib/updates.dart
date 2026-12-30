@@ -34,7 +34,6 @@ class AppRelease {
   const AppRelease({
     required this.version,
     required this.notes,
-    required this.page,
     required this.assets,
   });
 
@@ -42,8 +41,6 @@ class AppRelease {
   final String version;
   final String notes;
 
-  /// The release's page on GitHub.
-  final String page;
   final List<ReleaseAsset> assets;
 }
 
@@ -61,7 +58,6 @@ Future<AppRelease> latestRelease(http.Client client) async {
   return AppRelease(
     version: tag.startsWith('v') ? tag.substring(1) : tag,
     notes: data['body'] as String? ?? '',
-    page: data['html_url'] as String? ?? '',
     assets: [
       for (final a in (data['assets'] as List? ?? const []).cast<Map>())
         if (a['name'] is String && a['browser_download_url'] is String)
@@ -92,31 +88,20 @@ bool isNewerVersion(String latest, String current) {
 
 /// The system's side of updating: installing a download, and the
 /// notification that announces a release.
-abstract class UpdateInstaller {
-  /// The CPU types the phone runs, preferred first.
-  Future<List<String>> abis();
-
-  /// Hands [apk] to the system installer.
-  Future<void> install(File apk);
-
-  /// Posts a notification that opens the About page when tapped.
-  Future<void> notify(String title, String text);
-}
-
-class AndroidUpdateInstaller implements UpdateInstaller {
-  const AndroidUpdateInstaller();
+class UpdateInstaller {
+  const UpdateInstaller();
 
   static const _channel = MethodChannel('thoth/updates');
 
-  @override
+  /// The CPU types the phone runs, preferred first.
   Future<List<String>> abis() async =>
       (await _channel.invokeListMethod<String>('abis')) ?? const [];
 
-  @override
+  /// Hands [apk] to the system installer.
   Future<void> install(File apk) =>
       _channel.invokeMethod('install', {'path': apk.path});
 
-  @override
+  /// Posts a notification that opens the About page when tapped.
   Future<void> notify(String title, String text) =>
       _channel.invokeMethod('notify', {'title': title, 'text': text});
 }

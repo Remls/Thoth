@@ -256,23 +256,18 @@ class ImportPlan {
   );
 }
 
-/// Why [kind] cannot be switched on in [plan], or null when it can.
-/// [transcription] and [text] are what transcription and the text model
-/// still need in Settings, when they need anything.
-String? lockedReason(
-  ImportPlan plan,
-  StepKind kind, {
-  String? transcription,
-  String? text,
-}) => switch (kind) {
-  .download => null,
-  .transcribe => transcription,
-  .voiceOver when plan.transcribe && plan.translations.isEmpty =>
-    text ?? 'Turn on Translate first',
-  .translate ||
-  .voiceOver ||
-  .summarize => plan.transcribe ? text : 'Turn on Transcribe first',
-};
+/// Why [kind], a step after transcription, cannot be switched on in [plan],
+/// or null when it can. [text] is what the text model still needs in
+/// Settings, when it needs anything.
+String? lockedReason(ImportPlan plan, StepKind kind, {String? text}) =>
+    switch (kind) {
+      .download || .transcribe => null,
+      .voiceOver when plan.transcribe && plan.translations.isEmpty =>
+        text ?? 'Turn on Translate first',
+      .translate ||
+      .voiceOver ||
+      .summarize => plan.transcribe ? text : 'Turn on Transcribe first',
+    };
 
 /// Whether [step] cannot run once [failed] has not: any other step after a
 /// failed transcription, or a voice-over or summary in the language of a

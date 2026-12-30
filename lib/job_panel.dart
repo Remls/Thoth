@@ -11,6 +11,7 @@ import 'job_bar.dart';
 import 'language_editor.dart';
 import 'language_lookup.dart';
 import 'languages.dart';
+import 'notice.dart';
 import 'progress_text.dart';
 import 'prompts.dart';
 import 'sheet.dart';
@@ -836,3 +837,8 @@ class ActionStrip extends StatelessWidget {
     );
   }
 }
+
+/// Says that [job], called [name], failed or was cancelled.
+void showUnfinished(Job job, String name) => job.state == JobState.failed
+    ? showFailure('$name failed', detail: job.error)
+    : showNotice('$name cancelled');

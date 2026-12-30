@@ -58,7 +58,7 @@ class ImportPresetsScreen extends StatelessWidget {
             final isStarred = preset.isCalled(starred.name);
             return ListTile(
               leading: IconButton(
-                tooltip: isStarred ? 'Imports start with this' : 'Start with',
+                tooltip: isStarred ? 'Default preset' : 'Make default',
                 isSelected: isStarred,
                 color: isStarred ? scheme.primary : null,
                 icon: Icon(Symbols.star, fill: isStarred ? 1 : 0),

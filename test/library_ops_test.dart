@@ -140,7 +140,6 @@ void main() {
       expect(item.isFolder, isFalse);
       expect(item.origin, 'set');
       expect(item.bytes, 8 + 'set'.length);
-      expect(trash.totalBytes(), item.bytes);
 
       final restored = trash.restore(item);
       expect(restored.path, at('set/rec.mp3'));
@@ -194,7 +193,6 @@ void main() {
 
       trash.empty();
       expect(trash.items(), isEmpty);
-      expect(trash.totalBytes(), 0);
     });
   });
 }

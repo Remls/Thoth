@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'library.dart';
-import 'media_tools.dart';
 import 'notice.dart';
 import 'playback.dart';
 import 'session.dart';
@@ -26,9 +25,8 @@ Future<T?> openTrimScreen<T>(
   String done = 'Done',
   void Function(BuildContext context, TrimRange range)? onDone,
 }) async {
-  final media = FfmpegMediaTools();
-  final seconds =
-      session.durations.of(recording) ?? await media.duration(recording.file);
+  final media = session.media.fresh();
+  final seconds = await session.durations.measure(recording);
   if (!context.mounted) return null;
   if (seconds == null) {
     showNotice('Could not read the length of ${recording.name}');

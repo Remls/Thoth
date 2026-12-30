@@ -81,4 +81,39 @@ void main() {
     );
     expect(find.widgetWithText(FilledButton, 'Mix'), findsOneWidget);
   });
+
+  testWidgets('the name follows the chosen recordings until it is edited', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    File(p.join(folder.path, '3-c.flac')).writeAsStringSync('x');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CombineScreen(
+          session: session,
+          folder: folder,
+          preselected: {
+            for (final name in ['1-a', '2-b'])
+              p.join(folder.path, '$name.flac'),
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    String name() =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    expect(name(), '1-a (combined)');
+    await tester.tap(find.text('3-c.flac'));
+    await tester.tap(find.text('1-a.flac'));
+    await tester.pumpAndSettle();
+    expect(name(), '2-b (combined)');
+
+    await tester.enterText(find.byType(TextField), 'Mine');
+    await tester.tap(find.text('1-a.flac'));
+    await tester.pumpAndSettle();
+    expect(name(), 'Mine');
+  });
 }

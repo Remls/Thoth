@@ -13,7 +13,6 @@ import 'furigana_icon.dart';
 import 'job_panel.dart';
 import 'languages.dart';
 import 'library.dart';
-import 'media_tools.dart';
 import 'notice.dart';
 import 'session.dart';
 import 'settings_group.dart';
@@ -132,10 +131,7 @@ Future<void> showShareSheet(
   if (!context.mounted) return;
 
   if (choice.kind == ShareKind.everything) {
-    if (session.recordingBusy(recording.relPath)) {
-      showNotice('Wait for the running job to finish');
-      return;
-    }
+    if (blockedByJob(session.recordingBusy(recording.relPath))) return;
     await _shareZip(
       context,
       '${recording.name}.zip',
@@ -292,7 +288,7 @@ class _ShareSheetState extends State<_ShareSheet> {
   String? _lang;
 
   /// Media tools of the preview's own, apart from the ones jobs use.
-  final _previewMedia = FfmpegMediaTools();
+  late final _previewMedia = widget.session.media.fresh();
 
   /// Whether the recording itself is being shared as a video.
   late bool _asVideo = !widget.recording.isVideo;
@@ -342,13 +338,11 @@ class _ShareSheetState extends State<_ShareSheet> {
   /// Starts measuring the recording's loudness for the trim timeline.
   Future<void> _measureTimeline() async {
     final recording = widget.recording;
-    final seconds =
-        widget.session.durations.of(recording) ??
-        await _previewMedia.duration(recording.file);
+    final seconds = await widget.session.durations.measure(recording);
     if (seconds == null) return;
     unawaited(
       timelineLevels(
-        FfmpegMediaTools(),
+        widget.session.media.fresh(),
         recording.file,
         seconds,
       ).then((_) {}, onError: (Object _) {}),
@@ -825,10 +819,7 @@ Future<void> shareFolderZip(
   Session session,
   Directory folder,
 ) async {
-  if (session.folderBusy(folder)) {
-    showNotice('Wait for the running job to finish');
-    return;
-  }
+  if (blockedByJob(session.folderBusy(folder))) return;
   await _shareZip(
     context,
     '${p.basename(folder.path)}.zip',
@@ -850,8 +841,7 @@ Future<bool> shareRecordingsZip(
   Session session,
   List<Recording> recordings,
 ) async {
-  if (recordings.any((r) => session.recordingBusy(r.relPath))) {
-    showNotice('Wait for the running job to finish');
+  if (blockedByJob(recordings.any((r) => session.recordingBusy(r.relPath)))) {
     return false;
   }
   final name = recordings.length == 1

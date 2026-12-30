@@ -9,6 +9,7 @@ import 'recording_meta.dart';
 import 'notes.dart';
 import 'prompts.dart';
 import 'ruby.dart';
+import 'speakers.dart';
 import 'srt.dart';
 import 'text_generator.dart';
 import 'transcription_job.dart';
@@ -39,11 +40,11 @@ String? speakerLines(
     }
     final ci = row as int;
     for (final (ii, item) in cues[ci].items.indexed) {
-      final speaker = overrides['$ci:$ii'] ?? item.speaker;
+      final speaker = speakerOfLine(cues, overrides, (ci, ii));
       lines.add(
         speaker == null
             ? item.text
-            : '${names[speaker] ?? 'Speaker $speaker'}: ${item.text}',
+            : '${speakerLabel(names, speaker)}: ${item.text}',
       );
     }
   }

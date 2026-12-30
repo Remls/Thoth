@@ -68,6 +68,24 @@ void main() {
     expect(playback.label!.album, isNull);
   });
 
+  test('skipping stays within the recording', () async {
+    await session.open(
+      recording('a.mp3'),
+      position: const Duration(seconds: 5),
+    );
+    Duration after(int seconds, {int? length}) {
+      playback.position = const Duration(seconds: 5);
+      playback.duration = length == null ? null : Duration(seconds: length);
+      session.seekBy(Duration(seconds: seconds));
+      return playback.position;
+    }
+
+    expect(after(10, length: 60), const Duration(seconds: 15));
+    expect(after(10, length: 12), const Duration(seconds: 12));
+    expect(after(-10, length: 60), Duration.zero);
+    expect(after(10), const Duration(seconds: 15));
+  });
+
   test('a recording left before it fails to load reports nothing', () async {
     final hold = playback.loadHold = Completer<void>();
     playback.failFor = 'a.mp3';

@@ -22,7 +22,7 @@ class _Secrets implements SecretStore {
 }
 
 AppRelease _release(String version) =>
-    AppRelease(version: version, notes: '', page: '', assets: const []);
+    AppRelease(version: version, notes: '', assets: const []);
 
 void main() {
   test('latestRelease reads the version, notes and files', () async {
@@ -53,7 +53,6 @@ void main() {
     expect(sent.url.path, '/repos/Remls/Thoth/releases/latest');
     expect(release.version, '2.2.0');
     expect(release.notes, 'Fixes:\n* A fix');
-    expect(release.page, endsWith('/v2.2.0'));
     expect(release.assets.single, (
       name: 'app-arm64-v8a-release.apk',
       url: 'https://example.test/arm64.apk',
@@ -80,7 +79,7 @@ void main() {
     const release = AppRelease(
       version: '2.2.0',
       notes: '',
-      page: '',
+
       assets: [
         (name: 'Thoth-2.2.0-armeabi-v7a.apk', url: 'v7a', size: 1),
         (name: 'Thoth-2.2.0-arm64-v8a.apk', url: 'arm64', size: 1),

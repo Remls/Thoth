@@ -87,10 +87,7 @@ Future<void> restoreZip(
   String zipPath, {
   bool askLanguages = true,
 }) async {
-  if (session.anyJobRunning) {
-    showNotice('Wait for the running job to finish');
-    return;
-  }
+  if (blockedByJob(session.anyJobRunning)) return;
   final bool wrapped;
   try {
     wrapped = await hasWrapperFolderInBackground(zipPath);
@@ -172,10 +169,7 @@ class BackupSection extends StatelessWidget {
   }
 
   Future<void> _restore(BuildContext context) async {
-    if (session.anyJobRunning) {
-      showNotice('Wait for the running job to finish');
-      return;
-    }
+    if (blockedByJob(session.anyJobRunning)) return;
     final picked = await FilePicker.pickFile(
       onFileLoading: (status) {
         if (status == FilePickerStatus.picking && context.mounted) {

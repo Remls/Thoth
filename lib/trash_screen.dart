@@ -86,8 +86,7 @@ class _TrashScreenState extends State<TrashScreen> {
   }
 
   Future<void> _empty() async {
-    final count = _items.length;
-    final title = 'Permanently delete $count ${count == 1 ? 'item' : 'items'}?';
+    final title = 'Permanently delete ${_count(_items.length)}?';
     if (!await _confirm(title, 'Empty trash')) return;
     _trash.empty();
     _reload();
@@ -161,8 +160,7 @@ class _TrashScreenState extends State<TrashScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                     child: Text(
-                      '${_items.length} ${_items.length == 1 ? 'item' : 'items'}'
-                      ', ${formatBytes(total)}',
+                      '${_count(_items.length)}, ${formatBytes(total)}',
                       style: theme.textTheme.labelLarge?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

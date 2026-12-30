@@ -18,13 +18,19 @@ class JobFailure implements Exception {
   String toString() => message;
 }
 
+/// The start of a model's [reply] in quotes, on one line.
+String quotedReply(String reply) {
+  final text = reply.trim().replaceAll(RegExp(r'\s+'), ' ');
+  return '"${text.length > 300 ? '${text.substring(0, 300)}…' : text}"';
+}
+
 /// The failure for a model [reply] that has no subtitles in it, quoting its
 /// start. [where] names the part of the job it came from, when set.
 JobFailure noSubtitlesIn(String reply, {String? where}) {
-  final text = reply.trim().replaceAll(RegExp(r'\s+'), ' ');
-  final quoted = text.length > 300 ? '${text.substring(0, 300)}…' : text;
   final prefix = where == null ? '' : '$where: ';
-  return JobFailure('${prefix}the model replied without subtitles: "$quoted"');
+  return JobFailure(
+    '${prefix}the model replied without subtitles: ${quotedReply(reply)}',
+  );
 }
 
 /// Runs a task that reports how far it has got as a fraction and a line of

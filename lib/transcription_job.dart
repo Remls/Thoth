@@ -70,7 +70,6 @@ Future<({File file, List<Silence>? silences})> _uploadAudio(
     throw const JobFailure('this recording has no sound to transcribe');
   }
   final total = await media.duration(recording);
-  final throttle = Throttle();
   prepared.parent.createSync(recursive: true);
   final partial = File(
     p.join(prepared.parent.path, '.partial-${p.basename(prepared.path)}'),
@@ -81,17 +80,7 @@ Future<({File file, List<Silence>? silences})> _uploadAudio(
     silences = await media.prepareForTranscription(
       recording,
       partial,
-      onTime: total == null || total <= 0
-          ? null
-          : (seconds) {
-              if (!throttle.ready) return;
-              final at = seconds.clamp(0.0, total);
-              status(
-                'Preparing the audio '
-                '(${formatClock(at)} of ${formatClock(total)})',
-                progress: at / total,
-              );
-            },
+      onTime: preparingAudio(total, status),
     );
     partial.renameSync(prepared.path);
   } finally {
@@ -107,6 +96,24 @@ Future<({File file, List<Silence>? silences})> _uploadAudio(
     }),
   );
   return (file: prepared, silences: silences);
+}
+
+/// Reports to [status] how much of a recording [total] seconds long has been
+/// prepared, or null when its length is not known.
+void Function(double seconds)? preparingAudio(
+  double? total,
+  StatusReport status,
+) {
+  if (total == null || total <= 0) return null;
+  final throttle = Throttle();
+  return (seconds) {
+    if (!throttle.ready) return;
+    final at = seconds.clamp(0.0, total);
+    status(
+      'Preparing the audio (${formatClock(at)} of ${formatClock(total)})',
+      progress: at / total,
+    );
+  };
 }
 
 /// [recording]'s size and modified time.

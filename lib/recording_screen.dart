@@ -33,7 +33,6 @@ import 'ruby.dart';
 import 'search.dart';
 import 'session.dart';
 import 'settings.dart';
-import 'media_tools.dart';
 import 'share_sheet.dart';
 import 'trim.dart';
 import 'share_video.dart';
@@ -49,6 +48,7 @@ import 'voice_over.dart';
 import 'voice_over_sheet.dart';
 import 'transcription_job.dart';
 import 'menu.dart';
+import 'speakers.dart';
 
 enum _Tab {
   transcript('Transcript', 'transcript', JobKind.transcribe),
@@ -105,6 +105,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   TabController? _tabController;
   String? _tabKey;
   int _tabIndex = 0;
+  _Tab get _shownTab => _Tab.values[_tabIndex];
 
   /// The search in the open recording: whether it is open, the query it
   /// searches for, and the index of the current match.
@@ -315,9 +316,9 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     return lines;
   }
 
-  PreferredSizeWidget _tabBar(Recording recording, List<_Tab> tabs) => TabBar(
+  PreferredSizeWidget _tabBar(Recording recording) => TabBar(
     tabs: [
-      for (final t in tabs)
+      for (final t in _Tab.values)
         JobTab(
           t.label,
           running: t == _Tab.transcript
@@ -337,9 +338,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     final recording = _session.recording;
     if (recording == null) return;
     final lines = _selectedLines();
-    final seconds =
-        _session.durations.of(recording) ??
-        await FfmpegMediaTools().duration(recording.file);
+    final seconds = await _session.durations.measure(recording);
     if (seconds == null || !mounted) return;
     final trim = TrimRange.lines(
       _session.cues,
@@ -505,7 +504,6 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
       _session.showTranslation(hit.lang);
     }
     if (!mounted) return;
-    final tabs = _tabsFor(recording);
     final tab = switch (hit.source) {
       HitSource.transcript => _Tab.transcript,
       HitSource.translation => _Tab.translation,
@@ -514,15 +512,14 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
             ? _Tab.transcript
             : _Tab.translation,
     };
-    final tabIndex = tabs.indexOf(tab).clamp(0, tabs.length - 1);
     _searchDebounce?.cancel();
     _searchField.text = query;
     setState(() {
       _searching = true;
       _focusSearch = false;
       _query = query;
-      _tabIndex = tabIndex;
-      _tabKey = '${recording.relPath}:${tabs.length}';
+      _tabIndex = tab.index;
+      _tabKey = recording.relPath;
       final cues = _cuesOn(recording, tab) ?? const [];
       final rows = transcriptRows(cues, _session.notes);
       final matches = _matchesOn(recording, tab);
@@ -535,21 +532,16 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
       );
       _matchIndex = at < 0 ? 0 : at;
     });
-    final controller = _tabController;
-    if (controller != null && controller.length == tabs.length) {
-      controller.animateTo(tabIndex);
-    }
+    _tabController?.animateTo(tab.index);
   }
 
   /// The search to show on [tab], or null when no search is open.
   SearchHighlight? _highlightOn(Recording recording, _Tab tab) {
     if (!_searching) return null;
     final matches = _matchesOn(recording, tab);
-    final tabs = _tabsFor(recording);
-    final shown = tabs[_tabIndex.clamp(0, tabs.length - 1)];
     return SearchHighlight(
       matches,
-      tab == shown && matches.isNotEmpty
+      tab == _shownTab && matches.isNotEmpty
           ? _matchIndex.clamp(0, matches.length - 1)
           : -1,
     );
@@ -559,14 +551,13 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     Recording recording,
     RecordingAction action,
   ) async {
-    final tabs = _tabsFor(recording);
     final produced = await runRecordingAction(
       context,
       _session,
       recording,
       action,
       widget.onLibraryChanged,
-      subtitles: tabs[_tabIndex.clamp(0, tabs.length - 1)] == _Tab.translation
+      subtitles: _shownTab == _Tab.translation
           ? SubtitleTrack.translation(_session.translationLang)
           : const SubtitleTrack.transcript(),
     );
@@ -603,8 +594,6 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
       ),
     ).then((_) => _refresh());
   }
-
-  List<_Tab> _tabsFor(Recording recording) => _Tab.values;
 
   bool _hasContent(Recording recording, _Tab tab) => switch (tab) {
     _Tab.transcript => recording.hasTranscript,
@@ -1140,16 +1129,15 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
           return PipVideo(picture: picture);
         }
         if (recording == null) return const Scaffold();
-        final tabs = _tabsFor(recording);
-        final tabKey = '${recording.relPath}:${tabs.length}';
+        final tabKey = recording.relPath;
         return DefaultTabController(
           key: ValueKey(tabKey),
-          length: tabs.length,
+          length: _Tab.values.length,
           initialIndex: tabKey == _tabKey ? _tabIndex : 0,
           child: Builder(
             builder: (tabContext) {
               _rememberTabs(DefaultTabController.of(tabContext), tabKey);
-              return _scaffold(recording, tabs);
+              return _scaffold(recording);
             },
           ),
         );
@@ -1157,9 +1145,9 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     );
   }
 
-  Widget _scaffold(Recording recording, List<_Tab> tabs) {
+  Widget _scaffold(Recording recording) {
     final picture = _picture;
-    final shown = tabs[_tabIndex.clamp(0, tabs.length - 1)];
+    final shown = _shownTab;
     final matchCount = _matchesOn(recording, shown).length;
     final current = matchCount == 0 ? 0 : _matchIndex.clamp(0, matchCount - 1);
     return PopScope(
@@ -1262,7 +1250,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                   ),
                   _menu(recording),
                 ],
-          bottom: _tabBar(recording, tabs),
+          bottom: _tabBar(recording),
         ),
         body: _session.loadError != null
             ? _Message(_session.loadError!)
@@ -1291,7 +1279,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                       pip: widget.pip,
                       onSwipe: _swipeTab,
                       subtitles: () => firstSubtitles(
-                        switch (tabs[_tabIndex.clamp(0, tabs.length - 1)]) {
+                        switch (_shownTab) {
                           _Tab.transcript => [SubtitleMode.transcript],
                           _Tab.translation => [SubtitleMode.translation],
                           _Tab.summary => [
@@ -1308,7 +1296,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                       onSwipeBack: () => Navigator.maybePop(context),
                       child: TabBarView(
                         children: [
-                          for (final t in tabs) _tabBody(recording, t),
+                          for (final t in _Tab.values) _tabBody(recording, t),
                         ],
                       ),
                     ),
@@ -1786,7 +1774,7 @@ class _NoCues extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = file.existsSync() ? file.readAsStringSync().trim() : '';
-    if (text.isEmpty) return const _Message('No cues parsed');
+    if (text.isEmpty) return const _Message('No subtitles in this file');
     final theme = Theme.of(context);
     return ListView(
       padding: const EdgeInsets.all(24),
@@ -1961,7 +1949,6 @@ class _Notice extends StatelessWidget {
 
 /// The values of [bySpeaker] in speaker number order.
 List<String> _ordered(Map<String, String> bySpeaker) {
-  final speakers = bySpeaker.keys.toList()
-    ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
+  final speakers = bySpeaker.keys.toList()..sort(compareSpeakers);
   return [for (final s in speakers) bySpeaker[s]!];
 }

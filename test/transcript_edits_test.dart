@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:thoth/library.dart';
 import 'package:thoth/recording_meta.dart';
+import 'package:thoth/speakers.dart';
 import 'package:thoth/srt.dart';
 import 'package:thoth/transcript_edits.dart';
 
@@ -146,8 +147,8 @@ void main() {
     expect(nextSpeakerId(['1', '3', '2']), '4');
     expect(nextSpeakerId(const []), '1');
     final cues = parseSrt(_srt);
-    expect(effectiveSpeaker(cues, {'1:0': '9'}, 1, 0), '9');
-    expect(effectiveSpeaker(cues, const {}, 1, 0), isNull);
+    expect(speakerOfLine(cues, {'1:0': '9'}, (1, 0)), '9');
+    expect(speakerOfLine(cues, const {}, (1, 0)), isNull);
     expect(speakerLineCounts(cues, {'0:0': '10'}).keys, ['1', '2', '10']);
   });
 

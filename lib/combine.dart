@@ -7,10 +7,12 @@ import 'carried_voice_overs.dart';
 import 'job.dart';
 import 'languages.dart';
 import 'library.dart';
+import 'line_selection.dart';
 import 'media_tools.dart';
 import 'notes.dart';
 import 'recording_meta.dart';
 import 'rechunk.dart';
+import 'speakers.dart';
 import 'srt.dart';
 import 'transcript_edits.dart';
 import 'trash.dart';
@@ -124,14 +126,8 @@ class CombinePart {
   /// The first line [speaker] says, to help recognize them.
   String? sampleLine(String speaker) {
     final cues = transcript ?? const <Cue>[];
-    for (var c = 0; c < cues.length; c++) {
-      for (var i = 0; i < cues[c].items.length; i++) {
-        if (effectiveSpeaker(cues, overrides, c, i) == speaker) {
-          return cues[c].items[i].text;
-        }
-      }
-    }
-    return null;
+    final line = firstSpeakerLines(cues, overrides)[speaker];
+    return line == null ? null : cues[line.$1].items[line.$2].text;
   }
 }
 
@@ -529,9 +525,6 @@ List<Cue> mergeCues(
   return merged;
 }
 
-String _speakerLabel(Map<String, String> names, String id) =>
-    names[id] ?? 'Speaker $id';
-
 /// A plain account of what combining [parts] into [outputStem] will do, one
 /// statement per entry. [languageName] gives a language's name from its
 /// code.
@@ -599,11 +592,11 @@ List<String> describeCombination(
       for (final MapEntry(key: from, value: to) in mapping[i].entries) {
         sources
             .putIfAbsent(to, () => [])
-            .add('${_speakerLabel(part.names, from)} in ${part.name}');
+            .add('${speakerLabel(part.names, from)} in ${part.name}');
       }
     }
     for (final MapEntry(key: id, value: from) in sources.entries) {
-      lines.add('${_speakerLabel(names, id)} is ${from.join(', ')}.');
+      lines.add('${speakerLabel(names, id)} is ${from.join(', ')}.');
     }
     if (parts.any((part) => part.overrides.isNotEmpty)) {
       lines.add('Manual speaker changes are kept.');

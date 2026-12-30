@@ -1,15 +1,13 @@
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
-import 'package:url_launcher/url_launcher.dart';
 
 import 'combine_screen.dart';
 import 'library.dart';
 import 'library_actions.dart' as actions;
 import 'library_list.dart';
-import 'notice.dart';
+import 'open_link.dart';
 import 'rechunk.dart';
 import 'save_trim_screen.dart';
 import 'session.dart';
@@ -72,7 +70,7 @@ Future<File?> runRecordingAction(
     case RecordingAction.share:
       await showShareSheet(context, session, recording, subtitles: subtitles);
     case RecordingAction.openLink:
-      if (recording.importedFrom case final url?) await _openLink(url);
+      if (recording.importedFrom case final url?) await openLink(url);
     case RecordingAction.trim:
       return trimRecording(
         context,
@@ -100,17 +98,4 @@ Future<File?> runRecordingAction(
       await actions.trashRecordings(context, session, [recording], onChanged);
   }
   return null;
-}
-
-Future<void> _openLink(String url) async {
-  var opened = false;
-  try {
-    opened = await launchUrl(
-      Uri.parse(url),
-      mode: LaunchMode.externalApplication,
-    );
-  } on PlatformException {
-    opened = false;
-  }
-  if (!opened) showFailure('Could not open the link');
 }

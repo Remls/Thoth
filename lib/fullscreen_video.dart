@@ -18,6 +18,7 @@ import 'ruby.dart';
 import 'ruby_text.dart';
 import 'session.dart';
 import 'sheet.dart';
+import 'speakers.dart';
 import 'srt.dart';
 import 'swipe.dart';
 import 'theme.dart';
@@ -110,7 +111,7 @@ List<Cue> subtitleCuesShown(
       Cue(cue.start, cue.end, [
         for (final (j, item) in cue.items.indexed)
           CueItem(
-            speakerOverrides['$i:$j'] ?? item.speaker,
+            speakerOfLine(cues, speakerOverrides, (i, j)),
             withReadings(item.text.trim(), readingAt(i, j, cue)) ?? item.text,
           ),
       ]),
@@ -325,8 +326,8 @@ class _FullscreenVideoState extends State<FullscreenVideo>
 
   /// The side of the last double-tap skip while its marker shows: -1 for
   /// back, 1 for forward.
-  int? skipIntervalSide;
-  Timer? skipIntervalTimer;
+  int? _skipSide;
+  Timer? _skipTimer;
   double _doubleTapX = 0;
 
   final _swipe = SwipeTracker();
@@ -383,7 +384,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     _drop.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _hideTimer?.cancel();
-    skipIntervalTimer?.cancel();
+    _skipTimer?.cancel();
     _swipedTimer?.cancel();
     _playingSub?.cancel();
     _hold
@@ -489,10 +490,10 @@ class _FullscreenVideoState extends State<FullscreenVideo>
   void _doubleTapSkip(double width) {
     final side = _doubleTapX < width / 2 ? -1 : 1;
     _session.seekBy(skipInterval * side);
-    skipIntervalTimer?.cancel();
-    setState(() => skipIntervalSide = side);
-    skipIntervalTimer = Timer(const Duration(milliseconds: 600), () {
-      if (mounted) setState(() => skipIntervalSide = null);
+    _skipTimer?.cancel();
+    setState(() => _skipSide = side);
+    _skipTimer = Timer(const Duration(milliseconds: 600), () {
+      if (mounted) setState(() => _skipSide = null);
     });
   }
 
@@ -717,8 +718,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                             ),
                             if (settled && !_exiting) ...[
                               _subtitles(),
-                              if (skipIntervalSide != null)
-                                skipIntervalMarker(skipIntervalSide!),
+                              if (_skipSide != null) _skipMarker(_skipSide!),
                               _controls(context),
                               AnimatedSwitcher(
                                 duration: _fade,
@@ -792,7 +792,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     );
   }
 
-  Widget skipIntervalMarker(int side) {
+  Widget _skipMarker(int side) {
     return Align(
       alignment: side < 0 ? const Alignment(-0.6, 0) : const Alignment(0.6, 0),
       child: IgnorePointer(

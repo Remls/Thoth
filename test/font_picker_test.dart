@@ -66,7 +66,7 @@ void main() {
     expect(find.text('App font, bundled'), findsOneWidget);
     expect(find.text('Default, bundled'), findsOneWidget);
     expect(find.text('Noto Sans Thaana'), findsOneWidget);
-    expect(find.text('90 KB'), findsOneWidget);
+    expect(find.text('87.9 KB'), findsOneWidget);
     expect(find.text('Roboto'), findsNothing);
     final titles = [
       for (final e in find.byType(SheetOption).evaluate())

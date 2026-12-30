@@ -141,9 +141,6 @@ List<String> recordingArchiveFiles(Library library, File recording) {
   return [recording.path, ..._filesUnder(library.sidecarDir(recording))];
 }
 
-/// Every file in [folder], including its sidecars and folder summaries.
-List<String> folderArchiveFiles(Directory folder) => _filesUnder(folder);
-
 /// Writes [recordingPath] and its sidecar folder into a zip at [zipPath], laid
 /// out as a loose recording of a backup.
 void createRecordingZip(
@@ -196,7 +193,7 @@ void createFolderZip(
   final folder = Directory(folderPath);
   createArchive(
     folder.parent.path,
-    folderArchiveFiles(folder),
+    _filesUnder(folder),
     zipPath,
     onProgress,
     languages: languages,

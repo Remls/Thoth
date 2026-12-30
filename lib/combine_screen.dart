@@ -10,8 +10,8 @@ import 'job.dart';
 import 'job_panel.dart';
 import 'notice.dart';
 import 'session.dart';
+import 'speakers.dart';
 import 'srt.dart';
-import 'transcript_edits.dart';
 import 'transcript_view.dart';
 
 const _newSpeaker = '\u0000new';
@@ -55,6 +55,9 @@ class _CombineScreenState extends State<CombineScreen> {
   );
   late final Set<String> _selected = {...widget.preselected};
   final _durations = <String, double>{};
+
+  /// The chosen recordings' transcripts and details, by path.
+  final _loaded = <String, CombinePart>{};
   final _name = TextEditingController();
   bool _nameEdited = false;
   bool _loading = true;
@@ -73,7 +76,7 @@ class _CombineScreenState extends State<CombineScreen> {
     for (final f in _files) {
       _durations[f.path] = await widget.session.media.duration(f) ?? 0;
     }
-    if (mounted) setState(() => _loading = false);
+    if (mounted) _changeParts(() => _loading = false);
   }
 
   @override
@@ -85,8 +88,26 @@ class _CombineScreenState extends State<CombineScreen> {
   List<CombinePart> get _parts => [
     for (final f in _files)
       if (_selected.contains(f.path))
-        CombinePart.load(widget.session.library, f, _durations[f.path] ?? 0),
+        _loaded[f.path] ??= CombinePart.load(
+          widget.session.library,
+          f,
+          _durations[f.path] ?? 0,
+        ),
   ];
+
+  /// Makes [change] to which recordings are combined or their order, and
+  /// names the result after them unless the user has named it.
+  void _changeParts(VoidCallback change) => setState(() {
+    change();
+    _suggestName();
+  });
+
+  void _suggestName() {
+    final parts = _parts;
+    if (!_nameEdited && parts.isNotEmpty) {
+      _name.text = defaultCombinedName(parts);
+    }
+  }
 
   /// The default matching with the user's choices applied on top.
   SpeakerMapping _mapping(List<CombinePart> parts) {
@@ -103,13 +124,19 @@ class _CombineScreenState extends State<CombineScreen> {
     return mapping;
   }
 
-  Future<void> _run(List<CombinePart> parts, SpeakerMapping mapping) async {
+  Future<void> _run() async {
     final session = widget.session;
+    _loaded.clear();
+    final parts = _parts;
+    final mapping = _mode == CombineMode.mix
+        ? const <Map<String, String>>[]
+        : _mapping(parts);
     final library = session.library;
-    if (parts.any(
-      (part) => session.recordingBusy(library.describe(part.file).relPath),
+    if (blockedByJob(
+      parts.any(
+        (part) => session.recordingBusy(library.describe(part.file).relPath),
+      ),
     )) {
-      showNotice('Wait for the running job to finish');
       return;
     }
     final open = session.recording?.file.path;
@@ -126,10 +153,8 @@ class _CombineScreenState extends State<CombineScreen> {
     switch (job.state) {
       case JobState.done:
         Navigator.pop(context, job.result);
-      case JobState.failed:
-        showFailure('Combine failed', detail: job.error);
       default:
-        showNotice('Combine cancelled');
+        showUnfinished(job, 'Combine');
     }
   }
 
@@ -149,9 +174,6 @@ class _CombineScreenState extends State<CombineScreen> {
     final mapping = ready && !mixing
         ? _mapping(parts)
         : const <Map<String, String>>[];
-    if (!_nameEdited && parts.isNotEmpty) {
-      _name.text = defaultCombinedName(parts);
-    }
     final nameOk = _name.text.trim().isNotEmpty;
 
     return Scaffold(
@@ -186,7 +208,7 @@ class _CombineScreenState extends State<CombineScreen> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             buildDefaultDragHandles: false,
-            onReorderItem: (from, to) => setState(() {
+            onReorderItem: (from, to) => _changeParts(() {
               _files.insert(to, _files.removeAt(from));
             }),
             children: [
@@ -204,7 +226,7 @@ class _CombineScreenState extends State<CombineScreen> {
                           index: i,
                           child: const Icon(Symbols.drag_handle),
                         ),
-                  onChanged: (on) => setState(() {
+                  onChanged: (on) => _changeParts(() {
                     on == true
                         ? _selected.add(f.path)
                         : _selected.remove(f.path);
@@ -260,7 +282,7 @@ class _CombineScreenState extends State<CombineScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
               child: FilledButton(
-                onPressed: nameOk ? () => _run(parts, mapping) : null,
+                onPressed: nameOk ? _run : null,
                 child: Text(mixing ? 'Mix' : 'Combine'),
               ),
             ),
@@ -273,8 +295,8 @@ class _CombineScreenState extends State<CombineScreen> {
   List<Widget> _speakerRows(List<CombinePart> parts, SpeakerMapping mapping) {
     final names = combinedSpeakerNames(parts, mapping);
     final targets = {for (final m in mapping) ...m.values}.toList()
-      ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
-    String label(String id) => names[id] ?? 'Speaker $id';
+      ..sort(compareSpeakers);
+    String label(String id) => speakerLabel(names, id);
     final rows = <Widget>[];
     for (final (i, part) in parts.indexed) {
       for (final speaker in part.speakers) {
@@ -286,9 +308,7 @@ class _CombineScreenState extends State<CombineScreen> {
               radius: 8,
               backgroundColor: speakerColor(target),
             ),
-            title: Text(
-              '${part.names[speaker] ?? 'Speaker $speaker'} in ${part.name}',
-            ),
+            title: Text('${speakerLabel(part.names, speaker)} in ${part.name}'),
             subtitle: Text(
               part.sampleLine(speaker) ?? '',
               maxLines: 2,

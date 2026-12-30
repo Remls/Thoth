@@ -1474,12 +1474,7 @@ class Session extends ChangeNotifier {
   }
 
   void seekBy(Duration delta) {
-    if (!playable) return;
-    final max = player.duration ?? Duration.zero;
-    var target = player.position + delta;
-    if (target < Duration.zero) target = Duration.zero;
-    if (target > max) target = max;
-    player.seek(target);
+    if (playable) player.seek(skipTarget(player, delta));
   }
 
   void persistPosition() {

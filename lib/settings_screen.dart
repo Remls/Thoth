@@ -8,7 +8,6 @@ import 'package:http/http.dart' as http;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'anthropic.dart';
 import 'backup_section.dart';
@@ -27,6 +26,7 @@ import 'library_actions.dart';
 import 'local_models_screen.dart';
 import 'markdown_view.dart';
 import 'notice.dart';
+import 'open_link.dart';
 import 'openai.dart';
 import 'progress_text.dart';
 import 'provider_logo.dart';
@@ -252,7 +252,7 @@ class SettingsScreen extends StatelessWidget {
                   options: const [(TextProvider.gemini, 'Gemini')],
                   icons: _providerLogos,
                   value: TextProvider.gemini,
-                  note: 'Voice-overs only supported through Gemini.',
+                  note: 'Voice-overs are always made with Gemini.',
                 ),
               ]),
               const SettingsHeading('Video downloader'),
@@ -523,19 +523,6 @@ class _ProviderScreenState extends State<_ProviderScreen> {
     );
   }
 
-  Future<void> _open(String url) async {
-    var opened = false;
-    try {
-      opened = await launchUrl(
-        Uri.parse(url),
-        mode: LaunchMode.externalApplication,
-      );
-    } on PlatformException {
-      opened = false;
-    }
-    if (!opened) showNotice('Could not open $url');
-  }
-
   /// The row for a model, with a spinner while its list is [loading].
   Widget _modelRow({
     required IconData icon,
@@ -615,7 +602,7 @@ class _ProviderScreenState extends State<_ProviderScreen> {
                 icon: icon,
                 title: label,
                 trailing: const Icon(Symbols.open_in_new),
-                onTap: () => _open(url),
+                onTap: () => openLink(url),
               ),
           ]),
           if (_provider != TextProvider.gemini)
@@ -761,7 +748,7 @@ class _AboutScreenState extends State<AboutScreen> {
   /// Shows [release]'s notes, then downloads the build for this phone,
   /// unless it is there already, and hands it to the system installer.
   Future<void> _update(AppRelease release) async {
-    const installer = AndroidUpdateInstaller();
+    const installer = UpdateInstaller();
     final asset = apkFor(release, await installer.abis());
     final cache = await getTemporaryDirectory();
     if (!mounted) return;
@@ -864,19 +851,6 @@ class _AboutScreenState extends State<AboutScreen> {
     return job.apk;
   }
 
-  Future<void> _open(String url) async {
-    var opened = false;
-    try {
-      opened = await launchUrl(
-        Uri.parse(url),
-        mode: LaunchMode.externalApplication,
-      );
-    } on PlatformException {
-      opened = false;
-    }
-    if (!opened) showNotice('Could not open $url');
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -887,7 +861,7 @@ class _AboutScreenState extends State<AboutScreen> {
     TextSpan linked(String text, String url) => TextSpan(
       text: text,
       style: link,
-      recognizer: TapGestureRecognizer()..onTap = () => _open(url),
+      recognizer: TapGestureRecognizer()..onTap = () => openLink(url),
     );
     return Scaffold(
       appBar: AppBar(title: const Text('About')),
@@ -896,12 +870,7 @@ class _AboutScreenState extends State<AboutScreen> {
         children: [
           const SettingsHeading('About the app'),
           SettingsGroup([
-            _Row(
-              icon: Symbols.info,
-              title: 'Version',
-              value: _version,
-              onTap: () {},
-            ),
+            _Row(icon: Symbols.info, title: 'Version', value: _version),
             _Row(
               icon: Symbols.system_update,
               title: 'Check for updates',
@@ -1044,12 +1013,7 @@ class _YtdlpScreenState extends State<_YtdlpScreen> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
           SettingsGroup([
-            _Row(
-              icon: Symbols.info,
-              title: 'Version',
-              value: _version,
-              onTap: () {},
-            ),
+            _Row(icon: Symbols.info, title: 'Version', value: _version),
             _Row(
               icon: Symbols.system_update,
               title: 'Check for updates',
@@ -1180,7 +1144,6 @@ class _CookiesScreen extends StatelessWidget {
                         icon: const Icon(Symbols.logout),
                         onPressed: () => sites.signOut(site.host),
                       ),
-                      onTap: () {},
                     ),
                   if (imported != null)
                     _Row(
@@ -1192,7 +1155,6 @@ class _CookiesScreen extends StatelessWidget {
                         icon: const Icon(Symbols.logout),
                         onPressed: sites.forgetImport,
                       ),
-                      onTap: () {},
                     ),
                 ]),
               ],
@@ -1277,7 +1239,7 @@ class _Row extends StatelessWidget {
     this.detail,
     this.page = false,
     this.trailing,
-    required this.onTap,
+    this.onTap,
   });
 
   final IconData? icon;

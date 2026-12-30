@@ -2,14 +2,8 @@ import 'dart:io';
 
 import 'library.dart';
 import 'recording_meta.dart';
+import 'speakers.dart';
 import 'srt.dart';
-
-String _timestamp(double seconds) {
-  final ms = (seconds * 1000).round();
-  String pad(int v, int w) => v.toString().padLeft(w, '0');
-  return '${pad(ms ~/ 3600000, 2)}:${pad(ms % 3600000 ~/ 60000, 2)}:'
-      '${pad(ms % 60000 ~/ 1000, 2)},${pad(ms % 1000, 3)}';
-}
 
 /// [cues] as SRT text, numbered from 1.
 String formatSrt(List<Cue> cues) {
@@ -17,7 +11,7 @@ String formatSrt(List<Cue> cues) {
   for (final (i, cue) in cues.indexed) {
     if (i > 0) out.writeln();
     out.writeln(i + 1);
-    out.writeln('${_timestamp(cue.start)} --> ${_timestamp(cue.end)}');
+    out.writeln('${srtTime(cue.start)} --> ${srtTime(cue.end)}');
     for (final item in cue.items) {
       out.writeln(
         item.speaker == null
@@ -27,48 +21,6 @@ String formatSrt(List<Cue> cues) {
     }
   }
   return out.toString();
-}
-
-/// The speaker shown for line [item] of cue [cue]: a manual change when there
-/// is one, else the SRT's own label.
-String? effectiveSpeaker(
-  List<Cue> cues,
-  Map<String, String> overrides,
-  int cue,
-  int item,
-) {
-  return overrides['$cue:$item'] ?? cues[cue].items[item].speaker;
-}
-
-/// How many lines each speaker has, keyed by speaker id in numeric order.
-Map<String, int> speakerLineCounts(
-  List<Cue> cues,
-  Map<String, String> overrides,
-) {
-  final counts = <String, int>{};
-  for (var c = 0; c < cues.length; c++) {
-    for (var i = 0; i < cues[c].items.length; i++) {
-      final speaker = effectiveSpeaker(cues, overrides, c, i);
-      if (speaker != null) counts[speaker] = (counts[speaker] ?? 0) + 1;
-    }
-  }
-  final ids = counts.keys.toList()
-    ..sort((a, b) {
-      final x = int.tryParse(a);
-      final y = int.tryParse(b);
-      return x != null && y != null ? x.compareTo(y) : a.compareTo(b);
-    });
-  return {for (final id in ids) id: counts[id]!};
-}
-
-/// The id for a speaker that is not in [existing]: one above the highest.
-String nextSpeakerId(Iterable<String> existing) {
-  var highest = 0;
-  for (final id in existing) {
-    final n = int.tryParse(id) ?? 0;
-    if (n > highest) highest = n;
-  }
-  return '${highest + 1}';
 }
 
 /// Edits to a recording's stored transcript, translations and speaker files.
@@ -187,7 +139,7 @@ class TranscriptEditor {
     final overrides = _overrides();
     for (var c = fromCue; c < cues.length; c++) {
       for (var i = c == fromCue ? fromItem : 0; i < cues[c].items.length; i++) {
-        final target = mapping[effectiveSpeaker(cues, overrides, c, i)];
+        final target = mapping[speakerOfLine(cues, overrides, (c, i))];
         if (target != null) _setOverride(cues, overrides, c, i, target);
       }
     }

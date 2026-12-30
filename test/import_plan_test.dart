@@ -90,9 +90,7 @@ void main() {
 
   test('a step without its settings is locked with what it needs', () {
     const plan = ImportPlan(transcribe: true, lang: 'ja');
-    const key = 'Add a Gemini API key in Settings';
     const model = 'Choose a text model in Settings';
-    expect(lockedReason(plan, .transcribe, transcription: key), key);
     expect(lockedReason(plan, .translate, text: model), model);
     expect(lockedReason(plan, .summarize, text: model), model);
     expect(

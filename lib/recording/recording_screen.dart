@@ -430,11 +430,12 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   }
 
   AppBar _appBar(Recording recording) => AppBar(
+    titleSpacing: 8,
     title: InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: () => _onRecordingAction(recording, RecordingAction.rename),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.all(8),
         child: Text(recording.name),
       ),
     ),

@@ -127,9 +127,13 @@ class MenuButton extends StatelessWidget {
         }
         return Tooltip(
           message: tooltip,
-          child: InkWell(
-            onTap: toggle,
-            borderRadius: BorderRadius.circular(20),
+          child: TextButton(
+            onPressed: toggle,
+            style: TextButton.styleFrom(
+              foregroundColor: scheme.onSurface,
+              minimumSize: const Size.square(40),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
             child: child,
           ),
         );

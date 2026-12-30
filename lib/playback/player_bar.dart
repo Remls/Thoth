@@ -42,7 +42,10 @@ class PlayerBar extends StatelessWidget {
                 children: [
                   SizedBox(
                     width: sides,
-                    child: SpeedButton(session: session),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: SpeedButton(session: session),
+                    ),
                   ),
                   const Spacer(),
                   IconButton(
@@ -211,13 +214,7 @@ class SpeedButton extends StatelessWidget {
                 ),
             ],
           ],
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-            child: Text(
-              _speedLabel(session.speed),
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-          ),
+          child: Text(_speedLabel(session.speed)),
         );
       },
     );

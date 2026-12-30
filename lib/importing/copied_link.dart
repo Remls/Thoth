@@ -106,6 +106,7 @@ class CopiedLinkPill extends StatelessWidget {
         height: copiedLinkPillHeight,
         child: Row(
           mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
           children: [
             InkWell(
               onTap: onImport,

@@ -149,6 +149,20 @@ class SettingsScreen extends StatelessWidget {
               ]),
               const SettingsHeading('AI models'),
               SettingsGroup([
+                ListenableBuilder(
+                  listenable: session.localModels,
+                  builder: (context, _) => _Row(
+                    icon: Symbols.smartphone,
+                    title: 'Local model (TinyASR)',
+                    value: switch (session.localModels.downloaded) {
+                      [] => 'No languages downloaded',
+                      final models => models.map((m) => m.title).join(', '),
+                    },
+                    page: true,
+                    onTap: () =>
+                        _push(context, LocalModelsScreen(session: session)),
+                  ),
+                ),
                 _Row(
                   leading: const ProviderLogo(TextProvider.gemini),
                   title: 'Google (Gemini)',
@@ -196,20 +210,6 @@ class SettingsScreen extends StatelessWidget {
                       settings: _settings,
                       provider: TextProvider.openai,
                     ),
-                  ),
-                ),
-                ListenableBuilder(
-                  listenable: session.localModels,
-                  builder: (context, _) => _Row(
-                    icon: Symbols.smartphone,
-                    title: 'Local model (TinyASR)',
-                    value: switch (session.localModels.downloaded) {
-                      [] => 'No languages downloaded',
-                      final models => models.map((m) => m.title).join(', '),
-                    },
-                    page: true,
-                    onTap: () =>
-                        _push(context, LocalModelsScreen(session: session)),
                   ),
                 ),
                 _Choice<TranscriptionProvider>(

@@ -56,6 +56,7 @@ void main() {
   testWidgets('starts on what Settings says and explains the local model', (
     tester,
   ) async {
+    await session.settings.setTranscriptionProvider(.gemini);
     await show(tester, 'ja');
     expect(find.textContaining('This will be transcribed'), findsNothing);
     await tester.tap(find.text('Local model'));
@@ -69,6 +70,7 @@ void main() {
   testWidgets('the choice stays in place when the note appears', (
     tester,
   ) async {
+    await session.settings.setTranscriptionProvider(.gemini);
     await show(tester, 'ja');
     final before = tester.getRect(find.text('Gemini'));
     await tester.tap(find.text('Local model'));
@@ -77,6 +79,7 @@ void main() {
   });
 
   testWidgets('a language without a local model has no choice', (tester) async {
+    await session.settings.setTranscriptionProvider(.gemini);
     await show(tester, 'dv');
     expect(find.text('Gemini'), findsNothing);
     await session.settings.setTranscriptionProvider(.local);

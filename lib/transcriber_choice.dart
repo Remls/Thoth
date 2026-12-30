@@ -10,8 +10,8 @@ import 'sheet.dart';
 
 /// The icon for each [TranscriptionProvider].
 const transcriptionIcons = <TranscriptionProvider, Widget>{
-  .gemini: ProviderLogo(.gemini),
   .local: Icon(Symbols.smartphone),
+  .gemini: ProviderLogo(.gemini),
 };
 
 /// Lets the user choose what transcribes [lang] when a local model can, and

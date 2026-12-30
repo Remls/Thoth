@@ -223,6 +223,7 @@ void main() {
     });
 
     test('uses the local model only when chosen, where there is one', () async {
+      await settings.setTranscriptionProvider(TranscriptionProvider.gemini);
       expect(session.transcriberFor('ja'), (null, Session.noGeminiKey));
       await settings.setTranscriptionProvider(TranscriptionProvider.local);
       expect(session.transcriberFor('ja').$1, isA<LocalTranscriber>());

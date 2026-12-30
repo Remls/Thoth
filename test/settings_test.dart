@@ -49,6 +49,7 @@ void main() {
     final settings = await Settings.load(prefs, secrets);
     expect(settings.geminiKey, '');
     expect(settings.geminiModel, 'gemini-3.8-flash');
+    expect(settings.transcriptionProvider, TranscriptionProvider.local);
     expect(settings.voiceModel, 'gemini-3.8-flash-lite-tts');
     expect(settings.voiceModelName, 'Gemini 3.8 Flash-Lite TTS');
     expect(settings.textProvider, TextProvider.gemini);

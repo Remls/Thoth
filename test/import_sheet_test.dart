@@ -72,6 +72,7 @@ void main() {
     testWidgets('without a Gemini key a local model can be chosen', (
       tester,
     ) async {
+      await settings.setTranscriptionProvider(TranscriptionProvider.gemini);
       await settings.setTranscribeLang('en');
       await open(tester)();
       expect(find.text(Session.noGeminiKey), findsWidgets);
@@ -99,7 +100,6 @@ void main() {
     testWidgets('a language with a local model needs no Gemini key', (
       tester,
     ) async {
-      await settings.setTranscriptionProvider(TranscriptionProvider.local);
       await settings.setTranscribeLang('en');
       await open(tester)();
       expect(find.text('English (default), local model'), findsOneWidget);

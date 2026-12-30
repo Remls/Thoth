@@ -54,6 +54,7 @@ class VideoPicture extends ChangeNotifier {
 }
 
 /// The video of [picture] above the transcript, with a fullscreen button.
+/// The empty space beside a narrow video takes the same touches.
 /// Dragging it up opens fullscreen, following the finger, and swiping it
 /// sideways calls [onSwipe].
 class VideoPanel extends StatefulWidget {
@@ -187,39 +188,43 @@ class _VideoPanelState extends State<VideoPanel>
           onLongPressStart: (_) => _hold.start(),
           onLongPressEnd: (_) => _hold.end(),
           onLongPressCancel: _hold.end,
-          child: ColoredBox(
-            color: Colors.black,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * 0.35,
-              ),
-              child: Stack(
-                alignment: .center,
-                children: [
-                  AspectRatio(
-                    key: _videoKey,
-                    aspectRatio: controller.value.aspectRatio,
-                    child: Stack(
-                      fit: .expand,
-                      children: [
-                        VideoPlayer(controller),
-                        HoldSpeedBadge(_hold),
-                        if (picture.fullscreen || _preview != null)
-                          const ColoredBox(color: Colors.black),
-                      ],
+          behavior: .opaque,
+          child: Center(
+            heightFactor: 1,
+            child: ColoredBox(
+              color: Colors.black,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.35,
+                ),
+                child: Stack(
+                  alignment: .center,
+                  children: [
+                    AspectRatio(
+                      key: _videoKey,
+                      aspectRatio: controller.value.aspectRatio,
+                      child: Stack(
+                        fit: .expand,
+                        children: [
+                          VideoPlayer(controller),
+                          HoldSpeedBadge(_hold),
+                          if (picture.fullscreen || _preview != null)
+                            const ColoredBox(color: Colors.black),
+                        ],
+                      ),
                     ),
-                  ),
-                  Positioned(
-                    right: 4,
-                    bottom: 4,
-                    child: IconButton(
-                      tooltip: 'Fullscreen',
-                      color: Colors.white,
-                      icon: const Icon(Symbols.fullscreen),
-                      onPressed: _openFullscreen,
+                    Positioned(
+                      right: 4,
+                      bottom: 4,
+                      child: IconButton(
+                        tooltip: 'Fullscreen',
+                        color: Colors.white,
+                        icon: const Icon(Symbols.fullscreen),
+                        onPressed: _openFullscreen,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

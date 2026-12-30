@@ -25,7 +25,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final settings = await Settings.load(prefs, MemorySecretStore());
-    await settings.setGeminiKey('key');
+    await settings.setKey(.gemini, 'key');
     presets = ImportPresets(settings);
     session = Session(
       Library(root),

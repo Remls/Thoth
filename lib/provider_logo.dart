@@ -1,7 +1,7 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'settings.dart';
+import 'text_provider.dart';
 
 /// [provider]'s logo, in the colour and size of the icons around it.
 class ProviderLogo extends StatelessWidget {
@@ -18,11 +18,7 @@ class ProviderLogo extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.all(size / 12),
         child: SvgPicture.asset(
-          switch (provider) {
-            TextProvider.gemini => 'assets/logos/gemini.svg',
-            TextProvider.anthropic => 'assets/logos/claude.svg',
-            TextProvider.openai => 'assets/logos/openai.svg',
-          },
+          provider.logo,
           colorFilter: ColorFilter.mode(
             icons.color ?? Theme.of(context).colorScheme.onSurfaceVariant,
             BlendMode.srcIn,

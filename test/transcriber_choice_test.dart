@@ -79,7 +79,7 @@ void main() {
   });
 
   testWidgets('a language without a local model has no choice', (tester) async {
-    await session.settings.setGeminiKey('key');
+    await session.settings.setKey(.gemini, 'key');
     await session.settings.setTranscriptionProvider(.gemini);
     await show(tester, 'dv');
     expect(find.text('Gemini'), findsNothing);
@@ -92,7 +92,7 @@ void main() {
   testWidgets('says that Gemini stands in for a missing local model', (
     tester,
   ) async {
-    await session.settings.setGeminiKey('key');
+    await session.settings.setKey(.gemini, 'key');
     await session.settings.setTranscriptionProvider(.local);
     await show(tester, 'dv');
     expect(

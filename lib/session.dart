@@ -1,3 +1,5 @@
+import 'text_provider.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -565,9 +567,6 @@ class Session extends ChangeNotifier {
         (kind: kind, language: _jobLanguages[job], job: job),
   ];
 
-  /// Why a job could not start: there is no Gemini key.
-  static const noGeminiKey = 'Add a Gemini API key in Settings';
-
   /// Why a job could not start: another job is working on the same
   /// recordings.
   static const busyMessage = 'Wait for the running job to finish';
@@ -761,10 +760,7 @@ class Session extends ChangeNotifier {
     if (localModelFor(lang, provider) case final model?) {
       return (LocalTranscriber(localModels, model, media: media.fresh()), null);
     }
-    if (settings.geminiKey.isEmpty) return (null, noGeminiKey);
-    if (settings.geminiModel.isEmpty) {
-      return (null, 'Choose a Gemini model in Settings');
-    }
+    if (settings.geminiKey.isEmpty) return (null, TextProvider.gemini.noKey);
     return (
       GeminiTranscriber(
         apiKey: settings.geminiKey,
@@ -875,7 +871,7 @@ class Session extends ChangeNotifier {
     bool keepUnchanged = false,
     bool startOver = false,
   }) {
-    if (settings.geminiKey.isEmpty) return noGeminiKey;
+    if (settings.geminiKey.isEmpty) return TextProvider.gemini.noKey;
     if (runningLangs(JobKind.voiceOver, r.relPath).contains(lang)) return null;
     if (runningLangs(JobKind.translate, r.relPath).contains(lang) ||
         _folderSummaryOn(r.file.parent)) {

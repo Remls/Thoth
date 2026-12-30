@@ -1,3 +1,5 @@
+import 'ai_client.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -140,7 +142,7 @@ Future<LanguageSuggestion> askGeminiForLanguage(
                 .generateStream(model: model, prompt: languagePrompt(name))
                 .toList())
             .join();
-  } on GeminiException catch (e) {
+  } on AiException catch (e) {
     throw LookupException('Gemini could not look it up: ${e.message}');
   }
   try {

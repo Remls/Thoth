@@ -1,3 +1,5 @@
+import 'package:thoth/text_provider.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -224,11 +226,11 @@ void main() {
 
     test('uses the local model only when chosen, where there is one', () async {
       await settings.setTranscriptionProvider(TranscriptionProvider.gemini);
-      expect(session.transcriberFor('ja'), (null, Session.noGeminiKey));
+      expect(session.transcriberFor('ja'), (null, TextProvider.gemini.noKey));
       await settings.setTranscriptionProvider(TranscriptionProvider.local);
       expect(session.transcriberFor('ja').$1, isA<LocalTranscriber>());
-      expect(session.transcriberFor('dv'), (null, Session.noGeminiKey));
-      await settings.setGeminiKey('key');
+      expect(session.transcriberFor('dv'), (null, TextProvider.gemini.noKey));
+      await settings.setKey(.gemini, 'key');
       expect(session.transcriberFor('dv').$1, isA<GeminiTranscriber>());
     });
 
@@ -238,13 +240,13 @@ void main() {
         isA<LocalTranscriber>(),
       );
       await settings.setTranscriptionProvider(TranscriptionProvider.local);
-      await settings.setGeminiKey('key');
+      await settings.setKey(.gemini, 'key');
       expect(
         session.transcriberFor('ja', TranscriptionProvider.gemini).$1,
         isA<GeminiTranscriber>(),
       );
       const plan = ImportPlan(transcribe: true, lang: 'ja');
-      await settings.setGeminiKey('');
+      await settings.setKey(.gemini, '');
       expect(
         session
             .settledPlan(

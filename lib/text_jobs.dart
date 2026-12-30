@@ -1,3 +1,5 @@
+import 'ai_client.dart';
+
 import 'dart:io';
 
 import 'package:path/path.dart' as p;

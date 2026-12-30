@@ -1,3 +1,5 @@
+import 'text_provider.dart';
+
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -170,7 +172,7 @@ class _VoiceOverSheet extends StatelessWidget {
     if (picked == more) {
       if (!context.mounted) return;
       if (session.settings.geminiKey.isEmpty) {
-        return _showProblem(context, Session.noGeminiKey);
+        return _showProblem(context, TextProvider.gemini.noKey);
       }
       picked = await showSheet<String>(
         context,

@@ -1,3 +1,5 @@
+import 'package:thoth/text_provider.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,7 +12,6 @@ import 'package:thoth/languages.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/notes.dart';
 import 'package:thoth/prompts.dart';
-import 'package:thoth/settings.dart';
 import 'package:thoth/srt.dart';
 import 'package:thoth/text_generator.dart';
 import 'package:thoth/text_jobs.dart';

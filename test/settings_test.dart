@@ -1,3 +1,6 @@
+import 'package:thoth/text_generator.dart';
+import 'package:thoth/text_provider.dart';
+
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -27,7 +30,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final settings = await Settings.load(prefs, MemorySecretStore());
-    await settings.setGeminiKey('one');
+    await settings.setKey(.gemini, 'one');
     expect(settings.voiceLimit('a'), isNull);
     await settings.setVoiceLimit('a', 100);
     await settings.setVoiceLimit('b', 50);
@@ -35,9 +38,9 @@ void main() {
     expect(settings.voiceLimit('a'), 100);
     expect(settings.voiceLimit('b'), isNull);
 
-    await settings.setGeminiKey(' one ');
+    await settings.setKey(.gemini, ' one ');
     expect(settings.voiceLimit('a'), 100);
-    await settings.setGeminiKey('two');
+    await settings.setKey(.gemini, 'two');
     expect(settings.voiceLimit('a'), isNull);
   });
 
@@ -47,7 +50,7 @@ void main() {
     final secrets = MemorySecretStore();
     var settings = await Settings.load(prefs, secrets);
     expect(settings.transcriptionProvider, TranscriptionProvider.local);
-    await settings.setGeminiKey('key');
+    await settings.setKey(.gemini, 'key');
     settings = await Settings.load(prefs, secrets);
     expect(settings.transcriptionProvider, TranscriptionProvider.local);
 
@@ -76,13 +79,13 @@ void main() {
     expect(settings.wallpaperColors, isTrue);
     expect(settings.transcribeLang, 'dv');
 
-    await settings.setGeminiKey('  secret ');
-    await settings.setGeminiModel(' model-x ');
+    await settings.setKey(.gemini, '  secret ');
+    await settings.setModel(.gemini, ' model-x ');
     await settings.setVoiceModel(' voice-x ', name: 'Voice X');
     await settings.setTextProvider(TextProvider.anthropic);
     expect(settings.textProvider, TextProvider.gemini);
-    await settings.setAnthropicKey('claude-key');
-    await settings.setAnthropicModel('claude-model', name: 'Claude Model');
+    await settings.setKey(.anthropic, 'claude-key');
+    await settings.setModel(.anthropic, 'claude-model', name: 'Claude Model');
     expect(settings.textProvider, TextProvider.anthropic);
     await settings.setThemeMode(ThemeMode.dark);
     await settings.setWallpaperColors(false);
@@ -94,19 +97,19 @@ void main() {
     expect(reloaded.voiceModel, 'voice-x');
     expect(reloaded.voiceModelName, 'Voice X');
     expect(reloaded.textProvider, TextProvider.anthropic);
-    expect(reloaded.anthropicModelName, 'Claude Model');
+    expect(reloaded.modelName(.anthropic), 'Claude Model');
     expect(reloaded.themeMode, ThemeMode.dark);
     expect(reloaded.wallpaperColors, isFalse);
     expect(reloaded.transcribeLang, 'ko');
     expect(prefs.getKeys().any((k) => prefs.get(k) == 'secret'), isFalse);
 
-    await reloaded.setGeminiModel('');
+    await reloaded.setModel(.gemini, '');
     expect(reloaded.geminiModel, 'gemini-3.8-flash');
 
-    await reloaded.setAnthropicKey('');
+    await reloaded.setKey(.anthropic, '');
     expect(reloaded.textProvider, TextProvider.gemini);
 
-    await reloaded.setGeminiKey('');
+    await reloaded.setKey(.gemini, '');
     expect(secrets.values, isEmpty);
   });
 
@@ -119,14 +122,14 @@ void main() {
     await settings.setTextProvider(TextProvider.openai);
     expect(settings.ready(TextProvider.openai), isFalse);
     expect(settings.textProvider, TextProvider.gemini);
-    await settings.setOpenAIKey(' openai-key ');
+    await settings.setKey(.openai, ' openai-key ');
     expect(settings.textProvider, TextProvider.gemini);
-    await settings.setOpenAIModel('gpt-5-mini');
+    await settings.setModel(.openai, 'gpt-5-mini');
     expect(settings.textProvider, TextProvider.openai);
-    expect(settings.openaiModelName, 'GPT-5 Mini');
+    expect(settings.modelName(.openai), 'GPT-5 Mini');
 
     final reloaded = await Settings.load(prefs, secrets);
-    expect(reloaded.openaiKey, 'openai-key');
+    expect(reloaded.key(.openai), 'openai-key');
     expect(reloaded.textProvider, TextProvider.openai);
     expect(prefs.getKeys().any((k) => prefs.get(k) == 'openai-key'), isFalse);
   });
@@ -152,5 +155,36 @@ void main() {
         reason: lang,
       );
     }
+  });
+
+  test('TextGenerator.fromSettings names the missing key', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await Settings.load(
+      await SharedPreferences.getInstance(),
+      MemorySecretStore(),
+    );
+    expect(TextGenerator.fromSettings(settings), (
+      null,
+      'Add a Gemini API key in Settings',
+    ));
+    for (final (provider, model) in [
+      (TextProvider.gemini, defaultGeminiModel),
+      (TextProvider.anthropic, 'claude-model'),
+      (TextProvider.openai, 'gpt-model'),
+    ]) {
+      await settings.setKey(provider, '${provider.name}-key');
+      if (provider != .gemini) await settings.setModel(provider, model);
+      await settings.setTextProvider(provider);
+      final (generator, problem) = TextGenerator.fromSettings(settings);
+      expect(problem, isNull);
+      expect(generator!.provider, provider);
+      expect(generator.apiKey, '${provider.name}-key');
+      expect(generator.model, model);
+    }
+    expect(
+      TextProvider.anthropic.noKey,
+      'Add an Anthropic API key in Settings',
+    );
+    expect(TextProvider.openai.noModel, 'Choose a ChatGPT model in Settings');
   });
 }

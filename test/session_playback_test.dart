@@ -1,3 +1,5 @@
+import 'package:thoth/text_provider.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -245,8 +247,8 @@ void main() {
   });
 
   test('a running translation is shown again and not started twice', () async {
-    await session.settings.setGeminiKey('key');
-    await session.settings.setGeminiModel('model');
+    await session.settings.setKey(.gemini, 'key');
+    await session.settings.setModel(.gemini, 'model');
     final r = recording('a.mp3');
     library.sidecarFile(r.file, Sidecar.transcriptSrt)
       ..parent.createSync(recursive: true)
@@ -338,8 +340,8 @@ void main() {
 
   test('a folder summary that cannot transcribe does not start', () async {
     final settings = session.settings;
-    await settings.setAnthropicKey('key');
-    await settings.setAnthropicModel('model');
+    await settings.setKey(.anthropic, 'key');
+    await settings.setModel(.anthropic, 'model');
     await settings.setTextProvider(TextProvider.anthropic);
     final r = recording('talks/a.mp3');
     final folder = r.file.parent;
@@ -353,7 +355,10 @@ void main() {
     await http.runWithClient(() async {
       expect(start('dv'), session.untranscribable('dv'));
       expect(start('dv'), contains('no local model for Dhivehi'));
-      expect(start('en', TranscriptionProvider.gemini), Session.noGeminiKey);
+      expect(
+        start('en', TranscriptionProvider.gemini),
+        TextProvider.gemini.noKey,
+      );
       expect(session.folderBusy(folder), isFalse);
       library.sidecarFile(r.file, Sidecar.transcriptSrt)
         ..parent.createSync(recursive: true)
@@ -366,8 +371,8 @@ void main() {
   });
 
   test('jobs that overlap a running folder summary are refused', () async {
-    await session.settings.setGeminiKey('key');
-    await session.settings.setGeminiModel('model');
+    await session.settings.setKey(.gemini, 'key');
+    await session.settings.setModel(.gemini, 'model');
     final r = recording('talks/a.mp3');
     final folder = r.file.parent;
     await http.runWithClient(() async {

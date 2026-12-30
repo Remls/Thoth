@@ -1,3 +1,5 @@
+import 'ai_client.dart';
+
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
@@ -524,7 +526,7 @@ class VoiceOverJob extends Job {
     }
 
     await Future.wait([for (var i = 0; i < _atOnce; i++) work()]);
-    if (failure case GeminiException(statusCode: 429, :final message)) {
+    if (failure case AiException(statusCode: 429, :final message)) {
       if (dailyLimitIn(message) case final limit?) {
         onDailyLimit?.call(limit);
         throw JobFailure(_limitText(limit, limitWait(message), passages));
@@ -567,7 +569,7 @@ class VoiceOverJob extends Job {
       );
       if (++_answered - 1 == dailyLimit) onDailyLimit?.call(null);
       speech = await _speechOf(reply);
-    } on GeminiException catch (e) {
+    } on AiException catch (e) {
       if (e.statusCode != null) rethrow;
     }
     if (isCancelled) throw const JobFailure('cancelled');
@@ -621,7 +623,7 @@ class VoiceOverJob extends Job {
       }
       try {
         return await request();
-      } on GeminiException catch (e) {
+      } on AiException catch (e) {
         final status = e.statusCode ?? 0;
         if (isCancelled) rethrow;
         if (status == 429) {

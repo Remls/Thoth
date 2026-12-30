@@ -1,3 +1,5 @@
+import 'package:thoth/ai_client.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -78,7 +80,7 @@ void main() {
     });
 
     final chunks = await anthropic
-        .generateStream(model: 'model-x', system: 'the prompt', input: 'text')
+        .generateStream(model: 'model-x', prompt: 'the prompt', input: 'text')
         .toList();
 
     expect(chunks.join(), 'Hello ދިވެހި');
@@ -98,7 +100,7 @@ void main() {
       body = jsonDecode(req.body) as Map<String, dynamic>;
       return _sse([_text('ok'), _stop('end_turn')]);
     });
-    await anthropic.generateStream(model: 'm', system: 's', input: 'i').drain();
+    await anthropic.generateStream(model: 'm', prompt: 's', input: 'i').drain();
     expect(body['max_tokens'], 64000);
   });
 
@@ -112,9 +114,9 @@ void main() {
         return response;
       });
       await expectLater(
-        anthropic.generateStream(model: 'm', system: 's', input: 'i').toList(),
+        anthropic.generateStream(model: 'm', prompt: 's', input: 'i').toList(),
         throwsA(
-          isA<AnthropicException>().having(
+          isA<AiException>().having(
             (e) => e.message,
             'message',
             contains(messagePart),
@@ -173,7 +175,7 @@ void main() {
     await anthropic
         .generateStream(
           model: 'm',
-          system: 's',
+          prompt: 's',
           input: 'i',
           onTokens: tokens.add,
         )

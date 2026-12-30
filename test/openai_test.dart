@@ -1,10 +1,12 @@
+import 'package:thoth/model_names.dart';
+import 'package:thoth/ai_client.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:thoth/openai.dart';
-import 'package:thoth/text_generator.dart';
 
 const _base = 'https://openai.test';
 
@@ -83,7 +85,7 @@ void main() {
     final chunks = await openai
         .generateStream(
           model: 'gpt-x',
-          system: 'the prompt',
+          prompt: 'the prompt',
           input: 'text',
           images: const [
             PromptImage(label: 'Photo 1', bytes: [1, 2], mimeType: 'image/png'),
@@ -141,7 +143,7 @@ void main() {
     final chunks = await openai
         .generateStream(
           model: 'm',
-          system: 's',
+          prompt: 's',
           input: 'i',
           onThought: headings.add,
           onTokens: tokens.add,
@@ -175,7 +177,7 @@ void main() {
       final chunks = await openai
           .generateStream(
             model: 'm',
-            system: 's',
+            prompt: 's',
             input: 'i',
             onThought: (_) {},
           )
@@ -191,9 +193,9 @@ void main() {
     Future<Object?> failure(http.Response response) async {
       try {
         await _client((_) async => response)
-            .generateStream(model: 'm', system: 's', input: 'i')
+            .generateStream(model: 'm', prompt: 's', input: 'i')
             .drain<void>();
-      } on OpenAIException catch (e) {
+      } on AiException catch (e) {
         return e.message;
       }
       return null;

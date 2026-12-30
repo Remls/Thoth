@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'languages.dart';
 import 'model_names.dart';
-import 'openai.dart';
+import 'text_provider.dart';
 import 'video_quality.dart';
 
 /// Storage for API keys.
@@ -32,9 +32,6 @@ class KeystoreSecretStore implements SecretStore {
   Future<void> delete(String key) => _storage.delete(key: key);
 }
 
-/// The service that translates and summarizes.
-enum TextProvider { gemini, anthropic, openai }
-
 /// What transcribes recordings. Languages without a local model always use
 /// Gemini.
 enum TranscriptionProvider {
@@ -50,21 +47,11 @@ enum TranscriptionProvider {
       values.where((p) => p.name == name).firstOrNull;
 }
 
-const defaultGeminiModel = 'gemini-3.8-flash';
 const defaultVoiceModel = 'gemini-3.8-flash-lite-tts';
 
-const _geminiKeyName = 'geminiApiKey';
-const _anthropicKeyName = 'anthropicApiKey';
-const _openaiKeyName = 'openaiApiKey';
-const _geminiModelPref = 'geminiModel';
-const _anthropicModelPref = 'anthropicModel';
-const _openaiModelPref = 'openaiModel';
-const _geminiModelNamePref = 'geminiModelName';
 const _voiceModelPref = 'voiceModel';
 const _voiceModelNamePref = 'voiceModelName';
 const _voiceLimitPref = 'voiceLimit.';
-const _anthropicModelNamePref = 'anthropicModelName';
-const _openaiModelNamePref = 'openaiModelName';
 const _textProviderPref = 'textProvider';
 const _transcriptionProviderPref = 'transcriptionProvider';
 const _themePref = 'theme';
@@ -87,59 +74,55 @@ const _importPresetsPref = 'importPresets';
 const _copiedLinkSeenPref = 'copiedLinkSeen';
 
 class Settings extends ChangeNotifier {
-  Settings._(
-    this._prefs,
-    this._secrets,
-    this._geminiKey,
-    this._anthropicKey,
-    this._openaiKey,
-  );
+  Settings._(this._prefs, this._secrets, this._keys);
 
   static Future<Settings> load(
     SharedPreferences prefs,
     SecretStore secrets,
   ) async {
-    final geminiKey = await secrets.read(_geminiKeyName) ?? '';
+    final keys = {
+      for (final provider in TextProvider.values)
+        provider: await secrets.read(_keyName(provider)) ?? '',
+    };
     if (!prefs.containsKey(_transcriptionProviderPref)) {
-      final TranscriptionProvider first = geminiKey.isEmpty ? .local : .gemini;
+      final TranscriptionProvider first = keys[TextProvider.gemini]!.isEmpty
+          ? .local
+          : .gemini;
       await prefs.setString(_transcriptionProviderPref, first.name);
     }
-    return Settings._(
-      prefs,
-      secrets,
-      geminiKey,
-      await secrets.read(_anthropicKeyName) ?? '',
-      await secrets.read(_openaiKeyName) ?? '',
-    );
+    return Settings._(prefs, secrets, keys);
   }
 
   final SharedPreferences _prefs;
   final SecretStore _secrets;
-  String _geminiKey;
-  String _anthropicKey;
-  String _openaiKey;
+  final Map<TextProvider, String> _keys;
 
-  String get geminiKey => _geminiKey;
-  String get anthropicKey => _anthropicKey;
-  String get openaiKey => _openaiKey;
+  static String _keyName(TextProvider provider) => '${provider.name}ApiKey';
+  static String _modelPref(TextProvider provider) => '${provider.name}Model';
+  static String _modelNamePref(TextProvider provider) =>
+      '${provider.name}ModelName';
 
-  /// The transcription model. Falls back to [defaultGeminiModel] when none
-  /// has been chosen.
-  String get geminiModel {
-    final chosen = _prefs.getString(_geminiModelPref) ?? '';
-    return chosen.isEmpty ? defaultGeminiModel : chosen;
+  /// The API key for [provider], empty when there is none.
+  String key(TextProvider provider) => _keys[provider]!;
+
+  /// The model chosen for [provider], empty when there is none. Gemini falls
+  /// back to [defaultGeminiModel].
+  String model(TextProvider provider) {
+    final chosen = _prefs.getString(_modelPref(provider)) ?? '';
+    return chosen.isEmpty && provider == .gemini ? defaultGeminiModel : chosen;
   }
 
-  String get anthropicModel => _prefs.getString(_anthropicModelPref) ?? '';
-
-  String get openaiModel => _prefs.getString(_openaiModelPref) ?? '';
-
-  /// The name the chosen Gemini model shows people, or one made from its id
-  /// when it was typed in.
-  String get geminiModelName {
-    final name = _prefs.getString(_geminiModelNamePref) ?? '';
-    return name.isEmpty ? modelDisplayName(geminiModel) : name;
+  /// The name the model chosen for [provider] shows people, or one made from
+  /// its id when it was typed in.
+  String modelName(TextProvider provider) {
+    final name = _prefs.getString(_modelNamePref(provider)) ?? '';
+    if (name.isNotEmpty) return name;
+    final id = model(provider);
+    return provider == .openai ? openAIModelName(id) : modelDisplayName(id);
   }
+
+  String get geminiKey => key(.gemini);
+  String get geminiModel => model(.gemini);
 
   /// The Gemini model that speaks voice-overs. Falls back to
   /// [defaultVoiceModel] when none has been chosen.
@@ -159,27 +142,9 @@ class Settings extends ChangeNotifier {
   /// take, or null when no limit is known.
   int? voiceLimit(String model) => _prefs.getInt('$_voiceLimitPref$model');
 
-  /// The name the chosen Claude model shows people, or one made from its id
-  /// when it was typed in.
-  String get anthropicModelName {
-    final name = _prefs.getString(_anthropicModelNamePref) ?? '';
-    return name.isEmpty ? modelDisplayName(anthropicModel) : name;
-  }
-
-  /// The name the chosen ChatGPT model shows people, or one made from its
-  /// id when it was typed in.
-  String get openaiModelName {
-    final name = _prefs.getString(_openaiModelNamePref) ?? '';
-    return name.isEmpty ? openAIModelName(openaiModel) : name;
-  }
-
   /// Whether [provider] has a key and a model.
-  bool ready(TextProvider provider) => switch (provider) {
-    TextProvider.gemini => geminiKey.isNotEmpty,
-    TextProvider.anthropic =>
-      anthropicKey.isNotEmpty && anthropicModel.isNotEmpty,
-    TextProvider.openai => openaiKey.isNotEmpty && openaiModel.isNotEmpty,
-  };
+  bool ready(TextProvider provider) =>
+      key(provider).isNotEmpty && model(provider).isNotEmpty;
 
   /// The provider for translations and summaries: the chosen one, or Gemini
   /// when the chosen one is not [ready].
@@ -230,31 +195,28 @@ class Settings extends ChangeNotifier {
   /// Whether transcripts show readings above kanji when they have them.
   bool get readings => _prefs.getBool(_readingsPref) ?? true;
 
-  Future<void> setGeminiKey(String value) async {
+  /// Stores the API key for [provider]. A new Gemini key forgets the
+  /// voice-over limits known for the old one.
+  Future<void> setKey(TextProvider provider, String value) async {
     final key = value.trim();
-    if (key != _geminiKey) {
+    if (provider == .gemini && key != geminiKey) {
       for (final pref in _prefs.getKeys()) {
         if (pref.startsWith(_voiceLimitPref)) await _prefs.remove(pref);
       }
     }
-    _geminiKey = key;
-    await _writeSecret(_geminiKeyName, _geminiKey);
+    _keys[provider] = key;
+    await _writeSecret(_keyName(provider), key);
   }
 
-  Future<void> setAnthropicKey(String value) async {
-    _anthropicKey = value.trim();
-    await _writeSecret(_anthropicKeyName, _anthropicKey);
-  }
-
-  Future<void> setOpenAIKey(String value) async {
-    _openaiKey = value.trim();
-    await _writeSecret(_openaiKeyName, _openaiKey);
-  }
-
-  /// Chooses the Gemini model [value], shown as [name] when it has one.
-  Future<void> setGeminiModel(String value, {String name = ''}) async {
-    await _prefs.setString(_geminiModelNamePref, name);
-    await _setPref(_geminiModelPref, value.trim());
+  /// Chooses the model [value] for [provider], shown as [name] when it has
+  /// one.
+  Future<void> setModel(
+    TextProvider provider,
+    String value, {
+    String name = '',
+  }) async {
+    await _prefs.setString(_modelNamePref(provider), name);
+    await _setPref(_modelPref(provider), value.trim());
   }
 
   /// Chooses the voice-over model [value], shown as [name] when it has one.
@@ -273,18 +235,6 @@ class Settings extends ChangeNotifier {
       await _prefs.setInt(key, limit);
     }
     notifyListeners();
-  }
-
-  /// Chooses the Claude model [value], shown as [name] when it has one.
-  Future<void> setAnthropicModel(String value, {String name = ''}) async {
-    await _prefs.setString(_anthropicModelNamePref, name);
-    await _setPref(_anthropicModelPref, value.trim());
-  }
-
-  /// Chooses the ChatGPT model [value], shown as [name] when it has one.
-  Future<void> setOpenAIModel(String value, {String name = ''}) async {
-    await _prefs.setString(_openaiModelNamePref, name);
-    await _setPref(_openaiModelPref, value.trim());
   }
 
   /// When the app last looked for a newer release, or null before it has.

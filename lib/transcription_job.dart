@@ -1,3 +1,5 @@
+import 'ai_client.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -247,7 +249,7 @@ bool _passing(Object error) =>
     error is http.ClientException ||
     error is SocketException ||
     error is TimeoutException ||
-    error is GeminiException &&
+    error is AiException &&
         (error.statusCode == 429 || (error.statusCode ?? 0) >= 500);
 
 /// Shows a status line, with how far along the job is when known.

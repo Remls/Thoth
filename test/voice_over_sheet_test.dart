@@ -138,7 +138,7 @@ void main() {
   testWidgets('more voices come from the library, once an hour', (
     tester,
   ) async {
-    await session.settings.setGeminiKey('key');
+    await session.settings.setKey(.gemini, 'key');
     await openSheet(tester);
     Future<void> openLibrary(String current) async {
       await tester.tap(find.text(current));
@@ -179,7 +179,7 @@ void main() {
   testWidgets('a library that cannot be read can be tried again', (
     tester,
   ) async {
-    await session.settings.setGeminiKey('key');
+    await session.settings.setKey(.gemini, 'key');
     final works = respond;
     respond = (_) => http.Response('{"error": {"message": "Bad key"}}', 400);
     await openSheet(tester);
@@ -200,7 +200,7 @@ void main() {
   });
 
   testWidgets('the sheet closes when a voice-over starts', (tester) async {
-    await session.settings.setGeminiKey('key');
+    await session.settings.setKey(.gemini, 'key');
     final hold = Completer<http.Response>();
     respond = (_) => hold.future;
     await openSheet(tester);
@@ -273,7 +273,7 @@ void main() {
     WidgetTester tester,
     List<Finder> buttons,
   ) async {
-    await session.settings.setGeminiKey('key');
+    await session.settings.setKey(.gemini, 'key');
     final asked = <String>[];
     respond = (req) {
       asked.add((jsonDecode(req.body) as Map)['model'] as String);
@@ -362,7 +362,7 @@ void main() {
 
   testWidgets('a limit that is reached is remembered', (tester) async {
     final settings = session.settings;
-    await settings.setGeminiKey('key');
+    await settings.setKey(.gemini, 'key');
     respond = (_) => http.Response(
       '{"error": {"message": "(limit: 100 requests per day on Tier 1). '
       'Please retry in 3h"}}',

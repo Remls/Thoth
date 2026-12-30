@@ -6,20 +6,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
-import 'text_generator.dart';
+import 'ai_client.dart';
 import 'voices.dart';
-
-class GeminiException implements Exception {
-  const GeminiException(this.message, {this.statusCode});
-
-  final String message;
-
-  /// The HTTP status the API answered with, when the error came from one.
-  final int? statusCode;
-
-  @override
-  String toString() => message;
-}
 
 /// A file held by the Gemini Files API.
 class GeminiFile {
@@ -82,19 +70,12 @@ int compareGeminiModels(ModelInfo a, ModelInfo b) {
   return a.id.compareTo(b.id);
 }
 
-/// The bold heading a summary of the model's thinking opens with, or null
-/// when [text] has none.
-String? thoughtHeading(String text) {
-  final heading = RegExp(r'\*\*(.+?)\*\*').firstMatch(text)?.group(1)?.trim();
-  return heading == null || heading.isEmpty ? null : heading;
-}
-
 /// The sound in [reply], a reply to [GeminiClient.speak], as 16-bit mono
 /// samples.
 Int16List speechIn(Uint8List reply) {
   final json = jsonDecode(utf8.decode(reply)) as Map<String, dynamic>;
   if (json['status'] == 'incomplete') {
-    throw const GeminiException('the speech was cut off');
+    throw const AiException('the speech was cut off');
   }
   final sounds = [
     for (final step in (json['steps'] as List? ?? const []).whereType<Map>())
@@ -104,7 +85,7 @@ Int16List speechIn(Uint8List reply) {
           if (part['type'] == 'audio' && part['data'] is String)
             wavSamples(base64Decode(part['data'] as String)),
   ];
-  if (sounds.isEmpty) throw const GeminiException('the reply has no speech');
+  if (sounds.isEmpty) throw const AiException('the reply has no speech');
   final all = Int16List(sounds.fold(0, (sum, s) => sum + s.length));
   var at = 0;
   for (final sound in sounds) {
@@ -137,18 +118,15 @@ Int16List wavSamples(Uint8List bytes) {
   ]);
 }
 
-class GeminiClient {
+class GeminiClient extends AiClient {
   GeminiClient({
-    required this.apiKey,
-    required this.client,
-    this.baseUrl = 'https://generativelanguage.googleapis.com',
+    required super.apiKey,
+    required super.client,
+    super.baseUrl = 'https://generativelanguage.googleapis.com',
   });
 
-  final String apiKey;
-  final http.Client client;
-  final String baseUrl;
-
-  Map<String, String> get _auth => {'x-goog-api-key': apiKey};
+  @override
+  Map<String, String> get headers => {'x-goog-api-key': apiKey};
 
   /// Uploads [file] with the resumable protocol, streaming it from disk.
   /// [onProgress] receives the fraction sent, from 0 to 1.
@@ -161,7 +139,7 @@ class GeminiClient {
     final start =
         http.Request('POST', Uri.parse('$baseUrl/upload/v1beta/files'))
           ..headers.addAll({
-            ..._auth,
+            ...headers,
             'X-Goog-Upload-Protocol': 'resumable',
             'X-Goog-Upload-Command': 'start',
             'X-Goog-Upload-Header-Content-Length': '$size',
@@ -170,10 +148,10 @@ class GeminiClient {
           })
           ..body = '{"file": {}}';
     final startRes = await http.Response.fromStream(await client.send(start));
-    _check(startRes);
+    check(startRes);
     final uploadUrl = startRes.headers['x-goog-upload-url'];
     if (uploadUrl == null) {
-      throw const GeminiException('upload did not return a session URL');
+      throw const AiException('upload did not return a session URL');
     }
 
     final put = http.StreamedRequest('POST', Uri.parse(uploadUrl))
@@ -197,18 +175,12 @@ class GeminiClient {
       }),
     );
     final res = await http.Response.fromStream(await client.send(put));
-    _check(res);
-    return GeminiFile.fromJson(_json(res)['file'] as Map<String, dynamic>);
+    check(res);
+    return GeminiFile.fromJson(jsonOf(res)['file'] as Map<String, dynamic>);
   }
 
-  Future<GeminiFile> getFile(String name) async {
-    final res = await client.get(
-      Uri.parse('$baseUrl/v1beta/$name'),
-      headers: _auth,
-    );
-    _check(res);
-    return GeminiFile.fromJson(_json(res));
-  }
+  Future<GeminiFile> getFile(String name) async =>
+      GeminiFile.fromJson(await getJson('/v1beta/$name'));
 
   /// Polls until the file leaves PROCESSING, and fails unless it is ACTIVE.
   Future<GeminiFile> waitUntilActive(
@@ -221,20 +193,19 @@ class GeminiClient {
       current = await getFile(current.name);
     }
     if (current.state != 'ACTIVE') {
-      throw GeminiException('file processing failed (state=${current.state})');
+      throw AiException('file processing failed (state=${current.state})');
     }
     return current;
   }
 
   Future<void> deleteFile(String name) async {
-    _check(
-      await client.delete(Uri.parse('$baseUrl/v1beta/$name'), headers: _auth),
+    check(
+      await client.delete(Uri.parse('$baseUrl/v1beta/$name'), headers: headers),
     );
   }
 
-  /// The text of a streamed generation, chunk by chunk. While the model
-  /// thinks, [onThought] gets the heading of each summary of its thinking.
-  /// [onTokens] gets the tokens the call used once the model reports them.
+  /// As [AiClient.generateStream] says, with [file] sent along when given.
+  @override
   Stream<String> generateStream({
     required String model,
     required String prompt,
@@ -244,70 +215,53 @@ class GeminiClient {
     void Function(String heading)? onThought,
     void Function(int tokens)? onTokens,
   }) async* {
-    http.Request request({required bool thoughts}) =>
-        http.Request(
-            'POST',
-            Uri.parse(
-              '$baseUrl/v1beta/models/$model:streamGenerateContent?alt=sse',
-            ),
-          )
-          ..headers.addAll({..._auth, 'Content-Type': 'application/json'})
-          ..body = jsonEncode({
-            if (thoughts)
+    final reply = events(
+      '/v1beta/models/$model:streamGenerateContent?alt=sse',
+      {
+        'contents': [
+          {
+            'role': 'user',
+            'parts': [
+              {'text': prompt},
+              if (input != null) {'text': input},
+              for (final image in images) ...[
+                {'text': image.label},
+                {
+                  'inline_data': {
+                    'mime_type': image.mimeType,
+                    'data': base64Encode(image.bytes),
+                  },
+                },
+              ],
+              if (file != null)
+                {
+                  'file_data': {
+                    'mime_type': file.mimeType,
+                    'file_uri': file.uri,
+                  },
+                },
+            ],
+          },
+        ],
+      },
+      thoughts: onThought == null
+          ? null
+          : {
               'generationConfig': {
                 'thinkingConfig': {'includeThoughts': true},
               },
-            'contents': [
-              {
-                'role': 'user',
-                'parts': [
-                  {'text': prompt},
-                  if (input != null) {'text': input},
-                  for (final image in images) ...[
-                    {'text': image.label},
-                    {
-                      'inline_data': {
-                        'mime_type': image.mimeType,
-                        'data': base64Encode(image.bytes),
-                      },
-                    },
-                  ],
-                  if (file != null)
-                    {
-                      'file_data': {
-                        'mime_type': file.mimeType,
-                        'file_uri': file.uri,
-                      },
-                    },
-                ],
-              },
-            ],
-          });
-    var res = await client.send(request(thoughts: onThought != null));
-    if (res.statusCode == 400 && onThought != null) {
-      final rejected = await http.Response.fromStream(res);
-      if (!rejected.body.toLowerCase().contains('think')) _check(rejected);
-      res = await client.send(request(thoughts: false));
-    }
-    if (res.statusCode != 200) {
-      _check(await http.Response.fromStream(res));
-    }
+            },
+      thoughtWord: 'think',
+    );
     var tokens = 0;
-    final lines = res.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter());
-    await for (final line in lines) {
-      if (!line.startsWith('data:')) continue;
-      final payload = line.substring(5).trim();
-      if (payload.isEmpty) continue;
-      final event = jsonDecode(payload) as Map<String, dynamic>;
+    await for (final event in reply) {
       final error = event['error'];
       if (error is Map) {
-        throw GeminiException('${error['message'] ?? 'generation failed'}');
+        throw AiException('${error['message'] ?? 'generation failed'}');
       }
       final blocked = (event['promptFeedback'] as Map?)?['blockReason'];
       if (blocked != null) {
-        throw GeminiException('request blocked ($blocked)');
+        throw AiException('request blocked ($blocked)');
       }
       final usage = (event['usageMetadata'] as Map?)?['totalTokenCount'];
       if (usage is int) tokens = usage;
@@ -330,7 +284,7 @@ class GeminiClient {
       }
       final reason = candidate['finishReason'];
       if (reason == null || reason == 'STOP') continue;
-      throw GeminiException(
+      throw AiException(
         reason == 'MAX_TOKENS'
             ? 'the response was cut off at the output limit'
             : 'the response stopped early ($reason)',
@@ -341,6 +295,7 @@ class GeminiClient {
 
   /// The models that generate content, with ids without the "models/"
   /// prefix, the main ones first by [compareGeminiModels].
+  @override
   Future<List<ModelInfo>> listModels() async => [
     for (final m in await _models())
       if ((m['supportedGenerationMethods'] as List? ?? const []).contains(
@@ -369,11 +324,11 @@ class GeminiClient {
             'page_token': ?page,
           },
         ),
-        headers: _auth,
+        headers: headers,
       );
-      _check(res);
-      final json = _json(res);
-      for (final v in (json['voices'] as List? ?? const []).whereType<Map>()) {
+      check(res);
+      final reply = jsonOf(res);
+      for (final v in (reply['voices'] as List? ?? const []).whereType<Map>()) {
         String of(String key) => switch (v[key]) {
           final String value => value.trim(),
           _ => '',
@@ -395,7 +350,7 @@ class GeminiClient {
           language: of('language_code'),
         ));
       }
-      page = json['next_page_token'] as String?;
+      page = reply['next_page_token'] as String?;
     } while (page != null && page.isNotEmpty);
     return found;
   }
@@ -409,7 +364,7 @@ class GeminiClient {
   }) async {
     final res = await client.post(
       Uri.parse('$baseUrl/v1beta/interactions'),
-      headers: {..._auth, 'Content-Type': 'application/json'},
+      headers: {...headers, 'Content-Type': 'application/json'},
       body: jsonEncode({
         'model': model,
         'store': false,
@@ -429,17 +384,13 @@ class GeminiClient {
         },
       }),
     );
-    _check(res);
+    check(res);
     return res.bodyBytes;
   }
 
   Future<List<Map<String, dynamic>>> _models() async {
-    final res = await client.get(
-      Uri.parse('$baseUrl/v1beta/models?pageSize=1000'),
-      headers: _auth,
-    );
-    _check(res);
-    final models = _json(res)['models'] as List? ?? const [];
+    final json = await getJson('/v1beta/models?pageSize=1000');
+    final models = json['models'] as List? ?? const [];
     return models.cast<Map<String, dynamic>>();
   }
 
@@ -451,23 +402,5 @@ class GeminiClient {
       name: name.isEmpty ? id : name,
       main: isMainGeminiModel(id),
     );
-  }
-
-  Map<String, dynamic> _json(http.Response res) {
-    return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-  }
-
-  void _check(http.Response res) {
-    if (res.statusCode >= 200 && res.statusCode < 300) return;
-    var message = 'HTTP ${res.statusCode}';
-    try {
-      final error = _json(res)['error'];
-      if (error is Map && error['message'] is String) {
-        message = error['message'] as String;
-      }
-    } on FormatException {
-      // Keeps the status code as the message.
-    }
-    throw GeminiException(message, statusCode: res.statusCode);
   }
 }

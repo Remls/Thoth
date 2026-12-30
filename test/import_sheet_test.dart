@@ -1,3 +1,5 @@
+import 'package:thoth/text_provider.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -75,7 +77,7 @@ void main() {
       await settings.setTranscriptionProvider(TranscriptionProvider.gemini);
       await settings.setTranscribeLang('en');
       await open(tester)();
-      expect(find.text(Session.noGeminiKey), findsWidgets);
+      expect(find.text(TextProvider.gemini.noKey), findsWidgets);
       await tester.tap(find.text('Transcribe'));
       await tester.pumpAndSettle();
       expect(find.text('Gemini (default)'), findsOneWidget);
@@ -282,7 +284,7 @@ void main() {
     });
 
     group('with keys', () {
-      setUp(() => settings.setGeminiKey('key'));
+      setUp(() => settings.setKey(.gemini, 'key'));
 
       Finder toggle(String title) => find.descendant(
         of: find.widgetWithText(ListTile, title),

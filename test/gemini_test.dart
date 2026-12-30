@@ -1,3 +1,5 @@
+import 'package:thoth/ai_client.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:thoth/gemini.dart';
-import 'package:thoth/text_generator.dart';
 
 const _base = 'https://gemini.test';
 
@@ -99,7 +100,7 @@ void main() {
     expect(
       () => gemini.upload(file, 'audio/mpeg'),
       throwsA(
-        isA<GeminiException>().having(
+        isA<AiException>().having(
           (e) => e.message,
           'message',
           'API key not valid',
@@ -138,7 +139,7 @@ void main() {
       () => gemini.waitUntilActive(
         const GeminiFile(name: 'f', uri: 'u', mimeType: 'm', state: 'FAILED'),
       ),
-      throwsA(isA<GeminiException>()),
+      throwsA(isA<AiException>()),
     );
   });
 
@@ -196,7 +197,7 @@ void main() {
     expect(
       denied.generateStream(model: 'm', prompt: 'p').toList(),
       throwsA(
-        isA<GeminiException>().having(
+        isA<AiException>().having(
           (e) => e.message,
           'message',
           'quota exceeded',
@@ -216,7 +217,7 @@ void main() {
     );
     expect(
       blocked.generateStream(model: 'm', prompt: 'p').toList(),
-      throwsA(isA<GeminiException>()),
+      throwsA(isA<AiException>()),
     );
   });
 
@@ -250,7 +251,7 @@ void main() {
     expect(
       ending('MAX_TOKENS').generateStream(model: 'm', prompt: 'p').toList(),
       throwsA(
-        isA<GeminiException>().having(
+        isA<AiException>().having(
           (e) => e.message,
           'message',
           'the response was cut off at the output limit',
@@ -260,7 +261,7 @@ void main() {
     expect(
       ending('SAFETY').generateStream(model: 'm', prompt: 'p').toList(),
       throwsA(
-        isA<GeminiException>().having(
+        isA<AiException>().having(
           (e) => e.message,
           'message',
           'the response stopped early (SAFETY)',

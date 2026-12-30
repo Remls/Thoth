@@ -33,3 +33,18 @@ String modelDisplayName(String id) {
   }
   return words.isEmpty ? id : words.join(' ');
 }
+
+/// A readable name for the OpenAI model [id]: `gpt-5-mini` becomes
+/// "GPT-5 Mini". Ids of other families stay as they are.
+String openAIModelName(String id) {
+  if (!id.startsWith('gpt-')) return id;
+  final parts = id.substring(4).split('-');
+  final words = [
+    'GPT-${parts.first}',
+    for (final part in parts.skip(1))
+      RegExp(r'^[a-z]').hasMatch(part)
+          ? '${part[0].toUpperCase()}${part.substring(1)}'
+          : part,
+  ];
+  return words.join(' ');
+}

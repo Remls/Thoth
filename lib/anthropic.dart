@@ -1,46 +1,27 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
-import 'text_generator.dart';
-
-class AnthropicException implements Exception {
-  const AnthropicException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
+import 'ai_client.dart';
 
 const _streamMaxTokens = 64000;
 
-class AnthropicClient {
+class AnthropicClient extends AiClient {
   AnthropicClient({
-    required this.apiKey,
-    required this.client,
-    this.baseUrl = 'https://api.anthropic.com',
+    required super.apiKey,
+    required super.client,
+    super.baseUrl = 'https://api.anthropic.com',
   });
 
-  final String apiKey;
-  final http.Client client;
-  final String baseUrl;
-
-  Map<String, String> get _headers => {
+  @override
+  Map<String, String> get headers => {
     'x-api-key': apiKey,
     'anthropic-version': '2026-10-21',
-    'Content-Type': 'application/json',
   };
 
-  /// Model ids available to the key, newest first as the API returns them.
   /// The models, newest first as the API lists them.
+  @override
   Future<List<ModelInfo>> listModels() async {
-    final res = await client.get(
-      Uri.parse('$baseUrl/v1/models?limit=1000'),
-      headers: _headers,
-    );
-    _check(res);
-    final data = _json(res)['data'] as List? ?? const [];
+    final json = await getJson('/v1/models?limit=1000');
+    final data = json['data'] as List? ?? const [];
     return [
       for (final m in data.cast<Map<String, dynamic>>())
         (
@@ -55,60 +36,48 @@ class AnthropicClient {
 
   /// The most output tokens [model] can produce in one response.
   Future<int> maxOutputTokens(String model) async {
-    final res = await client.get(
-      Uri.parse('$baseUrl/v1/models/$model'),
-      headers: _headers,
-    );
-    _check(res);
-    return _json(res)['max_tokens'] as int? ?? _streamMaxTokens;
+    final json = await getJson('/v1/models/$model');
+    return json['max_tokens'] as int? ?? _streamMaxTokens;
   }
 
-  /// The text of a streamed response to [input] under the [system] prompt.
-  /// [onTokens] gets the tokens the call used once the stream ends.
+  /// Claude sends no thoughts, so [onThought] is never called.
+  @override
   Stream<String> generateStream({
     required String model,
-    required String system,
+    required String prompt,
     required String input,
     List<PromptImage> images = const [],
+    void Function(String heading)? onThought,
     void Function(int tokens)? onTokens,
   }) async* {
     final limit = await maxOutputTokens(model);
-    final req = http.Request('POST', Uri.parse('$baseUrl/v1/messages'))
-      ..headers.addAll(_headers)
-      ..body = jsonEncode({
-        'model': model,
-        'max_tokens': limit < _streamMaxTokens ? limit : _streamMaxTokens,
-        'stream': true,
-        'system': system,
-        'messages': [
-          {
-            'role': 'user',
-            'content': images.isEmpty
-                ? input
-                : [
-                    {'type': 'text', 'text': input},
-                    for (final image in images) ...[
-                      {'type': 'text', 'text': image.label},
-                      {
-                        'type': 'image',
-                        'source': {
-                          'type': 'base64',
-                          'media_type': image.mimeType,
-                          'data': base64Encode(image.bytes),
-                        },
+    final reply = events('/v1/messages', {
+      'model': model,
+      'max_tokens': limit < _streamMaxTokens ? limit : _streamMaxTokens,
+      'stream': true,
+      'system': prompt,
+      'messages': [
+        {
+          'role': 'user',
+          'content': images.isEmpty
+              ? input
+              : [
+                  {'type': 'text', 'text': input},
+                  for (final image in images) ...[
+                    {'type': 'text', 'text': image.label},
+                    {
+                      'type': 'image',
+                      'source': {
+                        'type': 'base64',
+                        'media_type': image.mimeType,
+                        'data': base64Encode(image.bytes),
                       },
-                    ],
+                    },
                   ],
-          },
-        ],
-      });
-    final res = await client.send(req);
-    if (res.statusCode != 200) {
-      _check(await http.Response.fromStream(res));
-    }
-    final lines = res.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter());
+                ],
+        },
+      ],
+    });
     final usage = <String, int>{};
     void count(Object? counts) {
       if (counts is! Map) return;
@@ -119,11 +88,7 @@ class AnthropicClient {
       }
     }
 
-    await for (final line in lines) {
-      if (!line.startsWith('data:')) continue;
-      final payload = line.substring(5).trim();
-      if (payload.isEmpty) continue;
-      final event = jsonDecode(payload) as Map<String, dynamic>;
+    await for (final event in reply) {
       switch (event['type']) {
         case 'message_start':
           count((event['message'] as Map?)?['usage']);
@@ -135,37 +100,19 @@ class AnthropicClient {
           count(event['usage']);
           final reason = (event['delta'] as Map?)?['stop_reason'];
           if (reason == 'refusal') {
-            throw const AnthropicException('Claude declined this request');
+            throw const AiException('Claude declined this request');
           }
           if (reason == 'max_tokens') {
-            throw const AnthropicException(
+            throw const AiException(
               'the response was cut off at the output limit',
             );
           }
         case 'error':
           final error = event['error'] as Map?;
-          throw AnthropicException('${error?['message'] ?? 'stream failed'}');
+          throw AiException('${error?['message'] ?? 'stream failed'}');
       }
     }
     final tokens = usage.values.fold(0, (sum, n) => sum + n);
     if (tokens > 0) onTokens?.call(tokens);
-  }
-
-  Map<String, dynamic> _json(http.Response res) {
-    return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-  }
-
-  void _check(http.Response res) {
-    if (res.statusCode >= 200 && res.statusCode < 300) return;
-    var message = 'HTTP ${res.statusCode}';
-    try {
-      final error = _json(res)['error'];
-      if (error is Map && error['message'] is String) {
-        message = error['message'] as String;
-      }
-    } on FormatException {
-      // Keeps the status code as the message.
-    }
-    throw AnthropicException(message);
   }
 }

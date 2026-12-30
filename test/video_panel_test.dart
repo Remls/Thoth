@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/library/library.dart';
+import 'package:thoth/on_screen_text/screen_text.dart';
 import 'package:thoth/playback/fullscreen_video.dart';
 import 'package:thoth/playback/pip.dart';
 import 'package:thoth/playback/video_panel.dart';
@@ -26,15 +27,20 @@ class _FakeWindow extends Fake implements PipWindow {
 
 void main() {
   late FakePlayback player;
+  late Session session;
   late List<SubtitleMode> chosen;
 
-  Future<void> show(WidgetTester tester) async {
+  Future<void> show(
+    WidgetTester tester, {
+    List<ScreenText> texts = const [],
+    bool translations = true,
+  }) async {
     final root = Directory.systemTemp.createTempSync('video_panel_test');
     addTearDown(() => root.deleteSync(recursive: true));
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     player = FakePlayback();
-    final session = Session(
+    session = Session(
       Library(root),
       prefs,
       await Settings.load(prefs, MemorySecretStore()),
@@ -48,7 +54,9 @@ void main() {
       ..createSync(recursive: true)
       ..writeAsStringSync(srt);
     session.library.translationFile(file, 'en').writeAsStringSync(srt);
+    writeScreenTexts(session.library, file, texts);
     await tester.runAsync(() => session.open(session.library.describe(file)));
+    session.shownTexts.value = {for (final text in texts) text.id};
     final controller = VideoPlayerController.file(File('a.mp4'));
     controller.value = controller.value.copyWith(
       isInitialized: true,
@@ -66,6 +74,7 @@ void main() {
                 subtitles: () => SubtitleMode.transcript,
                 onSwipe: (_) {},
                 onSubtitles: chosen.add,
+                translations: translations,
               ),
               const Expanded(child: SizedBox.expand()),
             ],
@@ -116,5 +125,70 @@ void main() {
     await tester.flingFrom(const Offset(400, 150), const Offset(-300, 0), 1000);
     await tester.pump(const Duration(seconds: 2));
     expect(chosen, [SubtitleMode.translation]);
+  });
+
+  const sign = ScreenText(
+    id: 'a',
+    start: 0,
+    end: 9,
+    text: 'Hafentor',
+    box: (left: 0.1, top: 0, width: 0.8, height: 0.2),
+    translations: {'en': 'Harbour gate'},
+  );
+  const same = ScreenText(
+    id: 'b',
+    start: 0,
+    end: 9,
+    text: 'EXIT',
+    translations: {'en': 'Exit'},
+  );
+
+  testWidgets('translated text shows over the video, clear of the original', (
+    tester,
+  ) async {
+    await show(tester, texts: [sign, same]);
+    final video = tester.getRect(find.byType(VideoPlayer));
+    final place = tester.getRect(find.text('Harbour gate'));
+    expect(place.top, greaterThan(video.top + video.height * 0.2));
+    expect(place.bottom, lessThan(video.bottom));
+    expect(find.text('Exit'), findsNothing);
+    session.shownTexts.value = {};
+    await tester.pump();
+    expect(find.text('Harbour gate'), findsNothing);
+  });
+
+  testWidgets('the panel can leave translated text out', (tester) async {
+    await show(tester, texts: [sign], translations: false);
+    expect(find.text('Harbour gate'), findsNothing);
+  });
+
+  testWidgets('a switch in fullscreen turns translated text off', (
+    tester,
+  ) async {
+    await show(tester, texts: [sign]);
+    await tester.tap(find.byTooltip('Fullscreen'));
+    await tester.pumpAndSettle();
+    final shown = find.descendant(
+      of: find.byType(FullscreenVideo),
+      matching: find.text('Harbour gate'),
+    );
+    expect(shown, findsOneWidget);
+    await tester.tap(find.byTooltip('Subtitles'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('On-screen text'));
+    await tester.pumpAndSettle();
+    expect(session.settings.screenTranslations, isFalse);
+    expect(tester.widget<Switch>(find.byType(Switch).last).value, isFalse);
+    expect(shown, findsNothing);
+  });
+
+  testWidgets('without translated text there is no switch', (tester) async {
+    await show(tester, texts: [sign.copyWith(translations: {})]);
+    await tester.tap(find.byTooltip('Fullscreen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Subtitles'));
+    await tester.pumpAndSettle();
+    expect(find.text('Off'), findsOneWidget);
+    expect(find.text('On-screen text'), findsNothing);
   });
 }

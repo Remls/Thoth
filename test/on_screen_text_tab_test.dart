@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/jobs/job.dart';
 import 'package:thoth/library/library.dart';
 import 'package:thoth/library/library_search.dart';
+import 'package:thoth/library/recording_meta.dart';
 import 'package:thoth/on_screen_text/on_screen_text_icon.dart';
 import 'package:thoth/on_screen_text/on_screen_text_sheet.dart';
 import 'package:thoth/on_screen_text/screen_text.dart';
@@ -327,6 +328,27 @@ void main() {
     expect(find.text('The transcript is not translated yet'), findsOneWidget);
     session.deleteOutput(JobKind.translate, lang: 'en');
     expect(readScreenTexts(library, video).single.translations, isEmpty);
+  });
+
+  testWidgets('on-screen text can be translated into the spoken language', (
+    tester,
+  ) async {
+    transcribe();
+    updateMeta(library, video, (m) => m.copyWith(lang: 'en'));
+    writeScreenTexts(library, video, [sign]);
+    await show(tester, translation: true);
+    session.showTranslation('en');
+    await tester.pumpAndSettle();
+    expect(find.text(RecordingView.textsOnlyNote), findsOneWidget);
+    await tester.runAsync(
+      () async => tester.tap(find.widgetWithText(FilledButton, 'Translate')),
+    );
+    await finish(tester, .translate, 'en');
+    expect(find.text('Found'), findsOneWidget);
+    expect(find.text('red boat'), findsNothing);
+    expect(find.text('The transcript is not translated yet'), findsNothing);
+    expect(session.recording!.translations, isEmpty);
+    expect(session.overlayLang(withTranscript: true), 'en');
   });
 
   testWidgets('changing the text drops its translations', (tester) async {

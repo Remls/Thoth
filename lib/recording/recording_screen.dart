@@ -212,8 +212,10 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     _view.tab = RecordingTab.values[controller.index];
     controller.addListener(() {
       if (controller.index == _view.tab.index) return;
-      _view.tab = RecordingTab.values[controller.index];
-      if (_view.search.isOpen) setState(_view.search.restart);
+      setState(() {
+        _view.tab = RecordingTab.values[controller.index];
+        if (_view.search.isOpen) _view.search.restart();
+      });
     });
   }
 
@@ -388,6 +390,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                       picture: picture,
                       pip: widget.pip,
                       onSwipe: _swipeTab,
+                      translations: _view.tab != RecordingTab.transcript,
                       onSubtitles: _showSubtitles,
                       subtitles: () => firstSubtitles(
                         switch (_view.tab) {

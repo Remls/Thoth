@@ -240,6 +240,8 @@ class _NewOutputDialogState extends State<_NewOutputDialog> {
         ? view.summaryNote(recording, lang)
         : englishFirst
         ? RecordingView.englishFirstNote
+        : !summary && lang != null && view.translatesTextsOnly(recording, lang)
+        ? RecordingView.textsOnlyNote
         : null;
     return AlertDialog(
       title: Text('New ${tab.noun}'),

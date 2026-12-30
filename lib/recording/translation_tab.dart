@@ -120,6 +120,8 @@ class TranslationTab extends StatelessWidget {
           ? 'Transcribe this recording first'
           : englishFirst
           ? RecordingView.englishFirstNote
+          : view.translatesTextsOnly(recording, target.code)
+          ? RecordingView.textsOnlyNote
           : null,
       secondary: englishFirst
           ? (
@@ -143,7 +145,7 @@ class TranslationTab extends StatelessWidget {
           languages: session.languages,
           lookup: session.languageLookup,
           value: target.code,
-          exclude: {if (recording.hasTranscript) recording.lang},
+          exclude: view.untranslatableLang(recording),
           running: session.runningLangs(JobKind.translate, recording.relPath),
           onChanged: session.showTranslation,
         ),

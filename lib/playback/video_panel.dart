@@ -2,6 +2,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../on_screen_text/translation_layer.dart';
 import '../session.dart';
 import '../ui/swipe.dart';
 import 'fullscreen_video.dart';
@@ -62,6 +63,7 @@ class VideoPanel extends StatefulWidget {
     required this.subtitles,
     required this.onSubtitles,
     required this.onSwipe,
+    this.translations = false,
   });
 
   final Session session;
@@ -69,6 +71,9 @@ class VideoPanel extends StatefulWidget {
   final PipController pip;
 
   final SubtitleMode Function() subtitles;
+
+  /// Whether translations of on-screen text show over the video.
+  final bool translations;
 
   /// Gets the subtitles chosen in fullscreen.
   final ValueChanged<SubtitleMode> onSubtitles;
@@ -209,6 +214,12 @@ class _VideoPanelState extends State<VideoPanel>
                         fit: .expand,
                         children: [
                           VideoPlayer(controller),
+                          if (widget.translations)
+                            if (widget.session.overlayLang() case final lang?)
+                              TranslationLayer(
+                                session: widget.session,
+                                lang: lang,
+                              ),
                           HoldSpeedBadge(_hold),
                           if (picture.fullscreen || _preview != null)
                             const ColoredBox(color: Colors.black),

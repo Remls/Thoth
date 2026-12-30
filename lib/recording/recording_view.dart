@@ -225,12 +225,22 @@ class RecordingView extends ChangeNotifier {
   /// text.
   bool lacksTranscript(Recording recording) =>
       recording.hasTranscript &&
+      recording.lang != session.translationLang &&
       !recording.translations.contains(session.translationLang);
 
   /// The language a translation of [recording] cannot be in, if any.
-  Set<String> _transcriptLang(Recording recording) => {
-    if (recording.hasTranscript) recording.lang,
+  Set<String> untranslatableLang(Recording recording) => {
+    if (recording.hasTranscript && !recording.hasScreenText) recording.lang,
   };
+
+  /// Whether a translation of [recording] into [lang] has only on-screen text,
+  /// since its transcript is in [lang].
+  bool translatesTextsOnly(Recording recording, String lang) =>
+      recording.hasTranscript && recording.lang == lang;
+
+  static const textsOnlyNote =
+      'The transcript is already in this language. This translates only the '
+      'on-screen text.';
 
   /// The languages [recording] has a translation or summary in.
   List<String> langsOn(Recording recording, RecordingTab tab) =>
@@ -245,7 +255,7 @@ class RecordingView extends ChangeNotifier {
 
   /// The languages a new translation or summary cannot be in.
   Set<String> takenLangs(Recording recording, RecordingTab tab) => {
-    if (tab == RecordingTab.translation) ..._transcriptLang(recording),
+    if (tab == RecordingTab.translation) ...untranslatableLang(recording),
     ...langsOn(recording, tab),
   };
 
@@ -280,6 +290,7 @@ class RecordingView extends ChangeNotifier {
       recording.hasTranscript &&
       lang != englishLang &&
       recording.lang != englishLang &&
+      recording.lang != lang &&
       !recording.translations.contains(englishLang);
 
   /// The language the panel of [tab] offers: the one shown, unless its picker
@@ -289,7 +300,7 @@ class RecordingView extends ChangeNotifier {
         session.languages,
         shownLang(tab),
         exclude: tab == RecordingTab.translation
-            ? _transcriptLang(recording)
+            ? untranslatableLang(recording)
             : const {},
       ) ??
       shownLang(tab);

@@ -88,6 +88,7 @@ Three guards repair SRT timestamps at different points, and all three are needed
 - **Reading.** The pictures go to the model at most 20 at a time, and it writes down each text as it is written. Texts it left out are asked for once more. A request that fails with a network error, 429 or 5xx is tried twice more.
 - **Tidying.** `joinSameText()` joins finds of the same text less than 2 seconds apart. `withoutSpeech()` drops text that repeats the transcript, such as subtitles in the picture.
 - `libtextfinder.so` holds ncnn with only the layers this model needs, listed in `tool/text_finder/CMakeLists.txt`. ncnn crashes without an error when a layer it needs is missing, so another model may need more of them. `tool/text_finder/build.sh` builds it and `model.sh` converts the model in `assets/text_finder/`.
+- **Over the video.** `TranslationLayer` shows the translations of what is on screen, in the small player on the Translation and Summary tabs and in fullscreen. `placeTranslations()` puts each at the highest place clear of the text in the picture (`box`) and of other translations at that time, at most 3 at once. A translation that reads the same as the text is left out. `Settings.screenTranslations` turns it off, from the fullscreen Subtitles sheet.
 - **Screens.** A video's `TabStrip` on the Transcript tab has the button that opens `showOnScreenTextSheet()`. `transcriptRows()` puts each `ScreenText` after the line it starts in. With on-screen text and no transcript the tab shows the text alone. `editScreenText()` edits one, and shows the picture inside its `box`.
 
 ## Translations and summaries
@@ -96,7 +97,7 @@ Three guards repair SRT timestamps at different points, and all three are needed
 - "English first" in the empty Translation panel and "Translate to English first" in the New translation dialog write `translation.srt` in the same job before the target.
 - Summaries that translate first follow the same rule and never add an English pass.
 - On-screen text is translated in the same request as the transcript. It goes after the SRT as numbered JSON below a marker line (`withScreenTexts()`), and `splitScreenTexts()` takes the reply apart. Texts the model leaves out are asked for in a request of their own, and if that fails the subtitles stay.
-- Without a transcript, on-screen text is translated and summarized alone, and can be translated into any language. `translateScreenTexts()` with `missing` translates only the texts a language lacks.
+- Without a transcript, on-screen text is translated and summarized alone, and can be translated into any language. On-screen text can also be translated into the language of the transcript, which then stays out of that translation. `translateScreenTexts()` with `missing` translates only the texts a language lacks.
 - `Recording.translations` are the languages with subtitles and `textTranslations` those of on-screen text. The Translation tab goes by `translatedInto`, which is both.
 - Summary input has on-screen text at its time, translated where it can be. A folder summary uses it in place of the transcript for a video without speech (`NoSpeechFailure`).
 

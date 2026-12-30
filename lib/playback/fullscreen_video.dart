@@ -9,6 +9,8 @@ import 'package:video_player/video_player.dart';
 
 import '../languages/font_runs.dart';
 import '../languages/languages.dart';
+import '../on_screen_text/on_screen_text_icon.dart';
+import '../on_screen_text/translation_layer.dart';
 import '../session.dart';
 import '../subtitles/ruby.dart';
 import '../subtitles/ruby_text.dart';
@@ -24,6 +26,12 @@ import 'pip.dart';
 import 'playback.dart';
 import 'player_bar.dart';
 import 'video_panel.dart';
+
+/// The height of the row at the top of the controls, in logical pixels.
+const _titleRow = 48.0;
+
+/// The share of the video's height left to subtitles.
+const _subtitleShare = 0.2;
 
 const _hideAfter = Duration(seconds: 3);
 const _fade = Duration(milliseconds: 200);
@@ -558,6 +566,20 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                 selected: choice == shown,
                 onTap: () => Navigator.pop(context, choice),
               ),
+            if (_session.overlayLang() != null) ...[
+              if (choices.isNotEmpty) const SheetDivider(),
+              SheetOption(
+                leading: const OnScreenTextIcon(),
+                title: 'On-screen text',
+                trailing: Switch(
+                  value: _session.settings.screenTranslations,
+                  onChanged: (on) => setSheetState(() => _showTexts(on)),
+                ),
+                onTap: () => setSheetState(
+                  () => _showTexts(!_session.settings.screenTranslations),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -625,6 +647,8 @@ class _FullscreenVideoState extends State<FullscreenVideo>
                                     fit: .expand,
                                     children: [
                                       VideoPlayer(widget.picture.controller),
+                                      if (settled && !_exiting)
+                                        _translations(constraints.biggest),
                                       HoldSpeedBadge(_hold),
                                     ],
                                   ),
@@ -654,6 +678,9 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     );
   }
 
+  void _showTexts(bool on) =>
+      unawaited(_session.settings.setScreenTranslations(on));
+
   void _setSplit(Language language, bool split) {
     setState(
       () => _session.subtitleSplit = (lang: language.code, split: split),
@@ -670,6 +697,28 @@ class _FullscreenVideoState extends State<FullscreenVideo>
           : recording.lang,
     );
   }
+
+  /// The translated on-screen text over the video, on a screen of [screen].
+  Widget _translations(Size screen) => ListenableBuilder(
+    listenable: _session,
+    builder: (context, _) {
+      final lang = _session.overlayLang(
+        withTranscript: _subtitleMode == .transcript,
+      );
+      if (lang == null) return const SizedBox.shrink();
+      final aspectRatio = widget.picture.controller.value.aspectRatio;
+      final height = min(screen.height, screen.width / aspectRatio);
+      final above = (screen.height - height) / 2;
+      final inset = MediaQuery.viewPaddingOf(context).top;
+      return TranslationLayer(
+        session: _session,
+        lang: lang,
+        top: max(0, inset - above),
+        bottom: _subtitleMode == .off ? 0 : _subtitleShare,
+        coveredTop: _controlsShown ? max(0, inset + _titleRow - above) : 0,
+      );
+    },
+  );
 
   Widget _subtitles() {
     return ListenableBuilder(

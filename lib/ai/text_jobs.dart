@@ -200,9 +200,9 @@ Future<String> _generate(
 }
 
 /// Translates [recording]'s transcript and on-screen text into [to], or what
-/// there is of the two. A recording in another language is translated from its
-/// English translation when it has one, with the transcript as a reference. The
-/// answer streams into [job]'s output when [live].
+/// there is of the two that is not in [to]. A recording in another language is
+/// translated from its English translation when it has one, with the transcript
+/// as a reference. The answer streams into [job]'s output when [live].
 Future<void> translateRecording(
   Job job,
   Library library,
@@ -215,7 +215,8 @@ Future<void> translateRecording(
 }) async {
   final srt = library.sidecarFile(recording, Sidecar.transcriptSrt);
   final texts = readScreenTexts(library, recording);
-  if (!srt.existsSync()) {
+  final lang = library.langOf(recording);
+  if (!srt.existsSync() || to == lang) {
     if (texts.isEmpty) throw const JobFailure('no source transcript');
     return translateScreenTexts(
       job,
@@ -227,7 +228,6 @@ Future<void> translateRecording(
       instructions: instructions,
     );
   }
-  final lang = library.langOf(recording);
   final english = library.translationFile(recording, englishLang);
   final viaEnglish =
       to != englishLang && lang != englishLang && english.existsSync();

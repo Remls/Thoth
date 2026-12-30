@@ -59,6 +59,7 @@ const _transcribeLangPref = 'transcribeLang';
 const _translateLangPref = 'translateLang';
 const _wallpaperColorsPref = 'wallpaperColors';
 const _readingsPref = 'readings';
+const _screenTranslationsPref = 'screen_translations';
 const _originalUnderneathPref = 'originalUnderneath';
 const _subtitleSizePref = 'subtitleSize';
 const _librarySortPref = 'librarySort';
@@ -186,6 +187,10 @@ class Settings extends ChangeNotifier {
 
   /// Whether transcripts show readings.
   bool get readings => _prefs.getBool(_readingsPref) ?? true;
+
+  /// Whether translations of on-screen text show over the video.
+  bool get screenTranslations =>
+      _prefs.getBool(_screenTranslationsPref) ?? true;
 
   /// A new Gemini key forgets the voice-over limits of the old one.
   Future<void> setKey(TextProvider provider, String value) async {
@@ -338,6 +343,11 @@ class Settings extends ChangeNotifier {
 
   Future<void> setOriginalUnderneath(bool value) async {
     await _prefs.setBool(_originalUnderneathPref, value);
+    notifyListeners();
+  }
+
+  Future<void> setScreenTranslations(bool value) async {
+    await _prefs.setBool(_screenTranslationsPref, value);
     notifyListeners();
   }
 

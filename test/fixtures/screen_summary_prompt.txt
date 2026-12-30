@@ -4,6 +4,7 @@ Each line has the time a text shows and what it says, in any language.
 Produce a concise summary in English, written in Latin, with markdown formatting:
 - A 1-2 sentence overview of what the video is about.
 - Up to 6 bullet points covering what the text says. Use fewer when there is little of it.
+- Where a point rests on a moment the reader may want to see, end it with the time its text shows, in square brackets, like [12:34]. Put it after the full stop. Write each time in brackets of its own, in these digits in any language. Leave times out of the overview.
 
 Keep under 250 words. No preamble or sign-off, just the summary.
 

@@ -17,11 +17,12 @@ import '../transcription/transcription_job.dart';
 import 'ai_client.dart';
 import 'background.dart';
 import 'prompts.dart';
+import 'summary_times.dart';
 import 'text_generator.dart';
 import 'writing_progress.dart';
 
 /// [srt]'s text as "Name: text" lines, with [notes] and [texts] between them at
-/// their times. Null when the file does not exist and there are no [texts].
+/// their times. With [times], each line starts with its own. Null when the file does not exist and there are no [texts].
 String? speakerLines(
   Library library,
   File recording,
@@ -29,6 +30,7 @@ String? speakerLines(
   List<Note> notes = const [],
   List<ScreenText> texts = const [],
   Map<String, int> pictureNumbers = const {},
+  bool times = false,
 }) {
   final written = srt.existsSync();
   if (!written && texts.isEmpty) return null;
@@ -48,12 +50,13 @@ String? speakerLines(
       continue;
     }
     final ci = row as int;
+    final time = times ? '[${formatClock(cues[ci].start)}] ' : '';
     for (final (ii, item) in cues[ci].items.indexed) {
       final speaker = speakerOfLine(cues, overrides, (ci, ii));
       lines.add(
         speaker == null
-            ? item.text
-            : '${speakerLabel(names, speaker)}: ${item.text}',
+            ? '$time${item.text}'
+            : '$time${speakerLabel(names, speaker)}: ${item.text}',
       );
     }
   }
@@ -147,6 +150,7 @@ SummaryInput? summaryInput(
     notes: notes,
     texts: texts,
     pictureNumbers: numbers,
+    times: true,
   );
   if (text == null || text.isEmpty) return null;
   return SummaryInput(
@@ -744,7 +748,9 @@ class FolderSummaryJob extends Job {
 
   String _content(File file) {
     if (mode == FolderSummaryMode.hierarchical) {
-      return library.summaryFile(file, englishLang).readAsStringSync().trim();
+      return withoutTimes(
+        library.summaryFile(file, englishLang).readAsStringSync(),
+      ).trim();
     }
     return translatedTranscriptText(library, file) ?? '';
   }

@@ -546,7 +546,7 @@ void main() {
       expect(job.state, JobState.done, reason: job.error);
       expect(sent, (
         withBackground(buildSummaryPrompt(shipped('ja')), title: 'a'),
-        'Speaker 1: one\nSpeaker 2: two\nplain',
+        '[0:01] Speaker 1: one\n[0:03] Speaker 2: two\n[0:03] plain',
       ));
       expect(read('.a/summary.ja.md'), '- 要点\n');
       expect(
@@ -575,7 +575,7 @@ void main() {
     expect(job.state, JobState.done);
     expect(sent, (
       withBackground(summaryPrompt, title: 'a'),
-      'Speaker 1: one\nSpeaker 2: two\nplain',
+      '[0:01] Speaker 1: one\n[0:03] Speaker 2: two\n[0:03] plain',
     ));
     expect(read('.a/summary.md'), '- a point\n');
   });
@@ -786,7 +786,7 @@ void main() {
       expect(asked.single.$1, contains('"On screen at"'));
       expect(
         asked.single.$2,
-        'Speaker 1: one\nSpeaker 2: two\nplain\n'
+        '[0:01] Speaker 1: one\n[0:03] Speaker 2: two\n[0:03] plain\n'
         '[On screen at 0:03: Gate / two]\n[On screen at 0:20: Teil 2]',
       );
     });
@@ -951,7 +951,7 @@ void main() {
 
     test('hierarchical mode summarizes each recording first', () async {
       touch('set/.a/translation.srt', _srt);
-      touch('set/.a/summary.md', 'existing summary\n');
+      touch('set/.a/summary.md', 'existing summary [0:01]\n');
       final j = job(FolderSummaryMode.hierarchical);
       await j.run();
 

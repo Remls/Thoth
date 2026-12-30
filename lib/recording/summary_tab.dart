@@ -41,7 +41,17 @@ class SummaryTab extends StatelessWidget {
                     session.languages.resolve(session.summaryLang).rtl
                     ? .rtl
                     : .ltr,
-                child: MarkdownView(summary),
+                child: StreamBuilder<Duration?>(
+                  stream: session.player.durationStream,
+                  builder: (context, snapshot) {
+                    final length = snapshot.data ?? session.player.duration;
+                    return MarkdownView(
+                      summary,
+                      onTime: session.seekAndPlay,
+                      end: length == null ? null : length.inMilliseconds / 1000,
+                    );
+                  },
+                ),
               ),
             ),
           ),

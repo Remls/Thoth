@@ -231,11 +231,11 @@ void main() {
       final input = summaryInput(library, recording)!;
       expect(
         input.text,
-        'Speaker 1: one\n'
+        '[0:00] Speaker 1: one\n'
         '[Note at 0:02: Plain note]\n'
-        'Speaker 2: two\n'
+        '[0:10] Speaker 2: two\n'
         '[Note at 0:12, with Picture 1: The whiteboard]\n'
-        'Speaker 1: three\n'
+        '[0:30] Speaker 1: three\n'
         '[Picture 2 at 0:35]\n'
         '[Note at 0:36: Lost picture]',
       );

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:thoth/ai/summary_times.dart';
 import 'package:thoth/jobs/job.dart';
 import 'package:thoth/library/library.dart';
 import 'package:thoth/library/library_list.dart';
@@ -612,7 +613,7 @@ void main() {
     expect(find.text('•'), findsNWidgets(2));
 
     final spans = markdownSpans('a **b** and *c* with `d`');
-    expect(spans.map((s) => (s as TextSpan).text), [
+    expect(spans.map((s) => s.toPlainText()), [
       'a ',
       'b',
       ' and ',
@@ -622,6 +623,57 @@ void main() {
     ]);
     expect((spans[1] as TextSpan).style?.fontWeight, FontWeight.w700);
     expect((spans[3] as TextSpan).style?.fontStyle, FontStyle.italic);
+  });
+
+  testWidgets('markdown times play from there', (tester) async {
+    final played = <double>[];
+    Future<void> show(String markdown, {PlayFrom? onTime, double? end}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: MarkdownView(markdown, onTime: onTime, end: end),
+            ),
+          ),
+        );
+
+    await show(
+      '- one [0:05].\n- **two [1:02:05]**\n- three [0:07, 0:09]\n'
+      '- four [2:00:00]\n- five [0:75] [1:05](x) [a]',
+      onTime: played.add,
+      end: 7200,
+    );
+    for (final time in ['0:05', '1:02:05', '0:07', '0:09']) {
+      await tester.tap(find.text(time));
+    }
+    expect(played, [5, 3725, 7, 9]);
+    expect(find.text('four [2:00:00]'), findsOneWidget);
+    expect(find.text('five [0:75] [1:05](x) [a]'), findsOneWidget);
+
+    await show('- one [0:05].');
+    expect(find.text('one [0:05].'), findsOneWidget);
+  });
+
+  testWidgets('markdown times grow with the text size', (tester) async {
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final heights = <double>[];
+    for (final scale in [1.0, 2.0]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: MarkdownView('[0:05]', onTime: (_) {})),
+        ),
+      );
+      await tester.pumpAndSettle();
+      heights.add(tester.getRect(find.text('0:05')).height);
+    }
+    expect(heights.last, closeTo(heights.first * 2, 1));
+  });
+
+  test('withoutTimes leaves the rest of a summary', () {
+    expect(
+      withoutTimes('- one [0:05].\n- two [0:07, 1:02:05] [0:09]\n- [a] 0:05'),
+      '- one.\n- two\n- [a] 0:05',
+    );
   });
 
   group('markdown lists', () {

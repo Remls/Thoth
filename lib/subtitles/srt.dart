@@ -99,6 +99,20 @@ String formatClock(double seconds) {
   return '$m:$s';
 }
 
+/// A clock time such as `1:05` or `1:02:05` in seconds, or null for anything
+/// else.
+double? parseClock(String text) {
+  final parts = text.trim().split(':');
+  if (parts.length < 2 || parts.length > 3) return null;
+  var total = 0.0;
+  for (final part in parts) {
+    final n = double.tryParse(part);
+    if (n == null || n < 0) return null;
+    total = total * 60 + n;
+  }
+  return total;
+}
+
 String stripCodeFence(String text) {
   final t = text.trim();
   if (!t.startsWith('```')) return t;

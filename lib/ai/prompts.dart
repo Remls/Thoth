@@ -310,12 +310,13 @@ ${screenTexts ? _screenTextSection(target) : _srtOnly}''';
 }
 
 const summaryPrompt = '''You are summarizing a recording transcript that has been translated to English.
-Each line is prefixed with a speaker label (e.g. "Speaker 1:" or a name like "Ali:").
+Each line starts with its time in square brackets, then a speaker label when it has one (e.g. "[1:05] Speaker 1:" or "[1:05] Ali:").
 
 Produce a concise summary in English with markdown formatting:
 - A 1-2 sentence overview of what the recording is about.
 - 3-6 bullet points covering main topics, decisions, and action items.
 - Attribute decisions/actions to speakers by their label/name where relevant.
+- Where a point rests on a moment the reader may want to hear, end it with the time of the line where that starts, copied with its brackets, like [12:34]. Put it after the full stop. Write each time in brackets of its own, in these digits in any language. Leave times out of the overview.
 
 Keep under 250 words. No preamble or sign-off — just the summary.
 
@@ -331,6 +332,7 @@ ${_aboutLanguage(language)}
 Produce a concise summary in ${language.name}, written in ${language.script}, with markdown formatting:
 - A 1-2 sentence overview of what the video is about.
 - Up to 6 bullet points covering what the text says. Use fewer when there is little of it.
+- Where a point rests on a moment the reader may want to see, end it with the time its text shows, in square brackets, like [12:34]. Put it after the full stop. Write each time in brackets of its own, in these digits in any language. Leave times out of the overview.
 
 Keep under 250 words. No preamble or sign-off, just the summary.
 
@@ -353,12 +355,13 @@ String _aboutLanguage(Language language) {
 String buildSummaryPrompt(Language language) {
   if (language.code == englishLang) return summaryPrompt;
   return '''You are summarizing a recording transcript in ${language.name}.
-Each line is prefixed with a speaker label (e.g. "Speaker 1:" or a name like "Ali:").
+Each line starts with its time in square brackets, then a speaker label when it has one (e.g. "[1:05] Speaker 1:" or "[1:05] Ali:").
 ${_aboutLanguage(language)}
 Produce a concise summary in ${language.name}, written in ${language.script}, with markdown formatting:
 - A 1-2 sentence overview of what the recording is about.
 - 3-6 bullet points covering main topics, decisions, and action items.
 - Attribute decisions/actions to speakers by their label/name where relevant.
+- Where a point rests on a moment the reader may want to hear, end it with the time of the line where that starts, copied with its brackets, like [12:34]. Put it after the full stop. Write each time in brackets of its own, in these digits in any language. Leave times out of the overview.
 
 Keep under 250 words. No preamble or sign-off — just the summary.
 

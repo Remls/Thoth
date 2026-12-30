@@ -20,7 +20,7 @@ audios/
   .trash/
 ```
 
-Folders are one level deep. English stays in `translation.srt`, `summary.md` and `voiceover.m4a`, and other languages have their code in the name. `furigana.srt` is the transcript with readings in Aozora ruby notation (`｜漢字《かんじ》`), written only for Japanese transcripts that have readings. `transcript.srt` stays plain.
+Folders are one level deep. English stays in `translation.srt`, `summary.md` and `voiceover.m4a`, and other languages have their code in the name. `furigana.srt` is the transcript with readings in Aozora ruby notation (`｜漢字《かんじ》`), written only for Japanese transcripts that have readings. `transcript.srt` stays plain. Summaries are markdown, and a time of the recording in one is written `[12:34]` or `[1:02:34]`.
 
 ## metadata.json
 

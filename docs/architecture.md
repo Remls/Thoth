@@ -101,6 +101,7 @@ Three guards repair SRT timestamps at different points, and all three are needed
 - On-screen text is translated in the same request as the transcript. It goes after the SRT as numbered JSON below a marker line (`withScreenTexts()`), and `splitScreenTexts()` takes the reply apart. Texts the model leaves out are asked for in a request of their own, and if that fails the subtitles stay.
 - Without a transcript, on-screen text is translated and summarized alone, and can be translated into any language. On-screen text can also be translated into the language of the transcript, which then stays out of that translation. `translateScreenTexts()` with `missing` translates only the texts a language lacks.
 - `Recording.translations` are the languages with subtitles and `textTranslations` those of on-screen text. The Translation tab goes by `translatedInto`, which is both.
+- Each line of a recording's summary input starts with its time, and the prompt asks for times as `[12:34]` after the points that rest on one. `timesPattern` finds them, and `MarkdownView` shows those before the end of the recording as buttons that play from there. Folder summaries have none: `withoutTimes()` takes them out of the summaries they read.
 - Summary input has on-screen text at its time, translated where it can be. A folder summary uses it in place of the transcript for a video without speech (`NoSpeechFailure`).
 
 ## Voice-overs

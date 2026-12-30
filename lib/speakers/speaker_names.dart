@@ -84,21 +84,12 @@ Map<String, NameSuggestion>? parseSpeakerNames(
   return result;
 }
 
-/// [value] as seconds: a number, or a clock time such as `1:05` or
-/// `1:02:05`. Null for anything else.
-double? _seconds(Object? value) {
-  if (value is num) return value.toDouble();
-  if (value is! String) return null;
-  final parts = value.trim().split(':');
-  if (parts.length < 2 || parts.length > 3) return null;
-  var total = 0.0;
-  for (final part in parts) {
-    final n = double.tryParse(part);
-    if (n == null || n < 0) return null;
-    total = total * 60 + n;
-  }
-  return total;
-}
+/// [value] as seconds: a number, or a clock time. Null for anything else.
+double? _seconds(Object? value) => switch (value) {
+  num() => value.toDouble(),
+  String() => parseClock(value),
+  _ => null,
+};
 
 /// Asks a model for the unnamed speakers' names and stores them in the
 /// metadata.

@@ -58,13 +58,15 @@ class TextScan {
 
   /// Looks through [length] seconds of [video] from second [from], or all of
   /// it. [onProgress] gets the seconds done. Keeps the text that shows at
-  /// second [at], or all of it. Empty when [video] has no picture. Fails as
-  /// cancelled after [stop].
+  /// second [at], or all of it. With [isPart], text that shows for most of the
+  /// time is kept, and the picture can have ended before. Empty when [video]
+  /// has no picture. Fails as cancelled after [stop].
   Future<List<ScannedText>> scan(
     File video, {
     double from = 0,
     double? length,
     double? at,
+    bool isPart = false,
     void Function(double seconds)? onProgress,
   }) async {
     final size = await _media.videoSize(video);
@@ -82,13 +84,18 @@ class TextScan {
         pipe,
         width: still.width,
         height: still.height,
+        keepLong: isPart,
         onStill: (done) {
           seen = true;
           onProgress?.call(done / stillsPerSecond);
         },
       ),
     );
-    if (!seen) throw const MediaException('reading the video failed');
+    if (!seen) {
+      _throwIfStopped();
+      if (isPart && from > 0) return const [];
+      throw const MediaException('reading the video failed');
+    }
     final out = <ScannedText>[];
     for (final track in tracks) {
       _throwIfStopped();

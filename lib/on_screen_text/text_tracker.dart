@@ -114,13 +114,15 @@ class TextTracker {
     }
   }
 
-  /// The text someone could read, in the order it appears. Leaves out what is
-  /// on screen for most of a long video, such as a logo.
-  List<TextTrack> finish() {
+  /// The text someone could read, in the order it appears. Without [keepLong],
+  /// leaves out what is on screen for most of a long video, such as a logo.
+  List<TextTrack> finish({bool keepLong = false}) {
     _done.addAll(_live);
     _live.clear();
     final stills = _index + 1;
-    final longest = stills > _longVideo * every ? stills * 0.6 : stills;
+    final longest = !keepLong && stills > _longVideo * every
+        ? stills * mostOfVideo
+        : stills;
     final kept = [
       for (final text in _done)
         if (text.isKept(every, longest)) text,
@@ -231,6 +233,9 @@ const _mostMoments = 3;
 /// How much more of a text a still shows to be one of its moments, in ninths of
 /// a square one line high.
 const _newPart = 18;
+
+/// The share of a long video that text can show for.
+const mostOfVideo = 0.6;
 
 /// How many looks of the model make a long video.
 const _longVideo = 60;

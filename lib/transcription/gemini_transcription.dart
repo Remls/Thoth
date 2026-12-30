@@ -204,7 +204,7 @@ class _GeminiRun {
     }
     info.writeAsStringSync(
       jsonEncode({
-        'source': _sourceStamp(recording),
+        'source': sourceStamp(recording),
         'silences': [
           for (final s in silences) [s.start, s.end],
         ],
@@ -368,19 +368,13 @@ class _GeminiRun {
 
 String _extension(File file) => p.extension(file.path).toLowerCase();
 
-/// [recording]'s size and modified time.
-String _sourceStamp(File recording) {
-  final stat = recording.statSync();
-  return '${stat.size} ${stat.modified.millisecondsSinceEpoch}';
-}
-
 /// The silences saved in [info] when [prepared] was made from [recording]
 /// as it is now, or null.
 List<Silence>? _keptSilences(File info, File prepared, File recording) {
   if (!info.existsSync() || !prepared.existsSync()) return null;
   try {
     final kept = jsonDecode(info.readAsStringSync()) as Map;
-    if (kept['source'] != _sourceStamp(recording)) return null;
+    if (kept['source'] != sourceStamp(recording)) return null;
     return [
       for (final s in (kept['silences'] as List).cast<List>())
         (start: (s[0] as num).toDouble(), end: (s[1] as num).toDouble()),
@@ -406,7 +400,7 @@ class _SavedParts {
   final String language;
   final List<double> starts;
 
-  String get _source => _sourceStamp(recording);
+  String get _source => sourceStamp(recording);
 
   List<String> load() {
     if (!file.existsSync()) return [];

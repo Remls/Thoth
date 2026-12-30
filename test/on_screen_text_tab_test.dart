@@ -38,6 +38,7 @@ class _Finder implements TextFinder {
     File stills, {
     required int width,
     required int height,
+    bool keepLong = false,
     void Function(int done)? onStill,
   }) async {
     onStill?.call(6);

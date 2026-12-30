@@ -23,6 +23,7 @@ class _Finder implements TextFinder {
     File stills, {
     required int width,
     required int height,
+    bool keepLong = false,
     void Function(int done)? onStill,
   }) async {
     if (seen > 0) onStill?.call(seen);
@@ -146,6 +147,17 @@ void main() {
     await expectLater(
       TextScan(media, _Finder([])..seen = 0).scan(video),
       throwsA(isA<MediaException>()),
+    );
+  });
+
+  test('a later part can be past the end of the picture', () async {
+    final media = _Video((width: 1280, height: 720));
+    expect(
+      await TextScan(
+        media,
+        _Finder([])..seen = 0,
+      ).scan(video, from: 600, length: 600, isPart: true),
+      isEmpty,
     );
   });
 

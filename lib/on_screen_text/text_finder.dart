@@ -16,12 +16,14 @@ import 'text_tracker.dart';
 abstract class TextFinder {
   /// Looks through [stills], a file or pipe of raw RGB pictures one after
   /// another, [stillsPerSecond] of them a second. [width] and [height] are
-  /// multiples of [textFinderStep]. [onStill] gets how many are done. Ends
-  /// early once [stop] is called.
+  /// multiples of [textFinderStep]. [keepLong] keeps text that shows for most
+  /// of them. [onStill] gets how many are done. Ends early once [stop] is
+  /// called.
   Future<List<TextTrack>> find(
     File stills, {
     required int width,
     required int height,
+    bool keepLong = false,
     void Function(int done)? onStill,
   });
 
@@ -57,6 +59,7 @@ class NcnnTextFinder implements TextFinder {
     File stills, {
     required int width,
     required int height,
+    bool keepLong = false,
     void Function(int done)? onStill,
   }) async {
     final stop = _stop = calloc<Uint8>();
@@ -70,6 +73,7 @@ class NcnnTextFinder implements TextFinder {
         stills: stills.path,
         width: width,
         height: height,
+        keepLong: keepLong,
         stop: stop.address,
         done: done.sendPort,
       ));
@@ -94,6 +98,7 @@ typedef _Request = ({
   String stills,
   int width,
   int height,
+  bool keepLong,
 
   /// The address of a byte that is not 0 once the work should stop.
   int stop,
@@ -158,7 +163,7 @@ List<TextTrack> _find(_Request request) {
       );
       request.done.send(index + 1);
     }
-    return tracker.finish();
+    return tracker.finish(keepLong: request.keepLong);
   });
 }
 

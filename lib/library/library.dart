@@ -492,3 +492,9 @@ class Library {
     return _isMediaExtension(p.extension(f.path));
   }
 }
+
+/// [recording]'s size and modified time.
+String sourceStamp(File recording) {
+  final stat = recording.statSync();
+  return '${stat.size} ${stat.modified.millisecondsSinceEpoch}';
+}

@@ -77,6 +77,16 @@ void main() {
     expect(track.moments, hasLength(1));
   });
 
+  test('keeps text shown for all of a long video only when asked to', () {
+    for (final keepLong in [false, true]) {
+      final tracker = TextTracker(every: _every);
+      for (var i = 0; i < 61 * _every; i++) {
+        tracker.add(_still(i, [text]), [if (tracker.isDue) _block(text)]);
+      }
+      expect(tracker.finish(keepLong: keepLong), hasLength(keepLong ? 1 : 0));
+    }
+  });
+
   test('separates texts that replace each other in one place', () {
     final tracks = _track(
       45,

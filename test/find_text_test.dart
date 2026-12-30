@@ -28,9 +28,12 @@ import 'settings_test.dart' show MemorySecretStore;
 
 /// Finds [count] texts, each shown for a second, 4 seconds apart.
 class _Finder implements TextFinder {
-  _Finder(this.count, {this.moments = 1});
+  _Finder(this.count, {this.moments = 1, this.shownFor = 5});
 
   final int count;
+
+  /// How many stills each text is shown for.
+  final int shownFor;
   final int moments;
 
   @override
@@ -38,6 +41,7 @@ class _Finder implements TextFinder {
     File stills, {
     required int width,
     required int height,
+    bool keepLong = false,
     void Function(int done)? onStill,
   }) async {
     onStill?.call(6);
@@ -45,7 +49,7 @@ class _Finder implements TextFinder {
       for (var i = 0; i < count; i++)
         TextTrack(
           first: i * 20,
-          last: i * 20 + 4,
+          last: i * 20 + shownFor - 1,
           block: TextBlock(
             x: width / 2,
             y: height / 2,
@@ -118,12 +122,14 @@ void main() {
     int count,
     Future<http.Response> Function(http.Request) on, {
     int moments = 1,
+    int stills = 5,
+    FakeMediaTools? tools,
     double? at,
   }) => FindTextJob(
     library: library,
     recording: video,
-    media: media(),
-    finder: _Finder(count, moments: moments),
+    media: tools ?? media(),
+    finder: _Finder(count, moments: moments, shownFor: stills),
     generator: const TextGenerator(
       provider: .gemini,
       apiKey: 'key',
@@ -353,6 +359,87 @@ void main() {
     expect(refused.state, JobState.failed);
     expect(refused.error, contains('I would rather not.'));
     expect(readScreenTexts(library, video).single.text, 'Title');
+  });
+
+  testWidgets('a long video carries on after the parts that are done', (
+    tester,
+  ) async {
+    video.writeAsStringSync('x' * 2400);
+    final saved = File(p.join(root.path, '.a', '.onscreen.parts.tmp.json'));
+    var asked = 0;
+    final failed = job(
+      1,
+      (_) async => ++asked == 3
+          ? http.Response('no', 400)
+          : _reply(_pictures({1: 'Title $asked'})),
+    );
+    await tester.runAsync(failed.run);
+    expect(failed.state, JobState.failed);
+    expect(saved.existsSync(), isTrue);
+    expect(readScreenTexts(library, video), isEmpty);
+
+    final tools = media();
+    final carriedOn = job(
+      1,
+      tools: tools,
+      (_) async => _reply(_pictures({1: 'Title ${++asked}'})),
+    );
+    await tester.runAsync(carriedOn.run);
+    expect(carriedOn.state, JobState.done, reason: carriedOn.error);
+    expect(
+      [
+        for (final call in tools.calls)
+          if (call.contains('fps')) call.split(' for ').last,
+      ],
+      ['600.0 from 1200.0', '600.0 from 1800.0'],
+    );
+    expect(
+      [for (final t in readScreenTexts(library, video)) (t.start, t.text)],
+      [(0, 'Title 1'), (600, 'Title 2'), (1200, 'Title 4'), (1800, 'Title 5')],
+    );
+    expect(saved.existsSync(), isFalse);
+  });
+
+  testWidgets('a long video that changed starts over', (tester) async {
+    video.writeAsStringSync('x' * 2400);
+    var asked = 0;
+    await tester.runAsync(
+      job(
+        1,
+        (_) async => ++asked == 2
+            ? http.Response('no', 400)
+            : _reply(_pictures({1: 'Old'})),
+      ).run,
+    );
+    video.writeAsStringSync('x' * 2401);
+    asked = 0;
+    final again = job(1, (_) async => _reply(_pictures({1: 'New ${++asked}'})));
+    await tester.runAsync(again.run);
+    expect(again.state, JobState.done, reason: again.error);
+    expect(asked, 4);
+    expect(again.found.first.text, 'New 1');
+  });
+
+  testWidgets('drops text shown for most of a long video', (tester) async {
+    video.writeAsStringSync('x' * 2400);
+    Future<FindTextJob> run(String Function(int part) read) async {
+      var asked = 0;
+      final done = job(
+        1,
+        stills: 3000,
+        (_) async => _reply(_pictures({1: read(++asked)})),
+      );
+      await tester.runAsync(done.run);
+      expect(done.state, JobState.done, reason: done.error);
+      return done;
+    }
+
+    expect((await run((_) => 'Logo')).found, isEmpty);
+    final halves = await run((part) => part < 3 ? 'First' : 'Second');
+    expect(
+      [for (final t in halves.found) (t.start, t.end, t.text)],
+      [(0, 1200, 'First'), (1200, 2400, 'Second')],
+    );
   });
 
   testWidgets('sends nothing when the video has no text', (tester) async {

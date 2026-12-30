@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+
+import 'package:path/path.dart' as p;
 
 import '../ai/ai_client.dart';
 import '../ai/prompts.dart';
@@ -14,6 +17,7 @@ import 'found_text.dart';
 import 'screen_text.dart';
 import 'text_finder.dart';
 import 'text_scan.dart';
+import 'text_tracker.dart';
 
 /// How many pictures one request has at most.
 const _picturesAtOnce = 20;
@@ -21,10 +25,17 @@ const _picturesAtOnce = 20;
 /// How far around a frame its text is followed, in seconds.
 const _aroundFrame = 25.0;
 
+/// The longest video that is looked through in one go, in seconds.
+const _longestWhole = 15 * 60;
+
+/// About how long the parts of a longer video are, in seconds.
+const _partLength = 10 * 60;
+
 /// Finds the text shown in a video, reads it with a model and stores it in
-/// place of what was stored before. With [at], finds only the text shown at
-/// that second, and adds what is not stored yet. New text is then translated
-/// into the languages the recording is translated into.
+/// place of what was stored before. A long video is done in parts, each saved
+/// as it finishes so a failed run can carry on. With [at], finds only the text
+/// shown at that second, and adds what is not stored yet. New text is then
+/// translated into the languages the recording is translated into.
 class FindTextJob extends Job {
   FindTextJob({
     required this.library,
@@ -84,25 +95,14 @@ class FindTextJob extends Job {
   }
 
   Future<void> _find() async {
-    final scanned = await _scan();
-    final texts = <ScreenText>[];
-    final stamp = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
-    final read = await _read(scanned);
-    _throwIfCancelled();
-    for (final (i, scan) in scanned.indexed) {
-      final text = read[i];
-      if (text == null || text.isEmpty) continue;
-      texts.add(
-        ScreenText(
-          id: '$stamp-$i',
-          start: scan.start,
-          end: scan.end,
-          text: text,
-          box: scan.box,
-        ),
+    final total = await media.duration(recording) ?? 0;
+    if (at case final at?) {
+      final from = max(0.0, at - _aroundFrame);
+      final end = at + _aroundFrame;
+      final texts = await _textsIn(
+        from,
+        (total > 0 ? min(total, end) : end) - from,
       );
-    }
-    if (at != null) {
       final stored = readScreenTexts(library, recording);
       found = withoutStored(joinSameText(texts), stored);
       if (found.isNotEmpty) {
@@ -110,25 +110,77 @@ class FindTextJob extends Job {
       }
       return;
     }
+    final parts = total > _longestWhole ? (total / _partLength).round() : 1;
+    final length = total / parts;
+    final saved = _SavedTexts(library, recording, parts);
+    final (:done, :texts) = saved.load();
+    for (var part = done; part < parts; part++) {
+      texts.addAll(
+        await _textsIn(part * length, length, total: total, parts: parts),
+      );
+      if (parts > 1) saved.save(part + 1, texts);
+    }
     final transcript = library.sidecarFile(recording, Sidecar.transcriptSrt);
+    final joined = joinSameText(texts);
     found = withoutSpeech(
-      joinSameText(texts),
+      [
+        for (final text in joined)
+          if (parts == 1 || text.end - text.start <= total * mostOfVideo) text,
+      ],
       transcript.existsSync()
           ? parseSrt(transcript.readAsStringSync())
           : const [],
     );
     writeScreenTexts(library, recording, found);
+    saved.clear();
   }
 
-  Future<List<ScannedText>> _scan() async {
-    setStatus('Looking for text', progress: 0);
-    final total = await media.duration(recording) ?? 0;
-    final at = this.at;
-    final from = at == null ? 0.0 : max(0.0, at - _aroundFrame);
-    final length = at == null
-        ? total
-        : (total > 0 ? min(total, at + _aroundFrame) : at + _aroundFrame) -
-              from;
+  /// The text shown in [length] seconds from second [from], read by the model.
+  /// [total] is the length of the whole video, of which this is one of [parts].
+  Future<List<ScreenText>> _textsIn(
+    double from,
+    double length, {
+    double? total,
+    int parts = 1,
+  }) async {
+    final scanned = await _scan(from, length, total ?? length, parts > 1);
+    final read = await _read(
+      scanned,
+      progress: parts > 1 ? min(1, (from + length) / total!) : null,
+    );
+    _throwIfCancelled();
+    final stamp = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+    return [
+      for (final (i, scan) in scanned.indexed)
+        if (read[i] case final text? when text.isNotEmpty)
+          ScreenText(
+            id: '$stamp-$i',
+            start: scan.start,
+            end: scan.end,
+            text: text,
+            box: scan.box,
+          ),
+    ];
+  }
+
+  Future<List<ScannedText>> _scan(
+    double from,
+    double length,
+    double total,
+    bool isPart,
+  ) async {
+    final before = isPart ? from : 0.0;
+    void report(double seconds) {
+      final at = min(before + seconds, total);
+      total > 0
+          ? setStatus(
+              'Looking for text (${formatClock(at)} of ${formatClock(total)})',
+              progress: at / total,
+            )
+          : setStatus('Looking for text (${formatClock(seconds)})');
+    }
+
+    isPart ? report(0) : setStatus('Looking for text', progress: 0);
     final scan = TextScan(media, finder);
     onCancel = scan.stop;
     try {
@@ -136,15 +188,10 @@ class FindTextJob extends Job {
       final scanned = await scan.scan(
         recording,
         from: from,
-        length: at == null ? null : length,
+        length: at == null && !isPart ? null : length,
         at: at,
-        onProgress: (seconds) => length > 0
-            ? setStatus(
-                'Looking for text (${formatClock(min(seconds, length))} of '
-                '${formatClock(length)})',
-                progress: min(1, seconds / length),
-              )
-            : setStatus('Looking for text (${formatClock(seconds)})'),
+        isPart: isPart,
+        onProgress: report,
       );
       return scanned..sort((a, b) => a.start.compareTo(b.start));
     } finally {
@@ -152,15 +199,19 @@ class FindTextJob extends Job {
     }
   }
 
-  /// What each of [scanned] says, by its index.
-  Future<Map<int, String>> _read(List<ScannedText> scanned) async {
+  /// What each of [scanned] says, by its index. [progress] is how far the job
+  /// is meanwhile, or null when this is the rest of it.
+  Future<Map<int, String>> _read(
+    List<ScannedText> scanned, {
+    double? progress,
+  }) async {
     final read = <int, String>{};
     final batches = _batchesOf(scanned);
     for (final (done, batch) in batches.indexed) {
-      setParts(done, batches.length);
+      if (progress == null) setParts(done, batches.length);
       setStatus(
         'Reading text with ${generator.model}',
-        progress: done / batches.length,
+        progress: progress ?? done / batches.length,
       );
       var left = batch;
       for (var ask = 0; ask < 2 && left.isNotEmpty; ask++) {
@@ -240,5 +291,53 @@ class FindTextJob extends Job {
 
   void _throwIfCancelled() {
     if (isCancelled) throw const JobFailure('cancelled');
+  }
+}
+
+/// The text found in the finished ones of a video's [parts], saved in the
+/// sidecar folder. It counts only for the same video cut the same way.
+class _SavedTexts {
+  _SavedTexts(Library library, this.recording, this.parts)
+    : _file = File(
+        p.join(library.sidecarDir(recording).path, '.onscreen.parts.tmp.json'),
+      );
+
+  final File recording;
+  final int parts;
+  final File _file;
+
+  ({int done, List<ScreenText> texts}) load() {
+    try {
+      final saved = jsonDecode(_file.readAsStringSync()) as Map;
+      if (saved['source'] == sourceStamp(recording) &&
+          saved['parts'] == parts) {
+        return (
+          done: saved['done'] as int,
+          texts: [
+            for (final text in saved['texts'] as List)
+              ?ScreenText.tryParse(text),
+          ],
+        );
+      }
+    } on Object {
+      // Starts over.
+    }
+    return (done: 0, texts: []);
+  }
+
+  void save(int done, List<ScreenText> texts) {
+    _file.parent.createSync(recursive: true);
+    _file.writeAsStringSync(
+      jsonEncode({
+        'source': sourceStamp(recording),
+        'parts': parts,
+        'done': done,
+        'texts': [for (final text in texts) text.toJson()],
+      }),
+    );
+  }
+
+  void clear() {
+    if (_file.existsSync()) _file.deleteSync();
   }
 }

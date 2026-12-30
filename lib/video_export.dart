@@ -32,7 +32,7 @@ class VideoExport {
 
   final Session session;
   final Recording recording;
-  final MakesVideo job;
+  final VideoJob job;
   final File file;
 }
 
@@ -376,7 +376,7 @@ class _RecordingMomentState extends State<_RecordingMoment> {
         foregroundPainter: SubtitlePainter(
           text: moment?.subtitle,
           language: moment?.language,
-          scale: widget.export.job.subtitleSize.scale,
+          scale: widget.export.job.options.subtitleSize.scale,
         ),
         child: Stack(
           fit: .expand,
@@ -397,10 +397,10 @@ class _RecordingMomentState extends State<_RecordingMoment> {
   /// The corner logo the video gets, at [moment], or null when it has none.
   Widget? _logo(VideoMoment? moment) {
     final job = widget.export.job;
-    if (job is! VideoSubtitlesJob || job.watermark == Watermark.none) {
+    if (job is! VideoSubtitlesJob || job.options.watermark == Watermark.none) {
       return null;
     }
-    final seconds = (moment?.source ?? 0) - (job.trim?.clip.start ?? 0);
+    final seconds = (moment?.source ?? 0) - (job.options.trim?.clip.start ?? 0);
     return LayoutBuilder(
       builder: (context, constraints) {
         final box = cornerLogoBox(

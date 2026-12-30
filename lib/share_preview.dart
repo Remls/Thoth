@@ -14,44 +14,28 @@ import 'session.dart';
 import 'share_video.dart';
 import 'srt.dart';
 import 'theme.dart';
-import 'trim.dart';
 
 /// How long the preview plays before it starts over, in seconds.
 const _loopSeconds = 5.0;
 
-/// A preview of how [recording] will look when shared: an audio card, the
-/// video made from its sound when [asVideo], or the video itself, muted,
-/// with [subtitles] over it, with furigana when [readings] and long lines
-/// cut at [splitAt]. It loops a few seconds from the first subtitle, within
-/// [trim] when set. An audio recording moves to its voice-over in [voice]
-/// when set. [media] measures loudness and finds a playable copy.
+/// A preview of how [recording] will look when shared as [options] say: an
+/// audio card, the video made from its sound, or the video itself, muted, with
+/// its subtitles over it. It loops a few seconds from the first subtitle. An
+/// audio recording moves to its voice-over when it has one. [media] measures
+/// loudness and finds a playable copy.
 class SharePreview extends StatefulWidget {
   const SharePreview({
     super.key,
     required this.session,
     required this.media,
     required this.recording,
-    required this.asVideo,
-    required this.subtitles,
-    required this.readings,
-    required this.splitAt,
-    this.watermark = Watermark.full,
-    this.trim,
-    this.voice,
-    this.subtitleSize = SubtitleSize.medium,
+    required this.options,
   });
 
   final Session session;
   final MediaTools media;
   final Recording recording;
-  final bool asVideo;
-  final SubtitleTrack? subtitles;
-  final bool readings;
-  final int? splitAt;
-  final Watermark watermark;
-  final TrimRange? trim;
-  final String? voice;
-  final SubtitleSize subtitleSize;
+  final RecordingShareOptions options;
 
   @override
   State<SharePreview> createState() => _SharePreviewState();
@@ -87,19 +71,22 @@ class _SharePreviewState extends State<SharePreview>
   @override
   void didUpdateWidget(SharePreview old) {
     super.didUpdateWidget(old);
-    if (old.voice != widget.voice) {
+    if (old.options.voice?.lang != widget.options.voice?.lang) {
       _levelsFrom = null;
       _loadLevels();
     }
-    if (old.subtitles == widget.subtitles &&
-        old.readings == widget.readings &&
-        old.splitAt == widget.splitAt &&
-        old.trim == widget.trim) {
+    if (old.options.subtitles == widget.options.subtitles &&
+        old.options.readings == widget.options.readings &&
+        old.options.splitAt == widget.options.splitAt &&
+        old.options.trim == widget.options.trim) {
       return;
     }
     final start = _shift + _loopStart;
     _loadCues();
-    if (_shift + _loopStart == start && old.trim == widget.trim) return;
+    if (_shift + _loopStart == start &&
+        old.options.trim == widget.options.trim) {
+      return;
+    }
     _elapsed = Duration.zero;
     _ticker
       ..stop()
@@ -117,18 +104,7 @@ class _SharePreviewState extends State<SharePreview>
   }
 
   void _loadCues() {
-    final track = widget.subtitles;
-    final trim = widget.trim;
-    final cues = track == null
-        ? const <Cue>[]
-        : subtitleCues(
-            widget.session.library,
-            widget.recording.file,
-            track,
-            readings: widget.readings,
-            splitAt: widget.splitAt,
-          );
-    _cues = trim == null ? cues : trimCues(cues, trim);
+    _cues = widget.options.cues(widget.session.library, widget.recording);
     _spans = penSpans(_cues);
   }
 
@@ -138,8 +114,9 @@ class _SharePreviewState extends State<SharePreview>
     if (_levelsFrom == from) return;
     _levelsFrom = from;
     _levels = null;
-    final voice = widget.voice;
-    bool isCurrent() => mounted && _levelsFrom == from && widget.voice == voice;
+    final voice = widget.options.voice?.lang;
+    bool isCurrent() =>
+        mounted && _levelsFrom == from && widget.options.voice?.lang == voice;
     widget.media
         .levels(
           voice == null
@@ -209,18 +186,18 @@ class _SharePreviewState extends State<SharePreview>
   Duration _seconds(double s) => Duration(microseconds: (s * 1e6).round());
 
   void _tick(Duration elapsed) {
-    if (widget.asVideo) setState(() => _elapsed = elapsed);
+    if (widget.options.asVideo) setState(() => _elapsed = elapsed);
   }
 
   /// Where the kept part starts in the recording, in seconds.
-  double get _shift => (widget.trim?.start ?? 0) / 10;
+  double get _shift => (widget.options.trim?.start ?? 0) / 10;
 
   /// Where the loop starts in the kept part, in seconds.
   double get _loopStart => _cues.isEmpty ? 0 : _cues.first.start;
 
   /// How long the loop runs, in seconds, ending with the kept part.
   double get _loopLength {
-    final clip = widget.trim?.clip;
+    final clip = widget.options.trim?.clip;
     if (clip == null) return _loopSeconds;
     return math.max(0.1, math.min(_loopSeconds, clip.length - _loopStart));
   }
@@ -242,7 +219,7 @@ class _SharePreviewState extends State<SharePreview>
   }
 
   Language? get _subtitleLanguage {
-    final track = widget.subtitles;
+    final track = widget.options.subtitles;
     if (track == null) return null;
     return widget.session.languages.resolve(
       track.lang ?? widget.recording.lang,
@@ -254,7 +231,7 @@ class _SharePreviewState extends State<SharePreview>
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final radius = BorderRadius.circular(16);
-    if (!widget.recording.isVideo && !widget.asVideo) {
+    if (!widget.recording.isVideo && !widget.options.asVideo) {
       return Container(
         width: 200,
         height: 200,
@@ -288,9 +265,9 @@ class _SharePreviewState extends State<SharePreview>
           child: CustomPaint(
             painter: AudioFramePainter(
               colors: darkVariant(theme.colorScheme),
-              watermark: widget.watermark,
-              subtitled: widget.subtitles != null,
-              subtitleScale: widget.subtitleSize.scale,
+              watermark: widget.options.watermark,
+              subtitled: widget.options.subtitles != null,
+              subtitleScale: widget.options.subtitleSize.scale,
               spans: _spans,
               seconds: _loopStart + _offset,
               level: _level,
@@ -315,7 +292,7 @@ class _SharePreviewState extends State<SharePreview>
           foregroundPainter: SubtitlePainter(
             text: subtitle,
             language: _subtitleLanguage,
-            scale: widget.subtitleSize.scale,
+            scale: widget.options.subtitleSize.scale,
           ),
           child: Stack(
             fit: .expand,
@@ -338,7 +315,7 @@ class _SharePreviewState extends State<SharePreview>
                               ),
                       ),
               ),
-              if (widget.watermark != Watermark.none)
+              if (widget.options.watermark != Watermark.none)
                 Positioned(
                   left: logo.margin,
                   top: logo.margin,

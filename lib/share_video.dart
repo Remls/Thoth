@@ -47,21 +47,62 @@ enum SubtitleSize {
       values.where((s) => s.name == name).firstOrNull ?? medium;
 }
 
-/// How the recording itself is shared: [asVideo] for an audio recording
-/// made into a video, with [subtitles] burned in when set, with their
-/// furigana when [readings] and at [subtitleSize], long lines cut at
-/// [splitAt] characters when set, branded as [watermark] says, cut to
-/// [trim] when set, with the sound of [voice] when set.
-typedef RecordingShareOptions = ({
-  bool asVideo,
-  SubtitleTrack? subtitles,
-  bool readings,
-  int? splitAt,
-  SubtitleSize subtitleSize,
-  Watermark watermark,
-  TrimRange? trim,
-  VoiceTrack? voice,
-});
+/// How a recording itself is shared.
+class RecordingShareOptions {
+  const RecordingShareOptions({
+    this.asVideo = false,
+    this.subtitles,
+    this.readings = false,
+    this.splitAt,
+    this.subtitleSize = SubtitleSize.medium,
+    this.watermark = Watermark.full,
+    this.trim,
+    this.voice,
+  });
+
+  /// Whether an audio recording is made into a video.
+  final bool asVideo;
+
+  /// The subtitles drawn into the video, if any.
+  final SubtitleTrack? subtitles;
+
+  /// Whether the subtitles show their furigana.
+  final bool readings;
+
+  /// The line length long subtitles are cut at, or null to leave them whole.
+  final int? splitAt;
+
+  final SubtitleSize subtitleSize;
+  final Watermark watermark;
+
+  /// The part of the recording to keep, or null for all of it.
+  final TrimRange? trim;
+
+  /// The voice-over to use as the sound, or null for the recording's own.
+  final VoiceTrack? voice;
+
+  /// Whether sharing [recording] this way draws a new video.
+  bool drawsVideo(Recording recording) =>
+      asVideo ||
+      subtitles != null ||
+      recording.isVideo && watermark != Watermark.none;
+
+  /// The lines of [subtitles] for [recording], timed from the start of
+  /// [trim] when set.
+  List<Cue> cues(Library library, Recording recording) {
+    final track = subtitles;
+    if (track == null) return const [];
+    final cues = subtitleCues(
+      library,
+      recording.file,
+      track,
+      readings: readings,
+      splitAt: splitAt,
+    );
+    final trim = this.trim;
+    return trim == null ? cues : trimCues(cues, trim);
+  }
+}
 
 /// A recording's voice-over in [lang] as a video's or a shared file's
 /// sound, with the recording's own sound quietly under it when
@@ -810,28 +851,6 @@ class SubtitlePainter extends CustomPainter {
       old.text != text || old.language != language || old.scale != scale;
 }
 
-/// The lines of [track] for [recording], with furigana when [readings], cut
-/// at [splitAt] characters when set, cut to [trim] and timed from its start
-/// when set.
-List<Cue> _cues(
-  Library library,
-  Recording recording,
-  SubtitleTrack? track,
-  bool readings,
-  TrimRange? trim,
-  int? splitAt,
-) {
-  if (track == null) return const [];
-  final cues = subtitleCues(
-    library,
-    recording.file,
-    track,
-    readings: readings,
-    splitAt: splitAt,
-  );
-  return trim == null ? cues : trimCues(cues, trim);
-}
-
 /// A moment of a video being made, to show how far it has got: the
 /// [frame] drawn for it as raw RGBA pixels [videoFrameSize] square, or for
 /// a video recording, the [subtitle] in [language] over the recording at
@@ -843,61 +862,139 @@ typedef VideoMoment = ({
   Language? language,
 });
 
-/// A job that makes a video, publishing the latest [moment] as it goes.
-mixin MakesVideo on Job {
-  final moment = ValueNotifier<VideoMoment?>(null);
+/// A job that makes a video of [recording] at [video], publishing the latest
+/// [moment] as it goes.
+sealed class VideoJob extends Job {
+  VideoJob._({
+    required this.library,
+    required this.recording,
+    required this.languages,
+    required this.media,
+    required this.video,
+    required this.colors,
+    required this.options,
+    required this.fonts,
+  });
 
-  /// How large the video's subtitles are.
-  SubtitleSize get subtitleSize;
+  /// The job for [recording]'s kind: [VideoSubtitlesJob] for a video,
+  /// [AudioVideoJob] for sound.
+  factory VideoJob({
+    required Library library,
+    required Recording recording,
+    required LanguageList languages,
+    required MediaTools media,
+    required File video,
+    required ColorScheme colors,
+    RecordingShareOptions options = const RecordingShareOptions(),
+    FontStore? fonts,
+  }) => (recording.isVideo ? VideoSubtitlesJob._ : AudioVideoJob._)(
+    library: library,
+    recording: recording,
+    languages: languages,
+    media: media,
+    video: video,
+    colors: colors,
+    options: options,
+    fonts: fonts,
+  );
 
-  /// The downloaded fonts, or null to use only the bundled ones.
-  FontStore? get fonts;
+  final Library library;
+  final Recording recording;
+  final LanguageList languages;
+  final MediaTools media;
 
   /// The file being made.
-  File get video;
+  final File video;
 
-  /// The voice-over the video has as its sound, if any.
-  VoiceTrack? get voice;
+  /// The dark scheme the app's branding is drawn in.
+  final ColorScheme colors;
+  final RecordingShareOptions options;
 
+  /// The downloaded fonts, or null to use only the bundled ones.
+  final FontStore? fonts;
+
+  final moment = ValueNotifier<VideoMoment?>(null);
+
+  final _throttle = Throttle();
+  String _making = 'Making the video';
   Directory? _mix;
 
-  /// The video's sound, [seconds] long, as [voicedSound] gives it.
-  Future<({File file, Clip? clip})> mixSound(
-    Library library,
-    MediaTools media,
-    Recording recording,
-    Clip? clip,
-    double seconds,
-  ) {
-    final voice = this.voice;
-    final Directory dir;
-    if (voice != null && voice.underneath) {
-      dir = _mix = video.parent.createTempSync('sound');
-      setStatus('Adding the voice-over', progress: 0);
-    } else {
-      dir = video.parent;
+  /// The part of the recording to keep, or null for all of it.
+  Clip? get _clip => options.trim?.clip;
+
+  @override
+  Future<void> perform() async {
+    onCancel = media.cancel;
+    try {
+      await _make();
+    } finally {
+      onCancel = null;
+      _mix?.deleteSync(recursive: true);
     }
-    return voicedSound(
+    _stopIfCancelled();
+  }
+
+  Future<void> _make();
+
+  void _stopIfCancelled() {
+    if (isCancelled) throw const JobFailure('cancelled');
+  }
+
+  void _onRetry() => _making = 'Making the video again with another encoder';
+
+  /// Shows that picture [i] of [count], at [fps] a second, has been made.
+  void _showMade(int i, int count, int fps) {
+    if (!_throttle.ready && i + 1 < count) return;
+    setStatus(
+      '$_making (${formatClock((i + 1) / fps)} of '
+      '${formatClock(count / fps)})',
+      progress: i / count,
+    );
+  }
+
+  /// The video's sound, [seconds] long, as [voicedSound] gives it.
+  Future<({File file, Clip? clip})> _sound(double seconds) async {
+    final voice = options.voice;
+    var dir = video.parent;
+    if (voice != null && voice.underneath) {
+      dir = _mix = dir.createTempSync('sound');
+      setStatus('Adding the voice-over', progress: 0);
+    }
+    final sound = await voicedSound(
       library,
       media,
       recording.file,
       voice,
-      clip,
+      _clip,
       dir,
       seconds: seconds,
       onProgress: (done) => setStatus('Adding the voice-over', progress: done),
     );
+    _stopIfCancelled();
+    return sound;
   }
 
-  /// Deletes what [mixSound] made.
-  void deleteMix() {
-    _mix?.deleteSync(recursive: true);
-    _mix = null;
+  /// The subtitles over a picture of [width] by [height], once their font
+  /// has loaded.
+  Future<_SubtitleBand> _subtitles(int width, int height) async {
+    final track = options.subtitles;
+    final language = track == null
+        ? null
+        : languages.resolve(track.lang ?? recording.lang);
+    await _waitForFont(language);
+    _stopIfCancelled();
+    return _SubtitleBand(
+      options.cues(library, recording),
+      language,
+      width: width,
+      height: height,
+      scale: options.subtitleSize.scale,
+    );
   }
 
   /// Waits for [language]'s font to load, if it is downloading or not
   /// downloaded yet.
-  Future<void> waitForFont(Language? language) async {
+  Future<void> _waitForFont(Language? language) async {
     final fonts = this.fonts;
     if (fonts == null || language == null) return;
     if (fonts.stateOf(language.font)
@@ -906,6 +1003,99 @@ mixin MakesVideo on Job {
     }
     setStatus('Waiting for the ${language.name} font');
     await fonts.ready(language.font);
+  }
+
+  /// The pictures of [subtitles] over [seconds] of video. [onPicture] hears
+  /// of each one once it is used, with how many there are and its text.
+  Stream<Uint8List> _bands(
+    _SubtitleBand subtitles,
+    double seconds, {
+    void Function(int i, int count, String? text)? onPicture,
+  }) async* {
+    if (subtitles.band == 0) return;
+    Uint8List? picture;
+    String? drawn;
+    final count = (seconds * _overlayFps).ceil();
+    for (var i = 0; i < count && !isCancelled; i++) {
+      final text = subtitleAt(subtitles.cues, i / _overlayFps);
+      if (picture == null || text != drawn) {
+        drawn = text;
+        picture = await subtitles.render(text);
+      }
+      yield picture;
+      onPicture?.call(i, count, text);
+    }
+  }
+}
+
+/// The subtitles [cues] in [language] over a picture of [width] by [height],
+/// drawn on a band along its bottom.
+class _SubtitleBand {
+  _SubtitleBand(
+    this.cues,
+    this.language, {
+    required this.width,
+    required this.height,
+    required this.scale,
+  });
+
+  final List<Cue> cues;
+  final Language? language;
+  final int width;
+  final int height;
+  final double scale;
+
+  /// How tall the band is to fit every line, or 0 without any.
+  late final int band = () {
+    final frame = Size(width.toDouble(), height.toDouble());
+    var reach = 0.0;
+    for (final cue in cues) {
+      final text = subtitleText(cue).trim();
+      if (text.isEmpty) continue;
+      reach = math.max(
+        reach,
+        subtitleReach(text, frame, language, scale: scale),
+      );
+    }
+    return reach == 0 ? 0 : math.min(height, _even(reach.ceil() + 3));
+  }();
+
+  /// The band showing [text], as raw RGBA pixels with straight alpha.
+  Future<Uint8List> render(String? text) => _pixels(width, band, (canvas) {
+    canvas.translate(0, (band - height).toDouble());
+    if (text == null || text.trim().isEmpty) return;
+    paintSubtitle(
+      canvas,
+      Size(width.toDouble(), height.toDouble()),
+      text: text.trim(),
+      language: language,
+      scale: scale,
+    );
+  }, straightAlpha: true);
+}
+
+/// What [paint] draws on a picture of [width] by [height], as raw RGBA
+/// pixels.
+Future<Uint8List> _pixels(
+  int width,
+  int height,
+  void Function(Canvas canvas) paint, {
+  bool straightAlpha = false,
+}) async {
+  final recorder = ui.PictureRecorder();
+  paint(Canvas(recorder));
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(width, height);
+  try {
+    final data = await image.toByteData(
+      format: straightAlpha
+          ? ui.ImageByteFormat.rawStraightRgba
+          : ui.ImageByteFormat.rawRgba,
+    );
+    return data!.buffer.asUint8List();
+  } finally {
+    image.dispose();
+    picture.dispose();
   }
 }
 
@@ -927,19 +1117,11 @@ Future<Uint8List> renderFrame(
   CustomPainter painter, {
   int width = videoFrameSize ~/ 1,
   int height = videoFrameSize ~/ 1,
-}) async {
-  final recorder = ui.PictureRecorder();
-  painter.paint(Canvas(recorder), Size(width.toDouble(), height.toDouble()));
-  final picture = recorder.endRecording();
-  final image = await picture.toImage(width, height);
-  try {
-    final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-    return data!.buffer.asUint8List();
-  } finally {
-    image.dispose();
-    picture.dispose();
-  }
-}
+}) => _pixels(
+  width,
+  height,
+  (canvas) => painter.paint(canvas, Size(width.toDouble(), height.toDouble())),
+);
 
 /// How far from the middle of an audio video's frame its circle reaches
 /// at its loudest, rings included, in [videoFrameSize] pixels.
@@ -947,97 +1129,34 @@ const _circleReach = 196.0;
 
 /// [painter]'s picture over a frame [videoFrameSize] pixels square, cut to
 /// [region], as raw RGBA pixels with straight alpha.
-Future<Uint8List> renderRegion(CustomPainter painter, Rect region) async {
-  final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder)..translate(-region.left, -region.top);
-  painter.paint(canvas, const Size(videoFrameSize, videoFrameSize));
-  final picture = recorder.endRecording();
-  final image = await picture.toImage(
-    region.width.round(),
-    region.height.round(),
-  );
-  try {
-    final data = await image.toByteData(
-      format: ui.ImageByteFormat.rawStraightRgba,
-    );
-    return data!.buffer.asUint8List();
-  } finally {
-    image.dispose();
-    picture.dispose();
-  }
-}
+Future<Uint8List> renderRegion(CustomPainter painter, Rect region) =>
+    _pixels(region.width.round(), region.height.round(), (canvas) {
+      canvas.translate(-region.left, -region.top);
+      painter.paint(canvas, const Size(videoFrameSize, videoFrameSize));
+    }, straightAlpha: true);
 
-/// Makes [recording], an audio recording, into a square video at [video],
-/// with [subtitles] drawn in when set, with furigana when [readings].
-class AudioVideoJob extends Job with MakesVideo {
-  AudioVideoJob({
-    required this.library,
-    required this.recording,
-    required this.languages,
-    required this.media,
-    required this.video,
-    required this.colors,
-    this.subtitles,
-    this.readings = false,
-    this.splitAt,
-    this.watermark = Watermark.full,
-    this.trim,
-    this.voice,
-    this.subtitleSize = SubtitleSize.medium,
-    this.fonts,
-  });
-
-  final Library library;
-  final Recording recording;
-  final LanguageList languages;
-  final MediaTools media;
-  @override
-  final File video;
-
-  /// The dark scheme the frames are drawn in.
-  final ColorScheme colors;
-  final SubtitleTrack? subtitles;
-
-  /// Whether the subtitles show their furigana.
-  final bool readings;
-
-  /// The line length long subtitles are cut at, or null to leave them whole.
-  final int? splitAt;
-
-  /// How much of the app's branding the frames carry.
-  final Watermark watermark;
-
-  /// The part of the recording to keep, or null for all of it.
-  final TrimRange? trim;
-
-  /// The voice-over the video has as its sound, or null for the
-  /// recording's own.
-  @override
-  final VoiceTrack? voice;
+/// Makes an audio recording into a square video, with its subtitles drawn in.
+class AudioVideoJob extends VideoJob {
+  AudioVideoJob._({
+    required super.library,
+    required super.recording,
+    required super.languages,
+    required super.media,
+    required super.video,
+    required super.colors,
+    required super.options,
+    required super.fonts,
+  }) : super._();
 
   @override
-  final SubtitleSize subtitleSize;
-
-  @override
-  final FontStore? fonts;
-
-  @override
-  Future<void> perform() async {
-    var cancelled = false;
-    onCancel = () {
-      cancelled = true;
-      media.cancel();
-    };
+  Future<void> _make() async {
     setStatus('Measuring loudness');
-    final file = recording.file;
-    final full = await media.duration(file);
+    final full = await media.duration(recording.file);
     if (full == null) {
       throw const JobFailure('could not read the recording');
     }
-    final clip = trim?.clip;
-    final duration = clip?.length ?? full;
-    final sound = await mixSound(library, media, recording, clip, duration);
-    if (cancelled) throw const JobFailure('cancelled');
+    final duration = _clip?.length ?? full;
+    final sound = await _sound(duration);
     setStatus('Measuring loudness');
     final levels = smoothLevels(
       await media.levels(
@@ -1048,30 +1167,16 @@ class AudioVideoJob extends Job with MakesVideo {
         sampleRate: videoLevelSampleRate,
       ),
     );
-    if (cancelled) throw const JobFailure('cancelled');
-    final track = subtitles;
-    final language = track == null
-        ? null
-        : languages.resolve(track.lang ?? recording.lang);
-    await waitForFont(language);
-    if (cancelled) throw const JobFailure('cancelled');
-    final cues = _cues(library, recording, subtitles, readings, trim, splitAt);
+    _stopIfCancelled();
+    double levelAt(int i) =>
+        levels.isEmpty ? 0.0 : levels[i.clamp(0, levels.length - 1)];
+    const side = videoFrameSize;
+    final subtitles = await _subtitles(side.toInt(), side.toInt());
+    final cues = subtitles.cues;
+    final watermark = options.watermark;
+    final subtitled = options.subtitles != null;
     final total = (duration * videoFps).ceil();
     final spans = penSpans(cues);
-    const side = videoFrameSize;
-    const frame = Size(side, side);
-    var reach = 0.0;
-    for (final cue in cues) {
-      final text = subtitleText(cue).trim();
-      if (text.isEmpty) continue;
-      reach = math.max(
-        reach,
-        subtitleReach(text, frame, language, scale: subtitleSize.scale),
-      );
-    }
-    final band = reach == 0
-        ? 0
-        : math.min(side.toInt(), _even(reach.ceil() + 3));
     final circle =
         _even(side / 2 + _circleReach) - _even(side / 2 - _circleReach);
     final region = Rect.fromCenter(
@@ -1084,12 +1189,10 @@ class AudioVideoJob extends Job with MakesVideo {
         colors: colors,
         level: 0,
         watermark: watermark,
-        subtitled: track != null,
+        subtitled: subtitled,
         parts: const {FramePart.background},
       ),
     );
-
-    var making = 'Making the video';
 
     Stream<Uint8List> circles() async* {
       final spring = MoonSpring(spans);
@@ -1099,9 +1202,7 @@ class AudioVideoJob extends Job with MakesVideo {
       /// Picture [i], drawn only when it differs from the one before.
       Future<Uint8List> picture(int i) {
         final seconds = i / videoFps;
-        final level = levels.isEmpty
-            ? 0.0
-            : levels[i.clamp(0, levels.length - 1)];
+        final level = levelAt(i);
         final moon = spring.at(seconds);
         final key = (
           (level * 100).round(),
@@ -1127,29 +1228,25 @@ class AudioVideoJob extends Job with MakesVideo {
         return shownPicture!;
       }
 
-      final throttle = Throttle();
       var next = total > 0 ? picture(0) : null;
-      for (var i = 0; i < total && !cancelled; i++) {
+      for (var i = 0; i < total && !isCancelled; i++) {
         final current = await next!;
         if (i + 1 < total) next = picture(i + 1);
         yield current;
         if (i % (videoFps ~/ 2) == 0) {
           final seconds = i / videoFps;
-          final level = levels.isEmpty
-              ? 0.0
-              : levels[i.clamp(0, levels.length - 1)];
           moment.value = (
             frame: await renderFrame(
               AudioFramePainter(
                 colors: colors,
                 watermark: watermark,
-                subtitled: track != null,
+                subtitled: subtitled,
                 spans: spans,
                 seconds: seconds,
-                level: level,
+                level: levelAt(i),
                 subtitle: subtitleAt(cues, seconds),
-                language: language,
-                subtitleScale: subtitleSize.scale,
+                language: subtitles.language,
+                subtitleScale: subtitles.scale,
               ),
             ),
             source: 0,
@@ -1157,61 +1254,25 @@ class AudioVideoJob extends Job with MakesVideo {
             language: null,
           );
         }
-        if (throttle.ready || i + 1 == total) {
-          setStatus(
-            '$making (${formatClock((i + 1) / videoFps)} of '
-            '${formatClock(duration)})',
-            progress: i / total,
-          );
-        }
+        _showMade(i, total, videoFps);
       }
     }
 
-    Stream<Uint8List> bands() async* {
-      Uint8List? picture;
-      String? drawn;
-      var first = true;
-      final count = (duration * _overlayFps).ceil();
-      for (var i = 0; i < count && !cancelled; i++) {
-        final seconds = i / _overlayFps;
-        final text = subtitleAt(cues, seconds);
-        if (first || text != drawn) {
-          first = false;
-          drawn = text;
-          picture = await renderSubtitleBand(
-            text,
-            width: side.toInt(),
-            height: side.toInt(),
-            band: band,
-            language: language,
-            scale: subtitleSize.scale,
-          );
-        }
-        yield picture!;
-      }
-    }
-
-    try {
-      await media.encodeVideo(
-        background: background,
-        circle: circles,
-        circleSize: circle,
-        band: bands,
-        bandHeight: band,
-        bandFps: _overlayFps,
-        onRetry: () => making = 'Making the video again with another encoder',
-        size: side.toInt(),
-        fps: videoFps,
-        seconds: duration,
-        audio: sound.file,
-        output: video,
-        clip: sound.clip,
-      );
-    } finally {
-      onCancel = null;
-      deleteMix();
-    }
-    if (cancelled) throw const JobFailure('cancelled');
+    await media.encodeVideo(
+      background: background,
+      circle: circles,
+      circleSize: circle,
+      band: () => _bands(subtitles, duration),
+      bandHeight: subtitles.band,
+      bandFps: _overlayFps,
+      onRetry: _onRetry,
+      size: side.toInt(),
+      fps: videoFps,
+      seconds: duration,
+      audio: sound.file,
+      output: video,
+      clip: sound.clip,
+    );
   }
 }
 
@@ -1230,109 +1291,29 @@ const _overlayFps = 10;
 /// over it. Larger videos are scaled down.
 const _maxShortSide = 1080;
 
-/// [text] as subtitles on a transparent band [band] pixels tall, cut from
-/// the bottom of a frame of [width] by [height], as raw RGBA pixels with
-/// straight alpha.
-Future<Uint8List> renderSubtitleBand(
-  String? text, {
-  required int width,
-  required int height,
-  required int band,
-  Language? language,
-  double scale = 1,
-}) async {
-  final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder);
-  canvas.translate(0, (band - height).toDouble());
-  if (text != null && text.trim().isNotEmpty) {
-    paintSubtitle(
-      canvas,
-      Size(width.toDouble(), height.toDouble()),
-      text: text.trim(),
-      language: language,
-      scale: scale,
-    );
-  }
-  final picture = recorder.endRecording();
-  final image = await picture.toImage(width, band);
-  try {
-    final data = await image.toByteData(
-      format: ui.ImageByteFormat.rawStraightRgba,
-    );
-    return data!.buffer.asUint8List();
-  } finally {
-    image.dispose();
-    picture.dispose();
-  }
-}
-
 /// [value] rounded down to an even number, as video encoders need.
 int _even(num value) => value.floor() ~/ 2 * 2;
 
-/// Makes a copy of [recording], a video recording, at [video] with
-/// [subtitles] drawn over it when set, with furigana when [readings],
-/// branded as [watermark] says.
-class VideoSubtitlesJob extends Job with MakesVideo {
-  VideoSubtitlesJob({
-    required this.library,
-    required this.recording,
-    required this.languages,
-    required this.media,
-    required this.video,
-    required this.colors,
-    this.subtitles,
-    this.readings = false,
-    this.splitAt,
-    this.watermark = Watermark.full,
-    this.trim,
-    this.voice,
-    this.subtitleSize = SubtitleSize.medium,
-    this.fonts,
-  });
-
-  final Library library;
-  final Recording recording;
-  final LanguageList languages;
-  final MediaTools media;
-  @override
-  final File video;
-  final SubtitleTrack? subtitles;
-
-  /// The dark scheme the end card and corner logo are drawn in.
-  final ColorScheme colors;
-  final bool readings;
-
-  /// The line length long subtitles are cut at, or null to leave them whole.
-  final int? splitAt;
-
-  /// Anything but [Watermark.none] puts the app's logo in the top left
-  /// corner, and [Watermark.full] adds the end card.
-  final Watermark watermark;
+/// Makes a copy of a video recording with its subtitles, the app's logo in
+/// the top left corner unless the watermark is [Watermark.none], and the end
+/// card when it is [Watermark.full].
+class VideoSubtitlesJob extends VideoJob {
+  VideoSubtitlesJob._({
+    required super.library,
+    required super.recording,
+    required super.languages,
+    required super.media,
+    required super.video,
+    required super.colors,
+    required super.options,
+    required super.fonts,
+  }) : super._();
 
   /// The spans the corner logo's pen follows, once the subtitles are read.
   List<Span> logoSpans = const [];
 
-  /// The part of the recording to keep, or null for all of it.
-  final TrimRange? trim;
-
-  /// The voice-over the video has as its sound, or null for the
-  /// recording's own.
   @override
-  final VoiceTrack? voice;
-
-  @override
-  final SubtitleSize subtitleSize;
-
-  @override
-  final FontStore? fonts;
-
-  @override
-  Future<void> perform() async {
-    var cancelled = false;
-    onCancel = () {
-      cancelled = true;
-      media.cancel();
-    };
+  Future<void> _make() async {
     setStatus('Reading the video');
     final file = recording.file;
     final shown = await media.videoSize(file);
@@ -1340,56 +1321,34 @@ class VideoSubtitlesJob extends Job with MakesVideo {
     if (shown == null || full == null) {
       throw const JobFailure('could not read the video');
     }
-    final clip = trim?.clip;
+    final clip = _clip;
     final duration = clip?.length ?? full;
     final shorter = math.min(shown.width, shown.height);
     final scale = shorter > _maxShortSide ? _maxShortSide / shorter : 1.0;
     final width = _even(shown.width * scale);
     final height = _even(shown.height * scale);
-    final track = subtitles;
-    final language = languages.resolve(track?.lang ?? recording.lang);
-    if (track != null) await waitForFont(language);
-    if (cancelled) throw const JobFailure('cancelled');
-    final cues = _cues(library, recording, subtitles, readings, trim, splitAt);
-    final frame = Size(width.toDouble(), height.toDouble());
-    var reach = 0.0;
-    for (final cue in cues) {
-      final text = subtitleText(cue).trim();
-      if (text.isEmpty) continue;
-      reach = math.max(
-        reach,
-        subtitleReach(text, frame, language, scale: subtitleSize.scale),
-      );
-    }
-    final band = reach == 0 ? 0 : math.min(height, _even(reach.ceil() + 3));
-    final total = (duration * _overlayFps).ceil();
+    final subtitles = await _subtitles(width, height);
+    final cues = subtitles.cues;
+    final voice = options.voice;
+    final watermark = options.watermark;
     final hasSound =
         voice != null || (await media.streams(file))?.audio != null;
-    final sound = await mixSound(library, media, recording, clip, duration);
-    if (cancelled) throw const JobFailure('cancelled');
+    final sound = await _sound(duration);
     final corner = cornerLogoBox(width, height);
     final spans = logoSpans = penSpans(cues);
 
-    var making = 'Making the video';
-    final throttle = Throttle();
-
-    /// Reports how far the video has got at [seconds] in, with [subtitle]
-    /// showing, every [every]th of [count] pictures.
-    void report(int i, int count, int every, double seconds, String? text) {
-      if (i % every == 0) {
+    /// Reports that picture [i] of [count], at [fps] a second and with
+    /// [subtitle] showing, has been made.
+    void report(int i, int count, int fps, String? subtitle) {
+      if (i % (fps * _previewSeconds) == 0) {
         moment.value = (
           frame: null,
-          source: (clip?.start ?? 0) + seconds,
-          subtitle: text,
-          language: language,
+          source: (clip?.start ?? 0) + i / fps,
+          subtitle: subtitle,
+          language: subtitles.language,
         );
       }
-      if (throttle.ready || i + 1 == count) {
-        setStatus(
-          '$making (${formatClock(seconds)} of ${formatClock(duration)})',
-          progress: i / count,
-        );
-      }
+      _showMade(i, count, fps);
     }
 
     Stream<Uint8List> logo() async* {
@@ -1420,78 +1379,50 @@ class VideoSubtitlesJob extends Job with MakesVideo {
       }
 
       var next = count > 0 ? picture(0) : null;
-      for (var i = 0; i < count && !cancelled; i++) {
+      for (var i = 0; i < count && !isCancelled; i++) {
         final current = await next!;
         if (i + 1 < count) next = picture(i + 1);
         yield current;
-        if (band == 0) {
-          report(i, count, _cornerFps * _previewSeconds, i / _cornerFps, null);
-        }
+        if (subtitles.band == 0) report(i, count, _cornerFps, null);
       }
     }
 
-    Stream<Uint8List> frames() async* {
-      Uint8List? frame;
-      String? drawn;
-      var first = true;
-      for (var i = 0; i < total && !cancelled && band > 0; i++) {
-        final seconds = i / _overlayFps;
-        final text = subtitleAt(cues, seconds);
-        if (first || text != drawn) {
-          first = false;
-          drawn = text;
-          frame = await renderSubtitleBand(
-            text,
-            width: width,
-            height: height,
-            band: band,
-            language: language,
-            scale: subtitleSize.scale,
-          );
-        }
-        yield frame!;
-        report(i, total, _overlayFps * _previewSeconds, seconds, text);
-      }
-    }
-
-    try {
-      await media.burnSubtitles(
-        video: file,
-        output: video,
-        width: width,
-        height: height,
-        band: band,
-        fps: _overlayFps,
-        frames: frames,
-        onRetry: () => making = 'Making the video again with another encoder',
-        endCard: watermark == Watermark.full
-            ? () => endCardFrames(
-                colors: colors,
-                subtitled: track != null,
-                width: width,
-                height: height,
-              )
-            : null,
-        endFps: endCardFps,
-        endSeconds: endCardSeconds,
-        jingle: watermark == Watermark.full
-            ? (await rootBundle.load(endCardJingle)).buffer.asUint8List()
-            : null,
-        leadSeconds: duration,
-        corner: watermark == Watermark.none ? null : logo,
-        cornerSize: corner.size,
-        cornerMargin: corner.margin,
-        cornerFps: _cornerFps,
-        hasSound: hasSound,
-        clip: clip,
-        sound: voice == null ? null : sound.file,
-        soundClip: voice == null ? null : sound.clip,
-      );
-    } finally {
-      onCancel = null;
-      deleteMix();
-    }
-    if (cancelled) throw const JobFailure('cancelled');
+    await media.burnSubtitles(
+      video: file,
+      output: video,
+      width: width,
+      height: height,
+      band: subtitles.band,
+      fps: _overlayFps,
+      frames: () => _bands(
+        subtitles,
+        duration,
+        onPicture: (i, count, text) => report(i, count, _overlayFps, text),
+      ),
+      onRetry: _onRetry,
+      endCard: watermark == Watermark.full
+          ? () => endCardFrames(
+              colors: colors,
+              subtitled: options.subtitles != null,
+              width: width,
+              height: height,
+            )
+          : null,
+      endFps: endCardFps,
+      endSeconds: endCardSeconds,
+      jingle: watermark == Watermark.full
+          ? (await rootBundle.load(endCardJingle)).buffer.asUint8List()
+          : null,
+      leadSeconds: duration,
+      corner: watermark == Watermark.none ? null : logo,
+      cornerSize: corner.size,
+      cornerMargin: corner.margin,
+      cornerFps: _cornerFps,
+      hasSound: hasSound,
+      clip: clip,
+      sound: voice == null ? null : sound.file,
+      soundClip: voice == null ? null : sound.clip,
+    );
   }
 }
 

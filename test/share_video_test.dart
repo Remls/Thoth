@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -210,15 +211,17 @@ void main() {
           '2\n00:00:01,000 --> 00:00:02,000\ni\n',
     );
     final media = FakeMediaTools()..size = (width: 640, height: 360);
-    final job = VideoSubtitlesJob(
+    final job = VideoJob(
       library: library,
       recording: library.describe(rec),
       languages: LanguageList(root),
       media: media,
       video: File(p.join(root.path, 'out.mp4')),
-      subtitles: const SubtitleTrack.transcript(),
       colors: darkVariant(appColorScheme(Brightness.dark)),
-      watermark: Watermark.none,
+      options: const RecordingShareOptions(
+        subtitles: SubtitleTrack.transcript(),
+        watermark: Watermark.none,
+      ),
     );
     await tester.runAsync(job.run);
     expect(job.state, JobState.done, reason: job.error);
@@ -301,14 +304,16 @@ void main() {
     touch('.a/transcript.srt', '1\n00:00:01,000 --> 00:00:02,000\nhi\n');
     final media = FakeMediaTools();
     final video = File(p.join(root.path, 'out.mp4'));
-    final job = AudioVideoJob(
+    final job = VideoJob(
       library: library,
       recording: library.describe(rec),
       languages: LanguageList(root),
       media: media,
       video: video,
       colors: darkVariant(appColorScheme(Brightness.dark)),
-      subtitles: const SubtitleTrack.transcript(),
+      options: const RecordingShareOptions(
+        subtitles: SubtitleTrack.transcript(),
+      ),
     );
     await tester.runAsync(job.run);
 
@@ -333,14 +338,16 @@ void main() {
     touch('.a/transcript.srt', '1\n00:00:01,000 --> 00:00:02,000\nhi\n');
     final media = FakeMediaTools();
     final video = File(p.join(root.path, 'out.mp4'));
-    final job = VideoSubtitlesJob(
+    final job = VideoJob(
       library: library,
       recording: library.describe(rec),
       languages: LanguageList(root),
       media: media,
       video: video,
-      subtitles: const SubtitleTrack.transcript(),
       colors: darkVariant(appColorScheme(Brightness.dark)),
+      options: const RecordingShareOptions(
+        subtitles: SubtitleTrack.transcript(),
+      ),
     );
     await tester.runAsync(job.run);
 
@@ -363,16 +370,18 @@ void main() {
     touch('.a/transcript.srt', '1\n00:00:01,000 --> 00:00:02,000\nhi\n');
     final media = FakeMediaTools();
     media.size = (width: 640, height: 360);
-    final job = VideoSubtitlesJob(
+    final job = VideoJob(
       library: library,
       recording: library.describe(rec),
       languages: LanguageList(root),
       media: media,
       video: File(p.join(root.path, 'out.mp4')),
-      subtitles: const SubtitleTrack.transcript(),
       colors: darkVariant(appColorScheme(Brightness.dark)),
-      watermark: Watermark.none,
-      subtitleSize: SubtitleSize.large,
+      options: const RecordingShareOptions(
+        subtitles: SubtitleTrack.transcript(),
+        watermark: Watermark.none,
+        subtitleSize: SubtitleSize.large,
+      ),
     );
     await tester.runAsync(job.run);
 
@@ -392,15 +401,17 @@ void main() {
       final rec = touch('a.mp4', 'abc');
       touch('.a/transcript.srt', '1\n00:00:01,000 --> 00:00:02,000\nhi\n');
       final media = FakeMediaTools();
-      final job = VideoSubtitlesJob(
+      final job = VideoJob(
         library: library,
         recording: library.describe(rec),
         languages: LanguageList(root),
         media: media,
         video: File(p.join(root.path, 'out.mp4')),
-        subtitles: const SubtitleTrack.transcript(),
         colors: darkVariant(appColorScheme(Brightness.dark)),
-        watermark: watermark,
+        options: RecordingShareOptions(
+          subtitles: const SubtitleTrack.transcript(),
+          watermark: watermark,
+        ),
       );
       await tester.runAsync(job.run);
 
@@ -486,28 +497,19 @@ void main() {
         final video = File(p.join(out.path, 'out.mp4'));
         final voice = (lang: 'ja', underneath: underneath);
         final recording = library.describe(rec);
-        final job = recording.isVideo
-            ? VideoSubtitlesJob(
-                library: library,
-                recording: recording,
-                languages: LanguageList(root),
-                media: media,
-                video: video,
-                colors: colors,
-                watermark: Watermark.icon,
-                trim: trim,
-                voice: voice,
-              )
-            : AudioVideoJob(
-                library: library,
-                recording: recording,
-                languages: LanguageList(root),
-                media: media,
-                video: video,
-                colors: colors,
-                trim: trim,
-                voice: voice,
-              );
+        final job = VideoJob(
+          library: library,
+          recording: recording,
+          languages: LanguageList(root),
+          media: media,
+          video: video,
+          colors: colors,
+          options: RecordingShareOptions(
+            watermark: Watermark.icon,
+            trim: trim,
+            voice: voice,
+          ),
+        );
         await tester.runAsync(job.run);
         expect(job.state, JobState.done, reason: job.error);
         expect(media.calls.last, contains(call));
@@ -531,14 +533,14 @@ void main() {
   ) async {
     final rec = touch('a.mp3', 'abcdefghij');
     final media = FakeMediaTools();
-    final job = AudioVideoJob(
+    final job = VideoJob(
       library: library,
       recording: library.describe(rec),
       languages: LanguageList(root),
       media: media,
       video: File(p.join(root.path, 'out.mp4')),
       colors: darkVariant(appColorScheme(Brightness.dark)),
-      trim: TrimRange(1500, 4000, 10000),
+      options: RecordingShareOptions(trim: TrimRange(1500, 4000, 10000)),
     );
     await tester.runAsync(job.run);
 
@@ -556,15 +558,17 @@ void main() {
   testWidgets('a trimmed video makes only the kept part', (tester) async {
     final rec = touch('a.mp4', 'abcdefghij');
     final media = FakeMediaTools();
-    final job = VideoSubtitlesJob(
+    final job = VideoJob(
       library: library,
       recording: library.describe(rec),
       languages: LanguageList(root),
       media: media,
       video: File(p.join(root.path, 'out.mp4')),
       colors: darkVariant(appColorScheme(Brightness.dark)),
-      watermark: Watermark.icon,
-      trim: TrimRange(1500, 4000, 10000),
+      options: RecordingShareOptions(
+        watermark: Watermark.icon,
+        trim: TrimRange(1500, 4000, 10000),
+      ),
     );
     await tester.runAsync(job.run);
 
@@ -577,6 +581,53 @@ void main() {
     expect(media.cornerFrames, 75);
     expect(job.moment.value?.source, closeTo(1.5, 1e-9));
     expect(job.moment.value?.frame, isNull);
+  });
+
+  testWidgets('cancelling while the sound is mixed leaves nothing behind', (
+    tester,
+  ) async {
+    final rec = touch('a.mp3', 'abcdefghij');
+    library.voiceOverFile(rec, 'ja')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('ABCDEFGHIJ');
+    final out = Directory(p.join(root.path, 'out'))..createSync();
+    final media = FakeMediaTools();
+    final job = VideoJob(
+      library: library,
+      recording: library.describe(rec),
+      languages: LanguageList(root),
+      media: media,
+      video: File(p.join(out.path, 'out.mp4')),
+      colors: darkVariant(appColorScheme(Brightness.dark)),
+      options: const RecordingShareOptions(
+        voice: (lang: 'ja', underneath: true),
+      ),
+    );
+    await tester.runAsync(() async {
+      final hold = media.voiceHold = Completer();
+      final running = job.run();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      job.cancel();
+      hold.complete();
+      await running;
+    });
+    expect(media.calls.last, 'addVoiceOver voiceover.ja.m4a underneath');
+    expect(job.state, JobState.cancelled);
+    expect(out.listSync(), isEmpty);
+  });
+
+  test('sharing draws a new video only when something is added', () {
+    final sound = library.describe(touch('a.mp3'));
+    final video = library.describe(touch('b.mp4'));
+    const plain = RecordingShareOptions(watermark: Watermark.none);
+    expect(plain.drawsVideo(sound), isFalse);
+    expect(plain.drawsVideo(video), isFalse);
+    expect(const RecordingShareOptions().drawsVideo(sound), isFalse);
+    expect(const RecordingShareOptions().drawsVideo(video), isTrue);
+    expect(
+      const RecordingShareOptions(asVideo: true).drawsVideo(sound),
+      isTrue,
+    );
   });
 
   test('the corner logo follows the shorter side', () {

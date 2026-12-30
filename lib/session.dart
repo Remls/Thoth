@@ -1372,72 +1372,22 @@ class Session extends ChangeNotifier {
     return job;
   }
 
-  /// Starts making [recording], an audio recording, into a video at
-  /// [output] in the dark scheme [colors], with [subtitles] drawn in when
-  /// set, with furigana when [readings] and long lines cut at [splitAt],
-  /// and with the sound of [voice] when set.
-  AudioVideoJob startAudioVideo(
+  /// Starts making a video of [recording] at [output], as [options] say, with
+  /// the app's branding in the dark scheme [colors].
+  VideoJob startVideo(
     Recording recording,
-    File output, {
+    File output,
+    RecordingShareOptions options, {
     required ColorScheme colors,
-    SubtitleTrack? subtitles,
-    bool readings = false,
-    int? splitAt,
-    Watermark watermark = Watermark.full,
-    TrimRange? trim,
-    VoiceTrack? voice,
-    SubtitleSize subtitleSize = SubtitleSize.medium,
   }) {
-    final job = AudioVideoJob(
+    final job = VideoJob(
       library: library,
       recording: recording,
       languages: languages,
       media: media.fresh(),
       video: output,
       colors: colors,
-      subtitles: subtitles,
-      readings: readings,
-      splitAt: splitAt,
-      watermark: watermark,
-      trim: trim,
-      voice: voice,
-      subtitleSize: subtitleSize,
-      fonts: fonts,
-    );
-    _start(JobKind.video, recording.relPath, job);
-    return job;
-  }
-
-  /// Starts making a copy of [recording], a video recording, at [output]
-  /// with [subtitles] drawn over it when set, with furigana when [readings]
-  /// and long lines cut at [splitAt], and with the sound of [voice] when
-  /// set, branded as [watermark] says in the dark scheme [colors].
-  VideoSubtitlesJob startVideoSubtitles(
-    Recording recording,
-    File output, {
-    SubtitleTrack? subtitles,
-    required ColorScheme colors,
-    bool readings = false,
-    int? splitAt,
-    Watermark watermark = Watermark.full,
-    TrimRange? trim,
-    VoiceTrack? voice,
-    SubtitleSize subtitleSize = SubtitleSize.medium,
-  }) {
-    final job = VideoSubtitlesJob(
-      library: library,
-      recording: recording,
-      languages: languages,
-      media: media.fresh(),
-      video: output,
-      subtitles: subtitles,
-      colors: colors,
-      readings: readings,
-      splitAt: splitAt,
-      watermark: watermark,
-      trim: trim,
-      voice: voice,
-      subtitleSize: subtitleSize,
+      options: options,
       fonts: fonts,
     );
     _start(JobKind.video, recording.relPath, job);

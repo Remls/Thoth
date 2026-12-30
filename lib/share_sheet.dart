@@ -91,31 +91,8 @@ Future<void> showShareSheet(
   if (picked == null || !context.mounted) return;
   final ShareChoice choice;
   switch (picked) {
-    case RecordingShareOptions(
-          :final asVideo,
-          :final subtitles,
-          :final readings,
-          :final splitAt,
-          :final subtitleSize,
-          :final watermark,
-          :final trim,
-          :final voice,
-        )
-        when asVideo ||
-            subtitles != null ||
-            recording.isVideo && watermark != Watermark.none:
-      await _shareAsVideo(
-        context,
-        session,
-        recording,
-        subtitles,
-        readings: readings,
-        splitAt: splitAt,
-        subtitleSize: subtitleSize,
-        watermark: watermark,
-        trim: trim,
-        voice: voice,
-      );
+    case final RecordingShareOptions options when options.drawsVideo(recording):
+      await _shareAsVideo(context, session, recording, options);
       return;
     case RecordingShareOptions(:final trim, :final voice)
         when trim != null || voice != null:
@@ -161,52 +138,22 @@ Future<void> showShareSheet(
   );
 }
 
-/// Makes a video of [recording] with [subtitles], with furigana when
-/// [readings] and long lines cut at [splitAt], in a dialog that shows it
-/// being made and then saves or shares it. An audio recording becomes a
-/// video of its sound, or of [voice].
+/// Makes a video of [recording] as [options] say, in a dialog that shows it
+/// being made and then saves or shares it.
 Future<void> _shareAsVideo(
   BuildContext context,
   Session session,
   Recording recording,
-  SubtitleTrack? subtitles, {
-  required bool readings,
-  required int? splitAt,
-  required SubtitleSize subtitleSize,
-  required Watermark watermark,
-  TrimRange? trim,
-  VoiceTrack? voice,
-}) async {
+  RecordingShareOptions options,
+) async {
   final video = await videoExportFile(recording.name);
   if (!context.mounted) return;
-  final MakesVideo job;
-  if (recording.isVideo) {
-    job = session.startVideoSubtitles(
-      recording,
-      video,
-      subtitles: subtitles,
-      colors: darkVariant(Theme.of(context).colorScheme),
-      readings: readings,
-      splitAt: splitAt,
-      watermark: watermark,
-      trim: trim,
-      voice: voice,
-      subtitleSize: subtitleSize,
-    );
-  } else {
-    job = session.startAudioVideo(
-      recording,
-      video,
-      colors: darkVariant(Theme.of(context).colorScheme),
-      subtitles: subtitles,
-      readings: readings,
-      splitAt: splitAt,
-      watermark: watermark,
-      trim: trim,
-      voice: voice,
-      subtitleSize: subtitleSize,
-    );
-  }
+  final job = session.startVideo(
+    recording,
+    video,
+    options,
+    colors: darkVariant(Theme.of(context).colorScheme),
+  );
   await showVideoExport(
     context,
     VideoExport(session: session, recording: recording, job: job, file: video),
@@ -556,16 +503,26 @@ class _ShareSheetState extends State<_ShareSheet> {
     );
     final theme = Theme.of(context);
     final subtitles = subtitlesAllowed ? _subtitles : null;
-    final makesVideo =
-        _asVideo ||
-        subtitles != null ||
-        recording.isVideo && _watermark != Watermark.none;
     final hasReadings =
         subtitles != null &&
         readingsFile(library, recording.file, subtitles).existsSync();
     final readings =
         hasReadings && (_readings ?? widget.session.settings.readings);
     final splitAt = subtitles == null ? null : _splitAt(subtitles);
+    final options = RecordingShareOptions(
+      asVideo: _asVideo,
+      subtitles: subtitles,
+      readings: readings,
+      splitAt: splitAt,
+      subtitleSize: _subtitleSize,
+      watermark: _watermark,
+      trim: _trim,
+      voice: switch (_voice) {
+        null => null,
+        final lang => (lang: lang, underneath: _underneath),
+      },
+    );
+    final makesVideo = options.drawsVideo(recording);
 
     String trackName(SubtitleTrack? track) =>
         track == null ? 'None' : _trackName(track);
@@ -578,14 +535,7 @@ class _ShareSheetState extends State<_ShareSheet> {
           session: widget.session,
           media: _previewMedia,
           recording: recording,
-          asVideo: _asVideo,
-          subtitles: subtitles,
-          readings: readings,
-          splitAt: splitAt,
-          watermark: _watermark,
-          trim: _trim,
-          voice: _voice,
-          subtitleSize: _subtitleSize,
+          options: options,
         ),
       ),
       children: [
@@ -760,19 +710,7 @@ class _ShareSheetState extends State<_ShareSheet> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
           child: FilledButton.icon(
-            onPressed: () => Navigator.pop<Object>(context, (
-              asVideo: _asVideo,
-              subtitles: subtitles,
-              readings: readings,
-              splitAt: splitAt,
-              subtitleSize: _subtitleSize,
-              watermark: _watermark,
-              trim: _trim,
-              voice: switch (_voice) {
-                null => null,
-                final lang => (lang: lang, underneath: _underneath),
-              },
-            )),
+            onPressed: () => Navigator.pop<Object>(context, options),
             icon: Icon(makesVideo ? Symbols.movie_filter : Symbols.share),
             label: Text(makesVideo ? 'Make video' : 'Share'),
           ),

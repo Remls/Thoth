@@ -2,13 +2,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:thoth/font_catalog.dart';
-import 'package:thoth/font_picker.dart';
-import 'package:thoth/font_store.dart';
-import 'package:thoth/language_editor.dart';
-import 'package:thoth/language_lookup.dart';
-import 'package:thoth/languages.dart';
-import 'package:thoth/sheet.dart';
+import 'package:thoth/languages/font_catalog.dart';
+import 'package:thoth/languages/font_picker.dart';
+import 'package:thoth/languages/font_store.dart';
+import 'package:thoth/languages/language_editor.dart';
+import 'package:thoth/languages/language_lookup.dart';
+import 'package:thoth/languages/languages.dart';
+import 'package:thoth/ui/sheet.dart';
 
 import 'languages_fixture.dart';
 

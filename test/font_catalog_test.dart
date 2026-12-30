@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/font_catalog.dart';
-import 'package:thoth/font_store.dart';
-import 'package:thoth/languages.dart';
+import 'package:thoth/languages/font_catalog.dart';
+import 'package:thoth/languages/font_store.dart';
+import 'package:thoth/languages/languages.dart';
 
 void main() {
   final catalog = FontCatalog.parse(

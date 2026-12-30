@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/video_downloader.dart';
+import 'package:thoth/importing/video_downloader.dart';
 
 void main() {
   test('reads the reason from the last error line', () {

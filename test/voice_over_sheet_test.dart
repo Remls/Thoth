@@ -8,12 +8,12 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:thoth/job.dart';
-import 'package:thoth/library.dart';
-import 'package:thoth/recording_meta.dart';
+import 'package:thoth/jobs/job.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/library/recording_meta.dart';
 import 'package:thoth/session.dart';
-import 'package:thoth/settings.dart';
-import 'package:thoth/voice_over_sheet.dart';
+import 'package:thoth/settings/settings.dart';
+import 'package:thoth/voice_over/voice_over_sheet.dart';
 
 import 'fake_media_tools.dart';
 import 'fake_playback.dart';

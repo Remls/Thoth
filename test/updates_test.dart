@@ -5,8 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:thoth/settings.dart';
-import 'package:thoth/updates.dart';
+import 'package:thoth/settings/settings.dart';
+import 'package:thoth/settings/updates.dart';
 
 class _Secrets implements SecretStore {
   final values = <String, String>{};

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/video_downloader.dart';
-import 'package:thoth/video_quality.dart';
+import 'package:thoth/importing/video_downloader.dart';
+import 'package:thoth/importing/video_quality.dart';
 
 const _mb = 1024 * 1024;
 

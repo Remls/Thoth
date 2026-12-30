@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:thoth/prompts.dart';
-import 'package:thoth/settings.dart';
-import 'package:thoth/text_generator.dart';
-import 'package:thoth/text_provider.dart';
-import 'package:thoth/video_quality.dart';
+import 'package:thoth/ai/prompts.dart';
+import 'package:thoth/ai/text_generator.dart';
+import 'package:thoth/ai/text_provider.dart';
+import 'package:thoth/importing/video_quality.dart';
+import 'package:thoth/settings/settings.dart';
 
 import 'languages_fixture.dart';
 

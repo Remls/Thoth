@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/hold_speed.dart';
+import 'package:thoth/playback/hold_speed.dart';
 
 import 'fake_playback.dart';
 

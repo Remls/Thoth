@@ -6,8 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:thoth/job.dart';
-import 'package:thoth/local_models.dart';
+import 'package:thoth/jobs/job.dart';
+import 'package:thoth/transcription/local_models.dart';
 
 void main() {
   late Directory dir;

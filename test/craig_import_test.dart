@@ -6,10 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
-import 'package:thoth/craig_import.dart';
-import 'package:thoth/job.dart';
-import 'package:thoth/library.dart';
-import 'package:thoth/recording_meta.dart';
+import 'package:thoth/importing/craig_import.dart';
+import 'package:thoth/jobs/job.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/library/recording_meta.dart';
 
 import 'fake_media_tools.dart';
 

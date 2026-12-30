@@ -3,12 +3,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:thoth/fullscreen_video.dart';
-import 'package:thoth/library.dart';
-import 'package:thoth/pip.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/playback/fullscreen_video.dart';
+import 'package:thoth/playback/pip.dart';
+import 'package:thoth/playback/video_panel.dart';
 import 'package:thoth/session.dart';
-import 'package:thoth/settings.dart';
-import 'package:thoth/video_panel.dart';
+import 'package:thoth/settings/settings.dart';
 import 'package:video_player/video_player.dart';
 
 import 'fake_media_tools.dart';

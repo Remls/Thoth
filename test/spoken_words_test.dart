@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/spoken_words.dart';
-import 'package:thoth/srt.dart';
+import 'package:thoth/subtitles/srt.dart';
+import 'package:thoth/transcription/spoken_words.dart';
 
 /// [text] as words, each half a second long and right after the last.
 List<SpokenWord> _words(String text, {double from = 0}) => [

@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:thoth/languages.dart';
-import 'package:thoth/srt.dart';
-import 'package:thoth/trim.dart';
-import 'package:thoth/trim_screen.dart';
+import 'package:thoth/editing/trim.dart';
+import 'package:thoth/editing/trim_screen.dart';
+import 'package:thoth/languages/languages.dart';
+import 'package:thoth/subtitles/srt.dart';
 
 import 'fake_media_tools.dart';
 import 'fake_playback.dart';

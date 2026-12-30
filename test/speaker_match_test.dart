@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/recording_meta.dart';
-import 'package:thoth/speaker_match.dart';
-import 'package:thoth/srt.dart';
+import 'package:thoth/library/recording_meta.dart';
+import 'package:thoth/speakers/speaker_match.dart';
+import 'package:thoth/subtitles/srt.dart';
 
 Cue cue(double start, double end, List<String?> speakers) =>
     Cue(start, end, [for (final s in speakers) CueItem(s, 'x')]);

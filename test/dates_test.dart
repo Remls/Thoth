@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/dates.dart';
+import 'package:thoth/ui/dates.dart';
 
 void main() {
   test('shortDate adds the year only when it differs', () {

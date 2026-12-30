@@ -3,15 +3,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:thoth/job.dart';
-import 'package:thoth/library_list.dart';
-import 'package:thoth/library_screen.dart';
-import 'package:thoth/mini_player.dart';
-import 'package:thoth/library.dart';
-import 'package:thoth/markdown_view.dart';
-import 'package:thoth/notes.dart';
-import 'package:thoth/srt.dart';
-import 'package:thoth/transcript_view.dart';
+import 'package:thoth/jobs/job.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/library/library_list.dart';
+import 'package:thoth/library/library_screen.dart';
+import 'package:thoth/library/mini_player.dart';
+import 'package:thoth/library/notes.dart';
+import 'package:thoth/recording/transcript_view.dart';
+import 'package:thoth/subtitles/srt.dart';
+import 'package:thoth/ui/markdown_view.dart';
 
 import 'languages_fixture.dart';
 

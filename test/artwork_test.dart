@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:thoth/artwork.dart';
+import 'package:thoth/playback/artwork.dart';
 
 class FakeArtworkSource implements ArtworkSource {
   bool has = true;

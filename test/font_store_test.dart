@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
-import 'package:thoth/font_store.dart';
+import 'package:thoth/languages/font_store.dart';
 
 const _css = '''
 @font-face {

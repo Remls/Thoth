@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/writing_progress.dart';
+import 'package:thoth/ai/writing_progress.dart';
 
 void main() {
   test('goes by the end of the last cue in the audio', () {

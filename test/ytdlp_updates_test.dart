@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:thoth/settings.dart';
-import 'package:thoth/video_downloader.dart';
-import 'package:thoth/ytdlp_updates.dart';
+import 'package:thoth/importing/video_downloader.dart';
+import 'package:thoth/importing/ytdlp_updates.dart';
+import 'package:thoth/settings/settings.dart';
 
 import 'fake_video_downloader.dart';
 import 'settings_test.dart' show MemorySecretStore;

@@ -5,11 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:thoth/job.dart';
-import 'package:thoth/job_keeper.dart';
-import 'package:thoth/job_progress_dialog.dart';
+import 'package:thoth/jobs/job.dart';
+import 'package:thoth/jobs/job_keeper.dart';
+import 'package:thoth/jobs/job_progress_dialog.dart';
 import 'package:thoth/session.dart';
-import 'package:thoth/updates.dart';
+import 'package:thoth/settings/updates.dart';
 
 class _FakeKeeper implements BackgroundKeeper {
   final calls = <String>[];

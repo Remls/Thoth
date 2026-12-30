@@ -4,8 +4,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
-import 'package:thoth/media_tools.dart';
-import 'package:thoth/tiny_asr.dart';
+import 'package:thoth/media/media_tools.dart';
+import 'package:thoth/transcription/tiny_asr.dart';
 
 /// Media tools over text files: a file's length is its character count,
 /// joining concatenates text and splitting takes a substring.

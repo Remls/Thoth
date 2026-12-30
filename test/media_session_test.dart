@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/media_session.dart';
+import 'package:thoth/playback/media_session.dart';
 
 import 'fake_playback.dart';
 

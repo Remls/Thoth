@@ -5,15 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
-import 'package:thoth/job.dart';
-import 'package:thoth/languages.dart';
-import 'package:thoth/library.dart';
-import 'package:thoth/notes.dart';
-import 'package:thoth/prompts.dart';
-import 'package:thoth/srt.dart';
-import 'package:thoth/text_generator.dart';
-import 'package:thoth/text_jobs.dart';
-import 'package:thoth/text_provider.dart';
+import 'package:thoth/ai/prompts.dart';
+import 'package:thoth/ai/text_generator.dart';
+import 'package:thoth/ai/text_jobs.dart';
+import 'package:thoth/ai/text_provider.dart';
+import 'package:thoth/jobs/job.dart';
+import 'package:thoth/languages/languages.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/library/notes.dart';
+import 'package:thoth/subtitles/srt.dart';
 
 const _srt =
     '1\n00:00:00,000 --> 00:00:10,000\nSpeaker 1: one\n\n'

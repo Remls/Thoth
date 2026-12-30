@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/srt.dart';
+import 'package:thoth/subtitles/srt.dart';
 
 void main() {
   group('parseSrt', () {

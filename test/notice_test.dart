@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:thoth/notice.dart';
+import 'package:thoth/ui/notice.dart';
 
 void main() {
   late Notices notices;

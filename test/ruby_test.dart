@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/ruby.dart';
+import 'package:thoth/subtitles/ruby.dart';
 
 void main() {
   test('readings split from their words', () {

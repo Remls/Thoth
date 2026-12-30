@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:thoth/job_tab.dart';
+import 'package:thoth/recording/job_tab.dart';
 
 void main() {
   Widget tabs({required bool running, bool still = false}) => MaterialApp(

@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/speech.dart';
-import 'package:thoth/srt.dart';
-import 'package:thoth/voices.dart';
+import 'package:thoth/subtitles/srt.dart';
+import 'package:thoth/voice_over/speech.dart';
+import 'package:thoth/voice_over/voices.dart';
 
 /// Sound of [parts] in seconds: positive is speech, negative is silence.
 Int16List sound(List<double> parts) => Int16List.fromList([

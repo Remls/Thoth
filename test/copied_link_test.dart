@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:thoth/copied_link.dart';
-import 'package:thoth/settings.dart';
+import 'package:thoth/importing/copied_link.dart';
+import 'package:thoth/settings/settings.dart';
 
 import 'settings_test.dart' show MemorySecretStore;
 

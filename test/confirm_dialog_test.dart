@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:thoth/confirm_dialog.dart';
+import 'package:thoth/ui/confirm_dialog.dart';
 
 void main() {
   testWidgets('a destructive confirm button is in the error color', (

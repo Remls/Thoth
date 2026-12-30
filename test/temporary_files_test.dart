@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:thoth/backup.dart';
-import 'package:thoth/library.dart';
-import 'package:thoth/temporary_files.dart';
+import 'package:thoth/library/backup.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/library/temporary_files.dart';
 
 void main() {
   late Directory root;

@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:thoth/import_plan.dart';
-import 'package:thoth/import_presets.dart';
-import 'package:thoth/settings.dart';
-import 'package:thoth/video_quality.dart';
+import 'package:thoth/importing/import_plan.dart';
+import 'package:thoth/importing/import_presets.dart';
+import 'package:thoth/importing/video_quality.dart';
+import 'package:thoth/settings/settings.dart';
 
 import 'settings_test.dart' show MemorySecretStore;
 

@@ -3,12 +3,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:thoth/library.dart';
-import 'package:thoth/library_search.dart';
-import 'package:thoth/recording_meta.dart';
-import 'package:thoth/recording_view.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/library/library_search.dart';
+import 'package:thoth/library/recording_meta.dart';
+import 'package:thoth/recording/recording_view.dart';
 import 'package:thoth/session.dart';
-import 'package:thoth/settings.dart';
+import 'package:thoth/settings/settings.dart';
 
 import 'fake_media_tools.dart';
 import 'fake_playback.dart';

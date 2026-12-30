@@ -3,12 +3,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:thoth/combine.dart';
-import 'package:thoth/job.dart';
-import 'package:thoth/library.dart';
-import 'package:thoth/notes.dart';
-import 'package:thoth/recording_meta.dart';
-import 'package:thoth/trash.dart';
+import 'package:thoth/editing/combine.dart';
+import 'package:thoth/jobs/job.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/library/notes.dart';
+import 'package:thoth/library/recording_meta.dart';
+import 'package:thoth/library/trash.dart';
 
 import 'fake_media_tools.dart';
 

@@ -6,13 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
-import 'package:thoth/gemini.dart';
-import 'package:thoth/job.dart';
-import 'package:thoth/library.dart';
-import 'package:thoth/recording_meta.dart';
-import 'package:thoth/speech.dart';
-import 'package:thoth/temporary_files.dart';
-import 'package:thoth/voice_over.dart';
+import 'package:thoth/ai/gemini.dart';
+import 'package:thoth/jobs/job.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/library/recording_meta.dart';
+import 'package:thoth/library/temporary_files.dart';
+import 'package:thoth/voice_over/speech.dart';
+import 'package:thoth/voice_over/voice_over.dart';
 
 import 'fake_media_tools.dart';
 

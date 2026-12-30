@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/video_part.dart';
+import 'package:thoth/export/video_part.dart';
 
 void main() {
   const hour = Duration(hours: 1);

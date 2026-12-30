@@ -1,6 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/swipe.dart';
+import 'package:thoth/ui/swipe.dart';
 
 void main() {
   int drag(double distance, {double velocity = 0}) {

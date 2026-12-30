@@ -6,12 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
-import 'package:thoth/gemini_transcription.dart';
-import 'package:thoth/job.dart';
-import 'package:thoth/library.dart';
-import 'package:thoth/media_tools.dart';
-import 'package:thoth/prompts.dart';
-import 'package:thoth/transcription_job.dart';
+import 'package:thoth/ai/prompts.dart';
+import 'package:thoth/jobs/job.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/media/media_tools.dart';
+import 'package:thoth/transcription/gemini_transcription.dart';
+import 'package:thoth/transcription/transcription_job.dart';
 
 import 'fake_media_tools.dart';
 import 'languages_fixture.dart';

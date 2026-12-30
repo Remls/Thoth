@@ -5,21 +5,20 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:thoth/combine.dart';
-import 'package:thoth/durations.dart';
-import 'package:thoth/gemini_transcription.dart';
-import 'package:thoth/job.dart';
-import 'package:thoth/library.dart';
-import 'package:thoth/media_tools.dart';
-import 'package:thoth/notes.dart';
-import 'package:thoth/rechunk.dart';
-import 'package:thoth/recording_meta.dart';
-import 'package:thoth/srt.dart';
-import 'package:thoth/transcription_job.dart';
-import 'package:thoth/trash.dart';
+import 'package:thoth/editing/combine.dart';
+import 'package:thoth/editing/rechunk.dart';
+import 'package:thoth/jobs/job.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/library/notes.dart';
+import 'package:thoth/library/recording_meta.dart';
+import 'package:thoth/library/trash.dart';
+import 'package:thoth/media/media_tools.dart';
+import 'package:thoth/subtitles/srt.dart';
+import 'package:thoth/transcription/gemini_transcription.dart';
+import 'package:thoth/transcription/transcription_job.dart';
+import 'package:thoth/ui/durations.dart';
 
 import 'fake_media_tools.dart';
-
 import 'languages_fixture.dart';
 
 void main() {

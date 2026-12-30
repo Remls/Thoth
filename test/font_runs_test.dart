@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:thoth/font_runs.dart';
-import 'package:thoth/languages.dart';
+import 'package:thoth/languages/font_runs.dart';
+import 'package:thoth/languages/languages.dart';
 
 Language shipped(String code) =>
     defaultLanguages.firstWhere((l) => l.code == code);

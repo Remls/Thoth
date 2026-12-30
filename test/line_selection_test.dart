@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/line_selection.dart';
-import 'package:thoth/srt.dart';
+import 'package:thoth/recording/line_selection.dart';
+import 'package:thoth/subtitles/srt.dart';
 
 void main() {
   final cues = [

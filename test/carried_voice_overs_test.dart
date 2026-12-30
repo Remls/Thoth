@@ -4,17 +4,17 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:thoth/combine.dart';
-import 'package:thoth/job.dart';
-import 'package:thoth/library.dart';
-import 'package:thoth/rechunk.dart';
-import 'package:thoth/recording_meta.dart';
-import 'package:thoth/speech.dart';
-import 'package:thoth/srt.dart';
-import 'package:thoth/transcript_edits.dart';
-import 'package:thoth/trim.dart';
-import 'package:thoth/trim_job.dart';
-import 'package:thoth/voice_over.dart';
+import 'package:thoth/editing/combine.dart';
+import 'package:thoth/editing/rechunk.dart';
+import 'package:thoth/editing/trim.dart';
+import 'package:thoth/editing/trim_job.dart';
+import 'package:thoth/jobs/job.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/library/recording_meta.dart';
+import 'package:thoth/subtitles/srt.dart';
+import 'package:thoth/subtitles/transcript_edits.dart';
+import 'package:thoth/voice_over/speech.dart';
+import 'package:thoth/voice_over/voice_over.dart';
 
 import 'fake_media_tools.dart';
 

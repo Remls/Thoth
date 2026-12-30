@@ -6,10 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:thoth/craig.dart';
-import 'package:thoth/link_field.dart';
-import 'package:thoth/link_import.dart';
-import 'package:thoth/video_downloader.dart';
+import 'package:thoth/importing/craig.dart';
+import 'package:thoth/importing/link_field.dart';
+import 'package:thoth/importing/link_import.dart';
+import 'package:thoth/importing/video_downloader.dart';
 
 import 'fake_video_downloader.dart';
 

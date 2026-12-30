@@ -5,10 +5,10 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:thoth/combine_screen.dart';
-import 'package:thoth/library.dart';
+import 'package:thoth/editing/combine_screen.dart';
+import 'package:thoth/library/library.dart';
 import 'package:thoth/session.dart';
-import 'package:thoth/settings.dart';
+import 'package:thoth/settings/settings.dart';
 
 import 'fake_media_tools.dart';
 import 'fake_playback.dart';

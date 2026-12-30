@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/tiny_asr.dart';
+import 'package:thoth/transcription/tiny_asr.dart';
 
 void main() {
   test('reads the words TinyASR writes', () {

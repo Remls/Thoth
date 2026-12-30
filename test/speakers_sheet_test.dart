@@ -4,11 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:thoth/library.dart';
-import 'package:thoth/recording_meta.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/library/recording_meta.dart';
 import 'package:thoth/session.dart';
-import 'package:thoth/settings.dart';
-import 'package:thoth/speakers_sheet.dart';
+import 'package:thoth/settings/settings.dart';
+import 'package:thoth/speakers/speakers_sheet.dart';
 
 import 'fake_media_tools.dart';
 import 'fake_playback.dart';

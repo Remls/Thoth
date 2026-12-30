@@ -3,13 +3,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:thoth/job.dart';
-import 'package:thoth/library.dart';
-import 'package:thoth/recording_meta.dart';
-import 'package:thoth/link_import.dart';
-import 'package:thoth/link_read.dart';
-import 'package:thoth/video_downloader.dart';
-import 'package:thoth/video_quality.dart';
+import 'package:thoth/importing/link_import.dart';
+import 'package:thoth/importing/link_read.dart';
+import 'package:thoth/importing/video_downloader.dart';
+import 'package:thoth/importing/video_quality.dart';
+import 'package:thoth/jobs/job.dart';
+import 'package:thoth/library/library.dart';
+import 'package:thoth/library/recording_meta.dart';
 
 import 'fake_video_downloader.dart';
 

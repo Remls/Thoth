@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thoth/import_plan.dart';
-import 'package:thoth/import_sheet.dart';
+import 'package:thoth/importing/import_plan.dart';
+import 'package:thoth/importing/import_sheet.dart';
 
 void main() {
   List<String> steps(ImportPlan plan) => [for (final s in plan.steps) '$s'];

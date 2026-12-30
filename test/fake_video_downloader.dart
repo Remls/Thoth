@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:thoth/video_downloader.dart';
-import 'package:thoth/video_part.dart';
-import 'package:thoth/video_quality.dart';
+import 'package:thoth/export/video_part.dart';
+import 'package:thoth/importing/video_downloader.dart';
+import 'package:thoth/importing/video_quality.dart';
 
 /// A [VideoDownloader] that prints [lines], then writes a small file in
 /// place of a download, or fails with [failure]. A check or a download waits

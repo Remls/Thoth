@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../ai/ai_client.dart';
@@ -291,7 +290,7 @@ class _GeminiRun {
       try {
         return await _tryTranscribe(file, full, seconds, part);
       } on Object catch (e) {
-        if (job.isCancelled || !_passing(e)) rethrow;
+        if (job.isCancelled || !isPassing(e)) rethrow;
         _status('Trying again in ${delay.inSeconds} s', part: part);
         await Future<void>.delayed(delay);
         if (job.isCancelled) rethrow;
@@ -442,12 +441,3 @@ class _SavedParts {
     if (file.existsSync()) file.deleteSync();
   }
 }
-
-/// Whether [error] is a dropped connection, the API being busy, or a server
-/// error.
-bool _passing(Object error) =>
-    error is http.ClientException ||
-    error is SocketException ||
-    error is TimeoutException ||
-    error is AiException &&
-        (error.statusCode == 429 || (error.statusCode ?? 0) >= 500);

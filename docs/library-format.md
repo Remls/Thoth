@@ -12,6 +12,7 @@ audios/
       translation.srt  translation.<code>.srt  furigana.<code>.srt
       summary.md  summary.<code>.md
       voiceover.m4a  voiceover.<code>.m4a  voiceover.json  voiceover.<code>.json
+      onscreen.json
       notes/<id>.jpg
       playback.mkv or playback.m4a
     .summary-flat.md  .summary-hier.md
@@ -58,6 +59,25 @@ Folders are one level deep. English stays in `translation.srt`, `summary.md` and
 - `importedFrom` is the web link a link import downloaded the recording from, as the user entered it (Craig links as `https://craig.horse/rec/<id>?key=<key>`). Trim keeps it, split keeps it on every piece, and combine keeps it when every part has the same one. A value that is not an http or https link is dropped. The recording menu's Open link opens it, and Export and share can send it as text.
 
 Every key is optional and empty values are left out. The file is deleted when nothing is left. Reads never throw: a missing or unparseable file, or a key of the wrong type, reads as the default, and bad map entries, bad notes, bad tracks and speech pairs, and invalid language codes are dropped. Unknown keys are kept through writes. Writes go to `.metadata.tmp.json` and are renamed into place.
+
+## onscreen.json
+
+`onscreen.json` holds the text shown in a video, ordered by time:
+
+```json
+{
+  "version": 1,
+  "texts": [
+    {"id": "abc-0", "start": 3, "end": 10.2, "text": "…", "box": [0.25, 0.6, 0.5, 0.2]}
+  ]
+}
+```
+
+- `start` and `end` are in seconds, rounded to the hundredth.
+- `text` is as written on screen, in its own language.
+- `box` is where the text is when it shows best: left, top, width and height as fractions of the picture. It is left out when not known.
+
+The file is deleted when no text is left. An unparseable file reads as empty, and entries without an id, times or text are dropped.
 
 ## Older versions
 

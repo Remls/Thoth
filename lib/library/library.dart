@@ -39,7 +39,8 @@ enum Sidecar {
   playbackSound('playback.m4a'),
   transcriptionAudio('transcription.opus'),
   transcriptionAudioInfo('transcription.json'),
-  metadata('metadata.json');
+  metadata('metadata.json'),
+  screenText('onscreen.json');
 
   const Sidecar(this.fileName);
 

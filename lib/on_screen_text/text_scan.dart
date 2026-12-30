@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import '../media/media_tools.dart';
 import 'rgb_picture.dart';
+import 'screen_text.dart';
 import 'text_finder.dart';
 import 'text_tracker.dart';
 
@@ -13,11 +14,15 @@ class ScannedText {
   const ScannedText({
     required this.start,
     required this.end,
+    required this.box,
     required this.picture,
   });
 
   final double start;
   final double end;
+
+  /// Where the text is when it shows best.
+  final ScreenBox box;
 
   /// The text cut out of the video and turned upright, as PNG.
   final Uint8List picture;
@@ -82,6 +87,7 @@ class TextScan {
         ScannedText(
           start: track.first / stillsPerSecond,
           end: (track.last + 1) / stillsPerSecond,
+          box: track.block.boundsIn(still.width, still.height),
           picture: await _cutOut(video, size, still, track),
         ),
       );

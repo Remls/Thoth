@@ -90,6 +90,8 @@ void main() {
     ))!.single;
     expect((found.start, found.end), (2, 5));
     expect(progress, [1.2]);
+    expect(found.box.left, closeTo(280 / 960, 0.001));
+    expect(found.box.width, closeTo(400 / 960, 0.001));
     expect(media.calls, [
       'stills a.mp4 960x544 fps 5',
       'stills a.mp4 1280x720 at 3.0',

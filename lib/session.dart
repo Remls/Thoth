@@ -30,6 +30,8 @@ import 'library/library.dart';
 import 'library/notes.dart';
 import 'library/recording_meta.dart';
 import 'media/media_tools.dart';
+import 'on_screen_text/find_text_job.dart';
+import 'on_screen_text/text_finder.dart';
 import 'playback/playback.dart';
 import 'playback/playback_source.dart';
 import 'settings/settings.dart';
@@ -65,6 +67,7 @@ enum JobKind {
   video,
   linkImport,
   speakerNames,
+  screenText,
   localModel,
   appUpdate,
   backup,
@@ -89,6 +92,7 @@ class Session extends ChangeNotifier {
     FontStore? fonts,
     LocalModelStore? localModels,
     VideoDownloader? downloader,
+    this.textFinder = NcnnTextFinder.new,
   }) : player = player ?? JustAudioPlayback(),
        fonts = fonts ?? FontStore(),
        localModels = localModels ?? LocalModelStore(),
@@ -115,6 +119,8 @@ class Session extends ChangeNotifier {
   final VideoDownloader downloader;
 
   final http.Client Function() httpClient;
+
+  final TextFinder Function() textFinder;
   late final languages = LanguageList(library.root)
     ..addListener(notifyListeners);
   late final languageLookup = LanguageLookup(
@@ -976,6 +982,28 @@ class Session extends ChangeNotifier {
       SpeakerNamesJob(
         library: library,
         recording: open.file,
+        generator: generator,
+        clientFactory: httpClient,
+      ),
+    );
+    return null;
+  }
+
+  /// Finds and reads the text shown in the video [r]. Returns a message when it
+  /// cannot start. Does nothing while [r] is being looked through.
+  String? startFindText(Recording r) {
+    final (generator, problem) = TextGenerator.fromSettings(settings);
+    if (generator == null) return problem;
+    if (isRunning(JobKind.screenText, r.relPath)) return null;
+    if (_folderSummaryOn(r.file.parent)) return busyMessage;
+    _start(
+      JobKind.screenText,
+      r.relPath,
+      FindTextJob(
+        library: library,
+        recording: r.file,
+        media: media.fresh(),
+        finder: textFinder(),
         generator: generator,
         clientFactory: httpClient,
       ),

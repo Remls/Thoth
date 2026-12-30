@@ -351,3 +351,19 @@ Reply with JSON only, without code fences:
 {"speakers": [{"speaker": "2", "name": "…", "confidence": "likely", "reason": "…", "time": "1:05"}]}
 "time" is the time of the line that shows the name, copied from its brackets. Reply {"speakers": []} when there is nothing to suggest.
 ''';
+
+const screenTextPrompt =
+    '''You are reading text that was cut out of the picture of a video.
+Each picture is introduced by its number. It shows one piece of text, such as a title, a caption, a sign or a message on a phone.
+
+For each picture, write down the text exactly as it is written:
+- Keep its language and script. Do not translate, correct or explain it.
+- Join lines that only wrap to fit. Keep a line break between separate sentences, messages or list items.
+- Leave out small readings printed above or beside other characters, and letters cut off at the edge of the picture.
+- Where letters cannot be made out, write "…" in their place. Do not guess them.
+
+Use an empty text for a picture that shows no text, only a logo, watermark or copyright line, or nothing that can be read.
+
+Reply with JSON only, without code fences, with every picture in order:
+{"pictures": [{"picture": 1, "text": "…"}]}
+''';

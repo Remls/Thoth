@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -13,6 +15,15 @@ class AiException implements Exception {
   @override
   String toString() => message;
 }
+
+/// Whether [error] is a dropped connection, the API being busy, or a server
+/// error.
+bool isPassing(Object error) =>
+    error is http.ClientException ||
+    error is SocketException ||
+    error is TimeoutException ||
+    error is AiException &&
+        (error.statusCode == 429 || (error.statusCode ?? 0) >= 500);
 
 /// A picture sent along with a prompt, introduced by [label].
 class PromptImage {

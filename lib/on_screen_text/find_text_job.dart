@@ -1,0 +1,166 @@
+import 'dart:io';
+import 'dart:math';
+
+import '../ai/ai_client.dart';
+import '../ai/prompts.dart';
+import '../ai/text_generator.dart';
+import '../jobs/job.dart';
+import '../library/library.dart';
+import '../media/media_tools.dart';
+import '../subtitles/srt.dart';
+import 'found_text.dart';
+import 'screen_text.dart';
+import 'text_finder.dart';
+import 'text_scan.dart';
+
+/// The most pictures in one request.
+const _picturesAtOnce = 20;
+
+/// Finds the text shown in a video, reads it with a model and stores it in
+/// place of what was stored before.
+class FindTextJob extends Job {
+  FindTextJob({
+    required this.library,
+    required this.recording,
+    required this.media,
+    required this.finder,
+    required this.generator,
+    this.retryDelays = const [Duration(seconds: 3), Duration(seconds: 10)],
+    super.clientFactory,
+  });
+
+  final Library library;
+  final File recording;
+  final MediaTools media;
+  final TextFinder finder;
+  final TextGenerator generator;
+
+  /// The waits before trying a request again.
+  final List<Duration> retryDelays;
+
+  List<ScreenText> found = const [];
+
+  @override
+  Future<void> perform() async {
+    final scanned = await _scan();
+    final texts = <ScreenText>[];
+    final stamp = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+    final read = await _read(scanned);
+    _throwIfCancelled();
+    for (final (i, scan) in scanned.indexed) {
+      final text = read[i];
+      if (text == null || text.isEmpty) continue;
+      texts.add(
+        ScreenText(
+          id: '$stamp-$i',
+          start: scan.start,
+          end: scan.end,
+          text: text,
+          box: scan.box,
+        ),
+      );
+    }
+    final transcript = library.sidecarFile(recording, Sidecar.transcriptSrt);
+    found = withoutSpeech(
+      joinSameText(texts),
+      transcript.existsSync()
+          ? parseSrt(transcript.readAsStringSync())
+          : const [],
+    );
+    writeScreenTexts(library, recording, found);
+  }
+
+  Future<List<ScannedText>> _scan() async {
+    setStatus('Looking for text', progress: 0);
+    final length = await media.duration(recording) ?? 0;
+    final scan = TextScan(media, finder);
+    onCancel = scan.stop;
+    try {
+      _throwIfCancelled();
+      final scanned = await scan.scan(
+        recording,
+        onProgress: (seconds) => length > 0
+            ? setStatus(
+                'Looking for text (${formatClock(min(seconds, length))} of '
+                '${formatClock(length)})',
+                progress: min(1, seconds / length),
+              )
+            : setStatus('Looking for text (${formatClock(seconds)})'),
+      );
+      return scanned..sort((a, b) => a.start.compareTo(b.start));
+    } finally {
+      onCancel = null;
+    }
+  }
+
+  /// What each of [scanned] says, by its index.
+  Future<Map<int, String>> _read(List<ScannedText> scanned) async {
+    final read = <int, String>{};
+    final parts = (scanned.length / _picturesAtOnce).ceil();
+    for (var part = 0; part < parts; part++) {
+      setParts(part, parts);
+      setStatus('Reading text with ${generator.model}', progress: part / parts);
+      final from = part * _picturesAtOnce;
+      final to = min(from + _picturesAtOnce, scanned.length);
+      var left = [for (var i = from; i < to; i++) i];
+      for (var ask = 0; ask < 2 && left.isNotEmpty; ask++) {
+        final texts = await _ask([for (final i in left) scanned[i]]);
+        for (final MapEntry(:key, :value) in texts.entries) {
+          read[left[key - 1]] = value;
+        }
+        left = [
+          for (final i in left)
+            if (!read.containsKey(i)) i,
+        ];
+      }
+    }
+    return read;
+  }
+
+  /// What the pictures of [scanned] say, by their numbers from 1. Pictures the
+  /// model left out are missing.
+  Future<Map<int, String>> _ask(List<ScannedText> scanned) async {
+    for (final delay in retryDelays) {
+      try {
+        return await _askOnce(scanned);
+      } on Object catch (e) {
+        if (isCancelled || !isPassing(e)) rethrow;
+      }
+      await Future<void>.delayed(delay);
+      _throwIfCancelled();
+    }
+    return _askOnce(scanned);
+  }
+
+  Future<Map<int, String>> _askOnce(List<ScannedText> scanned) async {
+    final reply = StringBuffer();
+    await for (final chunk in generator.generate(
+      openClient(),
+      prompt: screenTextPrompt,
+      input: 'Pictures: ${scanned.length}',
+      images: [
+        for (final (i, scan) in scanned.indexed)
+          PromptImage(
+            label: 'Picture ${i + 1}:',
+            bytes: scan.picture,
+            mimeType: 'image/png',
+          ),
+      ],
+      onThought: setThought,
+      onTokens: addTokens,
+    )) {
+      reply.write(chunk);
+    }
+    final texts = parseScreenTexts(reply.toString(), scanned.length);
+    if (texts == null) {
+      throw JobFailure(
+        'the model replied without text: ${quotedReply(reply.toString())}',
+      );
+    }
+    return texts;
+  }
+
+  void _throwIfCancelled() {
+    if (isCancelled) throw const JobFailure('cancelled');
+  }
+}

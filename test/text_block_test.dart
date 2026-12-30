@@ -68,6 +68,14 @@ void main() {
     }
   });
 
+  test('gives the place of tilted text as an upright box in the picture', () {
+    final box = blocksOf([_line(100, 50, 100, height: 20, degrees: 90)]).single
+        .boundsIn(200, 80);
+    expect(box.left, closeTo(0.45, 0.001));
+    expect(box.width, closeTo(0.1, 0.001));
+    expect((box.top, box.top + box.height), (0, 1));
+  });
+
   test('takes specks and tiny print as unreadable', () {
     expect(blocksOf([_line(0, 0, 100)]).single.isReadable, isTrue);
     expect(blocksOf([_line(0, 0, 30)]).single.isReadable, isFalse);

@@ -76,12 +76,16 @@ Three guards repair SRT timestamps at different points, and all three are needed
 
 ## On-screen text
 
-`TextScan` finds the text shown in a video and when, in any language, without reading it. Each result has its times and a PNG of the text, turned upright.
+`FindTextJob` looks a video through with `TextScan`, reads what it finds with the text model, and stores it in `onscreen.json` in place of what was there.
+
+`TextScan` finds the text and when it shows, in any language, without reading it. Each result has its times, its place and a PNG of the text, turned upright.
 
 - **Stills.** `MediaTools.readStills()` streams the video through a pipe as raw RGB, 5 stills a second and 960 pixels on the longer side. `NcnnTextFinder` reads them in its own isolate and runs PP-OCRv5's mobile detection model on one still a second.
 - **Blocks.** `linesIn()` turns the model's map into boxes that keep the tilt of the text. `blocksOf()` joins nearby lines of one tilt and size.
 - **Times.** `TextTracker` follows each block through the stills between, so times are right to 0.2 seconds. `TextLook` tells the same text from other text by its strokes, so a moving background does not end it and a new caption in the same place does.
 - **Left out.** Tiny print, specks, text the model is unsure of, and text shown for more than 60% of a video over a minute long, such as a logo.
+- **Reading.** The pictures go to the model 20 at a time, and it writes down each text as it is written. Pictures it left out are asked for once more. A request that fails with a network error, 429 or 5xx is tried twice more.
+- **Tidying.** `joinSameText()` joins finds of the same text less than 2 seconds apart. `withoutSpeech()` drops text that repeats the transcript, such as subtitles in the picture.
 - `libtextfinder.so` holds ncnn with only the layers this model needs, listed in `tool/text_finder/CMakeLists.txt`. ncnn crashes without an error when a layer it needs is missing, so another model may need more of them. `tool/text_finder/build.sh` builds it and `model.sh` converts the model in `assets/text_finder/`.
 
 ## Translations and summaries

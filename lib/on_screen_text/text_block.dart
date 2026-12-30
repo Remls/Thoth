@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'screen_text.dart';
 import 'text_line.dart';
 
 /// Lines of text that belong together, in pixels. The box is placed like a
@@ -75,6 +76,22 @@ class TextBlock {
           score: score,
         )
       : this;
+
+  /// The upright box around this in a picture [pictureWidth] by [pictureHeight]
+  /// pixels, without what is outside the picture.
+  ScreenBox boundsIn(int pictureWidth, int pictureHeight) {
+    final wide = (width * cos(angle)).abs() + (height * sin(angle)).abs();
+    final high = (width * sin(angle)).abs() + (height * cos(angle)).abs();
+    double at(double pixels, int side) => (pixels / side).clamp(0.0, 1.0);
+    final left = at(x - wide / 2, pictureWidth);
+    final top = at(y - high / 2, pictureHeight);
+    return (
+      left: left,
+      top: top,
+      width: at(x + wide / 2, pictureWidth) - left,
+      height: at(y + high / 2, pictureHeight) - top,
+    );
+  }
 
   /// Whether [other] has about the same size and tilt.
   bool isShapedLike(TextBlock other) =>

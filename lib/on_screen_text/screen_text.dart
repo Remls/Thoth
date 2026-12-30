@@ -16,6 +16,7 @@ class ScreenText {
     required this.end,
     required this.text,
     this.box,
+    this.translations = const {},
   });
 
   /// Null when [json] lacks an id, times in order, or text.
@@ -43,6 +44,13 @@ class ScreenText {
         ),
         _ => null,
       },
+      translations: switch (json['translations']) {
+        final Map<String, Object?> stored => {
+          for (final MapEntry(:key, :value) in stored.entries)
+            if (value is String && value.trim().isNotEmpty) key: value.trim(),
+        },
+        _ => const {},
+      },
     );
   }
 
@@ -56,6 +64,19 @@ class ScreenText {
   /// Null when it is not known.
   final ScreenBox? box;
 
+  /// By language code.
+  final Map<String, String> translations;
+
+  ScreenText copyWith({String? text, Map<String, String>? translations}) =>
+      ScreenText(
+        id: id,
+        start: start,
+        end: end,
+        text: text ?? this.text,
+        box: box,
+        translations: translations ?? this.translations,
+      );
+
   Map<String, Object?> toJson() => {
     'id': id,
     'start': _rounded(start, 100),
@@ -66,6 +87,7 @@ class ScreenText {
         for (final side in [b.left, b.top, b.width, b.height])
           _rounded(side, 1000),
       ],
+    if (translations.isNotEmpty) 'translations': translations,
   };
 }
 
@@ -91,6 +113,48 @@ List<ScreenText> readScreenTexts(Library library, File recording) {
   } on FileSystemException {
     return const [];
   }
+}
+
+/// [texts] as they are in [lang], without those not translated into it.
+List<ScreenText> textsIn(List<ScreenText> texts, String lang) => [
+  for (final text in texts)
+    if (text.translations[lang] case final translated?)
+      text.copyWith(text: translated),
+];
+
+/// The languages any of [texts] is translated into, English first.
+List<String> textTranslationLangs(List<ScreenText> texts) =>
+    englishFirst({for (final text in texts) ...text.translations.keys});
+
+/// Stores [translated], from ids to translations into [lang], for the texts
+/// that still read as they do in [asked].
+void saveTextTranslations(
+  Library library,
+  File recording,
+  String lang,
+  List<ScreenText> asked,
+  Map<String, String> translated,
+) {
+  if (translated.isEmpty) return;
+  final before = {for (final text in asked) text.id: text.text};
+  writeScreenTexts(library, recording, [
+    for (final text in readScreenTexts(library, recording))
+      if (translated[text.id] case final translation?
+          when before[text.id] == text.text)
+        text.copyWith(translations: {...text.translations, lang: translation})
+      else
+        text,
+  ]);
+}
+
+/// Removes the translations into [lang].
+void deleteTextTranslations(Library library, File recording, String lang) {
+  final texts = readScreenTexts(library, recording);
+  if (!texts.any((text) => text.translations.containsKey(lang))) return;
+  writeScreenTexts(library, recording, [
+    for (final text in texts)
+      text.copyWith(translations: {...text.translations}..remove(lang)),
+  ]);
 }
 
 /// Without [texts], the file is removed.

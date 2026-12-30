@@ -12,6 +12,8 @@ import 'package:thoth/ai/text_provider.dart';
 import 'package:thoth/jobs/job.dart';
 import 'package:thoth/languages/languages.dart';
 import 'package:thoth/library/library.dart';
+import 'package:thoth/on_screen_text/screen_text.dart';
+import 'package:thoth/transcription/transcription_job.dart';
 
 import 'languages_fixture.dart';
 
@@ -50,6 +52,24 @@ http.Response _geminiText(String text) {
     parts[0]['text'] as String,
     parts.length > 1 ? parts[1]['text'] as String? : null,
   );
+}
+
+class _Fails implements Transcriber {
+  _Fails(this.failure);
+
+  final JobFailure failure;
+
+  @override
+  Future<void> transcribe(
+    Job job, {
+    required Library library,
+    required File recording,
+    required Language language,
+    String? where,
+  }) async => throw failure;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 const _translated = '1\n00:00:01,000 --> 00:00:02,000\ntranslated';
@@ -125,6 +145,22 @@ void main() {
     expect(summaryPrompt, fixture('summary_prompt'));
     expect(buildSummaryPrompt(shipped('en')), summaryPrompt);
     expect(buildSummaryPrompt(shipped('dv')), fixture('summary_prompt_dv'));
+    expect(
+      buildTranslationPrompt(shipped('ja'), shipped('en'), screenTexts: true),
+      fixture('translation_prompt_screen_texts'),
+    );
+    expect(
+      buildScreenTranslationPrompt(shipped('ja')),
+      fixture('screen_translation_prompt_ja'),
+    );
+    expect(
+      summaryPromptFor(notes: false, screenTexts: true),
+      fixture('summary_prompt_screen_texts'),
+    );
+    expect(
+      screenSummaryPromptFor(language: shipped('en'), notes: false),
+      fixture('screen_summary_prompt'),
+    );
     expect(folderFlatPrompt, fixture('folder_flat_prompt'));
     expect(folderHierPrompt, fixture('folder_hier_prompt'));
   });
@@ -573,6 +609,208 @@ void main() {
 
     expect(job.state, JobState.done, reason: job.error);
     expect(job.progress, 0.5);
+  });
+
+  group('on-screen text', () {
+    const gate = ScreenText(id: 'a', start: 3, end: 5, text: 'Tor\nzwei');
+    const part = ScreenText(id: 'b', start: 20, end: 22, text: 'Teil 2');
+    const marker = '--- ON-SCREEN TEXT ---';
+    late File video;
+    late List<(String, String?)> asked;
+
+    String texts(List<(int, String)> entries) => jsonEncode({
+      'texts': [
+        for (final (number, text) in entries) {'number': number, 'text': text},
+      ],
+    });
+
+    http.Client Function() replies(List<String> replies) =>
+        () => MockClient((req) async {
+          asked.add(_parts(req));
+          return _geminiText(replies[asked.length - 1]);
+        });
+
+    TranslationJob translation(
+      List<String> answers, {
+      String to = 'en',
+      bool newTextsOnly = false,
+    }) => TranslationJob(
+      library: library,
+      recording: video,
+      generator: _gemini,
+      languages: LanguageList(root),
+      to: to,
+      newTextsOnly: newTextsOnly,
+      clientFactory: replies(answers),
+    );
+
+    List<String?> stored(String lang) => [
+      for (final text in readScreenTexts(library, video))
+        text.translations[lang],
+    ];
+
+    setUp(() {
+      asked = [];
+      video = touch('a.mp4');
+      writeScreenTexts(library, video, [gate, part]);
+    });
+
+    test('is translated in the same request as the transcript', () async {
+      touch('.a/transcript.srt', _srt);
+      final job = translation([
+        '```srt\n$_translated\n\n$marker\n\n'
+            '${texts([(1, 'Gate\ntwo'), (2, 'Part 2')])}\n```',
+      ]);
+      await job.run();
+
+      expect(job.state, JobState.done, reason: job.error);
+      expect(asked.single.$1, contains('On-screen text:'));
+      expect(asked.single.$2, startsWith(_srt));
+      expect(
+        asked.single.$2,
+        endsWith(
+          '$marker\n\n{"texts":[{"number":1,"time":"0:03","text":'
+          '"Tor\\nzwei"},{"number":2,"time":"0:20","text":"Teil 2"}]}\n',
+        ),
+      );
+      expect(read('.a/translation.srt'), '$_translated\n');
+      expect(stored('en'), ['Gate\ntwo', 'Part 2']);
+    });
+
+    test('is asked for again when the model leaves some out', () async {
+      touch('.a/transcript.srt', _srt);
+      final job = translation([
+        '$_translated\n\n$marker\n${texts([(2, 'Part 2')])}',
+        texts([(1, 'Gate two')]),
+      ]);
+      await job.run();
+
+      expect(job.state, JobState.done, reason: job.error);
+      expect(asked.last.$1, contains('text shown in a video'));
+      expect(asked.last.$2, isNot(contains('Teil 2')));
+      expect(stored('en'), ['Gate two', 'Part 2']);
+    });
+
+    test('that fails leaves the finished subtitles', () async {
+      touch('.a/transcript.srt', _srt);
+      final job = translation([_translated, 'sorry']);
+      await job.run();
+
+      expect(job.state, JobState.done, reason: job.error);
+      expect(read('.a/translation.srt'), '$_translated\n');
+      expect(stored('en'), [null, null]);
+    });
+
+    test('is translated alone without a transcript', () async {
+      final job = translation(to: 'ja', [
+        texts([(1, '｜門《もん》'), (2, 'その2')]),
+      ]);
+      await job.run();
+
+      expect(job.state, JobState.done, reason: job.error);
+      expect(stored('ja'), ['門', 'その2']);
+      final recording = library.describe(video);
+      expect(recording.translations, isEmpty);
+      expect(recording.translatedInto, ['ja']);
+    });
+
+    test('that is new is translated without the rest', () async {
+      touch('.a/transcript.srt', _srt);
+      touch('.a/translation.srt', _translated);
+      writeScreenTexts(library, video, [
+        gate.copyWith(translations: {'en': 'My own words'}),
+        part,
+      ]);
+      final job = translation(newTextsOnly: true, [
+        texts([(1, 'Part 2')]),
+      ]);
+      await job.run();
+
+      expect(job.state, JobState.done, reason: job.error);
+      expect(asked.single.$2, isNot(contains('zwei')));
+      expect(stored('en'), ['My own words', 'Part 2']);
+      expect(read('.a/translation.srt'), _translated);
+    });
+
+    test('changed in the meantime keeps no translation', () {
+      saveTextTranslations(
+        library,
+        video,
+        'en',
+        [gate.copyWith(text: 'Tor drei'), part],
+        {'a': 'Gate three', 'b': 'Part 2'},
+      );
+      expect(stored('en'), [null, 'Part 2']);
+      deleteTextTranslations(library, video, 'en');
+      expect(library.describe(video).translatedInto, isEmpty);
+    });
+
+    SummaryJob summary(List<String> answers) => SummaryJob(
+      library: library,
+      recording: video,
+      generator: _gemini,
+      languages: LanguageList(root),
+      clientFactory: replies(answers),
+    );
+
+    test('goes into the summary at its time', () async {
+      touch('.a/transcript.srt', _srt);
+      touch('.a/translation.srt', _srt);
+      writeScreenTexts(library, video, [
+        gate.copyWith(translations: {'en': 'Gate\ntwo'}),
+        part,
+      ]);
+      await summary(['- a']).run();
+
+      expect(asked.single.$1, contains('"On screen at"'));
+      expect(
+        asked.single.$2,
+        'Speaker 1: one\nSpeaker 2: two\nplain\n'
+        '[On screen at 0:03: Gate / two]\n[On screen at 0:20: Teil 2]',
+      );
+    });
+
+    test('is summarized alone without a transcript', () async {
+      final job = summary(['- a']);
+      await job.run();
+
+      expect(job.state, JobState.done, reason: job.error);
+      expect(asked.single.$1, contains('from the text shown in it'));
+      expect(
+        asked.single.$2,
+        '[On screen at 0:03: Tor / zwei]\n[On screen at 0:20: Teil 2]',
+      );
+      expect(read('.a/summary.md'), '- a\n');
+    });
+
+    test('stands in for speech in a folder summary', () async {
+      final silent = touch('set/b.mp4');
+      writeScreenTexts(library, silent, [part]);
+      for (final transcriber in [
+        null,
+        _Fails(const NoSpeechFailure('no speech found')),
+        _Fails(const JobFailure('no connection')),
+      ]) {
+        asked = [];
+        final job = FolderSummaryJob(
+          library: library,
+          folder: silent.parent,
+          mode: FolderSummaryMode.flat,
+          language: shipped('dv'),
+          languages: LanguageList(root),
+          generator: _gemini,
+          transcriber: transcriber,
+          clientFactory: replies(['- a']),
+        );
+        await job.run();
+        if (transcriber?.failure.message == 'no connection') {
+          expect(job.state, JobState.failed);
+          continue;
+        }
+        expect(job.state, JobState.done, reason: job.error);
+        expect(asked.single.$2, '## b\n\n[On screen at 0:20: Teil 2]');
+      }
+    });
   });
 
   group('folder summary', () {

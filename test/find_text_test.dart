@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/ai/prompts.dart';
 import 'package:thoth/ai/text_generator.dart';
 import 'package:thoth/jobs/job.dart';
+import 'package:thoth/languages/languages.dart';
 import 'package:thoth/library/library.dart';
 import 'package:thoth/on_screen_text/find_text_job.dart';
 import 'package:thoth/on_screen_text/found_text.dart';
@@ -128,6 +129,7 @@ void main() {
       apiKey: 'key',
       model: 'model-x',
     ),
+    languages: LanguageList(root),
     at: at,
     retryDelays: const [Duration.zero],
     clientFactory: () => MockClient(on),
@@ -163,6 +165,39 @@ void main() {
     expect(readScreenTexts(library, video), isEmpty);
     writeScreenTexts(library, video, const []);
     expect(file.existsSync(), isFalse);
+  });
+
+  test('new text is translated into the languages there are', () async {
+    library.translationFile(video, 'en')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('');
+    final prompts = <String>[];
+    final j = job(1, (req) async {
+      prompts.add(req.body);
+      return prompts.length == 1
+          ? _reply('{"texts": [{"number": 1, "text": "Tor"}]}')
+          : _reply('{"texts": [{"number": 1, "text": "Gate"}]}');
+    });
+    await j.run();
+    expect(j.state, JobState.done, reason: j.error);
+    expect(prompts, hasLength(2));
+    expect(readScreenTexts(library, video).single.translations, {'en': 'Gate'});
+  });
+
+  test('text that cannot be translated is still found', () async {
+    library.translationFile(video, 'en')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('');
+    var asked = 0;
+    final j = job(
+      1,
+      (_) async => asked++ == 0
+          ? _reply('{"texts": [{"number": 1, "text": "Tor"}]}')
+          : http.Response('no', 400),
+    );
+    await j.run();
+    expect(j.state, JobState.done, reason: j.error);
+    expect(readScreenTexts(library, video).single.translations, isEmpty);
   });
 
   test('reads replies in code fences and drops numbers not asked for', () {

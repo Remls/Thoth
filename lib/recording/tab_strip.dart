@@ -72,7 +72,8 @@ class TabStrip extends StatelessWidget {
                 showSpeakersSheet(context, session, onSelect: view.select),
             icon: const Icon(Symbols.record_voice_over),
           ),
-        if (tab == RecordingTab.translation) _voiceOverButton(context),
+        if (tab == RecordingTab.translation && lines > 0)
+          _voiceOverButton(context),
         if (tab == RecordingTab.transcript && recording.isVideo)
           _onScreenTextButton(context),
         if (made) ...[

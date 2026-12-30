@@ -65,8 +65,7 @@ class LibrarySearchResult {
 }
 
 /// Every match of [query] in transcripts, translations, on-screen text and
-/// notes, up to
-/// [limit]. Subtitle files are read with [readCues] when given.
+/// notes, up to [limit]. Subtitle files are read with [readCues] when given.
 LibrarySearchResult searchLibrary(
   String rootPath,
   String query, {
@@ -137,28 +136,32 @@ List<LibraryHit> _searchRecording(
       lang,
     );
   }
-  final texts = transcriptRows(
-    const [],
-    const [],
-    readScreenTexts(library, recording.file),
-  );
-  for (final m in findMatches(texts, const [], query)) {
-    final text = texts[m.row] as ScreenText;
-    hits.add(
-      LibraryHit(
-        relPath: recording.relPath,
-        lang: recording.lang,
-        source: HitSource.screenText,
-        time: text.start,
-        cue: null,
-        item: null,
-        noteId: null,
-        screenTextId: text.id,
-        text: text.text,
-        start: m.start,
-        end: m.end,
-      ),
-    );
+  void searchTexts(List<ScreenText> texts, HitSource source, String lang) {
+    final rows = transcriptRows(const [], const [], texts);
+    for (final m in findMatches(rows, const [], query)) {
+      final text = rows[m.row] as ScreenText;
+      hits.add(
+        LibraryHit(
+          relPath: recording.relPath,
+          lang: lang,
+          source: source,
+          time: text.start,
+          cue: null,
+          item: null,
+          noteId: null,
+          screenTextId: text.id,
+          text: text.text,
+          start: m.start,
+          end: m.end,
+        ),
+      );
+    }
+  }
+
+  final texts = readScreenTexts(library, recording.file);
+  searchTexts(texts, HitSource.screenText, recording.lang);
+  for (final lang in recording.textTranslations) {
+    searchTexts(textsIn(texts, lang), HitSource.translation, lang);
   }
   final notes = readNotes(library, recording.file);
   final rows = transcriptRows(const [], notes);

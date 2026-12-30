@@ -52,8 +52,9 @@ class TabLines extends StatelessWidget {
       onNoteTap: (note) => editNote(context, session, existing: note),
       screenTexts: texts,
       shownTexts: session.shownTexts,
-      onScreenTextTap: (text) =>
-          editScreenText(context, session, existing: text),
+      onScreenTextTap: (text) => translated
+          ? editTextTranslation(context, session, text)
+          : editScreenText(context, session, existing: text),
       language: session.languages.resolve(
         translated ? session.translationLang : recording.lang,
       ),

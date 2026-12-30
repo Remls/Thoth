@@ -76,7 +76,7 @@ Three guards repair SRT timestamps at different points, and all three are needed
 
 ## On-screen text
 
-`FindTextJob` looks a video through with `TextScan`, reads what it finds with the text model, and stores it in `onscreen.json` in place of what was there. Given a second of the video, it looks through the 25 seconds either side, keeps the text shown at that second, and adds what is not stored yet.
+`FindTextJob` looks a video through with `TextScan`, reads what it finds with the text model, and stores it in `onscreen.json` in place of what was there. Given a second of the video, it looks through the 25 seconds either side, keeps the text shown at that second, and adds what is not stored yet. It then translates the new text into each language the recording is translated into. A language that fails is skipped, and the Translation tab offers it.
 
 `TextScan` finds the text and when it shows, in any language, without reading it. Each result has its times, its place and PNGs of the text, turned upright.
 
@@ -95,6 +95,10 @@ Three guards repair SRT timestamps at different points, and all three are needed
 - A translation into a language other than English reads `translation.srt` when the recording is not English and has one, with the transcript after it as a reference (`withOriginal()`). Otherwise it reads the transcript.
 - "English first" in the empty Translation panel and "Translate to English first" in the New translation dialog write `translation.srt` in the same job before the target.
 - Summaries that translate first follow the same rule and never add an English pass.
+- On-screen text is translated in the same request as the transcript. It goes after the SRT as numbered JSON below a marker line (`withScreenTexts()`), and `splitScreenTexts()` takes the reply apart. Texts the model leaves out are asked for in a request of their own, and if that fails the subtitles stay.
+- Without a transcript, on-screen text is translated and summarized alone, and can be translated into any language. `translateScreenTexts()` with `missing` translates only the texts a language lacks.
+- `Recording.translations` are the languages with subtitles and `textTranslations` those of on-screen text. The Translation tab goes by `translatedInto`, which is both.
+- Summary input has on-screen text at its time, translated where it can be. A folder summary uses it in place of the transcript for a video without speech (`NoSpeechFailure`).
 
 ## Voice-overs
 

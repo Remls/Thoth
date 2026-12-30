@@ -135,8 +135,11 @@ class RecordingView extends ChangeNotifier {
       transcriptRows(cues, session.notes, textsOn(tab));
 
   /// The on-screen text shown on [tab].
-  List<ScreenText> textsOn(RecordingTab tab) =>
-      tab == RecordingTab.transcript ? session.screenTexts : const [];
+  List<ScreenText> textsOn(RecordingTab tab) => switch (tab) {
+    .transcript => session.screenTexts,
+    .translation => session.translatedTexts,
+    .summary => const [],
+  };
 
   List<SearchMatch> _find(Recording recording, RecordingTab tab, String query) {
     final cues = _cuesOn(recording, tab);
@@ -214,11 +217,26 @@ class RecordingView extends ChangeNotifier {
       ? tab.noun
       : '${session.languages.resolve(shownLang(tab)).name} ${tab.noun}';
 
+  /// The on-screen text that is not in the translation shown.
+  int get untranslatedTexts =>
+      session.screenTexts.length - session.translatedTexts.length;
+
+  /// Whether the translation shown lacks the transcript, and has only on-screen
+  /// text.
+  bool lacksTranscript(Recording recording) =>
+      recording.hasTranscript &&
+      !recording.translations.contains(session.translationLang);
+
+  /// The language a translation of [recording] cannot be in, if any.
+  Set<String> _transcriptLang(Recording recording) => {
+    if (recording.hasTranscript) recording.lang,
+  };
+
   /// The languages [recording] has a translation or summary in.
   List<String> langsOn(Recording recording, RecordingTab tab) =>
       tab == RecordingTab.summary
       ? recording.summaries
-      : recording.translations;
+      : recording.translatedInto;
 
   bool hasContent(Recording recording, RecordingTab tab) =>
       tab == RecordingTab.transcript
@@ -227,7 +245,7 @@ class RecordingView extends ChangeNotifier {
 
   /// The languages a new translation or summary cannot be in.
   Set<String> takenLangs(Recording recording, RecordingTab tab) => {
-    if (tab == RecordingTab.translation) recording.lang,
+    if (tab == RecordingTab.translation) ..._transcriptLang(recording),
     ...langsOn(recording, tab),
   };
 
@@ -249,7 +267,9 @@ class RecordingView extends ChangeNotifier {
 
   /// What summarizing [recording] in [lang] does first, or null when nothing.
   String? summaryNote(Recording recording, String lang) =>
-      recording.lang == lang || recording.translations.contains(lang)
+      !recording.hasTranscript ||
+          recording.lang == lang ||
+          recording.translations.contains(lang)
       ? null
       : 'This translates the recording into '
             '${session.languages.resolve(lang).name} first.';
@@ -257,6 +277,7 @@ class RecordingView extends ChangeNotifier {
   /// Whether [recording] would translate better through an English translation
   /// it does not have yet.
   bool suggestsEnglish(Recording recording, String lang) =>
+      recording.hasTranscript &&
       lang != englishLang &&
       recording.lang != englishLang &&
       !recording.translations.contains(englishLang);
@@ -267,7 +288,9 @@ class RecordingView extends ChangeNotifier {
       pickerLanguage(
         session.languages,
         shownLang(tab),
-        exclude: tab == RecordingTab.translation ? {recording.lang} : const {},
+        exclude: tab == RecordingTab.translation
+            ? _transcriptLang(recording)
+            : const {},
       ) ??
       shownLang(tab);
 
@@ -317,7 +340,8 @@ class RecordingView extends ChangeNotifier {
 
   /// Starts the job behind [tab], and says why when it cannot. [into] is a
   /// language other than the one shown. It is shown while the job runs, and
-  /// dropped again if the job does not finish.
+  /// dropped again if the job does not finish. With [newTextsOnly], a
+  /// translation gets only the on-screen text it lacks.
   void start(
     Recording recording,
     RecordingTab tab, {
@@ -326,6 +350,7 @@ class RecordingView extends ChangeNotifier {
     String? note,
     String? into,
     bool viaEnglish = false,
+    bool newTextsOnly = false,
     String instructions = '',
   }) {
     if (_disposed) return;
@@ -345,6 +370,7 @@ class RecordingView extends ChangeNotifier {
         recording,
         target,
         viaEnglish: viaEnglish,
+        newTextsOnly: newTextsOnly,
         instructions: instructions,
       ),
       .summary => session.startSummary(recording, target),

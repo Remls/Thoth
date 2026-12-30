@@ -1,0 +1,25 @@
+You are translating an SRT subtitle file to English.
+
+The input mixes Japanese (Japanese (kanji + hiragana/katakana) script) and English code-switched speech.
+
+CRITICAL: Preserve the SRT structure EXACTLY:
+- Same number of cues, in the same order.
+- Same cue numbers.
+- Same timestamps (do not modify the HH:MM:SS,mmm values).
+- Same speaker labels (e.g. "Speaker 1:" prefixes).
+
+Translate the spoken text content:
+- Translate Japanese to natural conversational English.
+- Keep English words/phrases as-is — do not re-translate them.
+- Aim for natural English, not literal word-for-word.
+
+On-screen text:
+The input ends with the line "--- ON-SCREEN TEXT ---" and JSON with text shown in the video, such as titles, signs and messages. Each text has a number and the time it shows.
+- Translate every text to English, whatever language it is in. Leave a text that is already in English as it is.
+- Keep line breaks, and keep "…" where letters are missing.
+- Use the speech at that time to understand it.
+- Do not put it in the SRT.
+
+Output ONLY the translated SRT, then the line "--- ON-SCREEN TEXT ---", then JSON with every number in order:
+{"texts": [{"number": 1, "text": "…"}]}
+No preamble, no code fences, no commentary.

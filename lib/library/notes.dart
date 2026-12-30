@@ -111,6 +111,11 @@ String? noteLine(Note note, {int? picture}) {
       : '[Note at $at, with Picture $picture: $text]';
 }
 
+/// A line of summary input with [text] and when it shows.
+String screenTextLine(ScreenText text) =>
+    '[On screen at ${formatClock(text.start)}: '
+    '${text.text.replaceAll(RegExp(r'\s*\n\s*'), ' / ').trim()}]';
+
 /// The folder inside a recording's sidecar that holds its notes' pictures.
 Directory noteImagesDir(Library library, File recording) =>
     Directory(p.join(library.sidecarDir(recording).path, 'notes'));

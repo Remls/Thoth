@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -34,15 +35,9 @@ Future<void> editScreenText(
       existing: existing,
       start: existing?.start ?? at,
       end: existing?.end ?? at + _typedLength,
-      picture: switch (existing) {
-        ScreenText(:final box?, :final start, :final end) => pictureIn(
-          session.media.fresh(),
-          recording.file,
-          box,
-          (start + end) / 2,
-        ),
-        _ => null,
-      },
+      picture: existing == null
+          ? null
+          : _pictureOf(session, recording.file, existing),
     ),
   );
   if (edit != null && session.recording?.relPath == recording.relPath) {
@@ -55,6 +50,50 @@ Future<void> editScreenText(
   }
   if (wasPlaying) player.play();
 }
+
+/// Edits the translation of the on-screen [text] into the language shown.
+/// Playback pauses until it closes.
+Future<void> editTextTranslation(
+  BuildContext context,
+  Session session,
+  ScreenText text,
+) async {
+  final recording = session.recording!;
+  final lang = session.translationLang;
+  final original = session.screenTexts.firstWhere((t) => t.id == text.id);
+  if (blockedByJob(session.recordingBusy(recording.relPath))) return;
+  final player = session.player;
+  final wasPlaying = player.playing;
+  if (wasPlaying) await player.pause();
+  if (!context.mounted) return;
+  final translation = await showDialog<String>(
+    context: context,
+    builder: (_) => _TranslationDialog(
+      original: original.text,
+      translation: text.text,
+      picture: _pictureOf(session, recording.file, original),
+    ),
+  );
+  if (translation != null &&
+      session.recording?.relPath == recording.relPath &&
+      session.translationLang == lang &&
+      !blockedByJob(session.recordingBusy(recording.relPath))) {
+    session.saveTextTranslation(original, translation);
+  }
+  if (wasPlaying) player.play();
+}
+
+/// [text] as the video shows it, or null when its place is not known.
+Future<Uint8List?>? _pictureOf(Session session, File video, ScreenText text) =>
+    switch (text) {
+      ScreenText(:final box?, :final start, :final end) => pictureIn(
+        session.media.fresh(),
+        video,
+        box,
+        (start + end) / 2,
+      ),
+      _ => null,
+    };
 
 /// What the dialog was closed with. No [text] deletes it.
 typedef _Edit = ({ScreenText? text});
@@ -107,13 +146,17 @@ class _EditorDialogState extends State<_EditorDialog> {
 
   void _save() {
     final existing = widget.existing;
+    final text = _text.text.trim();
     Navigator.pop(context, (
       text: ScreenText(
         id: existing?.id ?? newNoteId(),
         start: msFromTime(_start.text) / 1000,
         end: msFromTime(_end.text) / 1000,
-        text: _text.text.trim(),
+        text: text,
         box: existing?.box,
+        translations: existing != null && existing.text == text
+            ? existing.translations
+            : const {},
       ),
     ));
   }
@@ -210,6 +253,85 @@ class _EditorDialogState extends State<_EditorDialog> {
                   endError != null
               ? null
               : _save,
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
+class _TranslationDialog extends StatefulWidget {
+  const _TranslationDialog({
+    required this.original,
+    required this.translation,
+    required this.picture,
+  });
+
+  final String original;
+  final String translation;
+
+  /// The text as the video shows it.
+  final Future<Uint8List?>? picture;
+
+  @override
+  State<_TranslationDialog> createState() => _TranslationDialogState();
+}
+
+class _TranslationDialogState extends State<_TranslationDialog> {
+  late final _text = TextEditingController(text: widget.translation);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final text = _text.text.trim();
+    return AlertDialog(
+      title: const Text('Edit translation'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
+            children: [
+              if (widget.picture case final picture?) _Picture(picture),
+              Text(
+                widget.original,
+                textDirection: lineIsRtl(widget.original, rtl: false)
+                    ? .rtl
+                    : .ltr,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _text,
+                minLines: 1,
+                maxLines: 6,
+                textDirection: lineIsRtl(_text.text, rtl: false) ? .rtl : .ltr,
+                decoration: const InputDecoration(
+                  labelText: 'Translation',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: text.isEmpty ? null : () => Navigator.pop(context, text),
           child: const Text('Save'),
         ),
       ],

@@ -19,6 +19,7 @@ import 'package:thoth/on_screen_text/text_finder.dart';
 import 'package:thoth/on_screen_text/text_tracker.dart';
 import 'package:thoth/recording/recording_view.dart';
 import 'package:thoth/recording/transcript_tab.dart';
+import 'package:thoth/recording/translation_tab.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings/settings.dart';
 import 'package:thoth/ui/notice.dart';
@@ -123,14 +124,16 @@ void main() {
     ..createSync(recursive: true)
     ..writeAsStringSync('1\n00:00:01,000 --> 00:00:08,000\nred boat\n');
 
-  Future<void> show(WidgetTester tester) async {
+  Future<void> show(WidgetTester tester, {bool translation = false}) async {
     await tester.runAsync(() => session.open(library.describe(video)));
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: ListenableBuilder(
             listenable: Listenable.merge([session, view]),
-            builder: (_, _) => TranscriptTab(view, session.recording!),
+            builder: (_, _) => translation
+                ? TranslationTab(view, session.recording!)
+                : TranscriptTab(view, session.recording!),
           ),
         ),
       ),
@@ -138,8 +141,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> finish(WidgetTester tester) async {
-    final job = session.jobFor(JobKind.screenText, 'a.mp4')!;
+  Future<void> finish(
+    WidgetTester tester, [
+    JobKind kind = JobKind.screenText,
+    String? lang,
+  ]) async {
+    final job = session.jobFor(kind, 'a.mp4', lang: lang)!;
     for (var i = 0; i < 400 && job.state == JobState.running; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 5)),
@@ -255,6 +262,104 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('East gate'), findsNothing);
     expect(readScreenTexts(library, video).single.id, 'b');
+  });
+
+  testWidgets('the Translation tab offers to translate new text', (
+    tester,
+  ) async {
+    transcribe();
+    library
+        .translationFile(video, 'en')
+        .writeAsStringSync('1\n00:00:01,000 --> 00:00:08,000\nblue boat\n');
+    writeScreenTexts(library, video, [
+      sign.copyWith(translations: {'en': 'The gate'}),
+      title,
+    ]);
+    await show(tester, translation: true);
+    expect(find.text('The gate'), findsOneWidget);
+    expect(find.text('Part two'), findsNothing);
+    expect(find.text('1 on-screen text is not translated'), findsOneWidget);
+    await tester.runAsync(() async => tester.tap(find.text('Translate')));
+    await finish(tester, .translate, 'en');
+    expect(find.text('Found'), findsOneWidget);
+    expect(find.text('The gate'), findsOneWidget);
+    expect(find.text('blue boat'), findsOneWidget);
+    expect(find.text('Translate'), findsNothing);
+  });
+
+  testWidgets('a row on the Translation tab edits its translation', (
+    tester,
+  ) async {
+    writeScreenTexts(library, video, [
+      sign.copyWith(translations: {'en': 'The gate'}),
+    ]);
+    await show(tester, translation: true);
+    expect(find.byTooltip('Voice-over'), findsNothing);
+    await tester.tap(find.text('The gate'));
+    await tester.pumpAndSettle();
+    expect(find.text('Harbour gate'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Harbor gate');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Harbor gate'), findsOneWidget);
+    final text = readScreenTexts(library, video).single;
+    expect(
+      (text.text, text.translations['en']),
+      ('Harbour gate', 'Harbor gate'),
+    );
+  });
+
+  testWidgets('on-screen text alone can be translated', (tester) async {
+    writeScreenTexts(library, video, [sign]);
+    await show(tester, translation: true);
+    expect(find.text('Transcribe this recording first'), findsNothing);
+    expect(view.takenLangs(session.recording!, .translation), isEmpty);
+    await tester.runAsync(
+      () async => tester.tap(find.widgetWithText(FilledButton, 'Translate')),
+    );
+    await finish(tester, .translate, 'en');
+    expect(find.text('Found'), findsOneWidget);
+    expect(view.summaryNote(session.recording!, 'en'), isNull);
+
+    transcribe();
+    await show(tester, translation: true);
+    expect(find.text('The transcript is not translated yet'), findsOneWidget);
+    session.deleteOutput(JobKind.translate, lang: 'en');
+    expect(readScreenTexts(library, video).single.translations, isEmpty);
+  });
+
+  testWidgets('changing the text drops its translations', (tester) async {
+    writeScreenTexts(library, video, [
+      sign.copyWith(translations: {'en': 'The gate'}),
+    ]);
+    await show(tester);
+    for (final (text, kept) in [('Harbour gate', 1), ('East gate', 0)]) {
+      await tester.tap(find.text('Harbour gate'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Text'), text);
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final stored = readScreenTexts(library, video).single;
+      expect(stored.translations, hasLength(kept));
+    }
+  });
+
+  testWidgets('a library hit in a translated text opens its translation', (
+    tester,
+  ) async {
+    transcribe();
+    writeScreenTexts(library, video, [
+      sign.copyWith(translations: {'ja': 'minato'}),
+      title,
+    ]);
+    await show(tester);
+    final hit = searchLibrary(root.path, 'minato').hits.single;
+    await tester.runAsync(() => view.openHit(hit, 'minato'));
+    expect(view.tab, RecordingTab.translation);
+    expect(session.translationLang, 'ja');
+    expect(view.matchesOn(session.recording!, .translation), hasLength(1));
   });
 
   testWidgets('search finds on-screen text, also from the library', (

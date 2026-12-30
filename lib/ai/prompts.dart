@@ -167,19 +167,79 @@ const _translationFurigana = '''Readings (furigana):
 /// Whether text in [language] gets readings above its kanji.
 bool hasReadings(Language language) => language.code == 'ja';
 
+const _srtOnly = '''
+Output ONLY the translated SRT. No preamble, no code fences, no commentary.
+''';
+
 const _originalMarker = '--- ORIGINAL TRANSCRIPT ---';
 
 /// An [english] SRT file with the [original] transcript after it.
 String withOriginal(String english, String original) =>
     '${english.trimRight()}\n\n$_originalMarker\n\n${original.trimRight()}\n';
 
+const _screenTextMarker = '--- ON-SCREEN TEXT ---';
+
+/// [input] with [texts], the JSON of the text shown in the video, after it.
+String withScreenTexts(String input, String texts) =>
+    '${input.trimRight()}\n\n$_screenTextMarker\n\n$texts\n';
+
+/// The subtitles in a model's [reply], and the on-screen text after them or
+/// null when there is none.
+(String, String?) splitScreenTexts(String reply) {
+  final at = reply.indexOf(_screenTextMarker);
+  return at < 0
+      ? (reply, null)
+      : (
+          reply.substring(0, at).trimRight(),
+          reply.substring(at + _screenTextMarker.length),
+        );
+}
+
+const _screenTextReply = '{"texts": [{"number": 1, "text": "…"}]}';
+
+String _screenTextRules(Language target) => [
+  '- Translate every text to ${target.name}, whatever language it is in. Leave '
+      'a text that is already in ${target.name} as it is.',
+  '- Keep line breaks, and keep "…" where letters are missing.',
+  if (hasReadings(target)) '- Do not add readings to it.',
+].join('\n');
+
+String _screenTextSection(Language target) =>
+    '''
+On-screen text:
+The input ends with the line "$_screenTextMarker" and JSON with text shown in the video, such as titles, signs and messages. Each text has a number and the time it shows.
+${_screenTextRules(target)}
+- Use the speech at that time to understand it.
+- Do not put it in the SRT.
+
+Output ONLY the translated SRT, then the line "$_screenTextMarker", then JSON with every number in order:
+$_screenTextReply
+No preamble, no code fences, no commentary.
+''';
+
+/// The prompt that translates text shown in a video into [target].
+String buildScreenTranslationPrompt(Language target) =>
+    '''You are translating text shown in a video to ${target.name}.
+
+The input is JSON with the texts, such as titles, captions, signs and messages, in the order they show. Each has a number and the time it shows.
+${_aboutLanguage(target)}
+Rules:
+${_screenTextRules(target)}
+- Aim for natural ${target.name}, not literal word-for-word.
+- Write ${target.name} in ${target.script}.
+
+Reply with JSON only, without code fences, with every number in order:
+$_screenTextReply
+''';
+
 /// The prompt that translates an SRT file in [source] into [target]. With
 /// [original], the input is an English translation with its transcript after
-/// it.
+/// it. With [screenTexts], it ends with the text shown in the video.
 String buildTranslationPrompt(
   Language source,
   Language target, {
   Language? original,
+  bool screenTexts = false,
 }) {
   final toEnglish = target.code == englishLang;
   final input = original != null
@@ -218,8 +278,7 @@ CRITICAL: Preserve the SRT structure EXACTLY:
 Translate the spoken text content:
 ${rules.join('\n')}
 $readings
-Output ONLY the translated SRT. No preamble, no code fences, no commentary.
-''';
+${screenTexts ? _screenTextSection(target) : _srtOnly}''';
 }
 
 const summaryPrompt = '''You are summarizing a recording transcript that has been translated to English.
@@ -231,6 +290,21 @@ Produce a concise summary in English with markdown formatting:
 - Attribute decisions/actions to speakers by their label/name where relevant.
 
 Keep under 250 words. No preamble or sign-off — just the summary.
+
+Transcript follows.
+''';
+
+/// Asks for a summary in [language] of a video that has on-screen text but no
+/// transcript.
+String buildScreenSummaryPrompt(Language language) =>
+    '''You are summarizing a video from the text shown in it. It has no transcript of any speech.
+Each line has the time a text shows and what it says, in any language.
+${_aboutLanguage(language)}
+Produce a concise summary in ${language.name}, written in ${language.script}, with markdown formatting:
+- A 1-2 sentence overview of what the video is about.
+- Up to 6 bullet points covering what the text says. Use fewer when there is little of it.
+
+Keep under 250 words. No preamble or sign-off, just the summary.
 
 Transcript follows.
 ''';
@@ -300,6 +374,10 @@ const _picturesParagraph = '''Pictures follow the transcript, each introduced by
 
 ''';
 
+const _screenTextParagraph = '''Lines in square brackets that start with "On screen at" are text shown in the video at that point, such as a title, a sign or a message, and may be in another language. They are not speech. Include what they say where it matters, and do not attribute them to a speaker.
+
+''';
+
 String _withContext(String prompt, String lastLine, String paragraphs) {
   assert(prompt.endsWith(lastLine));
   return prompt.substring(0, prompt.length - lastLine.length) +
@@ -307,29 +385,48 @@ String _withContext(String prompt, String lastLine, String paragraphs) {
       lastLine;
 }
 
-/// The summary prompt in [language], or English, explaining note lines and
-/// pictures when the input has them.
+/// The summary prompt in [language], or English, explaining note lines, pictures
+/// and [screenTexts] when the input has them.
 String summaryPromptFor({
   required bool notes,
   bool pictures = false,
+  bool screenTexts = false,
   Language? language,
-}) {
-  final prompt = language == null
-      ? summaryPrompt
-      : buildSummaryPrompt(language);
-  return notes || pictures
-      ? _withContext(
-          prompt,
-          'Transcript follows.\n',
-          '$_notesParagraph${pictures ? _picturesParagraph : ''}',
-        )
-      : prompt;
-}
+}) => _withContext(
+  language == null ? summaryPrompt : buildSummaryPrompt(language),
+  'Transcript follows.\n',
+  _paragraphs(notes: notes, pictures: pictures, screenTexts: screenTexts),
+);
 
-/// Explains note lines when the input has them.
-String folderFlatPromptFor({required bool notes}) => notes
-    ? _withContext(folderFlatPrompt, 'Translations follow.\n', _notesParagraph)
-    : folderFlatPrompt;
+/// The prompt for a summary in [language] from on-screen text alone, explaining
+/// note lines and pictures when the input has them.
+String screenSummaryPromptFor({
+  required Language language,
+  required bool notes,
+  bool pictures = false,
+}) => _withContext(
+  buildScreenSummaryPrompt(language),
+  'Transcript follows.\n',
+  _paragraphs(notes: notes, pictures: pictures),
+);
+
+String _paragraphs({
+  required bool notes,
+  bool pictures = false,
+  bool screenTexts = false,
+}) => [
+  if (screenTexts) _screenTextParagraph,
+  if (notes || pictures) _notesParagraph,
+  if (pictures) _picturesParagraph,
+].join();
+
+/// Explains note lines and on-screen text when the input has them.
+String folderFlatPromptFor({required bool notes, bool screenTexts = false}) =>
+    _withContext(
+      folderFlatPrompt,
+      'Translations follow.\n',
+      _paragraphs(notes: notes, screenTexts: screenTexts),
+    );
 
 const speakerNamesPrompt =
     '''You are identifying the speakers in a recording transcript.

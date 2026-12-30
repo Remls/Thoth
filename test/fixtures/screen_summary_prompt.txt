@@ -1,0 +1,10 @@
+You are summarizing a video from the text shown in it. It has no transcript of any speech.
+Each line has the time a text shows and what it says, in any language.
+
+Produce a concise summary in English, written in Latin, with markdown formatting:
+- A 1-2 sentence overview of what the video is about.
+- Up to 6 bullet points covering what the text says. Use fewer when there is little of it.
+
+Keep under 250 words. No preamble or sign-off, just the summary.
+
+Transcript follows.

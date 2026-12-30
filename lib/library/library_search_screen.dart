@@ -152,6 +152,7 @@ List<List<LibraryHit>> _byLine(List<LibraryHit> hits) {
     final last = lines.isEmpty ? null : lines.last.first;
     if (last != null &&
         last.source == hit.source &&
+        last.lang == hit.lang &&
         last.cue == hit.cue &&
         last.item == hit.item &&
         last.noteId == hit.noteId &&

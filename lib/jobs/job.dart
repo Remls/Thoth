@@ -18,6 +18,11 @@ class JobFailure implements Exception {
   String toString() => message;
 }
 
+/// A recording without speech.
+class NoSpeechFailure extends JobFailure {
+  const NoSpeechFailure(super.message);
+}
+
 /// The start of a model's [reply] in quotes, on one line.
 String quotedReply(String reply) {
   final text = reply.trim().replaceAll(RegExp(r'\s+'), ' ');

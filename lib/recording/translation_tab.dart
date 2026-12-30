@@ -1,10 +1,14 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../ai/prompts.dart';
+import '../ai/text_jobs.dart';
 import '../jobs/job.dart';
 import '../languages/language_picker.dart';
 import '../languages/languages.dart';
 import '../library/library.dart';
+import '../on_screen_text/on_screen_text_icon.dart';
+import '../on_screen_text/on_screen_text_sheet.dart';
 import '../session.dart';
 import '../subtitles/ruby.dart';
 import '../ui/offer_bar.dart';
@@ -37,17 +41,62 @@ class TranslationTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final job = view.jobOn(recording, _tab);
-    if (!view.hasContent(recording, _tab) || job?.state == JobState.running) {
+    final running = job?.state == JobState.running;
+    final adding = running && job is TranslationJob && job.newTextsOnly
+        ? job
+        : null;
+    if (!view.hasContent(recording, _tab) || running && adding == null) {
       return PanelWithMenu(view, recording, _tab, _panel(job));
     }
     final voiceOver = runningVoiceOver(view.session, recording);
+    final finding = runningFindText(view.session, recording) != null;
+    final untranslated = view.untranslatedTexts;
     return Column(
       children: [
         TabStrip(
           view,
           recording,
           _tab,
-          below: [if (voiceOver != null) _VoiceOverBar(voiceOver)],
+          below: [
+            if (voiceOver != null) _VoiceOverBar(voiceOver),
+            if (view.lacksTranscript(recording))
+              OfferBar(
+                icon: const Icon(Symbols.translate),
+                text: 'The transcript is not translated yet',
+                actions: [
+                  TextButton(
+                    onPressed: () => regenerate(context, view, recording, _tab),
+                    child: const Text('Translate'),
+                  ),
+                ],
+              )
+            else if (adding != null)
+              OfferBar(
+                icon: const OnScreenTextIcon(),
+                busy: true,
+                text: 'Translating on-screen text…',
+                actions: [
+                  TextButton(
+                    onPressed: adding.cancel,
+                    child: const Text('Cancel'),
+                  ),
+                ],
+              )
+            else if (untranslated > 0 && !finding)
+              OfferBar(
+                icon: const OnScreenTextIcon(),
+                text: untranslated == 1
+                    ? '1 on-screen text is not translated'
+                    : '$untranslated on-screen texts are not translated',
+                actions: [
+                  TextButton(
+                    onPressed: () =>
+                        view.start(recording, _tab, newTextsOnly: true),
+                    child: const Text('Translate'),
+                  ),
+                ],
+              ),
+          ],
         ),
         Expanded(child: TabLines(view, recording, _tab)),
       ],
@@ -58,7 +107,7 @@ class TranslationTab extends StatelessWidget {
     final target = view.session.languages.resolve(
       view.panelLang(recording, _tab),
     );
-    final ready = recording.hasTranscript;
+    final ready = recording.hasText;
     final englishFirst = ready && view.suggestsEnglish(recording, target.code);
     return JobPanel(
       icon: Symbols.translate,
@@ -66,7 +115,7 @@ class TranslationTab extends StatelessWidget {
       actionLabel: 'Translate',
       job: job,
       outputRtl: target.rtl,
-      showOutput: stripRuby,
+      showOutput: (output) => stripRuby(splitScreenTexts(output).$1),
       note: !ready
           ? 'Transcribe this recording first'
           : englishFirst
@@ -94,7 +143,7 @@ class TranslationTab extends StatelessWidget {
           languages: session.languages,
           lookup: session.languageLookup,
           value: target.code,
-          exclude: {recording.lang},
+          exclude: {if (recording.hasTranscript) recording.lang},
           running: session.runningLangs(JobKind.translate, recording.relPath),
           onChanged: session.showTranslation,
         ),

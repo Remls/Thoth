@@ -54,7 +54,7 @@ class LocalTranscriber implements Transcriber {
         language,
         library.contextOf(recording),
       );
-      if (words.isEmpty) throw const JobFailure('no speech found');
+      if (words.isEmpty) throw const NoSpeechFailure('no speech found');
       writeTranscript(
         library,
         recording,
@@ -104,7 +104,7 @@ class LocalTranscriber implements Transcriber {
   ) async {
     status('Preparing the audio');
     if ((await media.streams(recording))?.audio == null) {
-      throw const JobFailure('this recording has no sound to transcribe');
+      throw const NoSpeechFailure('this recording has no sound to transcribe');
     }
     final total = await media.duration(recording);
     _stopIfCancelled(job);

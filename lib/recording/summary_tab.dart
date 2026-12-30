@@ -1,6 +1,7 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../ai/prompts.dart';
 import '../jobs/job.dart';
 import '../languages/language_picker.dart';
 import '../library/library.dart';
@@ -57,14 +58,14 @@ class SummaryTab extends StatelessWidget {
   Widget _panel(Job? job) {
     final session = view.session;
     final target = session.languages.resolve(view.panelLang(recording, _tab));
-    final ready = recording.hasTranscript;
+    final ready = recording.hasText;
     return JobPanel(
       icon: Symbols.summarize,
       title: 'No summary yet',
       actionLabel: 'Summarize',
       job: job,
       outputRtl: target.rtl,
-      showOutput: stripRuby,
+      showOutput: (output) => stripRuby(splitScreenTexts(output).$1),
       note: ready
           ? view.summaryNote(recording, target.code)
           : 'Transcribe this recording first',

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../languages/languages.dart';
+import '../on_screen_text/screen_text.dart';
 import 'recording_meta.dart';
 
 const audioExts = {
@@ -53,7 +54,9 @@ class Recording {
     required this.relPath,
     required this.lang,
     required this.hasTranscript,
+    this.hasScreenText = false,
     required this.translations,
+    this.textTranslations = const [],
     required this.summaries,
     this.voiceOvers = const [],
     required this.size,
@@ -67,9 +70,13 @@ class Recording {
   final String relPath;
   final String lang;
   final bool hasTranscript;
+  final bool hasScreenText;
 
-  /// English first.
+  /// The languages its transcript is translated into, English first.
   final List<String> translations;
+
+  /// The languages its on-screen text is translated into, English first.
+  final List<String> textTranslations;
 
   /// English first.
   final List<String> summaries;
@@ -84,14 +91,31 @@ class Recording {
 
   final String? importedFrom;
 
-  bool get hasTranslation => translations.isNotEmpty;
+  /// The languages its transcript or on-screen text is translated into, English
+  /// first.
+  List<String> get translatedInto => textTranslations.isEmpty
+      ? translations
+      : englishFirst({...translations, ...textTranslations});
 
-  Set<String> get languages => {lang, ...translations, ...summaries};
+  bool get hasTranslation => translatedInto.isNotEmpty;
+
+  /// Whether there is something to translate or summarize.
+  bool get hasText => hasTranscript || hasScreenText;
+
+  Set<String> get languages => {lang, ...translatedInto, ...summaries};
   bool get hasSummary => summaries.isNotEmpty;
 
   String get name => p.basenameWithoutExtension(file.path);
   bool get isVideo => videoExts.contains(p.extension(file.path).toLowerCase());
 }
+
+/// [langs] with English first, then by code.
+List<String> englishFirst(Set<String> langs) => langs.toList()
+  ..sort((a, b) {
+    if (a == englishLang) return -1;
+    if (b == englishLang) return 1;
+    return a.compareTo(b);
+  });
 
 /// What recordings are ordered by within each folder.
 enum LibrarySort {
@@ -249,11 +273,7 @@ class Library {
       final m = name.firstMatch(p.basename(f.path));
       if (m != null) langs.add(m[1] ?? englishLang);
     }
-    return langs.toList()..sort((a, b) {
-      if (a == englishLang) return -1;
-      if (b == englishLang) return 1;
-      return a.compareTo(b);
-    });
+    return englishFirst(langs);
   }
 
   String langOf(File recording) =>
@@ -272,6 +292,7 @@ class Library {
 
   Recording describe(File file) {
     final meta = readMeta(this, file);
+    final texts = readScreenTexts(this, file);
     return Recording(
       file: file,
       relPath: p.split(p.relative(file.path, from: root.path)).join('/'),
@@ -279,7 +300,9 @@ class Library {
       importedAt: meta.importedAt ?? file.lastModifiedSync().toUtc(),
       importedFrom: meta.importedFrom,
       hasTranscript: sidecarFile(file, Sidecar.transcriptSrt).existsSync(),
+      hasScreenText: texts.isNotEmpty,
       translations: translationLangs(file),
+      textTranslations: textTranslationLangs(texts),
       summaries: summaryLangs(file),
       voiceOvers: voiceOverLangs(file),
       size: file.lengthSync(),

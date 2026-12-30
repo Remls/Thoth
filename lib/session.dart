@@ -188,6 +188,10 @@ class Session extends ChangeNotifier {
   /// The text shown in the open video.
   List<ScreenText> screenTexts = const [];
 
+  /// The [screenTexts] as they are in [translationLang], without those not
+  /// translated into it.
+  List<ScreenText> translatedTexts = const [];
+
   /// The ids of the [screenTexts] shown at the playback position.
   final shownTexts = ValueNotifier<Set<String>>(const {});
   Map<String, String> speakerNames = const {};
@@ -389,13 +393,15 @@ class Session extends ChangeNotifier {
   /// first it has.
   String _firstTranslationLang(Recording r) {
     final preferred = translateLangFor(r);
-    return r.translations.isEmpty || r.translations.contains(preferred)
+    return !r.hasTranslation || r.translatedInto.contains(preferred)
         ? preferred
-        : r.translations.first;
+        : r.translatedInto.first;
   }
 
-  /// The language preselected for translating [r], never [r]'s own.
-  String translateLangFor(Recording r) => _translateLangFrom(r.lang);
+  /// The language preselected for translating [r], never that of its
+  /// transcript.
+  String translateLangFor(Recording r) =>
+      r.hasTranscript ? _translateLangFrom(r.lang) : settings.translateLang;
 
   String _translateLangFrom(String spoken) {
     final preferred = settings.translateLang;
@@ -435,7 +441,7 @@ class Session extends ChangeNotifier {
   void showSummary(String lang) {
     if (lang == summaryLang) return;
     summaryLang = lang;
-    if (recording?.translations.contains(lang) ?? false) {
+    if (recording?.translatedInto.contains(lang) ?? false) {
       translationLang = lang;
     }
     _loadSidecars();
@@ -461,6 +467,7 @@ class Session extends ChangeNotifier {
     speakerOverrides = meta.speakerOverrides;
     notes = meta.notes;
     screenTexts = readScreenTexts(library, file);
+    translatedTexts = textsIn(screenTexts, translationLang);
     tracks = meta.tracks;
     suggestedNames = unnamedSuggestions(cues, meta);
     speakersToName = cues.isEmpty ? const [] : namesWanted(cues, meta);
@@ -493,6 +500,7 @@ class Session extends ChangeNotifier {
     summary = null;
     notes = const [];
     screenTexts = const [];
+    translatedTexts = const [];
     loadError = null;
     notifyListeners();
     await prefs.remove(_lastAudioKey);
@@ -549,6 +557,19 @@ class Session extends ChangeNotifier {
   /// Adds [text], or replaces the one with its id.
   void saveScreenText(ScreenText text) =>
       _writeScreenTexts([..._textsWithout(text), text]);
+
+  /// Stores [translation] for [text] in [translationLang].
+  void saveTextTranslation(ScreenText text, String translation) {
+    saveTextTranslations(
+      library,
+      recording!.file,
+      translationLang,
+      screenTexts,
+      {text.id: translation},
+    );
+    _loadSidecars();
+    notifyListeners();
+  }
 
   void deleteScreenText(ScreenText text) =>
       _writeScreenTexts(_textsWithout(text));
@@ -643,6 +664,9 @@ class Session extends ChangeNotifier {
       if (f.existsSync()) f.deleteSync();
     }
     if (kind == JobKind.translate || kind == JobKind.voiceOver) {
+      if (kind == JobKind.translate) {
+        deleteTextTranslations(library, file, lang!);
+      }
       deleteVoiceOver(library, file, lang!);
       _jobs.remove((JobKind.voiceOver, open.relPath, lang));
       if (audio.chosen == lang) {
@@ -694,8 +718,8 @@ class Session extends ChangeNotifier {
         translationLang = _langToShow(
           JobKind.translate,
           translationLang,
-          before: open.translations,
-          now: now.translations,
+          before: open.translatedInto,
+          now: now.translatedInto,
           finished: lang,
         );
         summaryLang = _langToShow(
@@ -810,11 +834,13 @@ class Session extends ChangeNotifier {
 
   /// Translates [r] into [lang], into English first when [viaEnglish]. Returns
   /// a message when it cannot start. Does nothing while the same translation
-  /// runs.
+  /// runs. With [newTextsOnly], translates only the on-screen text that is not
+  /// in [lang] yet.
   String? startTranslation(
     Recording r,
     String lang, {
     bool viaEnglish = false,
+    bool newTextsOnly = false,
     String instructions = '',
   }) {
     final (generator, problem) = TextGenerator.fromSettings(settings);
@@ -831,7 +857,9 @@ class Session extends ChangeNotifier {
         languages: languages,
         to: lang,
         viaEnglish: viaEnglish,
+        newTextsOnly: newTextsOnly,
         instructions: instructions,
+        clientFactory: httpClient,
       ),
       lang: lang,
     );
@@ -1034,6 +1062,7 @@ class Session extends ChangeNotifier {
         media: media.fresh(),
         finder: textFinder(),
         generator: generator,
+        languages: languages,
         at: at,
         clientFactory: httpClient,
       ),
@@ -1080,7 +1109,7 @@ class Session extends ChangeNotifier {
     if (folderBusy(folder)) return busyMessage;
     final (transcriber, missing) = transcriberFor(lang, provider);
     if (transcriber == null &&
-        library.recordingsIn(folder).any((r) => !r.hasTranscript)) {
+        library.recordingsIn(folder).any((r) => !r.hasText)) {
       return untranscribable(lang) ?? missing;
     }
     _start(

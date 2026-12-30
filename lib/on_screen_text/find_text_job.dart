@@ -4,7 +4,9 @@ import 'dart:math';
 import '../ai/ai_client.dart';
 import '../ai/prompts.dart';
 import '../ai/text_generator.dart';
+import '../ai/text_jobs.dart';
 import '../jobs/job.dart';
+import '../languages/languages.dart';
 import '../library/library.dart';
 import '../media/media_tools.dart';
 import '../subtitles/srt.dart';
@@ -21,7 +23,8 @@ const _aroundFrame = 25.0;
 
 /// Finds the text shown in a video, reads it with a model and stores it in
 /// place of what was stored before. With [at], finds only the text shown at
-/// that second, and adds what is not stored yet.
+/// that second, and adds what is not stored yet. New text is then translated
+/// into the languages the recording is translated into.
 class FindTextJob extends Job {
   FindTextJob({
     required this.library,
@@ -29,6 +32,7 @@ class FindTextJob extends Job {
     required this.media,
     required this.finder,
     required this.generator,
+    required this.languages,
     this.at,
     this.retryDelays = const [Duration(seconds: 3), Duration(seconds: 10)],
     super.clientFactory,
@@ -39,6 +43,7 @@ class FindTextJob extends Job {
   final MediaTools media;
   final TextFinder finder;
   final TextGenerator generator;
+  final LanguageList languages;
 
   /// In seconds.
   final double? at;
@@ -51,6 +56,34 @@ class FindTextJob extends Job {
 
   @override
   Future<void> perform() async {
+    final into = library.describe(recording).translatedInto;
+    await _find();
+    if (found.isNotEmpty) await _translate(into);
+  }
+
+  /// Translates the new text into each of [langs]. Text that fails stays
+  /// untranslated.
+  Future<void> _translate(List<String> langs) async {
+    for (final (done, lang) in langs.indexed) {
+      setParts(done, langs.length);
+      setStatus('Translating into ${languages.resolve(lang).name}');
+      try {
+        await translateScreenTexts(
+          this,
+          library,
+          recording,
+          generator,
+          languages,
+          to: lang,
+          missing: true,
+        );
+      } on Object {
+        if (isCancelled) rethrow;
+      }
+    }
+  }
+
+  Future<void> _find() async {
     final scanned = await _scan();
     final texts = <ScreenText>[];
     final stamp = DateTime.now().microsecondsSinceEpoch.toRadixString(36);

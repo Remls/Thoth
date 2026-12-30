@@ -40,8 +40,8 @@ Future<void> showOnScreenTextSheet(
         context,
         title: 'Find on-screen text again?',
         body:
-            'The current on-screen text and your edits to it are replaced when '
-            'this finishes.',
+            'The current on-screen text, its translations and your edits are '
+            'replaced when this finishes.',
         action: 'Find again',
       );
       if (!confirmed || !context.mounted) return;

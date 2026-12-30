@@ -1,0 +1,13 @@
+You are summarizing a recording transcript that has been translated to English.
+Each line is prefixed with a speaker label (e.g. "Speaker 1:" or a name like "Ali:").
+
+Produce a concise summary in English with markdown formatting:
+- A 1-2 sentence overview of what the recording is about.
+- 3-6 bullet points covering main topics, decisions, and action items.
+- Attribute decisions/actions to speakers by their label/name where relevant.
+
+Keep under 250 words. No preamble or sign-off — just the summary.
+
+Lines in square brackets that start with "On screen at" are text shown in the video at that point, such as a title, a sign or a message, and may be in another language. They are not speech. Include what they say where it matters, and do not attribute them to a speaker.
+
+Transcript follows.

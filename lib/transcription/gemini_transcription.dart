@@ -143,7 +143,9 @@ class _GeminiRun {
           ),
         ], starts);
       }
-      if (srt.isEmpty) throw const JobFailure('empty response from Gemini');
+      if (srt.isEmpty) {
+        throw const NoSpeechFailure('empty response from Gemini');
+      }
       writeTranscript(library, recording, language, srt);
       if (starts.length > 1) saved.clear();
     } finally {
@@ -179,7 +181,7 @@ class _GeminiRun {
     job.resetOutput();
     _status('Preparing the audio');
     if ((await media.streams(recording))?.audio == null) {
-      throw const JobFailure('this recording has no sound to transcribe');
+      throw const NoSpeechFailure('this recording has no sound to transcribe');
     }
     final total = await media.duration(recording);
     prepared.parent.createSync(recursive: true);

@@ -52,6 +52,3 @@ app.*.map.json
 *.keystore
 key.properties
 .env
-
-# Machine-specific notes for Claude Code
-CLAUDE.local.md

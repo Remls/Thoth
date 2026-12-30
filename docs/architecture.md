@@ -1,0 +1,127 @@
+# Architecture
+
+State is plain `ChangeNotifier` objects. Logic stays out of widgets so it can be tested with temp directories and fakes. What the app stores is in [library-format.md](library-format.md).
+
+`lib/` is sorted by area, with `main.dart` and `session.dart` at the top. `test/` is flat.
+
+| Folder | Holds |
+| --- | --- |
+| `ai/` | the AI providers, prompts, and translation and summary jobs |
+| `transcription/` | transcribing with Gemini or on the device |
+| `voice_over/` | making and playing voice-overs |
+| `speakers/`, `languages/`, `settings/` | speaker names, the language list and fonts, settings and app updates |
+| `playback/` | the players, media session, fullscreen and picture-in-picture |
+| `subtitles/` | SRT, readings, transcript edits and subtitle drawing |
+| `library/` | files on disk, the library screen, search, trash and backups |
+| `recording/` | the open recording's screen and tabs |
+| `editing/` | trim, split and combine |
+| `export/` | sharing and making videos |
+| `importing/` | files, links and import steps |
+| `jobs/` | `Job`, its bars and the foreground service |
+| `media/` | ffmpeg |
+| `ui/` | shared widgets, theme and formatting |
+
+## Screens
+
+- `LibraryScreen` is the first screen: folders and recordings, imports, shared files, library search, selecting several recordings and the mini player. It pushes `RecordingScreen` for the open recording.
+- `RecordingScreen` holds the app bar, the video and the player. `TranscriptTab`, `TranslationTab` and `SummaryTab` are its tabs. What they share is in `RecordingView`: the tab shown, search, selected lines, panel drafts and starting jobs.
+- Pickers and action lists are bottom sheets built from `showSheet`, `SheetBody` and `SheetOption` (`ui/sheet.dart`). Overflow menus use `MenuButton`.
+- Messages are notices (`ui/notice.dart`), not snackbars. `showNotice()` and `showFailure()` show a card at the top of the screen. A notice leaves after `noticeDuration`, a failure stays until it is dismissed, and a `busy` notice until it is taken down.
+
+## Session and settings
+
+- `Session` owns the open recording, its cues, its `Playback`, and the running jobs.
+- `Settings` wraps `SharedPreferences` and the Keystore-backed secrets.
+- `LanguageList` is the user's language list. Direction, font, font size, prompt notes and where subtitle lines are cut come from it. Languages are not hardcoded elsewhere.
+- `Library` is the on-disk layout. Sidecar paths come from its methods, such as `sidecarFile()` and `translationFile()`, and are never built by hand. `metadata.json` is read and written only through `readMeta()` and `updateMeta()`.
+
+## Jobs
+
+- Jobs extend `Job`: a status line, `progress` for what the status names, `partCount` for a job in parts, streamed output, cancel. `JobBar` and `JobRing` draw them.
+- `JobKeeper` runs the foreground service with its notification while any job runs. Model downloads, app updates, backups and restores are jobs too, started with `Session.runAppJob()`.
+- An update that finishes off screen posts a notification that opens the installer. A backup that finishes off screen waits for the app to return before it asks where to save.
+
+## AI providers
+
+`TextProvider` lists the providers with their names, links and logos. `Settings` keeps a key and a model for each. `AiClient` is what `GeminiClient`, `AnthropicClient` and `OpenAIClient` share: requests, errors (`AiException`) and streamed replies.
+
+Prompts in `ai/prompts.dart` match fixtures in `test/fixtures/`. A prompt change updates its fixture.
+
+## Playback
+
+- `Playback` is the player interface. `MediaSessionPlayback` plays audio files with `JustAudioPlayback` and videos, picture and sound together, with `VideoPlayback`. It shows them in the system media session through `PlaybackHandler`.
+- `playbackSource` reads a recording's codecs with ffprobe. A file Android cannot play gets a converted copy in its sidecar folder, made once and left out of backups and zips.
+- The active cue is the shortest one that contains the current time.
+
+## Transcription
+
+`Session.transcriberFor()` picks a `Transcriber`: `GeminiTranscriber`, or `LocalTranscriber` when it is chosen and a model has the language. The choice is a `TranscriptionProvider`, made for each transcription, folder summary and import, where null follows Settings. The first `Settings.load()` stores Gemini as the default when there is a Gemini key, else the local model.
+
+### On the device
+
+- `TinyAsr` calls the TinyASR library in its own isolate, and `cuesOf()` makes subtitles of the words it hears. These transcripts have no speakers or readings.
+- `LocalModelStore` keeps the downloaded models in `tinyasr/` in the app's support folder, outside the library and its backups. `localModels` lists each file's size and checksum at one fixed revision. A download that stops early leaves a `.part` file and carries on from it.
+- `libtinyasr.so` is in `android/app/src/main/jniLibs/`, built by `tool/tinyasr/build.sh` from one fixed commit.
+
+### With Gemini
+
+- **Preparing.** A recording is uploaded as it is when Gemini takes its format and its bitrate is at most `uploadAsIsBitrate` (32 kbps). Anything else goes through `prepareForTranscription()` into `.upload.tmp.opus`: an 80 Hz high-pass, `dynaudnorm`, then mono 16 kHz Opus at 32 kbps.
+- **Parts.** Audio longer than `chunkMaxMinutes` (15) is cut about every `chunkTargetMinutes` (10), at the middle of the longest silence within a minute of each mark (`planParts()`). Parts are transcribed in order, and `joinSrtParts()` shifts and renumbers their cues.
+- **Speakers.** Each part's prompt asks for a speaker label on every line, and carries the previous part's last 10 lines and up to two lines from each speaker so far (`forPart()`, `speakerSamples()`). A part that comes back without labels is given to the last speaker before it, or to speaker 1 (`labelledPart()`). Labels are taken out of the joined transcript when one speaker has every line (`withoutLoneSpeaker()`).
+- **Failures.** Each finished part is saved in `.transcript.parts.tmp.json`, so a failed run carries on from the part it stopped at. A part that fails with a network error, 429 or 5xx is tried twice more.
+
+### Timestamps
+
+Three guards repair SRT timestamps at different points, and all three are needed: the clamp in `parseSrt`, `cleanModelSrt` before a model's reply is stored, and `repairSrtFile` on restore.
+
+## Translations and summaries
+
+- A translation into a language other than English reads `translation.srt` when the recording is not English and has one, with the transcript after it as a reference (`withOriginal()`). Otherwise it reads the transcript.
+- "English first" in the empty Translation panel and "Translate to English first" in the New translation dialog write `translation.srt` in the same job before the target.
+- Summaries that translate first follow the same rule and never add an English pass.
+
+## Voice-overs
+
+`VoiceOverJob` reads a translation aloud with a Gemini speech model.
+
+- **Passages.** `passagesOf()` joins nearby lines by one speaker into short passages. Each is its own request, since Gemini's pauses between passages cannot be told from the ones inside them. New passages start where those of the current voice-over do, so a cut recording keeps its passages (`voiceOverPassages()`).
+- **Timing.** `placementsOf()` puts each passage at its subtitle time. Over a crowded stretch it speeds the speech up evenly, to at most `maxSpeechSpeed`, so that passages start at most `latestStart` late. `voiceOverIsLate()` finds voice-overs that can be timed better, and updating one moves its speech without new requests.
+- **Request limits.** When the API's limit is reached, all requests wait as long as it asks, up to 2 minutes. A longer wait fails the job, and a daily limit's failure says how much is saved and when to continue. `Settings.voiceLimit()` remembers the daily limit for each model, and forgets it when a run gets past it or the Gemini key changes.
+- **Carrying on.** Finished speech is saved in `.voiceover.<code>.parts.tmp.pcm` and `.json`, so a failed run carries on with the model it began with, whatever Settings says since. Both are deleted when the voice-over is written or the user starts over.
+- **Updating.** `voiceover.json` lists what each passage says, in which voice and when, so an update asks only for passages that changed. Deleting a translation deletes its voice-over.
+- **Voices.** `voices.dart` lists Gemini's 30 studio voices. "More voices" reads its voice library, kept in memory for an hour. Automatic voices are written to the metadata, so speakers keep them.
+- **Editing.** `CarriedVoiceOvers` takes voice-overs through trim, split and combine without new requests. A passage that lost lines or sound is marked `cut` and is spoken again by the next update. Combine and split keep a voice-over when every recording has one in that language.
+
+`RecordingAudio` (`Session.audio`) switches the open recording between its own sound and a voice-over, keeping the position. The choice lasts until another recording is opened.
+
+- A sound recording plays the voice-over file itself. A video, or "Original underneath", needs a copy, which `addVoiceOver()` makes without re-encoding the picture: `.listen.<code>.<stamp>[.under].tmp<ext>` in the sidecar folder. The stamp is the voice-over's last-modified time and size.
+- Copies are kept until the user clears temporary files. `deleteOldCopies()` deletes those whose voice-over has changed or gone.
+- `VideoPicture.controller` changes when a video moves to another copy, so read it again after a rebuild.
+- Exports take a voice-over as a `VoiceTrack`. `voicedSound()` gives the sound to use, mixed with the original when both play, and `exportRecording()` writes a copy that has only its sound or length changed.
+
+## Editing
+
+`openTrimScreen` opens the trim screen for sharing and for `trimRecording`, whose `TrimJob` saves the part as a new recording. Trim and split write what they carry over with `SplitCarry` and `writeCarried()`.
+
+## Importing
+
+- The import sheet returns the folder and an `ImportPlan`. `ImportPlan.steps` is the order the steps run in. A voice-over step reads a translation the same plan makes, so it needs Translate on.
+- `Session.imports` (`ImportRuns`) runs each recording's steps as ordinary jobs, one at a time across all recordings, and keeps runs in memory only. A failed step holds its run until it is retried, skipped or stopped.
+- Links go through `LinkField`. yt-dlp reads a link's details in a `LinkRead`, which the download takes over when the import starts first. `LinkImports` starts link imports and says which names a new recording can have. `video_quality.dart` holds the download qualities, their yt-dlp options, and the sizes worked out from the formats yt-dlp lists.
+- `ImportPresets` are the named import settings, kept in `Settings`, and the starred one the import sheet opens with. `builtInPreset` is part of the app and is never stored. `ImportOptions` holds the rows that set a preset's values, shared by the import sheet and the preset editor.
+- A preset keeps `settingsLang` for "Use default" languages, a null quality for the default one, and a folder's name whether or not the folder exists. `Session.settledPlan()` fills the languages in when an import starts. A missing folder is made when an import runs, and removed again if its download never comes and it is empty.
+
+## Android
+
+- `MainActivity.kt` extends `AudioServiceActivity` and hosts the share, save-as, job service and picture-in-picture channels. There must only ever be one, since every copy draws with the same Flutter engine. `ShareActivity.kt` takes what other apps share and passes it on.
+- Nothing may declare `android.permission.CAMERA`, or the system camera intent stops working. After adding a package, run `aapt2 dump permissions` on the APK.
+- Release builds shrink resources. A drawable that code looks up by name must be listed in `res/raw/keep.xml`, or the lookup fails only in release builds.
+
+## Pitfalls
+
+- Closing the open recording removes the recording screen. Flows that close it use a context that outlives that screen.
+- `AlertDialog` content with an infinite-width child renders blank. Wrap it in `SizedBox(width: double.maxFinite)`.
+- Closures passed to `Isolate.run` must be created in top-level functions.
+- The bundled ffmpeg has no `drawtext`, libass or PNG decoder. Shared videos get their subtitles and branding drawn in Dart and piped to ffmpeg as raw frames.
+- The H.264 MediaCodec encoder can finish without an error and write no video stream. `_withEncoder` in `media/media_tools.dart` looks for one in the output and retries with mpeg4.
+- Text in a known language uses `fontOf(language)`, other text the bundled Noto Sans. Both fall back to `fallbackFonts`. A style with no font family lets a fallback font draw Latin text, and after an emoji the emoji font draws spaces and digits.

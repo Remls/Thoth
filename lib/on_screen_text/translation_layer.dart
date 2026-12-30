@@ -81,7 +81,9 @@ class _TranslationLayerState extends State<TranslationLayer> {
             }
             final size = constraints.biggest;
             final language = session.languages.resolve(widget.lang);
-            final fontSize = (size.shortestSide * 0.045).clamp(12.0, 30.0);
+            final fontSize = translationFontSize(
+              (size.shortestSide * 0.045).clamp(14, 30),
+            );
             final style = translationStyle(
               language,
               fontSize,

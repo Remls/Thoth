@@ -29,6 +29,16 @@ int mostTranslationLines(
   return max(_leastLines, room ~/ (line * style.height!));
 }
 
+/// The size of a translation, as a share of that of subtitles.
+const _ofSubtitles = 0.8;
+
+/// The longest line of a translation, in font sizes.
+const _longestLine = 32;
+
+/// The font size of translations over a picture where that of subtitles is
+/// [subtitles].
+double translationFontSize(double subtitles) => subtitles * _ofSubtitles;
+
 /// The look of a translation in [language], over [base].
 TextStyle translationStyle(
   Language language,
@@ -135,7 +145,10 @@ class PlacedTranslations {
     final scaler = TextScaler.linear(language.textScale);
     final most = max(
       0.0,
-      min(size.width * 0.92 - padding.horizontal, scaler.scale(_fontSize) * 26),
+      min(
+        size.width * 0.92 - padding.horizontal,
+        scaler.scale(_fontSize) * _longestLine,
+      ),
     );
     final painter = _painter(of, text)..layout(maxWidth: most);
     if (!painter.didExceedMaxLines) {

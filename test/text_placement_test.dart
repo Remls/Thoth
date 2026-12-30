@@ -65,6 +65,10 @@ void main() {
     expect(heightOf(0.3, 1), lessThan(two));
   });
 
+  test('translations are smaller than subtitles', () {
+    expect(translationFontSize(30), closeTo(24, 0.001));
+  });
+
   test('covers as little as it can when the picture is full of text', () {
     const most = (left: 0.0, top: 0.0, width: 1.0, height: 0.95);
     expect(_place([_text('a', 0, 5, most)])['a']!.bottom, 196);

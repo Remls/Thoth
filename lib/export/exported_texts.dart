@@ -46,7 +46,10 @@ class ExportedTexts {
       texts,
       language,
       size,
-      translationStyle(language, size.shortestSide * 0.045 * scale),
+      translationStyle(
+        language,
+        translationFontSize(size.shortestSide * 0.045 * scale),
+      ),
       bottom: subtitled ? size.height * _subtitleShare * scale : 0,
       taken: [
         if (logo)

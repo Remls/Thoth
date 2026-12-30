@@ -287,6 +287,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         session: _session,
         pip: widget.pip,
         onLibraryChanged: _rescan,
+        onProduced: _openProduced,
         hit: hit,
         query: query,
       ),

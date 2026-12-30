@@ -223,4 +223,74 @@ void main() {
     expect(find.text('Made meanwhile'), findsOneWidget);
     expectScans(1, 'open a recording and go back');
   });
+
+  for (final (action, button, made) in [
+    (RecordingAction.combine, 'Combine', 'talk'),
+    (RecordingAction.split, 'Split', 'talk_1'),
+  ]) {
+    testWidgets('$button from the open recording opens the result', (
+      tester,
+    ) async {
+      final root = Directory.systemTemp.createTempSync('library_screen_test');
+      addTearDown(() => root.deleteSync(recursive: true));
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.625;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final session = Session(
+        Library(root),
+        prefs,
+        await Settings.load(prefs, MemorySecretStore()),
+        FakeMediaTools(),
+        player: FakePlayback(),
+      );
+      for (final name in ['talk_1', 'talk_2']) {
+        File(p.join(root.path, '$name.mp3')).writeAsStringSync('a' * 700);
+      }
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorObservers: [pipRouteObserver],
+          builder: (context, child) =>
+              NoticeHost(notices: appNotices, child: child!),
+          home: LibraryScreen(
+            session: session,
+            pip: PipController(_FakeWindow()),
+          ),
+        ),
+      );
+      Future<void> settle() async {
+        for (var i = 0; i < 20; i++) {
+          await tester.runAsync(pumpEventQueue);
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      await settle();
+      final list = tester.widget<LibraryList>(find.byType(LibraryList));
+      list.onSelect(list.sections.first.recordings.first);
+      await settle();
+      expect(session.recording?.name, 'talk_1');
+
+      await tester.tap(find.byTooltip('More options').last);
+      await settle();
+      await tester.tap(
+        find.text(switch (action) {
+          .combine => 'Combine with others',
+          _ => 'Split into chunks',
+        }),
+      );
+      await settle();
+      await tester.tap(find.widgetWithText(FilledButton, button));
+      await settle();
+
+      expect(session.recording?.name, made);
+      expect(find.byType(RecordingScreen), findsOneWidget);
+
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await settle();
+      expect(find.byType(RecordingScreen), findsNothing);
+      expect(find.byType(LibraryList), findsOneWidget);
+    });
+  }
 }

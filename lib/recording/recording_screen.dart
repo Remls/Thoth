@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_symbols_icons/symbols.dart';
@@ -36,6 +37,7 @@ class RecordingScreen extends StatefulWidget {
     required this.session,
     required this.pip,
     required this.onLibraryChanged,
+    required this.onProduced,
     this.hit,
     this.query = '',
   });
@@ -44,6 +46,10 @@ class RecordingScreen extends StatefulWidget {
   final PipController pip;
 
   final VoidCallback onLibraryChanged;
+
+  /// Opens the recording a trim, split or combine made. May be called after this
+  /// screen has closed.
+  final ValueChanged<File> onProduced;
 
   /// A library search hit to show, found by [query].
   final LibraryHit? hit;
@@ -237,9 +243,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
       subtitles: _view.subtitles,
     );
     widget.onLibraryChanged();
-    if (produced != null) {
-      await _session.open(_session.library.describe(produced));
-    }
+    if (produced != null) widget.onProduced(produced);
     _refresh();
   }
 

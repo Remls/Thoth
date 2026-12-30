@@ -344,7 +344,7 @@ Produce a concise summary in English with markdown formatting:
 - A 1-2 sentence overview of what the recording is about.
 - 3-6 bullet points covering main topics, decisions, and action items.
 - Attribute decisions/actions to speakers by their label/name where relevant.
-- Where a point rests on a moment the reader may want to hear, end it with the time of the line where that starts, copied with its brackets, like [12:34]. Put it after the full stop. Write each time in brackets of its own, in these digits in any language. Leave times out of the overview.
+- Where a point rests on a moment the reader may want to hear, put the time of the line where it starts right after the words about it, copied with its brackets, like [12:34]. A point that covers several moments has a time after each of them, inside the sentence, before any comma or full stop. Write each time in brackets of its own, in these digits in any language. Leave times out of the overview.
 
 Keep under 250 words. No preamble or sign-off — just the summary.
 
@@ -360,7 +360,7 @@ ${_aboutLanguage(language)}
 Produce a concise summary in ${language.name}, written in ${language.script}, with markdown formatting:
 - A 1-2 sentence overview of what the video is about.
 - Up to 6 bullet points covering what the text says. Use fewer when there is little of it.
-- Where a point rests on a moment the reader may want to see, end it with the time its text shows, in square brackets, like [12:34]. Put it after the full stop. Write each time in brackets of its own, in these digits in any language. Leave times out of the overview.
+- Where a point rests on a moment the reader may want to see, put the time its text shows right after the words about it, in square brackets, like [12:34]. A point that covers several moments has a time after each of them, inside the sentence, before any comma or full stop. Write each time in brackets of its own, in these digits in any language. Leave times out of the overview.
 
 Keep under 250 words. No preamble or sign-off, just the summary.
 
@@ -389,7 +389,7 @@ Produce a concise summary in ${language.name}, written in ${language.script}, wi
 - A 1-2 sentence overview of what the recording is about.
 - 3-6 bullet points covering main topics, decisions, and action items.
 - Attribute decisions/actions to speakers by their label/name where relevant.
-- Where a point rests on a moment the reader may want to hear, end it with the time of the line where that starts, copied with its brackets, like [12:34]. Put it after the full stop. Write each time in brackets of its own, in these digits in any language. Leave times out of the overview.
+- Where a point rests on a moment the reader may want to hear, put the time of the line where it starts right after the words about it, copied with its brackets, like [12:34]. A point that covers several moments has a time after each of them, inside the sentence, before any comma or full stop. Write each time in brackets of its own, in these digits in any language. Leave times out of the overview.
 
 Keep under 250 words. No preamble or sign-off — just the summary.
 

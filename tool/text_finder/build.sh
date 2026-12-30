@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the text finder for each Android processor type into
-# android/app/src/main/jniLibs. Needs git, CMake with Ninja, and an NDK, whose
-# path is ANDROID_NDK_HOME.
+# android/app/src/main/jniLibs, with the NDK's libomp.so. Needs git,
+# CMake with Ninja, and an NDK, whose path is ANDROID_NDK_HOME.
 #
 #   ANDROID_NDK_HOME=<ndk> tool/text_finder/build.sh
 set -eu
@@ -26,4 +26,11 @@ for abi in arm64-v8a armeabi-v7a x86_64; do
   cmake --build "$work/$abi" --target textfinder >> "$work/$abi.log"
   mkdir -p "$out/$abi"
   cp "$work/$abi/libtextfinder.so" "$out/$abi/"
+  case $abi in
+    arm64-v8a) arch=aarch64 ;;
+    armeabi-v7a) arch=arm ;;
+    *) arch=$abi ;;
+  esac
+  cp "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/lib/clang/*/lib/linux/$arch/libomp.so \
+    "$out/$abi/"
 done

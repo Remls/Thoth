@@ -29,6 +29,13 @@ foreach(line ${lines})
 endforeach()
 
 add_subdirectory(${NCNN_DIR} ncnn)
+if(ANDROID)
+  # As part of another library, OpenMP stops when the thread that started it
+  # ends, and aborts when it starts again. As libomp.so it keeps running.
+  get_target_property(libraries ncnn INTERFACE_LINK_LIBRARIES)
+  list(REMOVE_ITEM libraries -static-openmp)
+  set_target_properties(ncnn PROPERTIES INTERFACE_LINK_LIBRARIES "${libraries}")
+endif()
 target_compile_options(ncnn PRIVATE -ffunction-sections -fdata-sections)
 
 add_library(textfinder SHARED text_finder.cpp)

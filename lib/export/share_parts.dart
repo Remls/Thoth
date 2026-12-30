@@ -4,8 +4,16 @@ import 'package:path/path.dart' as p;
 
 import '../ai/text_jobs.dart';
 import '../library/library.dart';
+import '../library/recording_meta.dart';
 
-enum ShareKind { recording, transcript, translation, summary, everything }
+enum ShareKind {
+  recording,
+  transcript,
+  translation,
+  summary,
+  everything,
+  originalLink,
+}
 
 enum ShareFormat {
   srt('As subtitle file (.srt)'),
@@ -17,8 +25,8 @@ enum ShareFormat {
   final String label;
 }
 
-/// [lang] is for a translation or summary, and [format] for anything but the
-/// recording or the zip.
+/// [lang] is for a translation or summary, and [format] for a transcript,
+/// translation or summary.
 typedef ShareChoice = ({ShareKind kind, String? lang, ShareFormat? format});
 
 List<ShareFormat> formatsFor(ShareKind kind) => switch (kind) {
@@ -74,6 +82,7 @@ List<ShareKind> availableShareKinds(Library library, File recording) => [
   if (library.translationLangs(recording).isNotEmpty) ShareKind.translation,
   if (library.summaryLangs(recording).isNotEmpty) ShareKind.summary,
   ShareKind.everything,
+  if (readMeta(library, recording).importedFrom != null) ShareKind.originalLink,
 ];
 
 /// The languages [recording] has [kind] in, English first.
@@ -103,6 +112,9 @@ SharePayload buildSharePayload(
   final kind = choice.kind;
   if (kind == ShareKind.recording) {
     return SharePayload.file(recording, mediaMimeType(recording.path));
+  }
+  if (kind == ShareKind.originalLink) {
+    return SharePayload.text(readMeta(library, recording).importedFrom!);
   }
   if (kind == ShareKind.everything) {
     throw UnsupportedError(

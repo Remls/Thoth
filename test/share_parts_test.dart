@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:thoth/export/share_parts.dart';
 import 'package:thoth/library/library.dart';
+import 'package:thoth/library/recording_meta.dart';
 
 const _srt =
     '1\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: one\n\n'
@@ -57,6 +58,7 @@ void main() {
 
     touch('lib/set/.My talk/translation.ja.srt', _srt);
     touch('lib/set/.My talk/translation.srt', _srt);
+    markImported(library, recording, from: 'https://example.com/watch?v=1');
     expect(availableShareKinds(library, recording), ShareKind.values);
     expect(shareLangs(library, recording, ShareKind.translation), ['en', 'ja']);
     expect(shareLangs(library, recording, ShareKind.summary), ['ja']);
@@ -75,6 +77,14 @@ void main() {
 
     recording = touch('lib/clip.MKV');
     expect(build(ShareKind.recording).mimeType, 'video/x-matroska');
+  });
+
+  test('the original link is shared as plain text', () {
+    markImported(library, recording, from: 'https://example.com/watch?v=1');
+    final payload = build(ShareKind.originalLink);
+    expect(payload.text, 'https://example.com/watch?v=1');
+    expect(payload.file, isNull);
+    expect(temp.existsSync(), isFalse);
   });
 
   test('subtitle files are named with their language code', () {

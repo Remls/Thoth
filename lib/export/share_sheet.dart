@@ -298,7 +298,7 @@ class _ShareSheetState extends State<_ShareSheet> {
       unawaited(_measureTimeline());
       return;
     }
-    if (kind == ShareKind.everything) {
+    if (kind == ShareKind.originalLink || kind == ShareKind.everything) {
       Navigator.pop<ShareChoice>(context, (
         kind: kind,
         lang: null,
@@ -345,6 +345,7 @@ class _ShareSheetState extends State<_ShareSheet> {
                 ShareKind.translation => Symbols.translate,
                 ShareKind.summary => Symbols.summarize,
                 ShareKind.everything => Symbols.folder_zip,
+                ShareKind.originalLink => Symbols.link,
               }),
               title: switch (k) {
                 ShareKind.recording => 'Recording',
@@ -352,6 +353,7 @@ class _ShareSheetState extends State<_ShareSheet> {
                 ShareKind.translation => 'Translation',
                 ShareKind.summary => 'Summary',
                 ShareKind.everything => 'Everything (.zip)',
+                ShareKind.originalLink => 'Original link',
               },
               trailing: k == ShareKind.recording || formatsFor(k).isNotEmpty
                   ? chevron

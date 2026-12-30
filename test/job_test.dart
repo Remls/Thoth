@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/job_panel.dart';
+import 'package:thoth/job_progress_dialog.dart';
 
 class _StreamingJob extends Job {
   @override

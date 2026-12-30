@@ -393,3 +393,20 @@ class LanguageList extends ChangeNotifier {
     notifyListeners();
   }
 }
+
+/// The language a [LanguageDropdown] over [languages] without [exclude]
+/// shows for [value]: [value] when it is one of the choices, else the
+/// default language, else the first choice, or null when there are none.
+String? pickerLanguage(
+  LanguageList languages,
+  String? value, {
+  Set<String> exclude = const {},
+}) {
+  final shown = [
+    for (final l in languages.all)
+      if (!exclude.contains(l.code)) l.code,
+  ];
+  if (shown.contains(value)) return value;
+  if (shown.contains(defaultLang)) return defaultLang;
+  return shown.firstOrNull;
+}

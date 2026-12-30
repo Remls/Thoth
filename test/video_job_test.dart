@@ -6,14 +6,21 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Brightness, Size;
 import 'package:path/path.dart' as p;
+import 'package:thoth/branding.dart';
+import 'package:thoth/export_recording.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/languages.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/media_tools.dart';
-import 'package:thoth/share_video.dart';
+import 'package:thoth/pen_strokes.dart';
+import 'package:thoth/recording_meta.dart';
+import 'package:thoth/share_options.dart';
 import 'package:thoth/srt.dart';
+import 'package:thoth/subtitle_painter.dart';
+import 'package:thoth/subtitle_tracks.dart';
 import 'package:thoth/theme.dart';
 import 'package:thoth/trim.dart';
+import 'package:thoth/video_job.dart';
 
 import 'fake_media_tools.dart';
 
@@ -28,7 +35,7 @@ void main() {
   }
 
   setUp(() {
-    root = Directory.systemTemp.createTempSync('share_video_test');
+    root = Directory.systemTemp.createTempSync('video_job_test');
     library = Library(root);
   });
 

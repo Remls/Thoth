@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
-import 'share_video.dart';
+import 'thoth_mark.dart';
 
 /// Makes the pictures the media session shows.
 abstract class ArtworkSource {

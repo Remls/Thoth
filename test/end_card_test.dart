@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thoth/end_card.dart';
-import 'package:thoth/share_video.dart';
+import 'package:thoth/frame_renderer.dart';
 
 void main() {
   const letters = [-0.8, -0.4, 0.0, 0.4, 0.8];

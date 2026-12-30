@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'job.dart';
 import 'job_panel.dart';
+import 'language_picker.dart';
 import 'library.dart';
 import 'markdown_view.dart';
 import 'recording_view.dart';

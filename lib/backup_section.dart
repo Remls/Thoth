@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -8,10 +9,11 @@ import 'package:path_provider/path_provider.dart';
 
 import 'backup.dart';
 import 'job_keeper.dart';
-import 'job_panel.dart';
+import 'job_progress_dialog.dart';
 import 'notice.dart';
 import 'save_file.dart';
 import 'session.dart';
+import 'settings_group.dart';
 import 'unknown_languages.dart';
 
 Future<RestoreMode?> _askMode(BuildContext context) {
@@ -203,6 +205,36 @@ class BackupSection extends StatelessWidget {
           onTap: () => _restore(context),
         ),
       ],
+    );
+  }
+}
+
+/// Creating a backup of the library and restoring one.
+class BackupScreen extends StatelessWidget {
+  const BackupScreen({super.key, required this.session});
+
+  final Session session;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Backup and restore')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              'A backup is one zip file with every recording and its '
+              'transcript, translations, summaries, notes and context, and '
+              'your language list. The trash, API keys and the other settings '
+              'are left out.',
+            ),
+          ),
+          const SizedBox(height: 16),
+          SettingsGroup([BackupSection(session: session)]),
+        ],
+      ),
     );
   }
 }

@@ -9,13 +9,17 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
+import 'branding.dart';
+import 'frame_renderer.dart';
 import 'job.dart';
 import 'job_bar.dart';
 import 'library.dart';
 import 'playback_source.dart';
 import 'save_file.dart';
 import 'session.dart';
-import 'share_video.dart';
+import 'share_options.dart';
+import 'subtitle_painter.dart';
+import 'video_job.dart';
 
 /// The app's navigator, for showing a video that finished while its dialog
 /// was hidden.

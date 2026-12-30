@@ -30,7 +30,7 @@ import 'rechunk.dart';
 import 'recording_audio.dart';
 import 'recording_meta.dart';
 import 'settings.dart';
-import 'share_video.dart';
+import 'share_options.dart';
 import 'speaker_match.dart';
 import 'speaker_names.dart';
 import 'srt.dart';
@@ -42,6 +42,7 @@ import 'transcription_job.dart';
 import 'trim.dart';
 import 'trim_job.dart';
 import 'video_downloader.dart';
+import 'video_job.dart';
 import 'voice_over.dart';
 import 'voices.dart';
 

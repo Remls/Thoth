@@ -6,8 +6,9 @@ import 'package:path/path.dart' as p;
 
 import 'combine.dart';
 import 'combine_mode_icon.dart';
+import 'form_parts.dart';
 import 'job.dart';
-import 'job_panel.dart';
+import 'job_progress_dialog.dart';
 import 'notice.dart';
 import 'session.dart';
 import 'speakers.dart';

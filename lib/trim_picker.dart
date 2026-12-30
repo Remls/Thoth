@@ -6,7 +6,7 @@ import 'library.dart';
 import 'notice.dart';
 import 'playback.dart';
 import 'session.dart';
-import 'share_video.dart';
+import 'subtitle_tracks.dart';
 import 'trim.dart';
 import 'trim_screen.dart';
 import 'video_playback.dart';

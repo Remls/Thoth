@@ -7,27 +7,27 @@ import 'package:material_ui/material_ui.dart';
 import 'fullscreen_video.dart';
 import 'import_steps.dart';
 import 'import_steps_sheet.dart';
-import 'library_list.dart';
 import 'job_ring.dart';
 import 'job_tab.dart';
 import 'library.dart';
+import 'library_list.dart';
 import 'library_search.dart';
+import 'menu.dart';
 import 'note_editor.dart';
 import 'pip.dart';
 import 'playback.dart';
-import 'recording_actions.dart';
-import 'translation_tab.dart';
-import 'transcript_tab.dart';
-import 'tab_lines.dart';
-import 'summary_tab.dart';
-import 'recording_view.dart';
 import 'player_bar.dart';
+import 'recording_actions.dart';
+import 'recording_view.dart';
 import 'session.dart';
 import 'settings_screen.dart';
+import 'summary_tab.dart';
 import 'swipe_back.dart';
+import 'tab_lines.dart';
+import 'transcript_tab.dart';
+import 'translation_tab.dart';
 import 'updates.dart';
 import 'video_panel.dart';
-import 'menu.dart';
 
 /// The open recording: its video, its transcript, translation and summary
 /// tabs, and the player.

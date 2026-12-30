@@ -4,7 +4,9 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
-import 'share_video.dart';
+import 'branding.dart';
+import 'frame_renderer.dart';
+import 'thoth_mark.dart';
 
 /// How long the end card after a video with subtitles shows, in seconds.
 const endCardSeconds = 3.0;

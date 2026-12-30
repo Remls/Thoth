@@ -1,23 +1,23 @@
 import 'dart:async';
-
 import 'dart:io';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:audio_service/audio_service.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'about_screen.dart';
 import 'artwork.dart';
-import 'import_steps.dart';
-import 'library_screen.dart';
 import 'font_store.dart';
+import 'import_steps.dart';
 import 'job_keeper.dart';
 import 'library.dart';
+import 'library_screen.dart';
 import 'local_models.dart';
 import 'media_session.dart';
 import 'media_tools.dart';
@@ -28,7 +28,6 @@ import 'playback.dart';
 import 'recording_meta.dart';
 import 'session.dart';
 import 'settings.dart';
-import 'settings_screen.dart';
 import 'theme.dart';
 import 'updates.dart';
 import 'video_export.dart';

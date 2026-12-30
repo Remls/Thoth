@@ -5,33 +5,34 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import 'branding.dart';
 import 'copied_link.dart';
 import 'folder_screen.dart';
+import 'import_link.dart';
 import 'import_steps.dart';
 import 'import_steps_sheet.dart';
-import 'library.dart';
-import 'import_link.dart';
 import 'job_keeper.dart';
-import 'link_import.dart';
+import 'library.dart';
 import 'library_actions.dart' as actions;
 import 'library_list.dart';
 import 'library_search.dart';
 import 'library_search_screen.dart';
+import 'link_import.dart';
+import 'menu.dart';
 import 'mini_player.dart';
 import 'notice.dart';
 import 'pip.dart';
+import 'progress_text.dart';
 import 'recording_actions.dart';
 import 'recording_screen.dart';
-import 'progress_text.dart';
 import 'session.dart';
 import 'settings_screen.dart';
 import 'share_receiver.dart';
 import 'share_sheet.dart';
-import 'share_video.dart';
 import 'sort_sheet.dart';
 import 'srt.dart';
+import 'thoth_mark.dart';
 import 'updates.dart';
-import 'menu.dart';
 
 /// Opens the recording at a path in the library over the library screen.
 /// Set while the library screen is up.

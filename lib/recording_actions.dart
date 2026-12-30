@@ -12,8 +12,8 @@ import 'rechunk.dart';
 import 'save_trim_screen.dart';
 import 'session.dart';
 import 'share_sheet.dart';
-import 'share_video.dart';
 import 'split_screen.dart';
+import 'subtitle_tracks.dart';
 
 /// Opens the combine screen for [folder] with [preselected] ticked. Resolves
 /// to the combined recording, or null when nothing was combined.

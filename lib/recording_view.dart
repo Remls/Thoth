@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'job.dart';
-import 'job_panel.dart';
 import 'languages.dart';
 import 'library.dart';
 import 'library_search.dart';
@@ -11,8 +10,8 @@ import 'recording_search.dart';
 import 'search.dart';
 import 'session.dart';
 import 'settings.dart';
-import 'share_video.dart';
 import 'srt.dart';
+import 'subtitle_tracks.dart';
 
 /// The tabs of an open recording.
 enum RecordingTab {

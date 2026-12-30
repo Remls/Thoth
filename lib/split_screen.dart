@@ -5,8 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import 'combine.dart';
+import 'form_parts.dart';
 import 'job.dart';
-import 'job_panel.dart';
+import 'job_progress_dialog.dart';
 import 'library.dart';
 import 'notice.dart';
 import 'rechunk.dart';

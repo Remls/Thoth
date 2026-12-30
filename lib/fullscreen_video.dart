@@ -8,8 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import 'audio_sheet.dart';
-import 'hold_speed.dart';
 import 'font_runs.dart';
+import 'hold_speed.dart';
 import 'languages.dart';
 import 'pip.dart';
 import 'playback.dart';
@@ -18,8 +18,9 @@ import 'ruby.dart';
 import 'ruby_text.dart';
 import 'session.dart';
 import 'sheet.dart';
-import 'speakers.dart';
 import 'srt.dart';
+import 'subtitle_painter.dart';
+import 'subtitle_tracks.dart';
 import 'swipe.dart';
 import 'theme.dart';
 import 'video_panel.dart';
@@ -77,83 +78,6 @@ SubtitleChoice? swipedSubtitles(
   if (shown.$1 == .off) return on.first;
   final at = max(0, on.indexOf(shown));
   return on[(at + step).clamp(0, on.length - 1)];
-}
-
-/// The text lines of [cue], without speaker labels. When the lines come
-/// from more than one speaker, each starts with a dash.
-List<String> subtitleLines(Cue cue) {
-  final shown = [
-    for (final item in cue.items)
-      if (item.text.trim().isNotEmpty) item,
-  ];
-  final dash = shown.map((i) => i.speaker).toSet().length > 1 ? '– ' : '';
-  return [for (final item in shown) dash + item.text.trim()];
-}
-
-/// [cues] as subtitles: each line with its readings from [readings] where
-/// they match it, and its speaker from [speakerOverrides], keyed by
-/// "cueIndex:itemIndex", then cut by [splitLongCues] at [splitAt]
-/// characters when set.
-List<Cue> subtitleCuesShown(
-  List<Cue> cues, {
-  List<Cue>? readings,
-  Map<String, String> speakerOverrides = const {},
-  int? splitAt,
-}) {
-  String? readingAt(int i, int j, Cue cue) {
-    if (readings == null || i >= readings.length) return null;
-    final items = readings[i].items;
-    return items.length == cue.items.length ? items[j].text.trim() : null;
-  }
-
-  final shown = [
-    for (final (i, cue) in cues.indexed)
-      Cue(cue.start, cue.end, [
-        for (final (j, item) in cue.items.indexed)
-          CueItem(
-            speakerOfLine(cues, speakerOverrides, (i, j)),
-            withReadings(item.text.trim(), readingAt(i, j, cue)) ?? item.text,
-          ),
-      ]),
-  ];
-  return splitAt == null ? shown : splitLongCues(shown, maxChars: splitAt);
-}
-
-/// The narrowest width up to [maxWidth] that lays [span] out in as few
-/// lines as [maxWidth] does, so that its lines come out about even.
-/// [placeholders] are the sizes of its widgets, in order.
-double balancedWidth(
-  InlineSpan span,
-  double maxWidth, {
-  required TextScaler textScaler,
-  required TextDirection textDirection,
-  List<PlaceholderDimensions> placeholders = const [],
-}) {
-  final painter = TextPainter(
-    text: span,
-    textDirection: textDirection,
-    textScaler: textScaler,
-  )..setPlaceholderDimensions(placeholders);
-  int lines(double width) {
-    painter.layout(maxWidth: width);
-    return painter.computeLineMetrics().length;
-  }
-
-  final target = lines(maxWidth);
-  var width = maxWidth;
-  if (target > 1) {
-    var low = 0.0;
-    while (width - low > 1) {
-      final middle = (low + width) / 2;
-      if (lines(middle) > target) {
-        low = middle;
-      } else {
-        width = middle;
-      }
-    }
-  }
-  painter.dispose();
-  return width.ceilToDouble();
 }
 
 /// How long fullscreen takes to open or close when not dragged.

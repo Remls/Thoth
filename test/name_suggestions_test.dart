@@ -9,11 +9,12 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/library.dart';
-import 'package:thoth/line_actions.dart';
+import 'package:thoth/name_suggestions.dart';
 import 'package:thoth/notice.dart';
 import 'package:thoth/recording_meta.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings.dart';
+import 'package:thoth/speakers_sheet.dart';
 
 import 'fake_media_tools.dart';
 import 'fake_playback.dart';

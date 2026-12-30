@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thoth/fullscreen_video.dart';
 import 'package:thoth/srt.dart';
+import 'package:thoth/subtitle_painter.dart';
+import 'package:thoth/subtitle_tracks.dart';
 
 import 'languages_fixture.dart';
 

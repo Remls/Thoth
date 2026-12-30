@@ -6,14 +6,21 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import 'audio_frame.dart';
+import 'branding.dart';
 import 'languages.dart';
 import 'library.dart';
 import 'media_tools.dart';
+import 'pen_strokes.dart';
 import 'playback_source.dart';
+import 'recording_meta.dart';
 import 'session.dart';
-import 'share_video.dart';
+import 'share_options.dart';
 import 'srt.dart';
+import 'subtitle_painter.dart';
+import 'subtitle_tracks.dart';
 import 'theme.dart';
+import 'video_job.dart';
 
 /// How long the preview plays before it starts over, in seconds.
 const _loopSeconds = 5.0;

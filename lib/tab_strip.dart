@@ -1,8 +1,8 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'action_strip.dart';
 import 'furigana_icon.dart';
-import 'job_panel.dart';
 import 'library.dart';
 import 'line_actions.dart';
 import 'line_selection.dart';
@@ -10,6 +10,7 @@ import 'menu.dart';
 import 'recording_view.dart';
 import 'share_sheet.dart';
 import 'speakers.dart';
+import 'speakers_sheet.dart';
 import 'srt.dart';
 import 'tab_dialogs.dart';
 import 'translation_tab.dart';

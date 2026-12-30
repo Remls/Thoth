@@ -182,6 +182,16 @@ void main() {
       screenSummaryPromptFor(language: shipped('en'), notes: false),
       fixture('screen_summary_prompt'),
     );
+    expect(
+      forTranslationPart(
+        '<prompt>\n',
+        part: 2,
+        parts: 3,
+        previous: 'Speaker 1: eins\n',
+        translated: 'Speaker 1: one\n',
+      ),
+      fixture('translation_part'),
+    );
     expect(folderFlatPrompt, fixture('folder_flat_prompt'));
     expect(folderHierPrompt, fixture('folder_hier_prompt'));
   });

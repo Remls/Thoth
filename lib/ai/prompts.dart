@@ -151,6 +151,34 @@ String forPart(
   ].join('\n');
 }
 
+/// [prompt] for piece [part], from 1, of subtitles cut into [parts]. [previous]
+/// is the end of the piece before it, and [translated] its translation.
+String forTranslationPart(
+  String prompt, {
+  required int part,
+  required int parts,
+  String previous = '',
+  String translated = '',
+}) => [
+  'This file is part $part of $parts of the subtitles of a longer recording. '
+      'Its cue numbers and timestamps go on from the part before it. Keep them '
+      'as they are.',
+  if (previous.trim().isNotEmpty && translated.trim().isNotEmpty) ...[
+    'The part before it ends with these lines:',
+    '"""',
+    previous.trim(),
+    '"""',
+    'They were translated like this:',
+    '"""',
+    translated.trim(),
+    '"""',
+    'Go on from there with the same names, terms and tone. Do not repeat these '
+        'lines.',
+  ],
+  '',
+  prompt,
+].join('\n');
+
 String buildTranscriptionPrompt(Language language) {
   if (language.code == 'en') {
     return '''Transcribe this English audio recording verbatim.

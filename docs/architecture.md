@@ -96,6 +96,7 @@ Three guards repair SRT timestamps at different points, and all three are needed
 ## Translations and summaries
 
 - A translation into a language other than English reads `translation.srt` when the recording is not English and has one, with the transcript after it as a reference (`withOriginal()`). Otherwise it reads the transcript.
+- **Parts.** A transcript of more than `linesPerPart` (400) lines is translated in parts of about that many, cut at the longest pause near each mark (`SrtBlocks`). Each part's prompt has the last 10 lines before it with their translation (`forTranslationPart()`), and its input has the on-screen text and reference transcript of its time. Finished parts are saved in `.translation.<code>.parts.tmp.json`, so a failed run carries on as long as the texts and instructions are the same. A part that reaches the model's output limit (`AiException.isCutOff`) is halved, down to 20 cues.
 - "English first" in the empty Translation panel and "Translate to English first" in the New translation dialog write `translation.srt` in the same job before the target.
 - Summaries that translate first follow the same rule and never add an English pass.
 - On-screen text is translated in the same request as the transcript. It goes after the SRT as numbered JSON below a marker line (`withScreenTexts()`), and `splitScreenTexts()` takes the reply apart. Texts the model leaves out are asked for in a request of their own, and if that fails the subtitles stay.

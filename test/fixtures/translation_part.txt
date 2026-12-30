@@ -1,0 +1,12 @@
+This file is part 2 of 3 of the subtitles of a longer recording. Its cue numbers and timestamps go on from the part before it. Keep them as they are.
+The part before it ends with these lines:
+"""
+Speaker 1: eins
+"""
+They were translated like this:
+"""
+Speaker 1: one
+"""
+Go on from there with the same names, terms and tone. Do not repeat these lines.
+
+<prompt>

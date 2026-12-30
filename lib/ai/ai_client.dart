@@ -6,11 +6,17 @@ import 'package:http/http.dart' as http;
 
 /// A failure an AI provider answered with.
 class AiException implements Exception {
-  const AiException(this.message, {this.statusCode});
+  const AiException(this.message, {this.statusCode, this.isCutOff = false});
+
+  /// A reply that reached the model's output limit.
+  const AiException.cutOff()
+    : this('the response was cut off at the output limit', isCutOff: true);
 
   final String message;
 
   final int? statusCode;
+
+  final bool isCutOff;
 
   @override
   String toString() => message;

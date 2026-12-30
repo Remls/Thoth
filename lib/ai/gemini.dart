@@ -282,11 +282,8 @@ class GeminiClient extends AiClient {
       }
       final reason = candidate['finishReason'];
       if (reason == null || reason == 'STOP') continue;
-      throw AiException(
-        reason == 'MAX_TOKENS'
-            ? 'the response was cut off at the output limit'
-            : 'the response stopped early ($reason)',
-      );
+      if (reason == 'MAX_TOKENS') throw const AiException.cutOff();
+      throw AiException('the response stopped early ($reason)');
     }
     if (tokens > 0) onTokens?.call(tokens);
   }

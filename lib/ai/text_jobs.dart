@@ -18,6 +18,7 @@ import 'ai_client.dart';
 import 'background.dart';
 import 'prompts.dart';
 import 'summary_times.dart';
+import 'translation_parts.dart';
 import 'text_generator.dart';
 import 'writing_progress.dart';
 
@@ -166,8 +167,12 @@ SummaryInput? summaryInput(
 bool hasTextNotes(Library library, File recording) =>
     readNotes(library, recording).any((n) => n.text.trim().isNotEmpty);
 
+/// How many lines of the part before it a part of a translation gets.
+const _linesBefore = 10;
+
 /// The model's answer to [prompt] about [input], streamed into [job]'s output
-/// when [live]. [writing] estimates how far a live answer is.
+/// when [live]. [progressAt] takes each piece of a live answer and returns how
+/// far the job is.
 Future<String> _generate(
   Job job,
   TextGenerator generator, {
@@ -175,7 +180,7 @@ Future<String> _generate(
   required String input,
   List<PromptImage> images = const [],
   bool live = true,
-  WritingProgress? writing,
+  double? Function(String chunk)? progressAt,
 }) async {
   if (live) job.resetOutput();
   final apart = StringBuffer();
@@ -189,7 +194,7 @@ Future<String> _generate(
   );
   await for (final chunk in chunks) {
     live
-        ? job.appendOutput(chunk, progress: writing?.add(chunk))
+        ? job.appendOutput(chunk, progress: progressAt?.call(chunk))
         : apart.write(chunk);
   }
   final text = (live ? job.output : apart).toString().trim();
@@ -200,7 +205,9 @@ Future<String> _generate(
 /// Translates [recording]'s transcript and on-screen text into [to], or what
 /// there is of the two that is not in [to]. A recording in another language is
 /// translated from its English translation when it has one, with the transcript
-/// as a reference. The answer streams into [job]'s output when [live].
+/// as a reference. A long transcript is translated in parts, each saved as it
+/// finishes so a failed run can carry on, and a part that is cut off at the
+/// output limit is halved. The answer streams into [job]'s output when [live].
 Future<void> translateRecording(
   Job job,
   Library library,
@@ -230,38 +237,116 @@ Future<void> translateRecording(
   final viaEnglish =
       to != englishLang && lang != englishLang && english.existsSync();
   final source = (viaEnglish ? english : srt).readAsStringSync();
-  final input = viaEnglish
-      ? withOriginal(source, srt.readAsStringSync())
-      : source;
-  final out = await _generate(
-    job,
-    generator,
-    prompt: aboutRecording(
-      withInstructions(
-        viaEnglish
-            ? buildTranslationPrompt(
-                languages.resolve(englishLang),
-                languages.resolve(to),
-                original: languages.resolve(lang),
-                screenTexts: texts.isNotEmpty,
-              )
-            : buildTranslationPrompt(
-                languages.resolve(lang),
-                languages.resolve(to),
-                screenTexts: texts.isNotEmpty,
-              ),
-        instructions,
+  final original = viaEnglish ? srt.readAsStringSync() : null;
+  final blocks = SrtBlocks(source);
+  if (blocks.length == 0) throw const JobFailure('no source transcript');
+  final originalBlocks = original == null ? null : SrtBlocks(original);
+  final saved = SavedTranslation(library, recording, to, [
+    source,
+    ?original,
+    _textsJson(texts),
+    instructions,
+  ]);
+  final done = saved.load();
+  final left = blocks.partsFrom(done.lastOrNull?.end ?? 0);
+  if (done.lastOrNull?.end == blocks.length) left.clear();
+  final status = job.status;
+
+  Future<TranslatedPart> translate((int, int) part) async {
+    final (start, end) = part;
+    final number = done.length + 1;
+    final count = done.length + left.length;
+    final whole = count == 1;
+    final from = start == 0
+        ? double.negativeInfinity
+        : blocks.cues[start].start;
+    final until = end == blocks.length
+        ? double.infinity
+        : blocks.cues[end].start;
+    final shown = [
+      for (final text in texts)
+        if (text.start >= from && text.start < until) text,
+    ];
+    final prompt = buildTranslationPrompt(
+      languages.resolve(viaEnglish ? englishLang : lang),
+      languages.resolve(to),
+      original: viaEnglish ? languages.resolve(lang) : null,
+      screenTexts: shown.isNotEmpty,
+    );
+    final piece = whole ? source : blocks.between(start, end);
+    final input = originalBlocks == null
+        ? piece
+        : withOriginal(
+            piece,
+            whole ? original! : originalBlocks.during(from, until),
+          );
+    final writing = WritingProgress.ofCues(end - start);
+    double at(double cues) => (start + cues * (end - start)) / blocks.length;
+    if (live && !whole) {
+      job.setStatus(
+        labelledStatus(['Part $number of $count'], status),
+        progress: start == 0 ? null : at(0),
+      );
+    }
+    final out = await _generate(
+      job,
+      generator,
+      prompt: aboutRecording(
+        withInstructions(
+          whole
+              ? prompt
+              : forTranslationPart(
+                  prompt,
+                  part: number,
+                  parts: count,
+                  previous: start == 0
+                      ? ''
+                      : lastLinesOf(blocks.between(0, start), _linesBefore),
+                  translated: done.isEmpty
+                      ? ''
+                      : lastLinesOf(done.last.srt, _linesBefore),
+                ),
+          instructions,
+        ),
+        library,
+        recording,
       ),
-      library,
-      recording,
-    ),
-    input: texts.isEmpty ? input : withScreenTexts(input, _textsJson(texts)),
-    live: live,
-    writing: WritingProgress.ofCues(parseSrt(source).length),
-  );
-  final (subtitles, written) = splitScreenTexts(stripCodeFence(out));
-  final withReadings = stripCodeFence(subtitles);
-  if (parseSrt(withReadings).isEmpty) throw noSubtitlesIn(out);
+      input: shown.isEmpty ? input : withScreenTexts(input, _textsJson(shown)),
+      live: live,
+      progressAt: (chunk) => switch (writing.add(chunk)) {
+        final written? => at(written),
+        null => null,
+      },
+    );
+    final (subtitles, written) = splitScreenTexts(stripCodeFence(out));
+    final translated = stripCodeFence(subtitles);
+    if (parseSrt(translated).isEmpty) {
+      throw noSubtitlesIn(out, where: whole ? null : 'Part $number of $count');
+    }
+    return (
+      end: end,
+      srt: translated,
+      texts: _translationsIn(shown, written ?? ''),
+    );
+  }
+
+  while (left.isNotEmpty) {
+    try {
+      done.add(await translate(left.first));
+      left.removeAt(0);
+      if (left.isNotEmpty || done.length > 1) saved.save(done);
+    } on AiException catch (e) {
+      final halves = e.isCutOff ? blocks.halvesOf(left.first) : null;
+      if (halves == null || job.isCancelled) rethrow;
+      left.replaceRange(0, 1, halves);
+    }
+  }
+  final withReadings = done.length == 1
+      ? done.single.srt
+      : joinSrtParts(
+          [for (final part in done) normalizeSrtTimestamps(part.srt)],
+          [for (final _ in done) 0],
+        );
   library
       .translationFile(recording, to)
       .writeAsStringSync('${stripRuby(withReadings)}\n');
@@ -271,9 +356,14 @@ Future<void> translateRecording(
   } else if (readings.existsSync()) {
     readings.deleteSync();
   }
-  if (texts.isEmpty) return;
-  final left = _saveTexts(library, recording, to, texts, written ?? '');
-  if (left.isEmpty) return;
+  final translated = {for (final part in done) ...part.texts};
+  saveTextTranslations(library, recording, to, texts, translated);
+  saved.clear();
+  final untranslated = [
+    for (final text in texts)
+      if (!translated.containsKey(text.id)) text,
+  ];
+  if (untranslated.isEmpty) return;
   try {
     await _translateTexts(
       job,
@@ -281,7 +371,7 @@ Future<void> translateRecording(
       recording,
       generator,
       languages,
-      left,
+      untranslated,
       to: to,
       instructions: instructions,
     );
@@ -298,26 +388,14 @@ String _textsJson(List<ScreenText> texts) => jsonEncode({
   ],
 });
 
-/// Stores the translations of [texts] in a model's [reply], and returns the
-/// texts it left out.
-List<ScreenText> _saveTexts(
-  Library library,
-  File recording,
-  String to,
-  List<ScreenText> texts,
-  String reply,
-) {
+/// The translations of [texts] in a model's [reply], by id.
+Map<String, String> _translationsIn(List<ScreenText> texts, String reply) {
   final read = parseScreenTexts(reply, texts.length) ?? const {};
-  final translated = {
+  return {
     for (final MapEntry(:key, :value) in read.entries)
       if (stripRuby(value) case final text when text.isNotEmpty)
         texts[key - 1].id: text,
   };
-  saveTextTranslations(library, recording, to, texts, translated);
-  return [
-    for (final text in texts)
-      if (!translated.containsKey(text.id)) text,
-  ];
 }
 
 /// Translates [recording]'s on-screen text into [to], or with [missing] only
@@ -373,7 +451,12 @@ Future<void> _translateTexts(
       live: false,
     );
     final asked = left;
-    left = _saveTexts(library, recording, to, asked, reply);
+    final translated = _translationsIn(asked, reply);
+    saveTextTranslations(library, recording, to, asked, translated);
+    left = [
+      for (final text in asked)
+        if (!translated.containsKey(text.id)) text,
+    ];
     if (left.length == asked.length) {
       throw JobFailure('the model replied without text: ${quotedReply(reply)}');
     }

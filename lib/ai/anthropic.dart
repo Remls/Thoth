@@ -102,9 +102,7 @@ class AnthropicClient extends AiClient {
             throw const AiException('Claude declined this request');
           }
           if (reason == 'max_tokens') {
-            throw const AiException(
-              'the response was cut off at the output limit',
-            );
+            throw const AiException.cutOff();
           }
         case 'error':
           final error = event['error'] as Map?;

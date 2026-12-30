@@ -116,11 +116,8 @@ class OpenAIClient extends AiClient {
         case 'response.incomplete':
           _report(response, onTokens);
           final reason = (response?['incomplete_details'] as Map?)?['reason'];
-          throw AiException(
-            reason == 'max_output_tokens'
-                ? 'the response was cut off at the output limit'
-                : 'the response stopped early ($reason)',
-          );
+          if (reason == 'max_output_tokens') throw const AiException.cutOff();
+          throw AiException('the response stopped early ($reason)');
         case 'response.failed':
           final error = response?['error'] as Map?;
           throw AiException('${error?['message'] ?? 'generation failed'}');

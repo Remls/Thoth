@@ -394,6 +394,21 @@ Future<bool> moveRecordings(
   return true;
 }
 
+/// The button that puts back the trashed items in the folders [slots].
+({String label, VoidCallback onPressed}) _undoTrash(
+  Trash trash,
+  Set<String> slots,
+  VoidCallback onChanged,
+) => (
+  label: 'Undo',
+  onPressed: () {
+    for (final item in trash.items()) {
+      if (slots.contains(item.dir.path)) trash.restore(item);
+    }
+    onChanged();
+  },
+);
+
 /// Moves [recordings] to the trash, leaving out those with a running job,
 /// and offers to undo it. Resolves to false when nothing was done.
 Future<bool> trashRecordings(
@@ -418,15 +433,7 @@ Future<bool> trashRecordings(
   showNotice(
     'Moved ${_named(trashed)} to trash',
     detail: skippedDetail(busy: recordings.length - trashed.length),
-    action: (
-      label: 'Undo',
-      onPressed: () {
-        for (final item in trash.items()) {
-          if (slots.contains(item.dir.path)) trash.restore(item);
-        }
-        onChanged();
-      },
-    ),
+    action: _undoTrash(trash, slots, onChanged),
   );
   return true;
 }
@@ -473,20 +480,12 @@ Future<void> trashFolder(
   if (blockedByJob(session.folderBusy(folder))) return;
   if (session.recording?.file.parent.path == folder.path) await session.close();
   final name = p.basename(folder.path);
-  final trash = Trash(session.library)..trashFolder(folder);
+  final trash = Trash(session.library);
+  final slot = trash.trashFolder(folder);
   session.imports.moved(name, null);
   if (!context.mounted) return;
   showNotice(
     'Moved $name to trash',
-    action: (
-      label: 'Undo',
-      onPressed: () {
-        final item = trash.items().firstWhere(
-          (i) => i.isFolder && i.name == name,
-        );
-        trash.restore(item);
-        onChanged();
-      },
-    ),
+    action: _undoTrash(trash, {slot.path}, onChanged),
   );
 }

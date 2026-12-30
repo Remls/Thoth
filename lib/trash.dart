@@ -66,9 +66,11 @@ class Trash {
     return slot;
   }
 
-  void trashFolder(Directory folder) {
+  /// Moves [folder] to the trash. Returns the trashed item's folder.
+  Directory trashFolder(Directory folder) {
     final slot = _newSlot('');
     folder.renameSync(p.join(slot.path, p.basename(folder.path)));
+    return slot;
   }
 
   /// Trashed items, most recently deleted first.

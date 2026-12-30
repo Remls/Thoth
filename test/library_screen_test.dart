@@ -9,7 +9,9 @@ import 'package:thoth/job.dart';
 import 'package:thoth/library.dart';
 import 'package:thoth/library_list.dart';
 import 'package:thoth/library_screen.dart';
+import 'package:thoth/notice.dart';
 import 'package:thoth/pip.dart';
+import 'package:thoth/recording_screen.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings.dart';
 import 'package:thoth/trim.dart';
@@ -35,23 +37,44 @@ class _FakeWindow implements PipWindow {
   }) {}
 }
 
+class _CountingLibrary extends Library {
+  _CountingLibrary(super.root);
+
+  int scans = 0;
+
+  @override
+  List<LibrarySection> scan() {
+    scans++;
+    return super.scan();
+  }
+}
+
 void main() {
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    appUpdates = UpdateWatcher(
+      settings: await Settings.load(
+        await SharedPreferences.getInstance(),
+        MemorySecretStore(),
+      ),
+      installed: '1.0.0',
+      fetch: () => throw UnimplementedError(),
+    );
+  });
+
+  setUp(() {
+    final messenger =
+        TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+    for (final name in ['thoth/share', 'thoth/clipboard']) {
+      final channel = MethodChannel(name);
+      messenger.setMockMethodCallHandler(channel, (_) async => null);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    }
+  });
+
   testWidgets('rows show what a job made once it ends', (tester) async {
     final root = Directory.systemTemp.createTempSync('library_screen_test');
     addTearDown(() => root.deleteSync(recursive: true));
-    for (final name in ['thoth/share', 'thoth/clipboard']) {
-      final channel = MethodChannel(name);
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        channel,
-        (_) async => null,
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          channel,
-          null,
-        ),
-      );
-    }
     final library = Library(root);
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -62,11 +85,6 @@ void main() {
       settings,
       FakeMediaTools(),
       player: FakePlayback(),
-    );
-    appUpdates = UpdateWatcher(
-      settings: settings,
-      installed: '1.0.0',
-      fetch: () => throw UnimplementedError(),
     );
     final file = File(p.join(root.path, 'a.mp3'))..writeAsStringSync('audio');
 
@@ -99,5 +117,110 @@ void main() {
     });
     await tester.pump();
     expect(row().hasTranscript, isTrue);
+  });
+
+  testWidgets('each action scans the library once', (tester) async {
+    final root = Directory.systemTemp.createTempSync('library_screen_test');
+    addTearDown(() => root.deleteSync(recursive: true));
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.625;
+    addTearDown(tester.view.reset);
+    final library = _CountingLibrary(root);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final settings = await Settings.load(prefs, MemorySecretStore());
+    final session = Session(
+      library,
+      prefs,
+      settings,
+      FakeMediaTools(),
+      player: FakePlayback(),
+    );
+    void folder(String name) =>
+        Directory(p.join(root.path, name)).createSync(recursive: true);
+    folder('Calls');
+    File(p.join(root.path, 'Calls', 'a.mp3')).writeAsStringSync('audio');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorObservers: [pipRouteObserver],
+        builder: (context, child) =>
+            NoticeHost(notices: appNotices, child: child!),
+        home: LibraryScreen(
+          session: session,
+          pip: PipController(_FakeWindow()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    void expectScans(int count, String after) {
+      expect(library.scans, count, reason: after);
+      library.scans = 0;
+    }
+
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> goBack() async {
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+    }
+
+    LibraryList list() => tester.widget(find.byType(LibraryList));
+    LibrarySection section(String title) =>
+        list().sections.firstWhere((s) => s.title == title);
+
+    expectScans(1, 'launch');
+
+    await tap(find.byTooltip('More options'));
+    await tap(find.text('New folder'));
+    await tester.enterText(find.byType(TextField), 'Notes');
+    await tap(find.text('Create'));
+    expect(find.text('Notes'), findsOneWidget);
+    expectScans(1, 'new folder');
+
+    await tap(find.byTooltip('More options'));
+    await tap(find.text('Settings'));
+    folder('Restored');
+    await goBack();
+    expect(find.text('Restored'), findsOneWidget);
+    expectScans(1, 'settings');
+
+    await tap(find.text('Calls'));
+    list().onRecordingAction(
+      section('Calls').recordings.single,
+      RecordingAction.rename,
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'b');
+    await tap(find.text('Rename'));
+    expect(find.text('b'), findsOneWidget);
+    expectScans(1, 'rename a recording');
+
+    list().onFolderAction(section('Calls'), FolderAction.rename);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Talks');
+    await tap(find.text('Rename'));
+    expect(find.text('Talks'), findsOneWidget);
+    expectScans(1, 'rename a folder');
+
+    list().onFolderAction(section('Talks'), FolderAction.trash);
+    await tester.pumpAndSettle();
+    expect(find.text('Talks'), findsNothing);
+    expectScans(1, 'trash a folder');
+
+    await tap(find.text('Undo'));
+    expect(section('Talks').recordings.single.name, 'b');
+    expectScans(1, 'undo');
+
+    list().onSelect(section('Talks').recordings.single);
+    await tester.pumpAndSettle();
+    expect(find.byType(RecordingScreen), findsOneWidget);
+    folder('Made meanwhile');
+    await goBack();
+    expect(find.text('Made meanwhile'), findsOneWidget);
+    expectScans(1, 'open a recording and go back');
   });
 }

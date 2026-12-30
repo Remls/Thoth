@@ -141,6 +141,25 @@ void main() {
     );
   });
 
+  testWidgets('undo brings back the folder it trashed', (tester) async {
+    add('set/one.mp3');
+    final context = await pump(tester);
+    final folder = Directory(p.join(root.path, 'set'));
+    var changes = 0;
+
+    await trashFolder(context, session, folder, () => changes++);
+    final undo = appNotices.current!.action!.onPressed;
+    add('set/two.mp3');
+    Trash(library).trashFolder(folder);
+    undo();
+    expect(exists('set/one.mp3'), isTrue);
+    expect(exists('set/two.mp3'), isFalse);
+    expect(changes, 1);
+
+    undo();
+    expect(Trash(library).items().single.name, 'set');
+  });
+
   test('two or more recordings combine only within one folder', () {
     final one = add('a/one.mp3');
     final two = add('a/two.mp3');

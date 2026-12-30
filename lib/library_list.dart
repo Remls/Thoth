@@ -30,8 +30,6 @@ typedef PendingImport = ({
 /// [job] that is running.
 typedef RowProgress = ({String Function() status, bool failed, Job? job});
 
-enum LibraryAction { search, import, importLink, newFolder, settings }
-
 enum FolderAction { summary, combine, shareZip, rename, trash }
 
 enum RecordingAction {

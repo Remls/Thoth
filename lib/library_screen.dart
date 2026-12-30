@@ -49,7 +49,7 @@ class LibraryScreen extends StatefulWidget {
 }
 
 class _LibraryScreenState extends State<LibraryScreen>
-    with WidgetsBindingObserver, RouteAware {
+    with WidgetsBindingObserver {
   late List<LibrarySection> _sections;
 
   /// The titles of the sections the user has open.
@@ -96,9 +96,6 @@ class _LibraryScreenState extends State<LibraryScreen>
     _copiedLink.check();
   }
 
-  /// The open recording's path when the library was last scanned.
-  String? _scannedWith;
-
   /// The paths of the recordings being downloaded when the library was
   /// last scanned.
   String _downloadingWith = '';
@@ -110,23 +107,11 @@ class _LibraryScreenState extends State<LibraryScreen>
       [for (final run in _session.imports.downloading) run.relPath].join('\n');
 
   void _onSessionChanged() {
-    final open = _session.recording?.relPath;
-    if (open != _scannedWith ||
-        _downloading != _downloadingWith ||
+    if (_downloading != _downloadingWith ||
         _session.jobsEnded != _jobsEndedWith) {
       _rescan();
     }
   }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final route = ModalRoute.of(context);
-    if (route != null) pipRouteObserver.subscribe(this, route);
-  }
-
-  @override
-  void didPopNext() => _rescan();
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -136,7 +121,6 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    pipRouteObserver.unsubscribe(this);
     _session.removeListener(_onSessionChanged);
     if (openRecording == _openPath) openRecording = null;
     _copiedLink.dispose();
@@ -145,7 +129,6 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   void _rescan() {
     if (!mounted) return;
-    _scannedWith = _session.recording?.relPath;
     _downloadingWith = _downloading;
     _jobsEndedWith = _session.jobsEnded;
     setState(() {
@@ -320,6 +303,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     _recordingRoute = route;
     await Navigator.push(context, route);
     if (_recordingRoute == route) _recordingRoute = null;
+    _rescan();
   }
 
   /// Opens [file] when a flow produced it.
@@ -426,19 +410,8 @@ class _LibraryScreenState extends State<LibraryScreen>
     _rescan();
   }
 
-  Future<void> _onLibraryAction(LibraryAction action) async {
-    switch (action) {
-      case LibraryAction.search:
-        await _search();
-      case LibraryAction.import:
-        await _importPicked();
-      case LibraryAction.importLink:
-        await _importLink();
-      case LibraryAction.newFolder:
-        await actions.createFolder(context, _session);
-      case LibraryAction.settings:
-        await _openSettings();
-    }
+  Future<void> _createFolder() async {
+    await actions.createFolder(context, _session);
     _rescan();
   }
 
@@ -472,10 +445,11 @@ class _LibraryScreenState extends State<LibraryScreen>
         await shareFolderZip(context, _session, folder);
       case FolderAction.rename:
         await actions.renameFolder(context, _session, folder);
+        _rescan();
       case FolderAction.trash:
         await actions.trashFolder(context, _session, folder, _rescan);
+        _rescan();
     }
-    _rescan();
   }
 
   Future<void> _onRecordingAction(
@@ -570,7 +544,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                       const SizedBox(height: copiedLinkPillGap),
                     ],
                     FloatingActionButton.extended(
-                      onPressed: () => _onLibraryAction(LibraryAction.import),
+                      onPressed: _importPicked,
                       icon: const Icon(Symbols.add),
                       label: const Text('Import'),
                     ),
@@ -602,22 +576,18 @@ class _LibraryScreenState extends State<LibraryScreen>
                     IconButton(
                       tooltip: 'Search all recordings',
                       icon: const Icon(Symbols.search),
-                      onPressed: () => _onLibraryAction(LibraryAction.search),
+                      onPressed: _search,
                     ),
                     MenuButton(
                       tooltip: 'More options',
                       dot: appUpdates.available != null,
                       groups: [
                         [
-                          menuEntry(
-                            Symbols.link,
-                            'Import link',
-                            () => _onLibraryAction(LibraryAction.importLink),
-                          ),
+                          menuEntry(Symbols.link, 'Import link', _importLink),
                           menuEntry(
                             Symbols.create_new_folder,
                             'New folder',
-                            () => _onLibraryAction(LibraryAction.newFolder),
+                            _createFolder,
                           ),
                           menuEntry(
                             Symbols.sort,
@@ -629,7 +599,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                           menuEntry(
                             Symbols.settings,
                             'Settings',
-                            () => _onLibraryAction(LibraryAction.settings),
+                            _openSettings,
                             dot: appUpdates.available != null,
                           ),
                         ],
@@ -639,9 +609,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                 ),
           body: sections.isEmpty
               ? EmptyLibrary(
-                  onImport: () => _onLibraryAction(LibraryAction.import),
-                  onImportLink: () =>
-                      _onLibraryAction(LibraryAction.importLink),
+                  onImport: _importPicked,
+                  onImportLink: _importLink,
                   onImportCopiedLink: _copiedLink.available
                       ? _importCopiedLink
                       : null,

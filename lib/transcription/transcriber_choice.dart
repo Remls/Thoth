@@ -8,14 +8,12 @@ import '../settings/settings.dart';
 import '../ui/progress_text.dart';
 import '../ui/sheet.dart';
 
-/// The icon for each [TranscriptionProvider].
 const transcriptionIcons = <TranscriptionProvider, Widget>{
   .local: Icon(Symbols.smartphone),
   .gemini: ProviderLogo(.gemini),
 };
 
-/// Lets the user choose what transcribes [lang] when a local model can, and
-/// says what comes with the local model, or that [lang] has none.
+/// The choice of what transcribes [lang], when a local model can.
 class TranscriberChoice extends StatelessWidget {
   const TranscriberChoice({
     super.key,
@@ -28,7 +26,7 @@ class TranscriberChoice extends StatelessWidget {
   final Session session;
   final String lang;
 
-  /// What the user chose, or null for the default in Settings.
+  /// Null for the default in Settings.
   final TranscriptionProvider? value;
   final ValueChanged<TranscriptionProvider> onChanged;
 
@@ -74,8 +72,7 @@ class TranscriberChoice extends StatelessWidget {
     );
   }
 
-  /// The text under the choice while the local model is chosen and [lang] can
-  /// be transcribed.
+  /// Shown while the local model is chosen and [lang] can be transcribed.
   String get _note {
     final language = session.languages.resolve(lang);
     final model = session.localModels.modelFor(lang);
@@ -92,8 +89,8 @@ class TranscriberChoice extends StatelessWidget {
   }
 }
 
-/// Asks what to transcribe with, starting from [current], where null is the
-/// default in Settings. Resolves to null when dismissed.
+/// Asks what to transcribe with. A null provider is the default in Settings.
+/// Resolves to null when dismissed.
 Future<({TranscriptionProvider? provider})?> pickTranscriber(
   BuildContext context, {
   required TranscriptionProvider? current,

@@ -9,7 +9,6 @@ import '../subtitles/srt.dart';
 import 'library.dart';
 import 'notes.dart';
 
-/// Where a library search hit was found.
 enum HitSource {
   transcript('Transcript'),
   translation('Translation'),
@@ -20,8 +19,7 @@ enum HitSource {
   final String label;
 }
 
-/// One match of a library search: the recording, where in it, and the text
-/// it is in with the match's code-unit offsets.
+/// [start] and [end] are code-unit offsets in [text].
 class LibraryHit {
   const LibraryHit({
     required this.relPath,
@@ -36,16 +34,14 @@ class LibraryHit {
     required this.end,
   });
 
-  /// The recording's path relative to the library root, with forward
-  /// slashes.
   final String relPath;
 
-  /// The language of [text]: the recording's for a transcript line, the
-  /// translation's for a translation line, English for a note.
+  /// The recording's for a transcript line, the translation's for a translation
+  /// line, English for a note.
   final String lang;
   final HitSource source;
 
-  /// Seconds into the recording.
+  /// In seconds.
   final double time;
   final int? cue;
   final int? item;
@@ -60,13 +56,12 @@ class LibrarySearchResult {
 
   final List<LibraryHit> hits;
 
-  /// Whether the search stopped at its limit with more hits left.
+  /// Whether the search stopped at its limit.
   final bool capped;
 }
 
-/// Every match of [query] in the transcripts, translations and notes of the
-/// library at [rootPath], recording by recording, at most [limit]. Subtitle
-/// files are read with [readCues] when given.
+/// Every match of [query] in transcripts, translations and notes, up to
+/// [limit]. Subtitle files are read with [readCues] when given.
 LibrarySearchResult searchLibrary(
   String rootPath,
   String query, {
@@ -159,9 +154,8 @@ List<LibraryHit> _searchRecording(
   return hits;
 }
 
-/// Searches the library at [rootPath] on an isolate of its own that keeps
-/// the subtitle files it has read until they change. Queries that arrive
-/// while one runs are dropped for the newest, whose result they all get.
+/// Searches on an isolate that keeps parsed subtitle files until they change.
+/// Queries that arrive while one runs get the result of the newest.
 class LibrarySearcher {
   LibrarySearcher(this.rootPath);
 
@@ -227,9 +221,7 @@ class LibrarySearcher {
   }
 }
 
-/// Answers searches of the library at the root path sent to it, keeping
-/// parsed subtitle files by path with the size and modification time they
-/// were read at.
+/// Keeps parsed subtitle files by path, size and modification time.
 void _serve((String, SendPort) start) {
   final (rootPath, reply) = start;
   final cache = <String, (int, int, List<Cue>)>{};
@@ -253,9 +245,8 @@ void _serve((String, SendPort) start) {
   });
 }
 
-/// Up to [context] characters of [text] on each side of the match from
-/// [start] to [end], on one line, with the match's offsets in the result.
-/// Cut ends are marked with an ellipsis.
+/// Up to [context] characters of [text] on each side of a match, on one line,
+/// with the match's offsets in it.
 (String, int, int) snippet(
   String text,
   int start,
@@ -271,8 +262,7 @@ void _serve((String, SendPort) start) {
   return ('$lead$body$tail', start + offset, end + offset);
 }
 
-/// The name of the recording at [relPath] and the folder it is in, or
-/// [looseSectionTitle] for a recording at the library root.
+/// The folder is [looseSectionTitle] for a recording at the library root.
 (String folder, String name) recordingTitle(String relPath) {
   final dir = p.posix.dirname(relPath);
   return (

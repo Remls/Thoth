@@ -10,8 +10,8 @@ import '../playback/playback.dart';
 import '../playback/playback_source.dart';
 import '../settings/settings.dart';
 
-/// Which sound the open recording plays with, its own or a voice-over, and
-/// the copies made to play a voice-over.
+/// Which sound the open recording plays with, and the copies made to play a
+/// voice-over.
 class RecordingAudio extends ChangeNotifier {
   RecordingAudio({
     required this._library,
@@ -31,15 +31,14 @@ class RecordingAudio extends ChangeNotifier {
   /// The open recording once it can be played, else null.
   final Recording? Function() _openRecording;
 
-  /// Finds or makes the file to play for a recording's own sound.
+  /// The file to play for a recording's own sound.
   final Future<PlaybackSource> Function(Recording recording) _sourceOf;
 
   /// Loads a file of a recording into the player at a position.
   final Future<void> Function(Recording recording, File file, Duration position)
   _load;
 
-  /// The language of the voice-over playing, or null for the recording's own
-  /// sound.
+  /// The voice-over playing, or null for the recording's own sound.
   String? lang;
 
   /// The copy being played with a voice-over added, if any.
@@ -48,24 +47,24 @@ class RecordingAudio extends ChangeNotifier {
   /// Whether a copy with the chosen voice-over is being made.
   bool makingCopy = false;
 
-  /// How far that copy is, from 0 to 1, when known.
+  /// From 0 to 1, when known.
   final progress = ValueNotifier<double?>(null);
 
   /// Whether the player is moving to another sound of the same recording.
   bool switching = false;
 
-  /// The voice-over last chosen, while it is being prepared.
+  /// The voice-over last chosen, while it is prepared.
   ({String? lang, MediaTools tools})? _next;
 
-  /// Whether the chosen voice-over is being prepared. The player carries on
-  /// with the sound it has.
+  /// Whether the chosen voice-over is being prepared, while the player carries
+  /// on with the sound it has.
   bool get preparing => _next != null;
 
   /// The voice-over chosen, playing or not yet, or null for the recording's
   /// own sound.
   String? get chosen => _next == null ? lang : _next!.lang;
 
-  /// Goes back to no choice, for another recording. Listeners are not told.
+  /// Goes back to the recording's own sound without telling listeners.
   void reset() {
     _next?.tools.cancel();
     _next = null;
@@ -74,11 +73,10 @@ class RecordingAudio extends ChangeNotifier {
     copy = null;
   }
 
-  /// Plays the open recording with its voice-over in [lang], or its own
-  /// sound when null, from where it is. A copy with the voice-over added is
-  /// made the first time it is needed. Throws a [MediaException] or a
-  /// [PlaybackException] when that fails, leaving the sound that was
-  /// playing or going back to the recording's own.
+  /// Plays the voice-over in [lang], or the recording's own sound when null,
+  /// from where it is. A copy with the voice-over added is made the first time
+  /// it is needed. Throws a [MediaException] or a [PlaybackException] when that
+  /// fails.
   Future<void> play(String? lang) async {
     final r = _openRecording();
     if (r == null) return;
@@ -161,8 +159,8 @@ class RecordingAudio extends ChangeNotifier {
     }
   }
 
-  /// Loads [file] in place of what the player has of [r], keeping its
-  /// position and whether it plays.
+  /// Loads [file] in place of what the player has, keeping its position and
+  /// whether it plays.
   Future<void> _switchTo(Recording r, File file) async {
     final playing = _player.playing;
     switching = true;
@@ -176,8 +174,7 @@ class RecordingAudio extends ChangeNotifier {
     }
   }
 
-  /// The names of copies with a voice-over added: its language, the
-  /// [_stamp] of the voice-over, and whether the original plays
+  /// The language, the voice-over's [_stamp], and whether the original plays
   /// underneath.
   static final _copyName = RegExp(
     r'^\.listen\.(\w+)\.(\d+-\d+)(\.under)?\.tmp\.\w+$',
@@ -189,8 +186,8 @@ class RecordingAudio extends ChangeNotifier {
     return '${stat.modified.millisecondsSinceEpoch}-${stat.size}';
   }
 
-  /// Deletes the copies of [recording] made with a voice-over that has been
-  /// replaced or deleted, other than the one being played.
+  /// Deletes the copies made with a voice-over that has been replaced or
+  /// deleted, except the one being played.
   void deleteOldCopies(File recording) {
     final dir = _library.sidecarDir(recording);
     if (!dir.existsSync()) return;

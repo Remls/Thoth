@@ -9,7 +9,6 @@ import 'package:http/http.dart' as http;
 import '../voice_over/voices.dart';
 import 'ai_client.dart';
 
-/// A file held by the Gemini Files API.
 class GeminiFile {
   const GeminiFile({
     required this.name,
@@ -33,8 +32,8 @@ class GeminiFile {
   final String state;
 }
 
-/// Words in the ids of Gemini models made for something other than
-/// transcribing and writing text.
+/// Words in the ids of Gemini models that are not for transcribing or writing
+/// text.
 const _specialGeminiWords = [
   'tts',
   'image',
@@ -54,8 +53,7 @@ final _geminiLine = RegExp(r'^gemini-(\d+(?:\.\d+)?)-(pro|flash-lite|flash)\b');
 bool isMainGeminiModel(String id) =>
     _geminiLine.hasMatch(id) && !_specialGeminiWords.any(id.contains);
 
-/// Orders models with the main ones first, newest version first, then Pro,
-/// Flash and Flash-Lite, then the rest by id.
+/// The main models first, newest version first, then the rest by id.
 int compareGeminiModels(ModelInfo a, ModelInfo b) {
   if (a.main != b.main) return a.main ? -1 : 1;
   final x = _geminiLine.firstMatch(a.id);
@@ -95,8 +93,8 @@ Int16List speechIn(Uint8List reply) {
   return all;
 }
 
-/// The samples in the 16-bit mono WAV file [bytes], or in all of [bytes]
-/// when it has no WAV header.
+/// The samples in the 16-bit mono WAV file [bytes], or all of [bytes] when it
+/// has no WAV header.
 Int16List wavSamples(Uint8List bytes) {
   final data = ByteData.sublistView(bytes);
   bool named(int at, String name) =>
@@ -182,7 +180,7 @@ class GeminiClient extends AiClient {
   Future<GeminiFile> getFile(String name) async =>
       GeminiFile.fromJson(await getJson('/v1beta/$name'));
 
-  /// Polls until the file leaves PROCESSING, and fails unless it is ACTIVE.
+  /// Polls until [file] is ACTIVE, and fails when it cannot be.
   Future<GeminiFile> waitUntilActive(
     GeminiFile file, {
     Duration interval = const Duration(seconds: 2),
@@ -204,7 +202,7 @@ class GeminiClient extends AiClient {
     );
   }
 
-  /// As [AiClient.generateStream] says, with [file] sent along when given.
+  /// Sends [file] along when given.
   @override
   Stream<String> generateStream({
     required String model,
@@ -293,8 +291,7 @@ class GeminiClient extends AiClient {
     if (tokens > 0) onTokens?.call(tokens);
   }
 
-  /// The models that generate content, with ids without the "models/"
-  /// prefix, the main ones first by [compareGeminiModels].
+  /// The models that generate content, in the order of [compareGeminiModels].
   @override
   Future<List<ModelInfo>> listModels() async => [
     for (final m in await _models())
@@ -304,14 +301,13 @@ class GeminiClient extends AiClient {
         _info(m),
   ]..sort(compareGeminiModels);
 
-  /// The models that turn text into speech, listed as [listModels] does.
+  /// The models that turn text into speech.
   Future<List<ModelInfo>> listVoiceModels() async => [
     for (final m in await _models())
       if (_info(m) case final info when info.id.contains('tts'))
         (id: info.id, name: info.name, main: _geminiLine.hasMatch(info.id)),
   ]..sort(compareGeminiModels);
 
-  /// The voices in Gemini's voice library.
   Future<List<LibraryVoice>> listVoices() async {
     final found = <LibraryVoice>[];
     String? page;
@@ -355,8 +351,7 @@ class GeminiClient extends AiClient {
     return found;
   }
 
-  /// Asks [model] to read [text] aloud in [voice]. Returns the reply, which
-  /// [speechIn] reads.
+  /// [text] read aloud in [voice], as a reply for [speechIn].
   Future<Uint8List> speak({
     required String model,
     required String voice,

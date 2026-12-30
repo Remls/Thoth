@@ -3,11 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
-/// The width and height, in pixels, of a video made from an audio recording.
+/// The width and height of an audio recording's video, in pixels.
 const videoFrameSize = 720.0;
 
-/// What [paint] draws on a picture of [width] by [height], as raw RGBA
-/// pixels.
+/// What [paint] draws, as raw RGBA pixels.
 Future<Uint8List> rawPixels(
   int width,
   int height,
@@ -31,8 +30,7 @@ Future<Uint8List> rawPixels(
   }
 }
 
-/// [painter]'s picture as raw RGBA pixels, [width] by [height], square
-/// frames of [videoFrameSize] pixels when not given.
+/// [painter]'s picture as raw RGBA pixels.
 Future<Uint8List> renderFrame(
   CustomPainter painter, {
   int width = videoFrameSize ~/ 1,
@@ -43,13 +41,13 @@ Future<Uint8List> renderFrame(
   (canvas) => painter.paint(canvas, Size(width.toDouble(), height.toDouble())),
 );
 
-/// [painter]'s picture over a frame [videoFrameSize] pixels square, cut to
-/// [region], as raw RGBA pixels with straight alpha.
+/// The part of [painter]'s frame inside [region], as raw RGBA pixels with
+/// straight alpha.
 Future<Uint8List> renderRegion(CustomPainter painter, Rect region) =>
     rawPixels(region.width.round(), region.height.round(), (canvas) {
       canvas.translate(-region.left, -region.top);
       painter.paint(canvas, const Size(videoFrameSize, videoFrameSize));
     }, straightAlpha: true);
 
-/// [value] rounded down to an even number, as video encoders need.
+/// Rounded down, as video encoders need.
 int evenSize(num value) => value.floor() ~/ 2 * 2;

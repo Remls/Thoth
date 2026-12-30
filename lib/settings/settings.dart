@@ -102,18 +102,15 @@ class Settings extends ChangeNotifier {
   static String _modelNamePref(TextProvider provider) =>
       '${provider.name}ModelName';
 
-  /// The API key for [provider], empty when there is none.
   String key(TextProvider provider) => _keys[provider]!;
 
-  /// The model chosen for [provider], empty when there is none. Gemini falls
-  /// back to [defaultGeminiModel].
+  /// Empty when none is chosen, except that Gemini has [defaultGeminiModel].
   String model(TextProvider provider) {
     final chosen = _prefs.getString(_modelPref(provider)) ?? '';
     return chosen.isEmpty && provider == .gemini ? defaultGeminiModel : chosen;
   }
 
-  /// The name the model chosen for [provider] shows people, or one made from
-  /// its id when it was typed in.
+  /// The chosen model's name, or one made from an id that was typed in.
   String modelName(TextProvider provider) {
     final name = _prefs.getString(_modelNamePref(provider)) ?? '';
     if (name.isNotEmpty) return name;
@@ -124,30 +121,28 @@ class Settings extends ChangeNotifier {
   String get geminiKey => key(.gemini);
   String get geminiModel => model(.gemini);
 
-  /// The Gemini model that speaks voice-overs. Falls back to
-  /// [defaultVoiceModel] when none has been chosen.
+  /// [defaultVoiceModel] when none is chosen.
   String get voiceModel {
     final chosen = _prefs.getString(_voiceModelPref) ?? '';
     return chosen.isEmpty ? defaultVoiceModel : chosen;
   }
 
-  /// The name the chosen voice-over model shows people, or one made from its
-  /// id when it was typed in.
+  /// The chosen model's name, or one made from an id that was typed in.
   String get voiceModelName {
     final name = _prefs.getString(_voiceModelNamePref) ?? '';
     return name.isEmpty ? modelDisplayName(voiceModel) : name;
   }
 
-  /// How many requests a day the voice-over model [model] was last known to
-  /// take, or null when no limit is known.
+  /// The requests a day [model] was last known to take, or null when no limit
+  /// is known.
   int? voiceLimit(String model) => _prefs.getInt('$_voiceLimitPref$model');
 
   /// Whether [provider] has a key and a model.
   bool ready(TextProvider provider) =>
       key(provider).isNotEmpty && model(provider).isNotEmpty;
 
-  /// The provider for translations and summaries: the chosen one, or Gemini
-  /// when the chosen one is not [ready].
+  /// The provider for translations and summaries. Gemini when the chosen one is
+  /// not [ready].
   TextProvider get textProvider {
     final name = _prefs.getString(_textProviderPref);
     final chosen = TextProvider.values.firstWhere(
@@ -159,9 +154,8 @@ class Settings extends ChangeNotifier {
         : chosen;
   }
 
-  /// What transcribes recordings unless another is chosen for one. The first
-  /// [load] sets it to Gemini when there is a Gemini key, else to the local
-  /// model.
+  /// The default for transcriptions. The first [load] sets it to Gemini when
+  /// there is a Gemini key, else to the local model.
   TranscriptionProvider get transcriptionProvider =>
       TranscriptionProvider.named(
         _prefs.getString(_transcriptionProviderPref),
@@ -176,27 +170,24 @@ class Settings extends ChangeNotifier {
     );
   }
 
-  /// The code of the language preselected for new transcriptions.
+  /// A language code.
   String get transcribeLang =>
       _prefs.getString(_transcribeLangPref) ?? defaultLang;
 
-  /// The code of the language preselected for new translations and
-  /// summaries.
+  /// A language code, for translations and summaries.
   String get translateLang =>
       _prefs.getString(_translateLangPref) ?? englishLang;
 
-  /// Whether the theme takes its colors from the system wallpaper.
   bool get wallpaperColors => _prefs.getBool(_wallpaperColorsPref) ?? true;
 
   /// Whether a voice-over plays with the original sound quietly under it.
   bool get originalUnderneath =>
       _prefs.getBool(_originalUnderneathPref) ?? false;
 
-  /// Whether transcripts show readings above kanji when they have them.
+  /// Whether transcripts show readings.
   bool get readings => _prefs.getBool(_readingsPref) ?? true;
 
-  /// Stores the API key for [provider]. A new Gemini key forgets the
-  /// voice-over limits known for the old one.
+  /// A new Gemini key forgets the voice-over limits of the old one.
   Future<void> setKey(TextProvider provider, String value) async {
     final key = value.trim();
     if (provider == .gemini && key != geminiKey) {
@@ -208,8 +199,6 @@ class Settings extends ChangeNotifier {
     await _writeSecret(_keyName(provider), key);
   }
 
-  /// Chooses the model [value] for [provider], shown as [name] when it has
-  /// one.
   Future<void> setModel(
     TextProvider provider,
     String value, {
@@ -219,7 +208,6 @@ class Settings extends ChangeNotifier {
     await _setPref(_modelPref(provider), value.trim());
   }
 
-  /// Chooses the voice-over model [value], shown as [name] when it has one.
   Future<void> setVoiceModel(String value, {String name = ''}) async {
     await _prefs.setString(_voiceModelNamePref, name);
     await _setPref(_voiceModelPref, value.trim());
@@ -237,7 +225,7 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// When the app last looked for a newer release, or null before it has.
+  /// Null before the first check.
   DateTime? get updateChecked {
     final ms = _prefs.getInt(_updateCheckedPref);
     return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
@@ -248,8 +236,7 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// When the app last updated yt-dlp or found it up to date, or null before
-  /// it has.
+  /// When yt-dlp was last updated or found up to date, or null before that.
   DateTime? get ytdlpChecked {
     final ms = _prefs.getInt(_ytdlpCheckedPref);
     return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
@@ -258,7 +245,7 @@ class Settings extends ChangeNotifier {
   Future<void> setYtdlpChecked(DateTime value) =>
       _prefs.setInt(_ytdlpCheckedPref, value.millisecondsSinceEpoch);
 
-  /// The sites signed in to for yt-dlp as JSON, or null when none.
+  /// The sites signed in to, as JSON.
   String? get cookieSites => _prefs.getString(_cookieSitesPref);
 
   Future<void> setCookieSites(String? json) async {
@@ -287,28 +274,26 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The import presets as JSON, or null when none have been stored.
+  /// As JSON, or null when none have been stored.
   String? get importPresets => _prefs.getString(_importPresetsPref);
 
-  /// Stores the import presets in place of [importSettings].
+  /// Stores the presets in place of [importSettings].
   Future<void> setImportPresets(String json) async {
     await _prefs.setString(_importPresetsPref, json);
     await _prefs.remove(_importSettingsPref);
     notifyListeners();
   }
 
-  /// The import settings saved by versions without presets, as JSON, or null
-  /// when there are none.
+  /// The import settings of versions without presets, as JSON, or null.
   String? get importSettings => _prefs.getString(_importSettingsPref);
 
-  /// What tells apart the copied link that was last imported or turned
-  /// down, or null when there is none.
+  /// The stamp of the copied link last imported or turned down, or null.
   String? get copiedLinkSeen => _prefs.getString(_copiedLinkSeenPref);
 
   Future<void> setCopiedLinkSeen(String stamp) =>
       _prefs.setString(_copiedLinkSeenPref, stamp);
 
-  /// The version of the latest release the last check found, or null.
+  /// The latest version the last check found, or null.
   String? get updateLatest => _prefs.getString(_updateLatestPref);
 
   Future<void> setUpdateLatest(String version) =>
@@ -334,19 +319,16 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The name of the subtitle size last chosen for a shared video, or null
-  /// before one is chosen.
+  /// The name of the subtitle size last chosen, or null.
   String? get subtitleSize => _prefs.getString(_subtitleSizePref);
 
   Future<void> setSubtitleSize(String name) =>
       _setPref(_subtitleSizePref, name);
 
-  /// The name of the order the library lists recordings in, or null before
-  /// one is chosen.
+  /// The name of the library's order, or null before one is chosen.
   String? get librarySort => _prefs.getString(_librarySortPref);
 
-  /// Whether the library lists recordings smallest first, or null before an
-  /// order is chosen.
+  /// Null before an order is chosen.
   bool? get librarySortAscending => _prefs.getBool(_librarySortAscendingPref);
 
   Future<void> setLibrarySort(String name, {required bool ascending}) async {

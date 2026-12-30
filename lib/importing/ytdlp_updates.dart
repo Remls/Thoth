@@ -1,8 +1,7 @@
 import '../settings/settings.dart';
 import 'video_downloader.dart';
 
-/// Keeps yt-dlp at its latest stable version, updating it at most once a
-/// day.
+/// Updates yt-dlp to its latest stable version, at most once a day.
 class YtdlpUpdater {
   YtdlpUpdater({
     required this.settings,
@@ -16,9 +15,7 @@ class YtdlpUpdater {
 
   Future<void>? _due;
 
-  /// Updates yt-dlp when the last update was a day ago or more and nothing is
-  /// using it. A failed update is left for the next time. Calls while one
-  /// runs share it.
+  /// Does nothing while yt-dlp is in use. Calls while one runs share it.
   Future<void> updateIfDue() =>
       _due ??= _updateIfDue().whenComplete(() => _due = null);
 

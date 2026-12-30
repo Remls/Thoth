@@ -29,8 +29,7 @@ import 'tab_lines.dart';
 import 'transcript_tab.dart';
 import 'translation_tab.dart';
 
-/// The open recording: its video, its transcript, translation and summary
-/// tabs, and the player.
+/// The open recording: its video, its tabs and the player.
 class RecordingScreen extends StatefulWidget {
   const RecordingScreen({
     super.key,
@@ -44,10 +43,9 @@ class RecordingScreen extends StatefulWidget {
   final Session session;
   final PipController pip;
 
-  /// Called when an action here changed the library's files.
   final VoidCallback onLibraryChanged;
 
-  /// A library search hit to show, with the [query] that found it.
+  /// A library search hit to show, found by [query].
   final LibraryHit? hit;
   final String query;
 
@@ -62,17 +60,16 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   );
   bool _showVideo = true;
 
-  /// The picture of the open recording when it is a video.
   VideoPicture? _picture;
 
-  /// The open recording's path, to notice when another one opens.
+  /// The open recording's path.
   String? _openPath;
 
   /// Whether this screen is in front of every other route.
   bool _inFront = true;
   StreamSubscription<bool>? _playingSub;
 
-  /// The tab controller of the open recording and its key.
+  /// The open recording's tab controller and its key.
   TabController? _tabController;
   String? _tabKey;
 
@@ -146,7 +143,6 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     _updatePip();
   }
 
-  /// Tells the system whether leaving the app shrinks the video.
   void _updatePip() {
     final picture = _picture;
     final ready = picture != null && picture.isInitialized;
@@ -221,7 +217,6 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     ],
   );
 
-  /// Shows [hit], found by [query], on its tab.
   Future<void> _openAtHit(LibraryHit hit, String query) async {
     final recording = await _view.openHit(hit, query);
     if (recording == null || !mounted) return;
@@ -457,7 +452,6 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     bottom: _tabBar(recording),
   );
 
-  /// The app bar while the search is open.
   AppBar _searchBar(Recording recording) {
     final search = _view.search;
     final count = _view.matchesOn(recording, _view.tab).length;
@@ -499,8 +493,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
   }
 }
 
-/// A slim bar above the tabs with a line about the open recording, and a
-/// progress bar when it has a [progress].
+/// A slim bar with a line about the open recording and its [progress].
 class _Notice extends StatelessWidget {
   const _Notice(this.text, {this.progress});
 

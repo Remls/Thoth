@@ -6,8 +6,7 @@ import 'package:video_player/video_player.dart';
 
 import 'playback.dart';
 
-/// [Playback] of a video file, picture and sound together, through
-/// `video_player`.
+/// [Playback] of a video file, picture and sound together.
 class VideoPlayback implements Playback {
   VideoPlayerController? _controller;
   VideoPlayerValue _last = const VideoPlayerValue.uninitialized();
@@ -20,7 +19,6 @@ class VideoPlayback implements Playback {
   final _completed = StreamController<void>.broadcast();
   final _seeks = StreamController<Duration>.broadcast();
 
-  /// The loaded video, for drawing its picture.
   @override
   VideoPlayerController? get video => _controller;
 

@@ -12,9 +12,7 @@ import 'combine.dart';
 import 'rechunk.dart';
 import 'trim.dart';
 
-/// A plain account of what trimming [recording] to [range] will do, one
-/// statement per entry. With [trashOriginal], the original goes to the trash
-/// afterwards. [languageName] gives a language's name from its code.
+/// What trimming [recording] to [range] will do, a statement per entry.
 List<String> describeTrim(
   Recording recording,
   TrimRange range, {
@@ -43,9 +41,7 @@ List<String> describeTrim(
   ];
 }
 
-/// Saves [range] of [recording] as a new recording named [outputStem] next
-/// to it, with its transcript, translations, voice-overs, notes and tracks cut
-/// to match.
+/// Saves [range] of [recording] as a new recording named [outputStem].
 class TrimJob extends Job {
   TrimJob({
     required this.library,
@@ -68,7 +64,6 @@ class TrimJob extends Job {
 
   CarriedVoiceOvers? _voiceOvers;
 
-  /// The recording written, once the job is done.
   File? result;
 
   @override

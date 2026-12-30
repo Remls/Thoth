@@ -28,8 +28,8 @@ double _tsToSeconds(String s) {
       int.parse(m[4]!) / 1000;
 }
 
-/// Parses SRT text into cues. A cue whose end is not after its start gets its
-/// end clamped to min(start + 5s, next cue's start).
+/// A cue whose end is not after its start ends at min(start + 5s, next cue's
+/// start).
 List<Cue> parseSrt(String text) {
   final out = <Cue>[];
   for (final block in text.replaceAll('\r', '').split(RegExp(r'\n\s*\n+'))) {
@@ -63,16 +63,15 @@ List<Cue> parseSrt(String text) {
   return out;
 }
 
-/// A line of a transcript: its cue and its place in the cue.
+/// A cue and a line in it.
 typedef LineRef = (int, int);
 
-/// Every line of [cues], in reading order.
 List<LineRef> allLines(List<Cue> cues) => [
   for (final (c, cue) in cues.indexed)
     for (var i = 0; i < cue.items.length; i++) (c, i),
 ];
 
-/// Index of the shortest cue containing [t], or -1.
+/// The shortest cue containing [t], or -1.
 int activeCueIndex(List<Cue> cues, double t) {
   var idx = -1;
   var bestDur = double.infinity;
@@ -89,7 +88,7 @@ int activeCueIndex(List<Cue> cues, double t) {
   return idx;
 }
 
-/// Formats seconds as m:ss, or h:mm:ss from one hour up.
+/// As m:ss, or h:mm:ss from one hour up.
 String formatClock(double seconds) {
   if (!seconds.isFinite) return '';
   final total = seconds.floor();
@@ -145,7 +144,6 @@ int _tsToMs(RegExpMatch m, int from) {
       int.parse(m[from + 3]!);
 }
 
-/// [seconds] as an SRT timestamp.
 String srtTime(double seconds) => _msToTs((seconds * 1000).round());
 
 String _msToTs(int ms) {
@@ -156,8 +154,8 @@ String _msToTs(int ms) {
   return '${pad(h, 2)}:${pad(m, 2)}:${pad(s, 2)},${pad(ms % 1000, 3)}';
 }
 
-/// Rewrites cues whose end is not after their start, clamping the end to
-/// min(start + 5s, next cue's start). Expects normalized timestamps.
+/// Clamps the end of cues that end before they start to min(start + 5s, next
+/// cue's start). Expects normalized timestamps.
 String fixBackwardTimestamps(String srt) {
   final matches = _cueTs.allMatches(srt).toList();
   if (matches.isEmpty) return srt;
@@ -180,8 +178,7 @@ String fixBackwardTimestamps(String srt) {
 
 final _speakerInline = RegExp(r'Speaker\s+(\d+)\s*:\s*');
 
-/// Splits a text line carrying several "Speaker N:" labels into one line per
-/// speaker turn.
+/// Splits a line with several "Speaker N:" labels into one line per turn.
 String splitInlineSpeakers(String srt) {
   final out = <String>[];
   for (final line in srt.split('\n')) {
@@ -206,9 +203,9 @@ String splitInlineSpeakers(String srt) {
   return out.join('\n');
 }
 
-/// [srts] as one SRT, each part's cues shifted by its start in [starts],
-/// in seconds, and all numbered from 1. Blocks without a timestamp line are
-/// dropped. Expects normalized timestamps.
+/// [srts] as one SRT, each shifted by its start in [starts], in seconds, and
+/// numbered from 1. Blocks without a timestamp are dropped. Expects normalized
+/// timestamps.
 String joinSrtParts(List<String> srts, List<double> starts) {
   final blocks = <String>[];
   for (final (i, srt) in srts.indexed) {
@@ -231,8 +228,8 @@ String joinSrtParts(List<String> srts, List<double> starts) {
   return blocks.join('\n\n');
 }
 
-/// [srt] with each text line of its cues passed through [change]. Lines left
-/// empty are dropped.
+/// [srt] with each text line passed through [change]. Lines left empty are
+/// dropped.
 String _mapText(String srt, String Function(String line) change) {
   final out = <String>[];
   var inText = false;
@@ -250,10 +247,9 @@ String _mapText(String srt, String Function(String line) change) {
 
 final _soundOnly = RegExp(r'^\[[^\]]*\]$');
 
-/// [srt], one part of a transcript, with every line given to the speaker who
-/// spoke last in [before], the parts ahead of it, or to speaker 1. Lines that
-/// only name a sound in square brackets stay as they are, and so does a part
-/// that has any speaker labels.
+/// [srt], a part without speaker labels, with its lines given to the last
+/// speaker in [before], or to speaker 1. Lines that only name a sound in square
+/// brackets stay as they are. A part with any label is unchanged.
 String labelledPart(String srt, List<String> before) {
   Iterable<String> speakersIn(String part) => [
     for (final cue in parseSrt(part))
@@ -267,8 +263,8 @@ String labelledPart(String srt, List<String> before) {
   );
 }
 
-/// [srt] without speaker labels when one speaker has every line, else as it
-/// is. Lines that only name a sound need no speaker.
+/// [srt] without speaker labels when one speaker has every line. Lines that
+/// only name a sound do not count.
 String withoutLoneSpeaker(String srt) {
   final cues = parseSrt(srt);
   final speakers = {
@@ -284,9 +280,8 @@ String withoutLoneSpeaker(String srt) {
   return _mapText(srt, (line) => _speakerLine.firstMatch(line)?[2] ?? line);
 }
 
-/// The longest lines each speaker has in [srts], at most [count] each and in
-/// the order they were said, by speaker number. Longer lines are cut at
-/// [length] characters.
+/// By speaker number, each speaker's longest lines in [srts], at most [count]
+/// in the order they were said, cut at [length] characters.
 Map<String, List<String>> speakerSamples(
   List<String> srts, {
   int count = 2,
@@ -320,7 +315,7 @@ Map<String, List<String>> speakerSamples(
   };
 }
 
-/// The cue text lines of an SRT, without numbers or timestamps.
+/// The text lines, without numbers or timestamps.
 String srtToPlaintext(String srt) {
   final out = <String>[];
   for (final line in srt.split('\n')) {
@@ -331,7 +326,7 @@ String srtToPlaintext(String srt) {
   return '${out.join('\n')}\n';
 }
 
-/// The cleanup applied to a model's raw SRT output before it is stored.
+/// Cleans up a model's raw SRT.
 String cleanModelSrt(String raw) {
   return splitInlineSpeakers(
     fixBackwardTimestamps(normalizeSrtTimestamps(stripCodeFence(raw))),
@@ -347,15 +342,15 @@ final _kanji = RegExp(r'[㐀-䶿一-鿿豈-﫿々〆ヶ]');
 
 final _mark = RegExp(r'\p{M}', unicode: true);
 
-/// Whether the UTF-16 code unit [unit] adds no character of its own: a
-/// combining mark, or the second half of a surrogate pair.
+/// Whether the UTF-16 code unit [unit] is a combining mark or the second half
+/// of a surrogate pair.
 bool _joins(String unit) {
   final code = unit.codeUnitAt(0);
   return (code >= 0xDC00 && code <= 0xDFFF) || _mark.hasMatch(unit);
 }
 
-/// Whether position [p] of [text] is inside a number: between two digits,
-/// or beside a point, comma or colon that has a digit on each side.
+/// Whether position [p] is between two digits, or beside a point, comma or
+/// colon that has a digit on each side.
 bool _inNumber(String text, int p) {
   bool digit(int i) => i >= 0 && i < text.length && _digit.hasMatch(text[i]);
   bool mark(int i) =>
@@ -365,7 +360,7 @@ bool _inNumber(String text, int p) {
   return digit(p - 1) && mark(p) && digit(p + 1);
 }
 
-/// How many characters [text] has, not counting combining marks.
+/// In characters, not counting combining marks.
 int textLength(String text) {
   var length = 0;
   for (var i = 0; i < text.length; i++) {
@@ -374,11 +369,10 @@ int textLength(String text) {
   return length;
 }
 
-/// [cues] with every cue longer than [maxChars] cut into pieces of at most
-/// that length where possible, one speaker turn or less each. Combining
-/// marks and readings in ruby notation are not counted, and readings are
-/// kept whole. Each piece gets a share of its cue's time in proportion to
-/// its length.
+/// [cues] with those longer than [maxChars] cut into pieces of at most that
+/// length where possible, one speaker turn or less each. Combining marks and
+/// readings are not counted. Each piece gets a share of the cue's time by its
+/// length.
 List<Cue> splitLongCues(List<Cue> cues, {required int maxChars}) {
   int widthOf(String text) => textLength(stripRuby(text).trim());
   final out = <Cue>[];
@@ -410,12 +404,11 @@ List<Cue> splitLongCues(List<Cue> cues, {required int maxChars}) {
   return out;
 }
 
-/// [text] cut into pieces of at most [maxChars] characters where possible,
-/// each cut at the sentence end, clause break or space nearest the middle,
-/// in that order of preference, and nearest the middle when there is none.
-/// A full stop, comma or other Latin mark counts only with a space after
-/// it. Never cuts through a reading's base, inside a number, between two
-/// kanji, or before a combining mark.
+/// [text] cut into pieces of at most [maxChars] characters where possible, at
+/// the sentence end, clause break or space nearest the middle, in that order of
+/// preference. Latin punctuation counts only with a space after it. Never cuts
+/// inside a reading's base or a number, between two kanji, or before a
+/// combining mark.
 List<String> splitText(String text, int maxChars) {
   final segments = parseRuby(text);
   final plain = segments.map((s) => s.base).join();
@@ -463,8 +456,8 @@ List<String> splitText(String text, int maxChars) {
   return [...splitText(first, maxChars), ...splitText(rest, maxChars)];
 }
 
-/// The part of [segments] from [from] to [to] in their plain text, in ruby
-/// notation. Neither end falls inside a reading's base.
+/// [segments] from [from] to [to] in their plain text, in ruby notation.
+/// Neither end falls inside a reading's base.
 String _rubyText(List<RubySegment> segments, int from, int to) {
   final out = StringBuffer();
   var offset = 0;

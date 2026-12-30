@@ -47,12 +47,10 @@ class _FolderScreenState extends State<FolderScreen> {
   Session get session => widget.session;
   Directory get folder => widget.folder;
 
-  /// The language chosen for untranscribed recordings, starting from the
-  /// default in Settings.
+  /// The language chosen for untranscribed recordings.
   late var _lang = session.transcribeLang;
 
-  /// What was chosen to transcribe them with, or null for the default in
-  /// Settings.
+  /// Null for the default in Settings.
   TranscriptionProvider? _transcribeWith;
 
   void _start(BuildContext context, FolderSummaryMode mode) {

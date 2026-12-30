@@ -6,10 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'playback.dart';
 
-/// Plays [player] faster while a finger holds the video: at 2×, or at 3×
-/// when it already plays at 2× or faster, with a short vibration as it
-/// starts. Letting go puts back the speed it had and pauses it again if it
-/// was paused. Holds the faster speed while held, else null.
+/// Plays [player] at 2×, or at 3× when it is already that fast, while a finger
+/// holds the video. Letting go restores the speed and the pause. The value is
+/// the speed held, else null.
 class HoldSpeed extends ValueNotifier<double?> {
   HoldSpeed(this.player) : super(null);
 
@@ -36,8 +35,7 @@ class HoldSpeed extends ValueNotifier<double?> {
   }
 }
 
-/// A small badge at the top of a video saying how fast [hold] plays it,
-/// shown only while it is held.
+/// The speed [hold] plays at, shown while it is held.
 class HoldSpeedBadge extends StatelessWidget {
   const HoldSpeedBadge(this.hold, {super.key});
 

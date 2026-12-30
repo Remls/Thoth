@@ -3,8 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'library.dart';
 
-/// A bar for the loaded recording: its name and folder, play/pause, and a
-/// line showing how far it has played. Tapping it calls [onOpen].
+/// The loaded recording. Tapping it calls [onOpen].
 class MiniPlayer extends StatelessWidget {
   const MiniPlayer({
     super.key,
@@ -19,16 +18,14 @@ class MiniPlayer extends StatelessWidget {
 
   final Recording recording;
 
-  /// Whether the recording is playing.
   final Stream<bool> playing;
 
-  /// How far the recording has played, from 0 to 1.
+  /// From 0 to 1.
   final Stream<double> progress;
   final VoidCallback onPlay;
   final VoidCallback onPause;
   final VoidCallback onOpen;
 
-  /// Whether the recording can be played now.
   final bool playable;
 
   @override

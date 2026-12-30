@@ -18,7 +18,7 @@ import '../voice_over/carried_voice_overs.dart';
 import '../voice_over/voice_over.dart';
 import 'rechunk.dart';
 
-/// One recording going into a combination, with what it carries.
+/// One recording going into a combination.
 class CombinePart {
   CombinePart({
     required this.file,
@@ -89,41 +89,37 @@ class CombinePart {
   final String lang;
   final List<Cue>? transcript;
 
-  /// The translations by language, English first.
+  /// By language, English first.
   final Map<String, List<Cue>> translations;
 
-  /// The translations that have readings, with them, by language.
+  /// The translations with readings, by language.
   final Map<String, List<Cue>> translationFurigana;
 
-  /// The transcript with readings, when it has them.
+  /// The transcript with readings.
   final List<Cue>? furigana;
 
-  /// The languages of its voice-overs, English first.
+  /// By language code, English first.
   final List<String> voiceOvers;
 
-  /// The voice of each speaker in its voice-overs, and any other the user
-  /// chose.
+  /// The voice of each speaker, and any other the user chose.
   final Map<String, String> voices;
   final Map<String, String> names;
   final Map<String, String> overrides;
 
-  /// Whether it has a summary in any language.
   final bool hasSummary;
   final List<Note> notes;
 
   /// The separate recordings this one was mixed from.
   final List<Track> tracks;
 
-  /// The user's note about the recording for the model, or empty.
   final String context;
 
   String get name => p.basenameWithoutExtension(file.path);
 
-  /// The speakers in this part's transcript, in numeric order.
   List<String> get speakers =>
       speakerLineCounts(transcript ?? const [], overrides).keys.toList();
 
-  /// The first line [speaker] says, to help recognize them.
+  /// The first line [speaker] says.
   String? sampleLine(String speaker) {
     final cues = transcript ?? const <Cue>[];
     final line = firstSpeakerLines(cues, overrides)[speaker];
@@ -136,8 +132,7 @@ int _suffix(String stem) {
   return m == null ? 0 : int.parse(m[1]!);
 }
 
-/// Orders recordings so that the pieces of one family follow each other by
-/// number, and families follow each other by name.
+/// Families by name, and the pieces of each family by number.
 int compareForCombining(File a, File b) {
   final x = p.basenameWithoutExtension(a.path);
   final y = p.basenameWithoutExtension(b.path);
@@ -147,7 +142,6 @@ int compareForCombining(File a, File b) {
   return bySuffix != 0 ? bySuffix : x.compareTo(y);
 }
 
-/// How recordings are combined.
 enum CombineMode {
   /// One after another, with transcripts and translations merged.
   append,
@@ -160,7 +154,7 @@ enum CombineMode {
 String combinedExtension(List<CombinePart> parts, CombineMode mode) =>
     mode == CombineMode.mix ? '.m4a' : p.extension(parts.first.file.path);
 
-/// The reasons [parts] cannot be combined in [mode]. Empty when they can.
+/// Why [parts] cannot be combined in [mode]. Empty when they can.
 List<String> combineProblems(
   List<CombinePart> parts, {
   CombineMode mode = CombineMode.append,
@@ -211,8 +205,7 @@ List<String> combineProblems(
 bool hasTranscripts(List<CombinePart> parts) =>
     parts.every((part) => part.transcript != null);
 
-/// The languages any of [parts] is translated into, English first, then by
-/// code.
+/// English first, then by code.
 List<String> _translationLangs(List<CombinePart> parts) {
   final langs = {for (final part in parts) ...part.translations.keys}.toList()
     ..sort((a, b) {
@@ -223,8 +216,8 @@ List<String> _translationLangs(List<CombinePart> parts) {
   return langs;
 }
 
-/// For each language some but not all of [parts] are translated into, the
-/// parts that lack it, so that translation is not merged.
+/// For each language some but not all of [parts] are translated into, the parts
+/// that lack it.
 Map<String, List<String>> partsMissingTranslations(List<CombinePart> parts) {
   return {
     for (final lang in _translationLangs(parts))
@@ -236,23 +229,22 @@ Map<String, List<String>> partsMissingTranslations(List<CombinePart> parts) {
   };
 }
 
-/// The languages every part is translated into, so their translations are
-/// merged.
+/// The languages every part is translated into.
 List<String> mergedTranslationLangs(List<CombinePart> parts) => [
   if (hasTranscripts(parts))
     for (final lang in _translationLangs(parts))
       if (parts.every((part) => part.translations.containsKey(lang))) lang,
 ];
 
-/// The parts' translations into [lang] as one, as [mergeCues] merges them.
+/// The parts' translations into [lang] as one.
 List<Cue> mergeTranslation(
   List<CombinePart> parts,
   SpeakerMapping mapping,
   String lang,
 ) => mergeCues(parts, mapping, from: (part) => part.translations[lang]);
 
-/// The parts' translations into [lang] with readings as one, when every part
-/// has them, else null.
+/// The parts' translations into [lang] with readings as one, or null unless
+/// every part has them.
 List<Cue>? mergeTranslationFurigana(
   List<CombinePart> parts,
   SpeakerMapping mapping,
@@ -261,15 +253,14 @@ List<Cue>? mergeTranslationFurigana(
     ? mergeCues(parts, mapping, from: (part) => part.translationFurigana[lang])
     : null;
 
-/// The merged translations every part has a voice-over of, so their
-/// voice-overs are joined.
+/// The merged translations every part has a voice-over of.
 List<String> joinedVoiceOverLangs(List<CombinePart> parts) => [
   for (final lang in mergedTranslationLangs(parts))
     if (parts.every((part) => part.voiceOvers.contains(lang))) lang,
 ];
 
 /// For each merged translation some but not all of [parts] have a voice-over
-/// of, the parts that lack it, so that voice-over is not joined.
+/// of, the parts that lack it.
 Map<String, List<String>> partsMissingVoiceOvers(List<CombinePart> parts) {
   final joined = joinedVoiceOverLangs(parts);
   return {
@@ -283,8 +274,7 @@ Map<String, List<String>> partsMissingVoiceOvers(List<CombinePart> parts) {
   };
 }
 
-/// The voices of the combined speakers under [mapping]: for each, the first
-/// voice any part gives a speaker mapped to it.
+/// For each combined speaker, the first voice any part gives them.
 Map<String, String> combinedVoices(
   List<CombinePart> parts,
   SpeakerMapping mapping,
@@ -298,22 +288,19 @@ Map<String, String> combinedVoices(
   return voices;
 }
 
-/// The parts' notes about themselves for the model, each one once, as one
-/// note.
+/// The parts' context notes as one, each once.
 String joinedContext(List<CombinePart> parts) => {
   for (final part in parts)
     if (part.context.isNotEmpty) part.context,
 }.join('\n\n');
 
-/// [codes] as "the English and Japanese translations", with [nameOf] giving
-/// each language's name.
+/// [codes] as "the English and Japanese translations".
 String translationsPhrase(
   List<String> codes,
   String Function(String code) nameOf,
 ) => _languagesPhrase(codes, nameOf, 'translation');
 
-/// [codes] as "the English and Japanese voice-overs", with [nameOf] giving
-/// each language's name.
+/// [codes] as "the English and Japanese voice-overs".
 String voiceOversPhrase(
   List<String> codes,
   String Function(String code) nameOf,
@@ -331,7 +318,7 @@ String _languagesPhrase(
   return 'the $listed $what${codes.length == 1 ? '' : 's'}';
 }
 
-/// Whether every part has readings, so the combined transcript keeps them.
+/// Whether every part has readings.
 bool mergesFurigana(List<CombinePart> parts) =>
     hasTranscripts(parts) && parts.every((part) => part.furigana != null);
 
@@ -347,11 +334,9 @@ typedef SpeakerMapping = List<Map<String, String>>;
 
 String _key(String name) => name.trim().toLowerCase();
 
-/// Matches each part's speakers to the combined set: by custom name first,
-/// then by number. Two speakers of one part never share a combined speaker:
-/// when a part's number is already claimed, or belongs to a differently
-/// named person, the speaker takes the lowest unnamed combined speaker that
-/// is still free, or a new number.
+/// Matches speakers by custom name first, then by number. Two speakers of one
+/// part never share a combined speaker: the second takes the lowest free
+/// unnamed one, or a new number.
 SpeakerMapping defaultSpeakerMapping(List<CombinePart> parts) {
   final combinedNames = <String, String?>{};
   final mapping = <Map<String, String>>[];
@@ -395,8 +380,7 @@ SpeakerMapping defaultSpeakerMapping(List<CombinePart> parts) {
   return mapping;
 }
 
-/// The names of the combined speakers under [mapping]: for each, the first
-/// name any part gives a speaker mapped to it.
+/// For each combined speaker, the first name any part gives them.
 Map<String, String> combinedSpeakerNames(
   List<CombinePart> parts,
   SpeakerMapping mapping,
@@ -411,7 +395,7 @@ Map<String, String> combinedSpeakerNames(
   return names;
 }
 
-/// Where each part starts in the combined recording, in seconds.
+/// Where each part starts, in seconds.
 List<double> partOffsets(List<CombinePart> parts) {
   final offsets = <double>[];
   var at = 0.0;
@@ -422,8 +406,7 @@ List<double> partOffsets(List<CombinePart> parts) {
   return offsets;
 }
 
-/// The parts' notes as one list, each moved to its time in the combined
-/// recording.
+/// The parts' notes, moved to their times in the combined recording.
 List<Note> mergeNotes(List<CombinePart> parts) {
   final offsets = partOffsets(parts);
   return [
@@ -433,8 +416,8 @@ List<Note> mergeNotes(List<CombinePart> parts) {
   ];
 }
 
-/// The parts' tracks as one list, each moved to its part's start. Tracks
-/// with the same name are joined.
+/// The parts' tracks, moved to their part's start. Tracks with the same name
+/// are joined.
 List<Track> mergeTracks(List<CombinePart> parts) {
   final offsets = partOffsets(parts);
   final speech = <String, List<Span>>{};
@@ -452,7 +435,7 @@ List<Track> mergeTracks(List<CombinePart> parts) {
   ];
 }
 
-/// [spans] ordered by start, with those that touch or overlap joined.
+/// [spans] in order, with those that touch or overlap joined.
 List<Span> joinSpans(List<Span> spans) {
   final sorted = [...spans]..sort((a, b) => a.start.compareTo(b.start));
   final out = <Span>[];
@@ -466,8 +449,8 @@ List<Span> joinSpans(List<Span> spans) {
   return out;
 }
 
-/// The stretches of a track [length] seconds long that fall outside
-/// [silences]. Stretches shorter than a hundredth of a second are left out.
+/// The stretches outside [silences], in [length] seconds. Those shorter than a
+/// hundredth of a second are left out.
 List<Span> speechAround(List<Silence> silences, double length) {
   final out = <Span>[];
   var at = 0.0;
@@ -483,8 +466,8 @@ List<Span> speechAround(List<Silence> silences, double length) {
   return out;
 }
 
-/// The tracks of a recording mixed from [parts], given the [silences]
-/// mixing found in each. A part that has tracks of its own brings those.
+/// The tracks of a recording mixed from [parts]. A part with tracks of its own
+/// brings those.
 List<Track> mixedTracks(
   List<CombinePart> parts,
   List<List<Silence>> silences,
@@ -496,9 +479,8 @@ List<Track> mixedTracks(
       Track(name: part.name, speech: speechAround(silences[n], part.duration)),
 ];
 
-/// The parts' transcripts (or translations) as one, with timestamps shifted
-/// to each part's start and speakers renumbered through [mapping]. Manual
-/// speaker changes are written into the labels.
+/// The parts' cues, shifted to each part's start, with speakers renumbered
+/// through [mapping] and manual speaker changes written into the labels.
 List<Cue> mergeCues(
   List<CombinePart> parts,
   SpeakerMapping mapping, {
@@ -525,9 +507,7 @@ List<Cue> mergeCues(
   return merged;
 }
 
-/// A plain account of what combining [parts] into [outputStem] will do, one
-/// statement per entry. [languageName] gives a language's name from its
-/// code.
+/// What combining [parts] into [outputStem] will do, a statement per entry.
 List<String> describeCombination(
   List<CombinePart> parts,
   SpeakerMapping mapping,
@@ -632,7 +612,7 @@ List<String> describeCombination(
   return lines;
 }
 
-/// What mixing [parts] into [outputStem] will do, one statement per entry.
+/// What mixing [parts] into [outputStem] will do, a statement per entry.
 List<String> _describeMix(List<CombinePart> parts, String outputStem) {
   final longest = parts.map((part) => part.duration).reduce(max);
   final lines = [
@@ -671,9 +651,8 @@ List<String> _describeMix(List<CombinePart> parts, String outputStem) {
   return lines;
 }
 
-/// Joins [parts] into one recording named [outputStem], with their
-/// transcripts, translations and voice-overs merged, or mixes their sound in
-/// [CombineMode.mix]. The originals go to the trash.
+/// Joins or mixes [parts] into one recording named [outputStem]. The originals
+/// go to the trash.
 class CombineJob extends Job {
   CombineJob({
     required this.library,
@@ -698,7 +677,6 @@ class CombineJob extends Job {
 
   CarriedVoiceOvers? _voiceOvers;
 
-  /// The combined recording, once the job is done.
   File? result;
 
   @override

@@ -4,8 +4,6 @@ import 'package:flutter/foundation.dart';
 
 import 'video_downloader.dart';
 
-/// yt-dlp reading the details of the link [url]. Starts when made, and
-/// notifies when [stage], [info] or [problem] changes.
 class LinkRead extends ChangeNotifier {
   LinkRead(this._downloader, this.url) {
     _start();
@@ -14,16 +12,13 @@ class LinkRead extends ChangeNotifier {
   final VideoDownloader _downloader;
   final String url;
 
-  /// What yt-dlp last said it was doing.
   String? stage;
 
-  /// The details, once they are read.
   VideoInfo? info;
 
-  /// Why the link could not be read, or null.
   String? problem;
 
-  /// Whether a download has taken this over from the field that started it.
+  /// Whether a download has taken this over from the link field.
   bool taken = false;
 
   static int _count = 0;
@@ -32,7 +27,7 @@ class LinkRead extends ChangeNotifier {
 
   bool get running => _id != null;
 
-  /// The details of the link, read again when that failed before.
+  /// The details, read again when that failed before.
   Future<VideoInfo> details() {
     if (!running && info == null) _start();
     return _details;

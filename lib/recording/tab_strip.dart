@@ -17,8 +17,8 @@ import 'recording_view.dart';
 import 'tab_dialogs.dart';
 import 'translation_tab.dart';
 
-/// The strip above [tab]'s content with the actions that belong to it, or
-/// with those for the selected lines, and the [below] bars.
+/// The strip above [tab]'s content, with its actions or those for the selected
+/// lines, and the [below] bars.
 class TabStrip extends StatelessWidget {
   const TabStrip(
     this.view,
@@ -109,7 +109,7 @@ class TabStrip extends StatelessWidget {
     );
   }
 
-  /// The strip while lines are selected: how many, and what to do with them.
+  /// The strip while lines are selected.
   Widget _selectionStrip(BuildContext context, Set<LineRef> selection) {
     final session = view.session;
     final cues = session.cues;
@@ -184,8 +184,8 @@ class TabStrip extends StatelessWidget {
     );
   }
 
-  /// Opens Export on [recording], cut from the start of the first selected
-  /// line to the end of the last, with the tab's subtitles.
+  /// Opens Export on the stretch from the first selected line to the last, with
+  /// the tab's subtitles.
   Future<void> _exportSelection(BuildContext context) async {
     final session = view.session;
     final lines = view.selectedLines;
@@ -207,8 +207,8 @@ class TabStrip extends StatelessWidget {
   }
 }
 
-/// The [panel] that makes a translation or summary of [recording], for
-/// [tab], under the menu of the ones there already are.
+/// The [panel] that makes a translation or summary, under the menu of those
+/// there already are.
 class PanelWithMenu extends StatelessWidget {
   const PanelWithMenu(
     this.view,
@@ -234,8 +234,7 @@ class PanelWithMenu extends StatelessWidget {
         );
 }
 
-/// Switches between [recording]'s translations or summaries, for [tab], or
-/// starts a new one.
+/// Switches between the translations or summaries, or starts a new one.
 class _LanguageMenu extends StatelessWidget {
   const _LanguageMenu(this.view, this.recording, this.tab);
 

@@ -108,16 +108,12 @@ class Session extends ChangeNotifier {
   final Settings settings;
   final MediaTools media;
 
-  /// The downloaded fonts of the listed languages.
   final FontStore fonts;
 
-  /// The speech recognition models on this phone.
   final LocalModelStore localModels;
 
-  /// Downloads videos from links.
   final VideoDownloader downloader;
 
-  /// Makes the HTTP clients for talking to Craig.
   final http.Client Function() httpClient;
   late final languages = LanguageList(library.root)
     ..addListener(notifyListeners);
@@ -153,17 +149,15 @@ class Session extends ChangeNotifier {
   Recording? recording;
   List<Cue> cues = const [];
 
-  /// The language shown on the Translation tab.
   String translationLang = englishLang;
 
-  /// The open recording's translation into [translationLang].
   List<Cue> translatedCues = const [];
 
-  /// The transcript with readings above its kanji, or empty when it has none.
+  /// The transcript with readings, or empty when it has none.
   List<Cue> furiganaCues = const [];
 
-  /// Whether fullscreen subtitles split long lines, and the language that
-  /// choice was made for. Null follows the language's setting.
+  /// Whether fullscreen subtitles split long lines, and the language that was
+  /// chosen for. Null follows the language's setting.
   ({String lang, bool split})? subtitleSplit;
 
   /// Where fullscreen subtitles in [language] are cut, or null when they are
@@ -176,65 +170,57 @@ class Session extends ChangeNotifier {
     return split ? language.lineChars : null;
   }
 
-  /// The open recording's translation with readings above its kanji, or
-  /// empty when it has none.
+  /// The translation shown with readings, or empty when it has none.
   List<Cue> translationFuriganaCues = const [];
 
-  /// The language shown on the Summary tab.
   String summaryLang = englishLang;
 
-  /// The open recording's summary in [summaryLang].
   String? summary;
   List<Note> notes = const [];
   Map<String, String> speakerNames = const {};
   Map<String, String> speakerOverrides = const {};
 
-  /// The separate recordings the open recording was mixed from.
+  /// The recordings the open recording was mixed from.
   List<Track> tracks = const [];
 
-  /// For each unnamed speaker in the open recording's transcript, the name
-  /// of the track they talk over, as [unnamedSuggestions] finds it.
+  /// For each unnamed speaker, the name of the track they talk over.
   Map<String, String> suggestedNames = const {};
 
-  /// The open recording's speakers a model can suggest names for.
+  /// The speakers a model can suggest names for.
   List<String> speakersToName = const [];
 
-  /// The names a model suggested for the open recording's speakers that
-  /// still have none.
+  /// The names a model suggested for speakers that still have none.
   Map<String, NameSuggestion> nameSuggestions = const {};
 
-  /// Whether the open recording's offer to suggest names is turned down.
+  /// Whether the offer to suggest names is turned down.
   bool nameHintHidden = false;
 
-  /// Whether the open recording's track names bar is closed.
+  /// Whether the track names bar is closed.
   bool trackNamesHidden = false;
   String? loadError;
 
-  /// Whether the open recording is being converted so it can play.
   bool preparing = false;
 
-  /// How far that conversion is, from 0 to 1, or null when not known.
+  /// From 0 to 1, or null when not known.
   final preparingProgress = ValueNotifier<double?>(null);
 
-  /// Whether the open video's picture cannot be shown, so only its sound
-  /// plays.
+  /// Whether only the sound of the open video can play.
   bool pictureUnavailable = false;
 
-  /// The latest job per kind, target and language, kept after it ends so its
-  /// outcome can be shown. The target is a recording's or folder's path. The
-  /// language is the one a translation or summary is in, else null.
+  /// The latest job per kind, target and language, kept after it ends. The
+  /// target is a recording's or folder's path, and the language that of a
+  /// translation, summary or voice-over, else null.
   final _jobs = <(JobKind, String, String?), Job>{};
 
-  /// The name of the language each job works in, if any.
+  /// The name of the language each job works in.
   final _jobLanguages = Expando<String>();
 
-  /// Called when a job starts and when it ends, with its kind and target.
-  /// A start also has the name of the language the job works in, if any.
+  /// Called when a job starts, with the name of its language if any, and when
+  /// it ends.
   void Function(JobKind kind, String target, Job job, {String? language})?
   onJobStarted;
   void Function(JobKind kind, String target, Job job)? onJobFinished;
 
-  /// How many jobs have ended.
   int jobsEnded = 0;
 
   late final StreamSubscription<Duration> _positionSub;
@@ -244,8 +230,7 @@ class Session extends ChangeNotifier {
 
   double get speed => prefs.getDouble(_speedKey) ?? 1.0;
 
-  /// Opens [r] at [position]. Resolves once it is loaded, or once it starts
-  /// converting when Android cannot play it as it is.
+  /// Opens [r] at [position]. Resolves once it is loaded or starts converting.
   Future<void> open(Recording r, {Duration position = Duration.zero}) {
     final opening = _opening = Completer<void>();
     final current = r.file.existsSync() ? library.describe(r.file) : r;
@@ -255,7 +240,7 @@ class Session extends ChangeNotifier {
   /// The current [open], completed when its recording starts converting.
   Completer<void>? _opening;
 
-  /// How far each running playback conversion is, by recording path.
+  /// How far each playback conversion is, by recording path.
   final _converting = <String, double?>{};
 
   /// The files to play being found or made, by recording path.
@@ -264,14 +249,13 @@ class Session extends ChangeNotifier {
   /// Where the recording being converted starts once it can play.
   Duration _startAt = Duration.zero;
 
-  /// The unloading of the recording that was open before the one being
-  /// converted.
+  /// The unloading of the recording open before this one.
   Future<void>? _unloading;
 
   /// Where the open recording is, or starts once it is converted.
   Duration get position => preparing ? _startAt : player.position;
 
-  /// Whether the open recording can be played now.
+  /// Whether the open recording can play now.
   bool get playable => !preparing && loadError == null;
 
   void _onConverting(String relPath, double? done) {
@@ -388,8 +372,8 @@ class Session extends ChangeNotifier {
     load: _loadFile,
   )..addListener(notifyListeners);
 
-  /// The language [r] opens on: the preferred one when [r] has it or has
-  /// no translation, else the first it has.
+  /// The preferred language when [r] has it or has no translation, else the
+  /// first it has.
   String _firstTranslationLang(Recording r) {
     final preferred = translateLangFor(r);
     return r.translations.isEmpty || r.translations.contains(preferred)
@@ -397,8 +381,7 @@ class Session extends ChangeNotifier {
         : r.translations.first;
   }
 
-  /// The language preselected for translating [r]: the preferred one, or
-  /// another when that is [r]'s own language.
+  /// The language preselected for translating [r], never [r]'s own.
   String translateLangFor(Recording r) => _translateLangFrom(r.lang);
 
   String _translateLangFrom(String spoken) {
@@ -408,9 +391,8 @@ class Session extends ChangeNotifier {
     return languages.all.map((l) => l.code).firstWhere((c) => c != spoken);
   }
 
-  /// [plan] as it would run now: with the default languages in Settings
-  /// filled in, without languages that have left the list, and without
-  /// transcription when that is not set up.
+  /// [plan] with the default languages filled in, without languages that have
+  /// left the list, and without transcription when that is not set up.
   ImportPlan settledPlan(ImportPlan plan) {
     final settled = plan.settled(
       transcribeLang: transcribeLang,
@@ -425,8 +407,8 @@ class Session extends ChangeNotifier {
     );
   }
 
-  /// Shows the translation in [lang], and the summary in [lang] too when
-  /// there is one.
+  /// Shows the translation in [lang], and the summary in [lang] when there is
+  /// one.
   void showTranslation(String lang) {
     if (lang == translationLang) return;
     translationLang = lang;
@@ -435,8 +417,8 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Shows the summary in [lang], and the translation into [lang] too when
-  /// there is one.
+  /// Shows the summary in [lang], and the translation into [lang] when there is
+  /// one.
   void showSummary(String lang) {
     if (lang == summaryLang) return;
     summaryLang = lang;
@@ -501,25 +483,24 @@ class Session extends ChangeNotifier {
     await prefs.remove(_lastAudioKey);
   }
 
-  /// Reopens the open recording at [file], its location after a rename or
-  /// move, keeping the playback position.
+  /// Reopens the open recording at [file], its new location, keeping the
+  /// position.
   Future<void> reopenAt(File file) {
     return open(library.describe(file), position: position);
   }
 
-  /// Applies [change] to the open recording's stored files, then reloads
-  /// them.
+  /// Applies [change] to the open recording's files, then reloads them.
   void edit(void Function(TranscriptEditor editor) change) {
     change(TranscriptEditor(library, recording!.file));
     _loadSidecars();
     notifyListeners();
   }
 
-  /// The picture attached to [note] in the open recording, if any.
+  /// Null when [note] has no picture.
   File? noteImageOf(Note note) => noteImage(library, recording!.file, note);
 
-  /// Adds [note] to the open recording, or replaces the note with its id.
-  /// [newImage] becomes its picture, and [removeImage] drops the one it has.
+  /// Adds [note], or replaces the one with its id. [newImage] becomes its
+  /// picture, and [removeImage] drops the one it has.
   void saveNote(Note note, {File? newImage, bool removeImage = false}) {
     final file = recording!.file;
     var saved = note;
@@ -558,8 +539,8 @@ class Session extends ChangeNotifier {
     (e) => e.key.$2 == relPath && e.value.state == JobState.running,
   );
 
-  /// The jobs running on the recording at [relPath], with the name of the
-  /// language each works in, if any.
+  /// The jobs running on the recording at [relPath], with the name of each
+  /// one's language if any.
   List<({JobKind kind, String? language, Job job})> runningOn(
     String relPath,
   ) => [
@@ -568,8 +549,7 @@ class Session extends ChangeNotifier {
         (kind: kind, language: _jobLanguages[job], job: job),
   ];
 
-  /// Why a job could not start: another job is working on the same
-  /// recordings.
+  /// Why a job cannot start while another works on the same recordings.
   static const busyMessage = 'Wait for the running job to finish';
 
   /// Whether a folder summary is running on [folder].
@@ -581,7 +561,7 @@ class Session extends ChangeNotifier {
         e.value.state == JobState.running,
   );
 
-  /// Whether a job is running on [folder] or on a recording inside it.
+  /// Whether a job is running on [folder] or a recording inside it.
   bool folderBusy(Directory folder) {
     final prefix = '${p.basename(folder.path)}/';
     return _jobs.entries.any(
@@ -591,8 +571,8 @@ class Session extends ChangeNotifier {
     );
   }
 
-  /// The latest [kind] job on [target], in [lang] for a translation or
-  /// summary.
+  /// The latest [kind] job on [target], in [lang] for a translation, summary or
+  /// voice-over.
   Job? jobFor(JobKind kind, String target, {String? lang}) =>
       _jobs[(kind, target, lang)];
 
@@ -603,9 +583,8 @@ class Session extends ChangeNotifier {
         if (job.state == JobState.running) lang,
   };
 
-  /// Deletes what [kind] made for the open recording: the transcript with
-  /// its readings and speaker fixes, the translation into [lang] with its
-  /// voice-over, or the voice-over or summary in [lang].
+  /// Deletes what [kind] made for the open recording. A transcript takes its
+  /// readings and speaker fixes with it, and a translation its voice-over.
   void deleteOutput(JobKind kind, {String? lang}) {
     final open = recording;
     if (open == null) return;
@@ -650,8 +629,6 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Runs [job], which works on [name], a download or a backup, and on no
-  /// recording.
   Future<void> runAppJob(JobKind kind, String name, Job job) async {
     onJobStarted?.call(kind, name, job);
     await job.run();
@@ -708,10 +685,9 @@ class Session extends ChangeNotifier {
     });
   }
 
-  /// The language to show now that the open recording's [kind] outputs went
-  /// from [before] to [now]: [shown], unless it has no output, no job is
-  /// making one, and there is a new one in another language. [finished] is
-  /// preferred among the new ones.
+  /// The language to show once the outputs of [kind] went from [before] to
+  /// [now]: [shown], unless it has no output or running job and there is a new
+  /// one in another language. [finished] is preferred among the new ones.
   String _langToShow(
     JobKind kind,
     String shown, {
@@ -729,31 +705,29 @@ class Session extends ChangeNotifier {
     return added.contains(finished) ? finished! : added.first;
   }
 
-  /// The language preselected for new transcriptions, or [defaultLang] when
-  /// the chosen one has left the list.
+  /// [defaultLang] when the chosen language has left the list.
   String get transcribeLang {
     final code = settings.transcribeLang;
     return languages.contains(code) ? code : defaultLang;
   }
 
-  /// The local model that transcribes [lang], or null when Gemini does.
-  /// [provider] is the one chosen, or null for the default in Settings.
+  /// The local model that transcribes [lang], or null when Gemini does. A null
+  /// [provider] is the default in Settings.
   LocalModel? localModelFor(String lang, [TranscriptionProvider? provider]) =>
       (provider ?? settings.transcriptionProvider) ==
           TranscriptionProvider.local
       ? localModels.modelFor(lang)
       : null;
 
-  /// Why [lang] cannot be transcribed at all, or null when it can: it has no
-  /// local model and there is no Gemini key.
+  /// Why [lang] cannot be transcribed, or null when it can.
   String? untranscribable(String lang) =>
       settings.geminiKey.isEmpty && localModels.modelFor(lang) == null
       ? 'There is no local model for ${languages.resolve(lang).name}. Add a '
             'Gemini API key in Settings to transcribe it.'
       : null;
 
-  /// What transcribes [lang] when [provider] is chosen, as [localModelFor]
-  /// takes it, or a message naming the setting it still needs.
+  /// What transcribes [lang] with [provider], or a message naming the setting
+  /// it still needs.
   (Transcriber?, String?) transcriberFor(
     String lang, [
     TranscriptionProvider? provider,
@@ -772,11 +746,9 @@ class Session extends ChangeNotifier {
     );
   }
 
-  /// Starts transcribing [r] in [lang] with [provider], or the default in
-  /// Settings, first saving [context] as the note about it when given.
-  /// Returns a message instead when a setting is missing or a folder summary
-  /// is working through [r]'s folder. Does nothing while [r] is being
-  /// transcribed.
+  /// Transcribes [r] in [lang], first saving [context] as its note when given.
+  /// A null [provider] is the default in Settings. Returns a message when it
+  /// cannot start. Does nothing while [r] is being transcribed.
   String? startTranscription(
     Recording r,
     String lang, {
@@ -802,11 +774,9 @@ class Session extends ChangeNotifier {
     return null;
   }
 
-  /// Starts translating [r] into [lang], into English first when
-  /// [viaEnglish], with the user's [instructions] for this translation.
-  /// Returns a message instead when a setting is missing or a folder
-  /// summary is working through [r]'s folder. Does nothing while a
-  /// translation of [r] into [lang] runs.
+  /// Translates [r] into [lang], into English first when [viaEnglish]. Returns
+  /// a message when it cannot start. Does nothing while the same translation
+  /// runs.
   String? startTranslation(
     Recording r,
     String lang, {
@@ -834,11 +804,8 @@ class Session extends ChangeNotifier {
     return null;
   }
 
-  /// Starts summarizing [r] in [lang], translating it first when needed.
-  /// Returns a message instead when a setting is missing or a folder
-  /// summary is working through [r]'s folder. Does nothing while a summary
-  /// of [r] in [lang] runs. [instructions] are the user's notes for this
-  /// summary.
+  /// Summarizes [r] in [lang], translating it first when needed. Returns a
+  /// message when it cannot start. Does nothing while the same summary runs.
   String? startSummary(Recording r, String lang, {String instructions = ''}) {
     final (generator, problem) = TextGenerator.fromSettings(settings);
     if (generator == null) return problem;
@@ -860,12 +827,11 @@ class Session extends ChangeNotifier {
     return null;
   }
 
-  /// Starts reading [r]'s translation into [lang] aloud. With
-  /// [keepUnchanged], what the current voice-over already says is kept. An
-  /// unfinished one is carried on with the model it began with, or with
-  /// [startOver] has its saved speech deleted. Returns a message instead when
-  /// a setting is missing or that translation is being made. Does nothing
-  /// while a voice-over of [r] in [lang] is being made.
+  /// Reads [r]'s translation into [lang] aloud. [keepUnchanged] keeps what the
+  /// current voice-over already says. An unfinished one carries on with the
+  /// model it began with, unless [startOver] deletes its saved speech. Returns
+  /// a message when it cannot start. Does nothing while the same voice-over is
+  /// being made.
   String? startVoiceOver(
     Recording r,
     String lang, {
@@ -910,7 +876,7 @@ class Session extends ChangeNotifier {
 
   ({List<LibraryVoice> voices, String key, DateTime at})? _voiceLibrary;
 
-  /// The voices in Gemini's voice library, asked for at most once an hour.
+  /// Asks Gemini for its voice library at most once an hour.
   Future<List<LibraryVoice>> voiceLibrary() async {
     final key = settings.geminiKey;
     final had = _voiceLibrary;
@@ -932,12 +898,11 @@ class Session extends ChangeNotifier {
     }
   }
 
-  /// Gives [speaker] the voice called [name] in the open recording's
-  /// voice-overs.
+  /// Gives [speaker] the voice [name] in the open recording's voice-overs.
   void setVoice(String speaker, String name) =>
       _updateOpenMeta((m) => m.copyWith(voices: {...m.voices, speaker: name}));
 
-  /// The steps chosen at import that are still being worked through.
+  /// The import steps still being worked through.
   late final ImportRuns imports = ImportRuns(
     recordingAt: (relPath) {
       final file = library.recordingAt(relPath);
@@ -994,12 +959,10 @@ class Session extends ChangeNotifier {
     httpClient: httpClient,
   );
 
-  /// Called when a step chosen at import fails.
   void Function(ImportRun run, int index)? onImportStepFailed;
 
-  /// Starts asking a model for names for the open recording's unnamed
-  /// speakers. Returns a message instead when a setting is missing or
-  /// another job is working on the recording.
+  /// Asks a model for names for the unnamed speakers. Returns a message when it
+  /// cannot start.
   String? startNameSuggestions() {
     final open = recording;
     if (open == null) return null;
@@ -1020,23 +983,20 @@ class Session extends ChangeNotifier {
     return null;
   }
 
-  /// Names the open recording's speakers in [names] and drops every name
-  /// suggestion.
+  /// Names the speakers in [names] and drops every suggestion.
   void useNameSuggestions(Map<String, String> names) {
     edit((e) => e.setSpeakerNames(names));
     dismissNameSuggestions();
   }
 
-  /// Drops the open recording's name suggestions.
   void dismissNameSuggestions() => _updateOpenMeta(
     (m) => m.copyWith(nameSuggestions: {}, nameHintHidden: true),
   );
 
-  /// Turns down the offer to suggest names for the open recording.
+  /// Turns down the offer to suggest names.
   void hideNameHint() =>
       _updateOpenMeta((m) => m.copyWith(nameHintHidden: true));
 
-  /// Closes the open recording's track names bar.
   void hideTrackNames() =>
       _updateOpenMeta((m) => m.copyWith(trackNamesHidden: true));
 
@@ -1048,10 +1008,9 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Starts summarizing [folder], transcribing its untranscribed recordings
-  /// in [lang] first, with [provider] or the default in Settings. Returns a
-  /// message instead when a setting is missing or another job is running in
-  /// [folder].
+  /// Summarizes [folder], transcribing its untranscribed recordings in [lang]
+  /// first. A null [provider] is the default in Settings. Returns a message
+  /// when it cannot start.
   String? startFolderSummary(
     Directory folder,
     FolderSummaryMode mode,
@@ -1082,8 +1041,8 @@ class Session extends ChangeNotifier {
     return null;
   }
 
-  /// Starts joining and re-cutting [recording]'s family into chunks of
-  /// [targetSeconds], none longer than [maxSeconds].
+  /// Joins [recording]'s family and cuts it into chunks of [targetSeconds],
+  /// none longer than [maxSeconds].
   RechunkJob startRechunk(
     Recording recording,
     double targetSeconds,
@@ -1100,8 +1059,6 @@ class Session extends ChangeNotifier {
     return job;
   }
 
-  /// Starts saving [range] of [recording] as a new recording named
-  /// [outputStem].
   TrimJob startTrim(Recording recording, TrimRange range, String outputStem) {
     final job = TrimJob(
       library: library,
@@ -1114,7 +1071,6 @@ class Session extends ChangeNotifier {
     return job;
   }
 
-  /// Starts joining [parts] into one recording named [outputStem].
   CombineJob startCombine(
     List<CombinePart> parts,
     SpeakerMapping mapping,
@@ -1133,8 +1089,8 @@ class Session extends ChangeNotifier {
     return job;
   }
 
-  /// Starts making a video of [recording] at [output], as [options] say, with
-  /// the app's branding in the dark scheme [colors].
+  /// Makes a video of [recording] at [output], with the branding in the dark
+  /// scheme [colors].
   VideoJob startVideo(
     Recording recording,
     File output,
@@ -1155,7 +1111,7 @@ class Session extends ChangeNotifier {
     return job;
   }
 
-  /// Reopens the recording that was open last, paused at its last position.
+  /// Reopens the last open recording, paused where it was.
   Future<void> restore() async {
     final rel = prefs.getString(_lastAudioKey);
     final file = rel == null ? null : library.recordingAt(rel);

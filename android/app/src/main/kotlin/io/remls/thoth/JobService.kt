@@ -15,8 +15,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.StyleSpan
 
-// Keeps the app's process and CPU awake while a job runs, behind an ongoing
-// notification that shows each job's status.
+// Keeps the app awake while a job runs, behind an ongoing notification.
 class JobService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -63,9 +62,7 @@ class JobService : Service() {
         super.onDestroy()
     }
 
-    // A running job's title, status and the model's current thought, each
-    // empty when there is none, and how far along it is in percent, or -1
-    // when that is not known.
+    // Empty text means none, and a percent of -1 not known.
     data class RunningJob(val title: String, val status: String, val thought: String, val percent: Int)
 
     companion object {
@@ -74,8 +71,7 @@ class JobService : Service() {
         const val EXTRA_THOUGHTS = "thoughts"
         const val EXTRA_PERCENTS = "percents"
 
-        // A start command that stops the service once the commands queued
-        // before it have run.
+        // Stops the service once the commands before it have run.
         const val ACTION_STOP = "io.remls.thoth.STOP_JOBS"
         const val STATUS_CHANNEL = "jobs"
         const val RESULT_CHANNEL = "results"
@@ -104,8 +100,7 @@ class JobService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
 
-        // The job's status and thought, a line each, with [prefix] before
-        // each line and the thought in italics.
+        // The job's status and thought, a line each after [prefix].
         private fun SpannableStringBuilder.appendJob(job: RunningJob, prefix: String) {
             if (job.status.isNotEmpty()) {
                 if (isNotEmpty()) append('\n')
@@ -147,8 +142,6 @@ class JobService : Service() {
                 .build()
         }
 
-        // Opens [open], as Dart named it, through a pending intent of its own
-        // numbered [id].
         private fun openAt(context: Context, id: Int, open: String): PendingIntent =
             PendingIntent.getActivity(
                 context,

@@ -12,8 +12,7 @@ const _groupPadding = EdgeInsets.all(16);
 
 const _sizes = [(1.0, 'Normal'), (1.15, 'Large'), (1.3, 'Larger')];
 
-/// Opens the form for a new language, or for [existing], and stores the
-/// result in [languages]. A new language gets [code] when given. Returns the
+/// Edits [existing], or adds a language with [code] when given. Returns the
 /// stored entry, or null when cancelled.
 Future<Language?> showLanguageEditor(
   BuildContext context,
@@ -51,8 +50,7 @@ class LanguageEditor extends StatefulWidget {
   final LanguageLookup lookup;
   final Language? existing;
 
-  /// The code of a new language when it is already set, as for a code that
-  /// recordings use.
+  /// Set when recordings already use the code.
   final String? code;
 
   @override
@@ -74,15 +72,15 @@ class _LanguageEditorState extends State<LanguageEditor> {
   );
   late String _font = widget.existing?.font ?? fontFor(widget.code ?? '');
 
-  /// Whether the font was picked rather than set from the code.
+  /// Picked by the user rather than set from the code.
   bool _fontPicked = false;
 
-  /// Whether the line length was typed rather than set from the code.
+  /// Typed by the user rather than set from the code.
   bool _lineCharsEdited = false;
   bool _tried = false;
   LanguageCatalog? _catalog;
 
-  /// Whether the fields hold a lookup result for the name as typed.
+  /// Whether the fields hold a lookup result.
   bool _picked = false;
   bool _asking = false;
   String? _lookupError;
@@ -115,8 +113,8 @@ class _LanguageEditorState extends State<LanguageEditor> {
 
   String get _codeText => widget.existing?.code ?? _code.text.trim();
 
-  /// Sets the font and line length to the ones [_codeText] gets by default,
-  /// unless they were picked or typed.
+  /// Sets the font and line length to the code's defaults, unless the user set
+  /// them.
   void _followCode() {
     if (widget.existing != null) return;
     if (!_fontPicked) _font = fontFor(_codeText);
@@ -159,8 +157,7 @@ class _LanguageEditorState extends State<LanguageEditor> {
     });
   }
 
-  /// The language's name in its own script, or as typed when that is
-  /// unknown.
+  /// The language's name in its own script, or as typed.
   String get _sample {
     final code = _codeText;
     final native = _catalog?.entries
@@ -189,8 +186,7 @@ class _LanguageEditorState extends State<LanguageEditor> {
     widget.lookup.fonts.fetch([picked]);
   }
 
-  /// The language's font: its name, how its download stands, and the
-  /// language's own name drawn in it.
+  /// The font's name, download status and a sample.
   Widget _fontRow(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;

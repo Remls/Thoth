@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// A tab named [label], with a pulsing dot beside the name while a job
-/// is [running] on what the tab shows.
+/// A tab with a pulsing dot while a job is [running] on what it shows.
 class JobTab extends StatelessWidget {
   const JobTab(this.label, {super.key, required this.running});
 
@@ -28,8 +27,8 @@ class JobTab extends StatelessWidget {
   }
 }
 
-/// A small dot that fades out and in. It holds still when the phone's
-/// animations are off.
+/// A dot that fades out and in, or holds still when the phone's animations are
+/// off.
 class PulsingDot extends StatefulWidget {
   const PulsingDot({super.key});
 

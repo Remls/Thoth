@@ -32,7 +32,6 @@ import 'video_export.dart';
 
 const _zipMimeType = 'application/zip';
 
-/// Sends [text] to another app through the system share sheet.
 Future<void> shareText(String text, {String? subject}) {
   return SharePlus.instance.share(ShareParams(text: text, subject: subject));
 }
@@ -46,8 +45,7 @@ Future<Directory> _shareOutDir() async {
   return dir..createSync(recursive: true);
 }
 
-/// Builds a zip named [fileName] with [build] behind a progress dialog, then
-/// sends it to another app.
+/// Builds a zip named [fileName] behind a progress dialog, then shares it.
 Future<void> _shareZip(
   BuildContext context,
   String fileName,
@@ -70,10 +68,8 @@ Future<void> _shareZip(
   );
 }
 
-/// Lets the user pick a piece of [recording], its language and its format,
-/// and sends it to another app through the system share sheet. A video
-/// starts with [subtitles] when the recording has them. With [trim], it
-/// opens on the recording, cut to that part.
+/// Shares a piece of [recording]. A video starts with [subtitles]. With [trim],
+/// the sheet opens on the recording, cut to that part.
 Future<void> showShareSheet(
   BuildContext context,
   Session session,
@@ -141,8 +137,7 @@ Future<void> showShareSheet(
   );
 }
 
-/// Makes a video of [recording] as [options] say, in a dialog that shows it
-/// being made and then saves or shares it.
+/// Makes a video of [recording] in a dialog, then saves or shares it.
 Future<void> _shareAsVideo(
   BuildContext context,
   Session session,
@@ -163,9 +158,7 @@ Future<void> _shareAsVideo(
   );
 }
 
-/// Makes a copy of [recording] with [voice] as its sound, cut to [trim],
-/// either of them when set, behind a progress dialog, then sends it to
-/// another app.
+/// Shares a copy of [recording] with [voice] as its sound, cut to [trim].
 Future<void> _shareCopy(
   BuildContext context,
   Session session,
@@ -208,9 +201,8 @@ Future<void> _shareCopy(
   );
 }
 
-/// The share sheet's steps: the piece, then its language when there is more
-/// than one, then its format. Pops with the [ShareChoice], or with the
-/// [RecordingShareOptions] for the recording itself.
+/// Pops with the [ShareChoice], or with the [RecordingShareOptions] for the
+/// recording itself.
 class _ShareSheet extends StatefulWidget {
   const _ShareSheet({
     required this.session,
@@ -222,11 +214,8 @@ class _ShareSheet extends StatefulWidget {
   final Session session;
   final Recording recording;
 
-  /// The subtitles a video starts with, when the recording has them.
   final SubtitleTrack? subtitles;
 
-  /// The part of the recording the sheet opens on, or null to open on the
-  /// list of pieces.
   final TrimRange? trim;
 
   @override
@@ -237,10 +226,10 @@ class _ShareSheetState extends State<_ShareSheet> {
   late ShareKind? _kind = widget.trim == null ? null : ShareKind.recording;
   String? _lang;
 
-  /// Media tools of the preview's own, apart from the ones jobs use.
+  /// Media tools apart from the ones jobs use.
   late final _previewMedia = widget.session.media.fresh();
 
-  /// Whether the recording itself is being shared as a video.
+  /// Whether the recording is shared as a video.
   late bool _asVideo = !widget.recording.isVideo;
   late SubtitleTrack? _subtitles = startingTrack(
     subtitleTracks(
@@ -251,8 +240,7 @@ class _ShareSheetState extends State<_ShareSheet> {
     widget.subtitles,
   );
 
-  /// The voice-over the recording is shared with, or null for its own
-  /// sound. It starts as the one the recording plays with.
+  /// The voice-over used, or null for the recording's own sound.
   late String? _voice =
       widget.session.recording?.relPath == widget.recording.relPath &&
           widget.recording.voiceOvers.contains(widget.session.audio.chosen)
@@ -274,10 +262,9 @@ class _ShareSheetState extends State<_ShareSheet> {
     widget.session.settings.subtitleSize,
   );
 
-  /// The part of the recording to share, or null for all of it.
   late TrimRange? _trim = widget.trim;
 
-  /// Whether the language step was shown, so going back returns to it.
+  /// Whether the language step was shown.
   bool _pickedLang = false;
 
   String _name(String code) => widget.session.languages.resolve(code).name;
@@ -468,8 +455,7 @@ class _ShareSheetState extends State<_ShareSheet> {
   Language _trackLanguage(SubtitleTrack track) =>
       trackLanguage(track, widget.recording, widget.session.languages);
 
-  /// Where [track]'s long lines are cut, or null when they are not. The
-  /// chosen track follows the switch.
+  /// Where [track]'s long lines are cut, or null when they are not.
   int? _splitAt(SubtitleTrack track) {
     final language = _trackLanguage(track);
     final split = track == _subtitles
@@ -723,7 +709,6 @@ class _ShareSheetState extends State<_ShareSheet> {
   }
 }
 
-/// A row that shows the [value] picked and opens its picker.
 class _PickerRow extends StatelessWidget {
   const _PickerRow({
     required this.icon,
@@ -754,7 +739,7 @@ class _PickerRow extends StatelessWidget {
   }
 }
 
-/// Sends [folder] and everything in it to another app as one zip.
+/// Shares [folder] as one zip.
 Future<void> shareFolderZip(
   BuildContext context,
   Session session,
@@ -775,8 +760,8 @@ Future<void> shareFolderZip(
   );
 }
 
-/// Sends [recordings], each in its library folder, to another app as one
-/// zip. Resolves to false when a job is running on one of them.
+/// Shares [recordings] as one zip. Resolves to false when a job is running on
+/// one of them.
 Future<bool> shareRecordingsZip(
   BuildContext context,
   Session session,

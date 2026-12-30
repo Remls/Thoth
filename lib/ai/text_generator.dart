@@ -7,7 +7,6 @@ import 'gemini.dart';
 import 'openai.dart';
 import 'text_provider.dart';
 
-/// The client for [provider]'s API.
 AiClient aiClient(TextProvider provider, String apiKey, http.Client client) =>
     switch (provider) {
       TextProvider.gemini => GeminiClient(apiKey: apiKey, client: client),
@@ -15,7 +14,6 @@ AiClient aiClient(TextProvider provider, String apiKey, http.Client client) =>
       TextProvider.openai => OpenAIClient(apiKey: apiKey, client: client),
     };
 
-/// Runs a text prompt on the provider chosen for translation and summaries.
 class TextGenerator {
   const TextGenerator({
     required this.provider,
@@ -23,8 +21,8 @@ class TextGenerator {
     required this.model,
   });
 
-  /// The generator for the current settings, or a message naming the setting
-  /// that is missing.
+  /// The generator for the current settings, or a message naming the missing
+  /// setting.
   static (TextGenerator?, String?) fromSettings(Settings settings) {
     final provider = settings.textProvider;
     final apiKey = settings.key(provider);
@@ -41,7 +39,6 @@ class TextGenerator {
   final String apiKey;
   final String model;
 
-  /// Streams the response to [input] as [AiClient.generateStream] does.
   Stream<String> generate(
     http.Client client, {
     required String prompt,

@@ -8,17 +8,15 @@ import '../export/thoth_mark.dart';
 
 /// Makes the pictures the media session shows.
 abstract class ArtworkSource {
-  /// Writes a picture taken from [file] to [output] as a JPEG: a frame of a
-  /// video, or the cover inside a sound file. Returns false when [file]
-  /// has none.
+  /// Writes a frame of a video, or the cover inside a sound file, to [output]
+  /// as a JPEG. Returns false when [file] has none.
   Future<bool> extract(File file, File output, {required bool video});
 
-  /// Writes the picture for a file that has none of its own to [output] as
-  /// a PNG.
+  /// Writes the default picture as a PNG.
   Future<void> writeDefault(File output);
 }
 
-/// The side of the default picture, in pixels.
+/// In pixels.
 const _defaultSide = 512;
 
 /// Takes pictures from files with Android, and draws the default one.
@@ -63,18 +61,16 @@ class PlatformArtworkSource implements ArtworkSource {
   }
 }
 
-/// The name of the default picture's file. A change to the picture changes
-/// the name.
 const _defaultName = 'default-1.png';
 
-/// The pictures the media session shows, kept in [dir] once made.
+/// The media session's pictures, kept in [dir] once made.
 class Artwork {
   Artwork(this.dir, this._source);
 
   final Directory dir;
   final ArtworkSource _source;
 
-  /// The picture for [file]: one taken from it, or the default picture.
+  /// A picture taken from [file], or the default one.
   Future<Uri> of(File file, {required bool video}) async {
     dir.createSync(recursive: true);
     final own = File(p.join(dir.path, artworkName(file)));
@@ -93,8 +89,7 @@ class Artwork {
   }
 }
 
-/// The name of the kept picture for [file] as it is now: its path, size
-/// and last change, hashed.
+/// A hash of [file]'s path, size and last change.
 String artworkName(File file) {
   final stat = file.statSync();
   final key =

@@ -18,9 +18,7 @@ final _trackNumber = RegExp(r'^(\d+)-');
 /// The extension of a recording imported from Craig.
 const craigImportExt = '.opus';
 
-/// Extracts the sound files at the top of the zip at [zip] into [into], in
-/// order of the track number that starts their names. Other entries are
-/// skipped.
+/// Extracts the sound files at the top of [zip] into [into], by track number.
 List<File> extractCraigTracks(File zip, Directory into) {
   into.createSync(recursive: true);
   final input = InputFileStream(zip.path);
@@ -56,9 +54,8 @@ List<File> extractCraigTracks(File zip, Directory into) {
   return out..sort((a, b) => number(a).compareTo(number(b)));
 }
 
-/// Downloads the separate tracks of the Craig recording at [link] and mixes
-/// them into `<outputStem>.opus` in [folder] as speech, with each track's
-/// speech times.
+/// Mixes the tracks of the Craig recording at [link] into `<outputStem>.opus`
+/// in [folder], with each track's speech times.
 class CraigImportJob extends LinkImportJob {
   CraigImportJob({
     required super.library,

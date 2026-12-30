@@ -12,8 +12,7 @@ import 'library_search.dart';
 /// A library search hit the user picked, with the query that found it.
 typedef PickedHit = ({LibraryHit hit, String query});
 
-/// Searches every recording's transcript, translations and notes. Pops with
-/// the [PickedHit] the user taps.
+/// Pops with the [PickedHit] the user taps.
 class LibrarySearchScreen extends StatefulWidget {
   const LibrarySearchScreen({
     super.key,
@@ -25,8 +24,7 @@ class LibrarySearchScreen extends StatefulWidget {
   final String rootPath;
   final Language Function(String code) languageOf;
 
-  /// Searches the library at the root path, or null for a [LibrarySearcher]
-  /// of the screen's own.
+  /// Null for a [LibrarySearcher] of the screen's own.
   final Future<LibrarySearchResult> Function(String rootPath, String query)?
   search;
 
@@ -240,7 +238,6 @@ class _HitTile extends StatelessWidget {
     required this.onTap,
   });
 
-  /// The matches in one line or note, in order.
   final List<LibraryHit> hits;
   final Language language;
   final VoidCallback onTap;

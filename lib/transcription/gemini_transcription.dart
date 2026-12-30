@@ -20,11 +20,8 @@ import '../subtitles/srt.dart';
 import '../ui/progress_text.dart';
 import 'transcription_job.dart';
 
-/// Transcribes with a Gemini [model]: upload, then streamed generation. Long
-/// audio is cut into parts that are uploaded and transcribed one after
-/// another, each saved as it finishes so a failed run can carry on later.
-/// The parts are counted on the job only when it is not part of a larger
-/// one.
+/// Transcribes with a Gemini [model]. Long audio is transcribed in parts, each
+/// saved as it finishes so a failed run can carry on.
 class GeminiTranscriber implements Transcriber {
   const GeminiTranscriber({
     required this.apiKey,
@@ -39,8 +36,7 @@ class GeminiTranscriber implements Transcriber {
   final MediaTools media;
   final Duration pollInterval;
 
-  /// How long to wait before each new try of a part that failed in a way
-  /// that may pass.
+  /// The wait before each new try of a part that failed in a way that may pass.
   final List<Duration> retryDelays;
 
   @override
@@ -60,7 +56,7 @@ class GeminiTranscriber implements Transcriber {
   ).run();
 }
 
-/// The audio formats Gemini takes as they are.
+/// The audio formats Gemini takes.
 const _mimeTypes = {
   '.mp3': 'audio/mpeg',
   '.m4a': 'audio/mp4',
@@ -72,13 +68,13 @@ const _mimeTypes = {
   '.aac': 'audio/aac',
 };
 
-/// The highest bitrate, in bits per second, that is uploaded as it is.
+/// In bits per second.
 const uploadAsIsBitrate = 32000;
 
-/// The start of each part, in seconds, that [total] seconds of audio is
-/// transcribed in. Audio up to [chunkMaxMinutes] long is one part. Longer
-/// audio is cut about every [chunkTargetMinutes], each cut moved to the
-/// middle of the longest of [silences] within a minute of it.
+/// The start of each part of [total] seconds of audio, in seconds. Audio up to
+/// [chunkMaxMinutes] is one part. Longer audio is cut about every
+/// [chunkTargetMinutes], at the middle of the longest of [silences] within a
+/// minute of the mark.
 List<double> planParts(double total, List<Silence> silences) {
   const target = chunkTargetMinutes * 60.0;
   const max = chunkMaxMinutes * 60.0;
@@ -96,7 +92,7 @@ double _cutNear(double mark, List<Silence> silences) {
   return best == null ? mark : (best.start + best.end) / 2;
 }
 
-/// One transcription of [recording] by [transcriber], within [job].
+/// One transcription of [recording], within [job].
 class _GeminiRun {
   _GeminiRun(
     this.transcriber,
@@ -122,7 +118,6 @@ class _GeminiRun {
 
   late final dir = library.sidecarDir(recording);
 
-  /// Shows [text] as the job's status, after [part] when given.
   void _status(String text, {double? progress, String? part}) =>
       job.setStatus(labelledStatus([?where, ?part], text), progress: progress);
 
@@ -157,7 +152,7 @@ class _GeminiRun {
     }
   }
 
-  /// Runs [work] on [media], stopping it when the job is cancelled.
+  /// Runs [work], stopping [media] when the job is cancelled.
   Future<T> _stoppable<T>(Future<T> Function() work) async {
     job.onCancel = media.cancel;
     try {
@@ -167,11 +162,9 @@ class _GeminiRun {
     }
   }
 
-  /// The file to upload: the recording itself when Gemini takes its format
-  /// and its bitrate is at most [uploadAsIsBitrate], else its sound prepared
-  /// by [media], with the silences found while preparing it. The prepared
-  /// sound is kept in the sidecar folder and used again while the recording
-  /// is unchanged.
+  /// The recording itself when Gemini takes its format and its bitrate is at
+  /// most [uploadAsIsBitrate], else its prepared sound with the silences found
+  /// in it. Prepared sound is used again while the recording is unchanged.
   Future<({File file, List<Silence>? silences})> _audioToUpload() async {
     final prepared = library.sidecarFile(recording, Sidecar.transcriptionAudio);
     final info = library.sidecarFile(recording, Sidecar.transcriptionAudioInfo);
@@ -218,9 +211,8 @@ class _GeminiRun {
     return (file: prepared, silences: silences);
   }
 
-  /// The part starts for [audio], from its length and its [silences], found
-  /// here when not given, and that length. The length is null only when it
-  /// is not known, and then there is one part.
+  /// The part starts and the length of [audio]. The length is null when it is
+  /// not known, and then there is one part.
   Future<({List<double> starts, double? total})> _planParts(
     File audio,
     List<Silence>? silences,
@@ -236,8 +228,8 @@ class _GeminiRun {
     return (starts: planParts(total, pauses), total: total);
   }
 
-  /// Transcribes [audio], [total] seconds long, in the parts that begin at
-  /// [starts], carrying on after the ones in [saved].
+  /// Transcribes [audio] in the parts that begin at [starts], after the ones in
+  /// [saved].
   Future<String> _transcribeParts(
     File audio,
     List<double> starts,
@@ -282,10 +274,8 @@ class _GeminiRun {
     return withoutLoneSpeaker(joinSrtParts(parts, starts));
   }
 
-  /// The cleaned SRT of [file], readings included, written with [prompt].
-  /// [seconds] is how long [file] is, or 0 when that is not known. [part]
-  /// names the part of the recording it is, if any. Tries again after each
-  /// of the transcriber's delays when it fails in a way that may pass.
+  /// The cleaned SRT of [file], readings included. [seconds] is 0 when the
+  /// length is not known. Tries again when it fails in a way that may pass.
   Future<String> _transcribe(
     File file, {
     required String prompt,
@@ -362,8 +352,7 @@ class _GeminiRun {
     }
   }
 
-  /// Deletes an uploaded file with a client of its own, since the job closes
-  /// its clients when it ends.
+  /// Uses a client of its own, since the job closes its clients when it ends.
   Future<void> _deleteRemote(String name) async {
     final client = job.clientFactory();
     try {
@@ -409,10 +398,8 @@ String _lastLines(String srt, int count) {
   return lines.skip(lines.length > count ? lines.length - count : 0).join('\n');
 }
 
-/// The finished parts of [recording]'s transcription in [language], saved
-/// in [file] so a run that fails partway can carry on from the first part
-/// still to do. They only count for the same recording cut at the same
-/// [starts].
+/// The finished parts of a transcription, saved in [file]. They count only for
+/// the same recording in the same language, cut at the same [starts].
 class _SavedParts {
   _SavedParts(this.file, this.recording, this.language, this.starts);
 
@@ -456,8 +443,8 @@ class _SavedParts {
   }
 }
 
-/// Whether [error] is worth trying again: a dropped connection, the API
-/// being busy, or a server error.
+/// Whether [error] is a dropped connection, the API being busy, or a server
+/// error.
 bool _passing(Object error) =>
     error is http.ClientException ||
     error is SocketException ||

@@ -11,7 +11,6 @@ import 'job_panel.dart';
 import 'recording_view.dart';
 import 'tab_strip.dart';
 
-/// [recording]'s summary in the language shown, or the panel that makes one.
 class SummaryTab extends StatelessWidget {
   const SummaryTab(this.view, this.recording, {super.key});
 

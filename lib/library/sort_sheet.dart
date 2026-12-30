@@ -5,8 +5,6 @@ import '../settings/settings.dart';
 import '../ui/sheet.dart';
 import 'library.dart';
 
-/// The library order [settings] holds: what it is by, and whether smallest
-/// first.
 (LibrarySort, bool) librarySortOf(Settings settings) {
   final sort = LibrarySort.values.firstWhere(
     (s) => s.name == settings.librarySort,
@@ -15,7 +13,6 @@ import 'library.dart';
   return (sort, settings.librarySortAscending ?? sort.ascending);
 }
 
-/// Shows a sheet for choosing the library order in [settings].
 Future<void> showSortSheet(BuildContext context, Settings settings) =>
     showSheet<void>(context, builder: (_) => _SortSheet(settings));
 

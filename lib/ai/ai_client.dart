@@ -8,7 +8,6 @@ class AiException implements Exception {
 
   final String message;
 
-  /// The HTTP status the API answered with, when the error came from one.
   final int? statusCode;
 
   @override
@@ -28,18 +27,15 @@ class PromptImage {
   final String mimeType;
 }
 
-/// A model a provider offers: its [id], the [name] it shows people, and
-/// whether it is one of the [main] models a list shows first.
+/// A model a provider offers. A list shows [main] ones first.
 typedef ModelInfo = ({String id, String name, bool main});
 
-/// The bold heading a summary of the model's thinking opens with, or null
-/// when [text] has none.
+/// The bold heading in a summary of the model's thinking, or null.
 String? thoughtHeading(String text) {
   final heading = RegExp(r'\*\*(.+?)\*\*').firstMatch(text)?.group(1)?.trim();
   return heading == null || heading.isEmpty ? null : heading;
 }
 
-/// A provider's API.
 abstract class AiClient {
   AiClient({required this.apiKey, required this.client, required this.baseUrl});
 
@@ -47,16 +43,14 @@ abstract class AiClient {
   final http.Client client;
   final String baseUrl;
 
-  /// The headers every request carries.
   Map<String, String> get headers;
 
   /// The models that write text, in the order a list shows them.
   Future<List<ModelInfo>> listModels();
 
-  /// The text of a streamed response to [input] under the instructions in
-  /// [prompt]. While the model thinks, [onThought] gets the heading of each
-  /// summary of its thinking, from providers that send them. [onTokens] gets
-  /// the tokens the call used once the response ends.
+  /// The streamed response to [input] under the instructions in [prompt].
+  /// [onThought] gets the heading of each summary of the model's thinking, and
+  /// [onTokens] the tokens used, once the response ends.
   Stream<String> generateStream({
     required String model,
     required String prompt,
@@ -72,9 +66,9 @@ abstract class AiClient {
     return jsonOf(res);
   }
 
-  /// The events of the streamed reply to [body]. [thoughts] is the part of
-  /// the request that asks for summaries of the model's thinking. It is left
-  /// out when the API turns it down with a message that has [thoughtWord].
+  /// The events of the streamed reply to [body]. [thoughts] asks for summaries
+  /// of the model's thinking. It is left out when the API turns it down with a
+  /// message that has [thoughtWord].
   Stream<Map<String, dynamic>> events(
     String path,
     Map<String, dynamic> body, {
@@ -108,7 +102,7 @@ abstract class AiClient {
   Map<String, dynamic> jsonOf(http.Response res) =>
       jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
 
-  /// Throws an [AiException] with the API's message when [res] is an error.
+  /// Throws an [AiException] when [res] is an error.
   void check(http.Response res) {
     if (res.statusCode >= 200 && res.statusCode < 300) return;
     var message = 'HTTP ${res.statusCode}';

@@ -1,9 +1,7 @@
 final _dateSuffix = RegExp(r'^\d{8}$');
 final _number = RegExp(r'^\d+$');
 
-/// A readable name for the model [id]: words capitalized, version numbers
-/// joined with dots, and a release date left out. `gemini-3.8-flash-lite`
-/// becomes "Gemini 3.8 Flash-Lite" and `claude-opus-5-5` "Claude Opus 5.5".
+/// A readable name for the model [id], without its release date.
 String modelDisplayName(String id) {
   final words = <String>[];
   final parts = id.split('-');
@@ -34,8 +32,8 @@ String modelDisplayName(String id) {
   return words.isEmpty ? id : words.join(' ');
 }
 
-/// A readable name for the OpenAI model [id]: `gpt-5-mini` becomes
-/// "GPT-5 Mini". Ids of other families stay as they are.
+/// A readable name for the OpenAI model [id]. Ids of other families stay as
+/// they are.
 String openAIModelName(String id) {
   if (!id.startsWith('gpt-')) return id;
   final parts = id.substring(4).split('-');

@@ -4,12 +4,10 @@ import '../subtitles/srt.dart';
 import '../subtitles/subtitle_tracks.dart';
 import 'export_recording.dart';
 
-/// How much of the app's branding a shared video carries: none, its icon
-/// only, or all of it (the name and address too, or the end card after a
-/// video).
+/// [full] adds the app's name and address, or the end card after a video.
 enum Watermark { none, icon, full }
 
-/// How large a shared video's subtitles are, as a share of the default.
+/// As a share of the default.
 enum SubtitleSize {
   small(0.8),
   medium(1),
@@ -37,13 +35,10 @@ class RecordingShareOptions {
     this.voice,
   });
 
-  /// Whether an audio recording is made into a video.
   final bool asVideo;
 
-  /// The subtitles drawn into the video, if any.
   final SubtitleTrack? subtitles;
 
-  /// Whether the subtitles show their furigana.
   final bool readings;
 
   /// The line length long subtitles are cut at, or null to leave them whole.
@@ -52,10 +47,9 @@ class RecordingShareOptions {
   final SubtitleSize subtitleSize;
   final Watermark watermark;
 
-  /// The part of the recording to keep, or null for all of it.
   final TrimRange? trim;
 
-  /// The voice-over to use as the sound, or null for the recording's own.
+  /// The voice-over used as the sound, or null for the recording's own.
   final VoiceTrack? voice;
 
   /// Whether sharing [recording] this way draws a new video.
@@ -64,8 +58,7 @@ class RecordingShareOptions {
       subtitles != null ||
       recording.isVideo && watermark != Watermark.none;
 
-  /// The lines of [subtitles] for [recording], timed from the start of
-  /// [trim] when set.
+  /// The lines of [subtitles], timed from the start of [trim].
   List<Cue> cues(Library library, Recording recording) {
     final track = subtitles;
     if (track == null) return const [];

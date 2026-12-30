@@ -36,13 +36,13 @@ import kotlin.concurrent.thread
 class MainActivity : AudioServiceActivity() {
     private var channel: MethodChannel? = null
 
-    // The file being saved through the system dialog, and the Dart call waiting on it.
+    // The file being saved, and the Dart call waiting on it.
     private var saveSource: File? = null
     private var saveResult: MethodChannel.Result? = null
 
     private var askedToNotify = false
 
-    // The title and text of an update notification waiting for permission to post.
+    // The title and text waiting for permission to post.
     private var pendingUpdate: Pair<String, String>? = null
 
     // Whether leaving the app shrinks the video into a floating window, and the video's size.
@@ -52,7 +52,6 @@ class MainActivity : AudioServiceActivity() {
     private var pipHeight = 0
     private var pipPlaying = false
 
-    // Receives taps on the floating window's buttons.
     private val pipReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             pipChannel?.invokeMethod("action", intent.getStringExtra(EXTRA_PIP_ACTION))
@@ -60,7 +59,7 @@ class MainActivity : AudioServiceActivity() {
     }
     private var nextResultId = 100
 
-    // Whether keepAlive has started the job service since the last release.
+    // Whether the job service has started since the last release.
     private var jobServiceStarted = false
 
     private var openChannel: MethodChannel? = null
@@ -244,10 +243,9 @@ class MainActivity : AudioServiceActivity() {
         receive(intent)
     }
 
-    // Writes a picture from the file at [path] to [output] as a JPEG at most
-    // ARTWORK_SIDE pixels on its longer side: the frame a tenth of the way
-    // into a video, or the cover inside a sound file. False when it has none
-    // or cannot be read.
+    // Writes a JPEG at most ARTWORK_SIDE pixels on its longer side: the frame a
+    // tenth of the way into a video, or the cover inside a sound file. False
+    // when there is none.
     private fun extractArtwork(path: String, output: File, video: Boolean): Boolean {
         val retriever = MediaMetadataRetriever()
         try {
@@ -276,9 +274,8 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    // When the clip on the clipboard was copied, if the system classified it
-    // as a link. Null otherwise, and before Android 12, which cannot tell
-    // without reading the clip.
+    // When the link on the clipboard was copied. Null when it holds none, and
+    // before Android 12, which cannot tell without reading the clip.
     private fun copiedLinkStamp(): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
         val description = getSystemService(ClipboardManager::class.java).primaryClipDescription ?: return null
@@ -297,7 +294,6 @@ class MainActivity : AudioServiceActivity() {
         super.onDestroy()
     }
 
-    // A floating window button that sends [action] to Dart.
     private fun pipAction(action: String, requestCode: Int, icon: Int, title: String): RemoteAction {
         val intent = PendingIntent.getBroadcast(
             this,
@@ -308,7 +304,7 @@ class MainActivity : AudioServiceActivity() {
         return RemoteAction(Icon.createWithResource(this, icon), title, title, intent)
     }
 
-    // The video's aspect ratio, clamped to the range Android accepts.
+    // Clamped to the range Android accepts.
     private fun pipAspectRatio(): Rational? {
         if (pipWidth <= 0 || pipHeight <= 0) return null
         return when {
@@ -351,11 +347,11 @@ class MainActivity : AudioServiceActivity() {
         pipChannel?.invokeMethod("modeChanged", isInPictureInPictureMode)
     }
 
-    // Whether the app may show notifications. Android asks for this from version 13.
+    // Android asks for this from version 13.
     private fun canNotify() = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    // Asks once per launch for permission to show notifications.
+    // Asks once per launch.
     private fun askToNotify() {
         if (askedToNotify) return
         askedToNotify = true
@@ -376,7 +372,7 @@ class MainActivity : AudioServiceActivity() {
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) notifyUpdate(update)
     }
 
-    // Posts the notification that a release is out, opening the About page when tapped.
+    // Tapping it opens the About page.
     private fun notifyUpdate(update: Pair<String, String>) {
         val open = PendingIntent.getActivity(
             this,
@@ -398,9 +394,8 @@ class MainActivity : AudioServiceActivity() {
         )
     }
 
-    // Opens the system share sheet in a task of its own, so the app picked
-    // there stays out of this one. Android then reports a cancelled result
-    // straight away.
+    // Opens the share sheet in a task of its own. Android then reports a
+    // cancelled result straight away.
     @Deprecated("Deprecated in Java")
     override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
         if (intent.action == Intent.ACTION_CHOOSER) {
@@ -500,17 +495,16 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private companion object {
-        // Paths of shared files copied into the cache, waiting for Dart to take
-        // them. An empty string stands for a file that could not be read.
+        // Paths of shared files in the cache, waiting for Dart. An empty string
+        // stands for a file that could not be read.
         val pending = mutableListOf<String>()
 
-        // How many shared files are being copied into the cache.
         var copying = 0
 
-        // Text shared into the app, waiting for Dart to take it.
+        // Waiting for Dart to take it.
         var pendingText: String? = null
 
-        // Where a notification asked the app to open, waiting for Dart to take it.
+        // Waiting for Dart to take it.
         var pendingOpen: String? = null
 
         const val EXTRA_HANDLED = "io.remls.thoth.HANDLED"

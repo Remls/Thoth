@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Calls [onSwipeBack] once when the user drags [child]'s horizontal page
-/// view further right than its first page, by at least [distance].
+/// Calls [onSwipeBack] once when [child]'s page view is dragged at least
+/// [distance] past its first page.
 class SwipeBack extends StatefulWidget {
   const SwipeBack({
     super.key,

@@ -11,12 +11,11 @@ import '../ui/confirm_dialog.dart';
 
 enum _Result { save, delete }
 
-/// The longest edge, in pixels, a picture is stored and sent with.
+/// In pixels.
 const _maxPictureEdge = 1568.0;
 
-/// Opens the editor for a new note at [at] seconds (the current position
-/// when null), or for [existing]. Playback pauses while it is open and
-/// resumes afterwards if it was playing.
+/// Edits [existing], or a new note at [at] seconds (the current position when
+/// null). Playback pauses until it closes.
 Future<void> editNote(
   BuildContext context,
   Session session, {
@@ -206,7 +205,6 @@ Future<void> editNote(
   if (wasPlaying) player.play();
 }
 
-/// Shows [picture] full screen, with pinch to zoom.
 void showPicture(BuildContext context, File picture) {
   Navigator.push(
     context,

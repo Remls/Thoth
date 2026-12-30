@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 
 enum JobState { running, done, failed, cancelled }
 
-/// How often listeners hear of a job's new output while it streams.
+/// How often listeners hear of streamed output.
 const _outputEvery = Duration(milliseconds: 200);
 
 /// A failure whose message is shown to the user as is.
@@ -24,8 +24,8 @@ String quotedReply(String reply) {
   return '"${text.length > 300 ? '${text.substring(0, 300)}…' : text}"';
 }
 
-/// The failure for a model [reply] that has no subtitles in it, quoting its
-/// start. [where] names the part of the job it came from, when set.
+/// The failure for a [reply] that has no subtitles. [where] names the part of
+/// the job.
 JobFailure noSubtitlesIn(String reply, {String? where}) {
   final prefix = where == null ? '' : '$where: ';
   return JobFailure(
@@ -33,8 +33,7 @@ JobFailure noSubtitlesIn(String reply, {String? where}) {
   );
 }
 
-/// Runs a task that reports how far it has got as a fraction and a line of
-/// text, and keeps its [result].
+/// A task that reports a fraction and a line of text, and keeps its [result].
 class TaskJob<T> extends Job {
   TaskJob(this._task);
 
@@ -43,7 +42,6 @@ class TaskJob<T> extends Job {
 
   late final T result;
 
-  /// What the task threw, if it failed.
   (Object, StackTrace)? failure;
 
   @override
@@ -59,7 +57,6 @@ class TaskJob<T> extends Job {
   }
 }
 
-/// A cancellable unit of API work with a status line and streamed output.
 abstract class Job extends ChangeNotifier {
   Job({http.Client Function()? clientFactory})
     : clientFactory = clientFactory ?? http.Client.new;
@@ -69,31 +66,28 @@ abstract class Job extends ChangeNotifier {
   JobState state = JobState.running;
   String status = '';
 
-  /// How far along what [status] names is, from 0 to 1, or null when it is
-  /// not known.
+  /// From 0 to 1, or null when it is not known.
   double? progress;
 
-  /// How many of the job's parts are done, or null when it has no parts.
+  /// Null when the job has no parts.
   ({int done, int total})? partCount;
   String? error;
 
-  /// The model text streamed so far in the current phase.
+  /// The model text streamed in the current phase.
   final output = StringBuffer();
 
-  /// The heading of the latest summary of the model's thinking, while it
-  /// thinks before writing, else null.
+  /// The heading of the model's latest thought, or null while it is not
+  /// thinking.
   String? thought;
 
-  /// Tokens used by the model calls that have ended.
+  /// Used by the model calls that have ended.
   int tokens = 0;
 
-  /// When [run] started, or null before it.
   DateTime? startedAt;
 
-  /// How long [run] took, once it has ended.
   Duration? took;
 
-  /// Stops work that is not an HTTP request when the job is cancelled.
+  /// Stops work that is not an HTTP request.
   void Function()? onCancel;
 
   final _clients = <http.Client>[];
@@ -119,7 +113,6 @@ abstract class Job extends ChangeNotifier {
     onCancel?.call();
   }
 
-  /// Shows [value] as the status, with [progress] when it is known.
   void setStatus(String value, {double? progress}) {
     status = value;
     this.progress = progress;
@@ -127,12 +120,10 @@ abstract class Job extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Sets how many of [total] parts are done, shown with the next status. A
-  /// single part counts as none.
+  /// A single part counts as none.
   void setParts(int done, int total) =>
       partCount = total > 1 ? (done: done, total: total) : null;
 
-  /// Shows [heading] as what the model is thinking about.
   void setThought(String heading) {
     if (heading == thought || output.isNotEmpty) return;
     thought = heading;
@@ -146,9 +137,7 @@ abstract class Job extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Adds [chunk] to [output], with [progress] when it is known. Listeners
-  /// hear of new output at most every [_outputEvery], so a fast stream does
-  /// not rebuild them on every chunk.
+  /// Listeners hear of new output at most every [_outputEvery].
   void appendOutput(String chunk, {double? progress}) {
     output.write(chunk);
     this.progress = progress ?? this.progress;

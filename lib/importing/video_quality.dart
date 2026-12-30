@@ -4,7 +4,6 @@ import '../export/video_part.dart';
 import '../ui/progress_text.dart';
 import 'video_downloader.dart';
 
-/// What to download of a video.
 enum QualityChoice {
   automatic('Automatic'),
   sound('Sound only'),
@@ -17,16 +16,15 @@ enum QualityChoice {
   final String label;
 }
 
-/// The quality chosen for a download. Automatic is 1080p when that is under
-/// [limitMb] megabytes, else 480p.
+/// Automatic is 1080p when that is under [limitMb] megabytes, else 480p.
 typedef VideoQuality = ({QualityChoice choice, int limitMb});
 
 const defaultQuality = (choice: QualityChoice.automatic, limitMb: 100);
 
-/// The limits offered for the automatic quality, in megabytes.
+/// In megabytes.
 const qualityLimits = [25, 50, 100, 200, 500];
 
-/// The quality saved as [json]. What cannot be read is the default.
+/// What cannot be read is the default.
 VideoQuality readQuality(Object? json) {
   if (json is! Map) return defaultQuality;
   final limit = json['limitMb'];
@@ -44,7 +42,7 @@ Map<String, Object> qualityJson(VideoQuality quality) => {
 };
 
 /// One of the files a site has of a video. A codec is "none" when the file
-/// has no picture or no sound, and null when the site does not say.
+/// lacks it, and null when the site does not say.
 class VideoFormat {
   const VideoFormat({
     this.ext,
@@ -85,8 +83,7 @@ class VideoFormat {
   final num? fps;
   final num? channels;
 
-  /// How well the sound's language suits, and how good the site says the
-  /// file is. Higher is better.
+  /// How well the sound's language suits. Higher is better.
   final num? language;
   final num? rank;
   final int? bytes;
@@ -128,20 +125,19 @@ final _audioCodecs = [
   RegExp('wav|flac|alac'),
 ];
 
-/// Where [codec] comes in [order], from 1, or 0 when it is not in it.
+/// From 1, or 0 when [codec] is not in [order].
 int _codecRank(List<RegExp> order, String? codec) => codec == null
     ? 0
     : order.indexWhere((c) => c.hasMatch(codec.toLowerCase())) + 1;
 
-/// [value] as a rank where the best is the highest up to [limit], then the
-/// lowest above it.
+/// [value] as a rank: the highest up to [limit], then the lowest above it.
 num _upTo(num limit, num? value) => switch (value) {
   null => double.negativeInfinity,
   final v when v > limit => -v,
   final v => v,
 };
 
-/// The ranks yt-dlp compares [format] by for [choice], most telling first.
+/// The ranks yt-dlp compares [format] by, most telling first.
 List<num> _ranks(VideoFormat format, QualityChoice choice) {
   final video = _codecRank(_videoCodecs, format.videoCodec);
   final audio = _codecRank(_audioCodecs, format.audioCodec);
@@ -182,13 +178,12 @@ VideoFormat? _best(Iterable<VideoFormat> formats, QualityChoice choice) {
   return best;
 }
 
-/// What a download makes: the picture's shorter side, about how many bytes,
-/// and the extension of the sound when it is only sound. Each is null when
+/// [sound] is the extension of a download that is only sound. Each is null when
 /// not known.
 typedef PickedVideo = ({int? lines, int? bytes, String? soundExt});
 
-/// What yt-dlp downloads of the video [info] describes for [choice], which
-/// is not automatic. [part] narrows the bytes to that part.
+/// What yt-dlp downloads for [choice], which is not automatic. [part] narrows
+/// the bytes.
 PickedVideo pickVideo(VideoInfo info, QualityChoice choice, [VideoPart? part]) {
   final sound = _best(
     info.formats.where((f) => f.hasSound && !f.hasPicture),
@@ -217,8 +212,7 @@ PickedVideo pickVideo(VideoInfo info, QualityChoice choice, [VideoPart? part]) {
   );
 }
 
-/// The quality to download [part] of the video [info] describes in, with
-/// automatic settled.
+/// [quality] for [part] of the video, with automatic settled.
 QualityChoice settleQuality(
   VideoQuality quality,
   VideoInfo? info, [
@@ -231,8 +225,7 @@ QualityChoice settleQuality(
       : .p480;
 }
 
-/// The picture and size [choice] makes, as text, or null when neither is
-/// known.
+/// The picture and size [choice] makes, as text, or null when unknown.
 String? _detail(VideoInfo info, QualityChoice choice, VideoPart? part) {
   final (:lines, :bytes, soundExt: _) = pickVideo(info, choice, part);
   final parts = [
@@ -253,8 +246,7 @@ String? choiceDetail(VideoInfo info, QualityChoice choice, VideoPart? part) {
       : detail;
 }
 
-/// [quality] as the import sheet shows it, with what it makes of the video
-/// [info] describes once that is read.
+/// [quality] in words, with what it makes of the video once [info] is read.
 String qualityLabel(VideoQuality quality, VideoInfo? info, VideoPart? part) {
   final name = quality.choice.label;
   if (info == null) return name;

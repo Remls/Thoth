@@ -1,10 +1,9 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// One item in a [MenuButton]: an icon, or a [leading] widget in its
-/// place, a label and what it does. A [destructive] item is in the error
-/// color, a [selected] one is tinted, and one with a [dot] has a small dot on
-/// its icon. One without [onPressed] is greyed out.
+/// An item with an icon, or a [leading] widget in its place. A [selected] one
+/// is tinted, one with a [dot] has a small dot on its icon, and one without
+/// [onPressed] is greyed out.
 typedef MenuEntry = ({
   IconData? icon,
   Widget? leading,
@@ -15,7 +14,6 @@ typedef MenuEntry = ({
   bool dot,
 });
 
-/// A [MenuEntry] with the usual defaults.
 MenuEntry menuEntry(
   IconData? icon,
   String label,
@@ -34,8 +32,7 @@ MenuEntry menuEntry(
   dot: dot,
 );
 
-/// A button that opens a menu of [groups], with dividers between them. Shows
-/// [child] when given, else a ⋮ icon.
+/// Opens a menu of [groups]. Shows [child], or a ⋮ icon.
 class MenuButton extends StatelessWidget {
   const MenuButton({
     super.key,

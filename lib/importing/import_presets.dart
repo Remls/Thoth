@@ -17,18 +17,16 @@ class ImportPreset {
 
   final String name;
 
-  /// The name of the library folder to import into, which may not exist, or
-  /// null for no folder.
+  /// The library folder's name, which may not exist, or null for no folder.
   final String? folder;
 
-  /// The steps to run. Its languages can be [settingsLang].
   final ImportPlan plan;
 
-  /// The quality of downloads, or null for the default in Settings.
+  /// Null for the default in Settings.
   final VideoQuality? quality;
 
-  /// The preset read from [json], called [name] when given, or null when it
-  /// is not one. A folder name that cannot be used reads as no folder.
+  /// The preset in [json], called [name] when given, or null when it is not
+  /// one. A folder name that cannot be used reads as no folder.
   static ImportPreset? fromJson(Object? json, {String? name}) {
     if (json is! Map) return null;
     final plan = ImportPlan.fromJson(json['plan']);
@@ -71,16 +69,16 @@ class ImportPreset {
   ImportPreset withQuality(VideoQuality? quality) =>
       ImportPreset(name: name, folder: folder, plan: plan, quality: quality);
 
-  /// Whether [other] holds the same settings, whatever it is called.
+  /// Whether [other] holds the same settings under any name.
   bool sameAs(ImportPreset other) =>
       jsonEncode(_choices) == jsonEncode(other._choices);
 
-  /// Whether this is called [other], ignoring case.
+  /// Ignores case.
   bool isCalled(String other) =>
       name.toLowerCase() == other.trim().toLowerCase();
 }
 
-/// The preset that is part of the app and follows Settings throughout.
+/// Follows Settings throughout. It is never stored.
 const builtInPreset = ImportPreset(
   name: 'Built-in',
   plan: ImportPlan(
@@ -92,7 +90,6 @@ const builtInPreset = ImportPreset(
   ),
 );
 
-/// The steps [plan] has on, as one line.
 String planSummary(ImportPlan plan) {
   if (!plan.transcribe) return 'Import only';
   return [
@@ -103,15 +100,14 @@ String planSummary(ImportPlan plan) {
   ].join(', ');
 }
 
-/// The import presets kept in [settings]. One preset is always starred: the
-/// one imports start with.
+/// The import presets in [settings]. One is always starred: the one imports
+/// start with.
 class ImportPresets {
   const ImportPresets(this.settings);
 
   final Settings settings;
 
-  /// The stored presets in no order, and the name of the starred one, or
-  /// null for [builtInPreset].
+  /// [starred] is null for [builtInPreset].
   ({List<ImportPreset> presets, String? starred}) _read() {
     Object? decode(String? json) {
       if (json == null) return null;
@@ -150,7 +146,6 @@ class ImportPresets {
         }),
       );
 
-  /// The user's presets by name, without [builtInPreset].
   List<ImportPreset> get all =>
       [..._read().presets]
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
@@ -163,11 +158,10 @@ class ImportPresets {
         builtInPreset;
   }
 
-  /// The user's preset called [name], if any.
   ImportPreset? called(String name) =>
       _read().presets.where((preset) => preset.isCalled(name)).firstOrNull;
 
-  /// Why a preset cannot be called [name], or null when it can.
+  /// Why a preset cannot be called [name], or null.
   static String? nameProblem(String name) {
     if (name.trim().isEmpty) return 'Enter a name';
     return builtInPreset.isCalled(name)
@@ -175,8 +169,8 @@ class ImportPresets {
         : null;
   }
 
-  /// Stores [preset] in place of any with its name, and of the one called
-  /// [replacing] when given. The star moves with a new name.
+  /// Stores [preset] in place of any with its name, and of [replacing]. The
+  /// star moves with a new name.
   Future<void> put(ImportPreset preset, {String? replacing}) {
     final (:presets, :starred) = _read();
     final old = replacing ?? preset.name;
@@ -198,7 +192,7 @@ class ImportPresets {
     preset.isCalled(builtInPreset.name) ? null : preset.name,
   );
 
-  /// Deletes [preset]. The star goes to [builtInPreset] when it had it.
+  /// The star goes to [builtInPreset] when [preset] had it.
   Future<void> remove(ImportPreset preset) {
     final (:presets, :starred) = _read();
     return _write([
@@ -207,7 +201,7 @@ class ImportPresets {
     ], starred != null && preset.isCalled(starred) ? null : starred);
   }
 
-  /// Points the presets that use the folder called [from] at [to].
+  /// Points presets that use the folder [from] at [to].
   Future<void> folderRenamed(String from, String to) async {
     final (:presets, :starred) = _read();
     if (!presets.any((preset) => preset.folder == from)) return;

@@ -7,7 +7,7 @@ Set<LineRef> invertedLines(List<Cue> cues, Set<LineRef> selected) => {
     if (!selected.contains(line)) line,
 };
 
-/// The first line each speaker says in [cues], after [overrides].
+/// The first line of each speaker, after [overrides].
 Map<String, LineRef> firstSpeakerLines(
   List<Cue> cues,
   Map<String, String> overrides,
@@ -16,7 +16,7 @@ Map<String, LineRef> firstSpeakerLines(
     ?speakerOfLine(cues, overrides, line): line,
 };
 
-/// Every line of [cues] said by a speaker of a line in [selected].
+/// Every line by a speaker of a line in [selected].
 Set<LineRef> sameSpeakerLines(
   List<Cue> cues,
   Map<String, String> overrides,
@@ -31,7 +31,7 @@ Set<LineRef> sameSpeakerLines(
   };
 }
 
-/// Every line of [cues] from the first of [selected] to the last.
+/// Every line from the first of [selected] to the last.
 Set<LineRef> filledLines(List<Cue> cues, Set<LineRef> selected) {
   final lines = allLines(cues);
   final picked = [
@@ -42,7 +42,7 @@ Set<LineRef> filledLines(List<Cue> cues, Set<LineRef> selected) {
   return lines.sublist(picked.first, picked.last + 1).toSet();
 }
 
-/// Whether [selected] holds only lines that follow one another in [cues].
+/// Whether [selected] has no gaps.
 bool linesAreConsecutive(List<Cue> cues, Set<LineRef> selected) =>
     selected.isNotEmpty &&
     filledLines(cues, selected).length == selected.length;

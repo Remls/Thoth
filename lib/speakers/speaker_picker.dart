@@ -6,7 +6,7 @@ import '../session.dart';
 import '../ui/sheet.dart';
 import 'speakers.dart';
 
-/// A speaker's colored circle, with their name's first letter or their
+/// A speaker's colored circle, with the first letter of their name or their
 /// number.
 class SpeakerAvatar extends StatelessWidget {
   const SpeakerAvatar({
@@ -42,8 +42,8 @@ class SpeakerAvatar extends StatelessWidget {
   }
 }
 
-/// One sheet row per speaker of the open recording, leaving out [exclude],
-/// with [current] ticked, and a row for a new speaker when [allowNew] is set.
+/// A row per speaker without [exclude], with [current] ticked, and one for a
+/// new speaker when [allowNew].
 List<Widget> speakerOptions(
   Session session, {
   String? current,
@@ -73,8 +73,8 @@ List<Widget> speakerOptions(
   ];
 }
 
-/// Lets the user choose one of the recording's speakers, or a new one when
-/// [allowNew] is set. Resolves to the speaker id, or null when cancelled.
+/// Asks for one of the recording's speakers, or a new one when [allowNew].
+/// Resolves to the speaker id, or null when cancelled.
 Future<String?> pickSpeaker(
   BuildContext context,
   Session session, {

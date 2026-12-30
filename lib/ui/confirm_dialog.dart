@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-/// Asks [title] with [body], confirmed by a filled [action] button, in the
-/// error color when [destructive]. Resolves to whether it was confirmed.
+/// Asks [title], with the [action] button in the error color when
+/// [destructive]. Resolves to whether it was confirmed.
 Future<bool> confirmAction(
   BuildContext context, {
   required String title,
@@ -38,7 +38,7 @@ Future<bool> confirmAction(
   return confirmed ?? false;
 }
 
-/// Asks before replacing generated content. Resolves to true on confirm.
+/// Asks before replacing generated content.
 Future<bool> confirmRegenerate(
   BuildContext context, {
   required String what,

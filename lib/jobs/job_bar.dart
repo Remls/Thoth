@@ -5,10 +5,9 @@ import 'job.dart';
 /// The most parts a [JobBar] draws as segments.
 const maxBarSegments = 12;
 
-/// How far [job] is, as a bar. A job in parts gets a segment for each: full
-/// when the part is done, and filling with the job's progress for the part
-/// it is on. With more than [maxBarSegments] parts, one bar shows how many
-/// are done. The bar runs without a value while the progress is not known.
+/// How far [job] is. A job in parts gets a segment for each, up to
+/// [maxBarSegments]. The bar runs without a value while the progress is not
+/// known.
 class JobBar extends StatelessWidget {
   const JobBar(this.job, {super.key});
 

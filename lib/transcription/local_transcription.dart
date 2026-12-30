@@ -15,8 +15,8 @@ import 'spoken_words.dart';
 import 'tiny_asr.dart';
 import 'transcription_job.dart';
 
-/// Transcribes on the device with [model], downloading it first when [store]
-/// does not have it. Its transcripts have no speakers or readings.
+/// Transcribes on the device with [model], downloading it first when needed.
+/// Its transcripts have no speakers or readings.
 class LocalTranscriber implements Transcriber {
   const LocalTranscriber(
     this.store,
@@ -29,7 +29,6 @@ class LocalTranscriber implements Transcriber {
   final LocalModel model;
   final MediaTools media;
 
-  /// Makes what recognizes the speech in one recording.
   final SpeechRecognizer Function() recognizer;
 
   @override

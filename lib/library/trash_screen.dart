@@ -27,7 +27,6 @@ class _TrashScreenState extends State<TrashScreen> {
   late final _trash = Trash(widget.library);
   late List<TrashItem> _items = _trash.items();
 
-  /// The paths of the selected items' folders, or null when not selecting.
   Set<String>? _selection;
 
   void _reload() => setState(() {

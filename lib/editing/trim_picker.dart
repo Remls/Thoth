@@ -11,10 +11,9 @@ import '../ui/notice.dart';
 import 'trim.dart';
 import 'trim_screen.dart';
 
-/// Opens the trim screen on [recording] with the lines of its transcript and
-/// translations, starting with [track] and [initial]. [splitAt] gives where
-/// a track's long lines are cut. Resolves to what the screen pops with: the
-/// range picked, unless [onDone] takes it.
+/// Opens the trim screen on [recording], starting with [track] and [initial].
+/// [splitAt] gives where a track's long lines are cut. Resolves to the range
+/// picked, unless [onDone] takes it.
 Future<T?> openTrimScreen<T>(
   BuildContext context,
   Session session,

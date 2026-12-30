@@ -44,7 +44,7 @@ class FakeCraig {
   /// How many API requests to turn away before answering.
   var refusals = 0;
 
-  /// The Retry-After header sent with each refusal, or null for none.
+  /// The Retry-After header of each refusal, or null for none.
   String? retryAfter;
 
   late final client = MockClient((req) async {

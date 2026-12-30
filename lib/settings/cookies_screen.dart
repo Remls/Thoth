@@ -13,8 +13,8 @@ import '../ui/notice.dart';
 import '../ui/sheet.dart';
 import 'settings_group.dart';
 
-/// The sites yt-dlp has cookies for, signing in to more, and importing a
-/// cookies file.
+/// The sites yt-dlp has cookies for, sign-ins to more, and the cookies file
+/// import.
 class CookiesScreen extends StatelessWidget {
   const CookiesScreen({super.key, required this.sites});
 

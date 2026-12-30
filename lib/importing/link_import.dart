@@ -15,21 +15,17 @@ import 'link_read.dart';
 import 'video_downloader.dart';
 import 'video_quality.dart';
 
-/// A link that can be imported.
 sealed class CheckedLink {
   const CheckedLink();
 
-  /// The extension of the recording the import makes.
   String get ext;
 
   /// The name offered for the recording.
   String get suggestedName;
 
-  /// What the link holds, in a few words.
   String get description;
 }
 
-/// A Craig recording.
 final class CraigCheckedLink extends CheckedLink {
   const CraigCheckedLink(this.link, this.info);
 
@@ -62,12 +58,11 @@ final class VideoLink extends CheckedLink {
   final String url;
   final VideoInfo info;
 
-  /// The part of the video to import, or null for all of it.
   final VideoPart? part;
 
   final VideoQuality quality;
 
-  /// Whether the link has a picture to choose the quality of.
+  /// Whether there is a picture quality to choose.
   bool get hasPicture => info.formats.isEmpty
       ? !audioExts.contains(ext)
       : info.formats.any((format) => format.hasPicture);
@@ -125,7 +120,7 @@ const _siteNames = {'Youtube': 'YouTube'};
 
 final _webLink = RegExp(r'https?://\S+', caseSensitive: false);
 
-/// The first web link in [text], or null when it has none.
+/// The first web link in [text], or null.
 String? findWebLink(String text) => _webLink.firstMatch(text)?.group(0);
 
 /// The name offered for a Craig recording that began at [start].
@@ -138,11 +133,9 @@ String craigRecordingName(DateTime? start) {
 
 final _unsafe = RegExp(r'[/\\:*?"<>|\x00-\x1f]');
 
-/// The longest name offered for a downloaded recording, in characters.
 const _nameMax = 80;
 
-/// The name offered for a downloaded recording titled [title]: the title
-/// without the characters a file name cannot hold or start with.
+/// [title] without the characters a file name cannot hold or start with.
 String videoRecordingName(String? title) {
   var name = (title ?? '')
       .replaceAll(_unsafe, ' ')
@@ -168,18 +161,16 @@ abstract class LinkImportJob extends Job {
   final Directory folder;
   final String outputStem;
 
-  /// The name the recording gets from its link, when that is read after the
-  /// import starts.
+  /// The name from the link, when it is read after the import starts.
   String? title;
 
-  /// The imported recording, once the job is done.
   File? result;
 
   /// [folder] when this job made it.
   Directory? madeFolder;
 
-  /// The name checked against [library], or a failure when it is taken or
-  /// cannot be used. Makes [folder] when it is missing.
+  /// The name, or a failure when it is taken or cannot be used. Makes [folder]
+  /// when it is missing.
   String checkedStem() {
     final String stem;
     try {
@@ -198,12 +189,10 @@ abstract class LinkImportJob extends Job {
   }
 }
 
-/// Downloads the video or sound at [url], or only [part] of it, with
-/// yt-dlp into [folder] as [outputStem], or as the next free name when
-/// that one is taken by the time the download ends. Downloads from the
-/// details yt-dlp saved with [info], and reads the link again when nothing
-/// can be downloaded from them. With [read], waits for the details
-/// it reads first, and names the recording after them unless it is [named].
+/// Downloads [url], or only [part] of it, into [folder] as [outputStem] or the
+/// next free name. Uses the details saved with [info], and reads the link again
+/// when they no longer work. With [read], waits for its details, and names the
+/// recording after them unless [named].
 class VideoImportJob extends LinkImportJob {
   VideoImportJob({
     required super.library,
@@ -228,13 +217,12 @@ class VideoImportJob extends LinkImportJob {
   final VideoInfo? info;
   final LinkRead? read;
 
-  /// Whether the user gave the recording its name.
   final bool named;
   final VideoPart? part;
 
   final VideoQuality quality;
 
-  /// How much of a part is downloaded so far, as text, once any is.
+  /// How much of a part is downloaded, as text.
   String? downloaded;
 
   /// How often the size of a part's download is read.
@@ -243,7 +231,7 @@ class VideoImportJob extends LinkImportJob {
 
   late final _id = 'download-${identityHashCode(this)}';
 
-  /// The details [read] reads, with what it is doing as the status.
+  /// The details [read] reads, with its stage as the status.
   Future<VideoInfo> _detailsFrom(LinkRead read) async {
     void show() => setStatus(read.stage ?? 'Starting yt-dlp');
     final details = read.details();

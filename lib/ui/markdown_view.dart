@@ -10,7 +10,6 @@ final _inline = RegExp(
   r'|`([^`\n]+?)`',
 );
 
-/// Bold, italic and code spans of one line of markdown.
 List<InlineSpan> markdownSpans(String text) {
   final spans = <InlineSpan>[];
   var last = 0;
@@ -48,8 +47,8 @@ List<InlineSpan> markdownSpans(String text) {
   return spans;
 }
 
-/// Renders the markdown subset the summaries use: headings, bullet lists,
-/// paragraphs, and bold, italic and code spans.
+/// The markdown the summaries use: headings, bullet lists, paragraphs, and
+/// bold, italic and code spans.
 class MarkdownView extends StatelessWidget {
   const MarkdownView(
     this.markdown, {

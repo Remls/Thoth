@@ -11,8 +11,7 @@ import 'import_steps.dart';
 import 'link_import.dart';
 import 'video_downloader.dart';
 
-/// Imports recordings from links, and says which names new recordings can
-/// have.
+/// Imports recordings from links.
 class LinkImports {
   LinkImports({
     required this._library,
@@ -28,8 +27,7 @@ class LinkImports {
   final VideoDownloader _downloader;
   final http.Client Function() _httpClient;
 
-  /// Why a new recording cannot go into [folder] as [stem], or null when it
-  /// can.
+  /// Why a new recording cannot go into [folder] as [stem], or null.
   String? newNameProblem(Directory folder, String stem) {
     final String name;
     try {
@@ -51,9 +49,7 @@ class LinkImports {
     return null;
   }
 
-  /// [stem], or the first of "stem (2)", "stem (3)" and so on that a
-  /// recording from a link can be imported into [folder] as. [stem] itself
-  /// when it is not a usable name.
+  /// [stem], or the first free of "stem (2)", "stem (3)" and so on.
   String freeName(Directory folder, String stem) {
     try {
       _library.checkName(stem);
@@ -67,10 +63,8 @@ class LinkImports {
     }
   }
 
-  /// Starts importing the recording at [link] into [folder] as
-  /// [outputStem], then working through [plan] on it. When it is not
-  /// [named] and [link] is still being read, the name gives way to the one
-  /// from the link. Returns the download.
+  /// Imports [link] into [folder] as [outputStem], then works through [plan].
+  /// When not [named], the name gives way to the one from the link.
   LinkImportJob start(
     CheckedLink link,
     Directory folder,

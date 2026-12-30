@@ -1,12 +1,10 @@
 import '../speakers/speakers.dart';
 
-/// A voice Gemini speaks with, and its gender and character as Google
-/// describes them.
+/// A voice's gender and character are as Google describes them.
 typedef Voice = ({String name, String gender, String about});
 
-/// A voice from Gemini's voice library: the [id] it is asked for by, its
-/// [name], its [gender], empty when not known, what else is known [about]
-/// it, and the tag of its [language].
+/// A voice from Gemini's library. [gender] is empty when it is not known, and
+/// [language] is a language tag.
 typedef LibraryVoice = ({
   String id,
   String name,
@@ -15,7 +13,6 @@ typedef LibraryVoice = ({
   String language,
 });
 
-/// Those of [library] in the language [code] that are not in [voices].
 List<LibraryVoice> voicesIn(List<LibraryVoice> library, String code) => [
   for (final voice in library)
     if (voice.language.toLowerCase().split('-').first == code.toLowerCase() &&
@@ -23,8 +20,8 @@ List<LibraryVoice> voicesIn(List<LibraryVoice> library, String code) => [
       voice,
 ];
 
-/// [all] grouped by [genderOf], women first, then men, then the rest, each
-/// group sorted by [nameOf]. Voices of no known gender are under "Other".
+/// [all] by [genderOf], women first, then men, then the rest under "Other",
+/// each sorted by [nameOf].
 Map<String, List<T>> byGender<T>(
   Iterable<T> all, {
   required String Function(T) genderOf,
@@ -81,11 +78,11 @@ const voices = <Voice>[
   (name: 'Sulafat', gender: 'Female', about: 'Warm'),
 ];
 
-/// The key that lines without a speaker go by in [voicesFor].
+/// The key for lines without a speaker.
 const noSpeaker = '';
 
-/// The voice of each of [speakers]: the one in [chosen], else one by the
-/// speaker's place in number order.
+/// The voice of each speaker: the one in [chosen], else one by their place in
+/// number order.
 Map<String, String> voicesFor(
   Iterable<String> speakers,
   Map<String, String> chosen,

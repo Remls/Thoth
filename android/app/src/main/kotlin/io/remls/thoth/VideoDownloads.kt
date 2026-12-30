@@ -31,8 +31,6 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
 
     init {
         channel.setMethodCallHandler { call, result ->
-            // Runs [work] off the main thread and replies with what it returns,
-            // or with null when that is nothing.
             fun run(work: () -> Any?) = thread {
                 val reply = runCatching(work)
                 main.post {
@@ -93,15 +91,13 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
         FFmpeg.init(context)
     }
 
-    // Sends a line yt-dlp printed for the call named [id].
     private fun sendLine(id: String, line: String) {
         if (line.isBlank()) return
         main.post { channel.invokeMethod("line", mapOf("id" to id, "line" to line)) }
     }
 
-    // The details of the recording at [url], sending each line yt-dlp prints.
-    // Leaves all yt-dlp read in the file "saved" names, and deletes those
-    // from earlier calls once they are old.
+    // The details of the recording at [url], saved in the file "saved" names.
+    // Old saved files are deleted.
     private fun info(url: String, id: String, options: List<String>): Map<String, Any?> {
         ready()
         val old = System.currentTimeMillis() - SAVED_FOR
@@ -130,8 +126,7 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
         }
     }
 
-    // The files the site has of the recording [info] describes, without
-    // those that are only pictures or are protected.
+    // Without files that are only pictures or are protected.
     private fun formats(info: JSONObject): List<Map<String, Any?>> {
         val all = info.optJSONArray("formats") ?: return emptyList()
         val length = info.optDouble("duration")
@@ -157,17 +152,15 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
         }
     }
 
-    // One recording, picked by [options], in MP4 when picture and sound are
-    // merged.
+    // One recording, in MP4 when picture and sound are merged.
     private fun choosing(request: YoutubeDLRequest, options: List<String>): YoutubeDLRequest = request
         .addOption("--no-playlist")
         .addCommands(options)
         .addOption("--merge-output-format", "mp4")
         .apply { if (cookies.exists()) addOption("--cookies", cookies.absolutePath) }
 
-    // Writes the cookies the WebView holds for [hosts], then the imported
-    // file, in the Netscape format yt-dlp reads. Deletes the file when there
-    // are none.
+    // Writes the cookies of [hosts], then the imported file, in the Netscape
+    // format yt-dlp reads. Deletes the file when there are none.
     private fun writeCookies(hosts: List<String>) {
         val manager = CookieManager.getInstance()
         val expires = System.currentTimeMillis() / 1000 + 365L * 24 * 60 * 60
@@ -192,7 +185,6 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
         }
     }
 
-    // Expires the WebView's cookies for [host].
     private fun signOut(host: String) {
         val manager = CookieManager.getInstance()
         for (url in listOf("https://$host", "https://www.$host")) {
@@ -208,7 +200,6 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
         manager.flush()
     }
 
-    // Clears every WebView cookie and both cookie files.
     private fun signOutAll() {
         val manager = CookieManager.getInstance()
         val latch = java.util.concurrent.CountDownLatch(1)
@@ -219,8 +210,7 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
         imported.delete()
     }
 
-    // Keeps a copy of the cookies file at [source]. Returns whether it holds
-    // any cookies.
+    // Returns whether the file at [source] holds any cookies.
     private fun importCookies(source: File): Boolean {
         val rows = source.readLines().filter { line ->
             !line.startsWith("#") || line.startsWith("#HttpOnly_")
@@ -230,9 +220,8 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
         return true
     }
 
-    // Downloads the recording at [url] into [dir] and returns its path. With
-    // a [section], downloads only that part, as --download-sections takes it.
-    // With [saved], a file [info] left, does not read the link again.
+    // Returns the path. [section] is what --download-sections takes. With
+    // [saved], a file [info] left, does not read the link again.
     private fun download(
         url: String,
         dir: File,
@@ -268,15 +257,13 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
             ?: throw IllegalStateException("The download left ${files.size} files")
     }
 
-    // The version of yt-dlp in use, as yt-dlp names it.
     private fun version(): String {
         ready()
         return YoutubeDL.version(context)
             ?: YoutubeDL.execute(YoutubeDLRequest(emptyList<String>()).addOption("--version")).out.trim()
     }
 
-    // Installs the latest stable yt-dlp, and returns its version, or null when
-    // the one in use is the latest.
+    // Returns the new version, or null when the one in use is the latest.
     private fun update(): String? {
         ready()
         val status = try {
@@ -291,7 +278,7 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
     private companion object {
         const val SAVED_PREFIX = "ytdlp-info-"
 
-        // How long a saved file is kept, in milliseconds.
+        // In milliseconds.
         const val SAVED_FOR = 6 * 60 * 60 * 1000L
     }
 }

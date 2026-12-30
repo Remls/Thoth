@@ -20,8 +20,6 @@ import 'quality_sheet.dart';
 import 'video_downloader.dart';
 import 'video_quality.dart';
 
-/// The rows that set what an import preset holds: quality, folder and
-/// steps.
 class ImportOptions extends StatefulWidget {
   const ImportOptions({
     super.key,
@@ -35,15 +33,13 @@ class ImportOptions extends StatefulWidget {
 
   final Session session;
 
-  /// The settings shown and changed. Its name is kept.
   final ValueNotifier<ImportPreset> choices;
 
   final bool asksQuality;
 
-  /// The details of the video to download, for the sizes of each quality.
   final ValueNotifier<VideoInfo?>? details;
 
-  /// The part of the video to download, or null for all of it.
+  /// Null for all of the video.
   final VideoPart? part;
 
   /// A row shown between the quality and the folder.
@@ -54,7 +50,6 @@ class ImportOptions extends StatefulWidget {
 }
 
 class _ImportOptionsState extends State<ImportOptions> {
-  /// What transcription in the plan's language still needs in Settings.
   String? get _transcription =>
       _session.transcriberFor(_settled.lang, _plan.transcribeWith).$2;
   late final String? _text = TextGenerator.fromSettings(_session.settings).$2;
@@ -142,24 +137,20 @@ class _ImportOptionsState extends State<ImportOptions> {
       .summarizeIn
       .single;
 
-  /// The spoken language's name.
   String get _spokenName => _plan.lang == settingsLang
       ? '${_langName(_settled.lang)} (default)'
       : _langName(_settled.lang);
 
-  /// The names of the languages to translate into.
   String get _translationNames => _names(
     _settled.translations,
     _plan.translateInto.contains(settingsLang) ? _followedTranslation : null,
   );
 
-  /// The names of the languages of the voice-overs.
   String get _voiceOverNames => _names(
     _settled.voiceOvers,
     _plan.voiceOverIn.contains(settingsLang) ? _followedVoiceOver : null,
   );
 
-  /// The names of the languages to summarize in.
   String get _summaryNames => _names(
     _settled.summaries,
     _plan.summarizeIn.contains(settingsLang) ? _followedSummary : null,
@@ -167,9 +158,9 @@ class _ImportOptionsState extends State<ImportOptions> {
 
   String _langName(String code) => _languages.resolve(code).name;
 
-  /// Asks for the languages to choose from [choices], starting with
-  /// [chosen]. [followed] is the default language, offered first as
-  /// [settingsLang]. [fixed] stays chosen. Resolves to null when cancelled.
+  /// Asks for languages from [choices], starting with [chosen]. [followed] is
+  /// the default language, offered first as [settingsLang]. [fixed] stays
+  /// chosen. Resolves to null when cancelled.
   Future<List<String>?> _pickLanguages(
     List<String> choices,
     List<String> chosen, {
@@ -212,8 +203,7 @@ class _ImportOptionsState extends State<ImportOptions> {
     );
   }
 
-  /// The languages a translation can go into: every listed language but
-  /// the spoken one.
+  /// Every listed language but the spoken one.
   List<String> get _translationChoices => [
     for (final l in sortedLanguages(_languages.all))
       if (l.code != _settled.lang) l.code,
@@ -262,8 +252,7 @@ class _ImportOptionsState extends State<ImportOptions> {
     _set(_plan.copyWith(lang: code));
   }
 
-  /// Asks for a note called [title], starting from [text]. Resolves to null
-  /// when cancelled.
+  /// Resolves to null when cancelled.
   Future<String?> _editNote(String title, String hint, String text) {
     var typed = text;
     return showDialog<String>(
@@ -309,8 +298,7 @@ class _ImportOptionsState extends State<ImportOptions> {
     unread?.dispose();
   }
 
-  /// Shows the options [build] makes for the step called [title], built
-  /// again after each change.
+  /// Shows the options [build] makes for the step called [title].
   Future<void> _editStep(
     String title,
     List<Widget> Function(VoidCallback Function(Future<void> Function())) build,
@@ -443,7 +431,7 @@ class _ImportOptionsState extends State<ImportOptions> {
     ],
   );
 
-  /// The names of [codes], with [followed] marked as the default.
+  /// [codes] by name, with [followed] marked as the default.
   String _names(List<String> codes, String? followed) => codes.isEmpty
       ? 'None'
       : [
@@ -543,7 +531,6 @@ class _ImportOptionsState extends State<ImportOptions> {
   }
 }
 
-/// A row of [ImportOptions]: [title] with [value] below it.
 class OptionRow extends StatelessWidget {
   const OptionRow({
     super.key,
@@ -572,9 +559,8 @@ class OptionRow extends StatelessWidget {
   );
 }
 
-/// A step's row. The switch turns the step on and off. Tapping the row turns
-/// it on, or edits it when it is on. A row with a [lockedReason] is greyed
-/// out and says why.
+/// A step with its switch. Tapping the row turns it on, or edits it when it is
+/// on.
 class _StepRow extends StatelessWidget {
   const _StepRow({
     required this.icon,
@@ -597,8 +583,7 @@ class _StepRow extends StatelessWidget {
   final ValueChanged<bool> onChanged;
   final VoidCallback onEdit;
 
-  /// Called for a tap while there is a [lockedReason]. Null disables the row
-  /// then.
+  /// Null disables the row while there is a [lockedReason].
   final VoidCallback? onLockedTap;
 
   @override

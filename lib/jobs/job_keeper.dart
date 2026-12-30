@@ -22,7 +22,6 @@ import 'notification_taps.dart';
 bool get appOnScreen =>
     WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
-/// Completes when the app is on screen, at once if it already is.
 Future<void> untilOnScreen() {
   if (appOnScreen) return Future.value();
   final resumed = Completer<void>();
@@ -36,9 +35,8 @@ Future<void> untilOnScreen() {
   return resumed.future;
 }
 
-/// A running job as its notification shows it: what it does and to which
-/// recording, its status, what the model is thinking about, if anything,
-/// and how far along it is in whole percent, when that is known.
+/// A running job as its notification shows it. [percent] is null when it is not
+/// known.
 typedef JobNote = ({
   String title,
   String status,
@@ -54,8 +52,8 @@ abstract class BackgroundKeeper {
   /// Ends the ongoing notification.
   Future<void> release();
 
-  /// Posts a one-off notification that a job has ended. Tapping it opens
-  /// [open], a [recordingTap] or an [installTap], or else just the app.
+  /// Posts a one-off notification. Tapping it opens [open], a [recordingTap] or
+  /// an [installTap], or just the app.
   Future<void> announce(String title, String text, {String? open});
 }
 
@@ -100,21 +98,19 @@ const _labels = {
   JobKind.restore: 'Restore',
 };
 
-/// Whether a job of [kind] works on one recording, named by its target.
+/// Whether [kind] works on one recording.
 bool _onRecording(JobKind kind) => switch (kind) {
   .folderFlat || .folderHierarchical || .combine => false,
   _ => !_isForApp(kind),
 };
 
-/// Whether a job of [kind] works on no recording or folder. Its target is the
-/// name of what it downloads, makes or restores.
+/// Whether [kind] works on no recording or folder. Its target is a plain name.
 bool _isForApp(JobKind kind) => switch (kind) {
   .localModel || .appUpdate || .backup || .restore => true,
   _ => false,
 };
 
-/// What a running job does, before its recording's name, given the language
-/// it works in.
+/// What a running job does, before its recording's name.
 String jobDoing(JobKind kind, String? language) => switch (kind) {
   JobKind.transcribe => 'Transcribing $language',
   JobKind.translate => 'Translating into $language',
@@ -133,8 +129,8 @@ String jobDoing(JobKind kind, String? language) => switch (kind) {
   JobKind.restore => 'Restoring backup',
 };
 
-/// What a finished model job did, in the [language] it worked in when
-/// known, as the heading of its message.
+/// What a finished job did, as a heading, or null for jobs that are not model
+/// work.
 String? _did(JobKind kind, String? language) {
   final verb = switch (kind) {
     .transcribe => 'Transcribed',
@@ -157,11 +153,9 @@ String _nameOf(JobKind kind, String target, Job job) => _isForApp(kind)
         _ => target,
       });
 
-/// Holds the background service for as long as any job runs, mirrors each
-/// job's status into its notification, and announces jobs that end. A
-/// failure always gets a notification. A finished job gets one while the
-/// app is off screen, else a message through [_showMessage]. Downloads for
-/// the app itself and backups are announced only while it is off screen.
+/// Holds the background service while any job runs, and announces jobs that
+/// end. A failure always gets a notification, and a finished job gets one while
+/// the app is off screen, else a message.
 class JobKeeper {
   JobKeeper(
     this._keeper, {
@@ -173,12 +167,10 @@ class JobKeeper {
   final BackgroundKeeper _keeper;
   final bool Function() _isOnScreen;
 
-  /// Shows a finished job's message, with the [recording] it worked on.
   final void Function(String heading, String detail, String? recording)?
   _showMessage;
 
-  /// Which of the steps chosen at import a job starting on a recording is,
-  /// as "2 of 4", or null when it is not one of them.
+  /// The import step a job is, as "2 of 4", or null when it is not one.
   final String? Function(String target)? _stepOf;
   final _running = <Job, String Function()>{};
   final _languages = <Job, String?>{};

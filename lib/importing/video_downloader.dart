@@ -6,9 +6,7 @@ import 'package:flutter/services.dart';
 import '../export/video_part.dart';
 import 'video_quality.dart';
 
-/// A video's details as the site gives them: its [title], [duration], the
-/// extension of the file a download makes, the [site]'s name, the
-/// [formats] it has, and the path of the file yt-dlp [saved] them in.
+/// [saved] is the path of the file yt-dlp keeps the details in.
 typedef VideoInfo = ({
   String? title,
   Duration? duration,
@@ -29,22 +27,18 @@ class DownloadFailure implements Exception {
   String toString() => message;
 }
 
-/// Downloads videos from links with yt-dlp.
 abstract class VideoDownloader {
-  /// The details of the video at [url], with each line yt-dlp prints passed
-  /// to [onLine]. [id] names the call for [cancel].
+  /// The details of the video at [url]. [onLine] gets each line yt-dlp prints,
+  /// and [id] names the call for [cancel].
   Future<VideoInfo> info(
     String url, {
     required String id,
     void Function(String line)? onLine,
   });
 
-  /// Downloads the video at [url] into [dir] in [quality], which is not
-  /// automatic, or only [part] of it, reporting [onProgress] from 0 to 1 and
-  /// passing the other lines yt-dlp prints to [onLine], and returns the file.
-  /// With [saved], a file [info] made for [url], downloads from it without
-  /// reading the link again.
-  /// [id] names the download for [cancel].
+  /// Downloads [url] into [dir] in [quality], which is not automatic, or only
+  /// [part] of it. [onProgress] runs from 0 to 1. With [saved], a file from
+  /// [info], does not read the link again. [id] names the call for [cancel].
   Future<File> download(
     String url,
     Directory dir, {
@@ -56,38 +50,29 @@ abstract class VideoDownloader {
     void Function(String line)? onLine,
   });
 
-  /// Stops the call named [id].
   Future<void> cancel(String id);
 
-  /// The version of yt-dlp in use.
   Future<String> version();
 
-  /// Installs the latest yt-dlp, and returns its version, or null when the
-  /// one in use is the latest.
+  /// Returns the new version, or null when the one in use is the latest.
   Future<String?> update();
 
-  /// Whether a check or a download is running.
   bool get busy;
 
-  /// Opens [url] for signing in. Resolves to whether the user tapped Done
-  /// and the site left cookies.
+  /// Resolves to whether the user tapped Done and the site left cookies.
   Future<bool> signIn(String url);
 
-  /// Writes the cookies yt-dlp sends: those of [hosts], then the imported
-  /// file.
+  /// Writes the cookies of [hosts], then the imported file.
   Future<void> writeCookies(List<String> hosts);
 
-  /// Forgets the cookies of [host].
   Future<void> signOut(String host);
 
-  /// Forgets every cookie, the imported file included.
+  /// The imported file included.
   Future<void> signOutAll();
 
-  /// Keeps a copy of the cookies file at [path]. Resolves to whether it
-  /// holds any cookies.
+  /// Resolves to whether the file at [path] holds any cookies.
   Future<bool> importCookies(String path);
 
-  /// Forgets the imported cookies file.
   Future<void> forgetImport();
 }
 
@@ -234,14 +219,12 @@ final _timeRanges = RegExp(r'^Downloading \d+ time ranges');
 
 final _formats = RegExp(r'Downloading 1 format\(s\): (\S+)');
 
-/// How many files the download is made of, such as picture and sound, when
-/// [line] is the one where yt-dlp names their formats, else null.
+/// How many files the download is made of, when [line] names their formats,
+/// else null.
 int? downloaderFiles(String line) =>
     _formats.firstMatch(line)?.group(1)!.split('+').length;
 
-/// What a line yt-dlp printed says it is doing, without the site's tag, the
-/// item's ID, a link or a file path, or null when the line says nothing to
-/// show.
+/// What [line] says yt-dlp is doing, or null when it says nothing to show.
 String? downloaderStage(String line) {
   var stage = line.trim().replaceFirst(_tags, '');
   if (stage.startsWith("Writing '")) return null;
@@ -252,8 +235,7 @@ String? downloaderStage(String line) {
   return stage.isEmpty ? null : stage;
 }
 
-/// The reason in yt-dlp's error output: its last `ERROR:` line without the
-/// prefix or the extractor's name, else the last line.
+/// The last `ERROR:` line of [output] without its prefixes, else the last line.
 String downloaderError(String output) {
   final lines = [
     for (final line in output.split('\n'))

@@ -8,8 +8,8 @@ import '../session.dart';
 import '../ui/notice.dart';
 import '../ui/sheet.dart';
 
-/// Plays the open recording with its voice-over in [lang], or its own sound
-/// when null, with a message when that fails.
+/// Plays the voice-over in [lang], or the recording's own sound when null, with
+/// a message when that fails.
 Future<void> _play(Session session, String? lang) async {
   try {
     await session.audio.play(lang);
@@ -18,17 +18,15 @@ Future<void> _play(Session session, String? lang) async {
   }
 }
 
-/// The name of the sound [lang] stands for: a voice-over, or the recording's
-/// own when null.
+/// Null [lang] is the recording's own sound.
 String audioName(LanguageList languages, String? lang) =>
     lang == null ? 'Original' : '${languages.resolve(lang).name} voice-over';
 
-/// The icon of the sound [lang] stands for.
+/// Null [lang] is the recording's own sound.
 IconData audioIcon(String? lang) =>
     lang == null ? Symbols.graphic_eq : Symbols.text_to_speech;
 
-/// Lets the user choose what the open recording plays: its own sound or a
-/// voice-over.
+/// The choice between the recording's own sound and its voice-overs.
 Future<void> showAudioSheet(BuildContext context, Session session) =>
     showSheet<void>(
       context,
@@ -78,7 +76,7 @@ Future<void> showAudioSheet(BuildContext context, Session session) =>
       ),
     );
 
-/// How far the chosen voice-over of [session] is while it is prepared.
+/// How far the chosen voice-over is while it is prepared.
 class _PreparingRing extends StatelessWidget {
   const _PreparingRing(this.session);
 
@@ -97,8 +95,8 @@ class _PreparingRing extends StatelessWidget {
   );
 }
 
-/// Opens the audio choices of the open recording, and is a ring while the
-/// chosen one is prepared. Nothing when it has no voice-over.
+/// Opens the audio choices, and is a ring while the chosen one is prepared.
+/// Nothing when there is no voice-over.
 class AudioButton extends StatelessWidget {
   const AudioButton({
     super.key,

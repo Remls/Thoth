@@ -2,9 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'combine.dart';
 
-/// Two bars beside a start line. For [CombineMode.append] the second bar
-/// starts where the first ends, and for [CombineMode.mix] both start at the
-/// line. Sized and colored by the [IconTheme].
+/// Two bars beside a start line, end to end for [CombineMode.append] and level
+/// for [CombineMode.mix].
 class CombineModeIcon extends StatelessWidget {
   const CombineModeIcon(this.mode, {super.key});
 

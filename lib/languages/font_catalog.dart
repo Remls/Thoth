@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
-/// A font family on Google Fonts.
 class GoogleFont {
   const GoogleFont(this.family, this.scripts, this.bytes);
 
@@ -14,14 +13,12 @@ class GoogleFont {
 
   final String family;
 
-  /// The Google Fonts subsets it covers, such as `latin` or `thaana`.
+  /// Google Fonts subsets, such as `latin` or `thaana`.
   final List<String> scripts;
 
-  /// The size of the files downloaded for it.
   final int bytes;
 }
 
-/// The Google Fonts families, from `assets/google_fonts.json`.
 class FontCatalog {
   FontCatalog(List<GoogleFont> fonts)
     : _byFamily = {for (final f in fonts) f.family: f};
@@ -39,11 +36,9 @@ class FontCatalog {
 
   GoogleFont? operator [](String family) => _byFamily[family];
 
-  /// Every family, by name.
   Iterable<GoogleFont> get all => _byFamily.values;
 
-  /// The families that cover [script], a language's script name, by name.
-  /// None when the script has no Google Fonts subset.
+  /// The families that cover [script], by name.
   List<GoogleFont> forScript(String script) {
     final subset = subsetOf(script);
     return [
@@ -53,7 +48,7 @@ class FontCatalog {
   }
 }
 
-/// The bundled fonts other than the app's font, and the scripts they cover.
+/// The bundled fonts besides the app's font, and their scripts.
 const bundledScriptFonts = {
   'Faruma': ['thaana'],
 };
@@ -69,8 +64,7 @@ const _subsets = {
   'unified-canadian-aboriginal-syllabics': 'canadian-aboriginal',
 };
 
-/// The Google Fonts subset for a script name, such as `thaana` for
-/// "Thaana" and `japanese` for "Japanese (kanji + hiragana/katakana)".
+/// The Google Fonts subset for [script], such as `thaana` for "Thaana".
 String subsetOf(String script) {
   final name = script
       .replaceAll(RegExp(r'\s*\(.*\)'), '')

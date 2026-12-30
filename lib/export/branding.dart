@@ -18,14 +18,13 @@ TextStyle brandNameStyle(Color color, double size) => TextStyle(
   height: 1.1,
 );
 
-/// The size of the branding's address, as a share of its name's size.
+/// As a share of the name's size.
 const brandAddressScale = 0.5;
 
-/// The size of the line crediting the app with a video's subtitles, as a
-/// share of the branding's name size.
+/// As a share of the name's size.
 const brandCreditScale = 0.4;
 
-/// The space under that credit line, as a share of the name's size.
+/// As a share of the name's size.
 const brandCreditGapScale = 0.18;
 
 /// The app's address in shared videos, in Instrument Sans Medium.
@@ -38,26 +37,24 @@ TextStyle brandAddressStyle(Color color, double size) => TextStyle(
   height: 1.3,
 );
 
-/// The line that credits the app with a video's subtitles, [size] pixels
-/// tall, quieter than its address.
+/// The line that credits the app with a video's subtitles.
 TextStyle brandCreditStyle(ColorScheme colors, double size) =>
     brandAddressStyle(colors.onSurfaceVariant.withValues(alpha: 0.6), size);
 
-/// The size of the logo in the corner of a picture [width] by [height],
-/// and its distance from the top and left edges, in the same units.
+/// For a picture [width] by [height], in the same units. The margin is from the
+/// top and left.
 ({double size, double margin}) cornerLogoSize(double width, double height) {
   final shorter = math.min(width, height);
   return (size: shorter * 0.11, margin: shorter * 0.04);
 }
 
-/// [cornerLogoSize] for a video [width] by [height] pixels, in even pixels.
+/// [cornerLogoSize] in even pixels.
 ({int size, int margin}) cornerLogoBox(int width, int height) {
   final box = cornerLogoSize(width.toDouble(), height.toDouble());
   return (size: evenSize(box.size), margin: evenSize(box.margin));
 }
 
-/// The app's logo for the corner of a video: its mark on a circle in the
-/// dark scheme [colors], filling the square it is drawn in.
+/// The app's mark on a circle, filling the square it is drawn in.
 class CornerLogoPainter extends CustomPainter {
   const CornerLogoPainter({
     required this.colors,
@@ -71,11 +68,10 @@ class CornerLogoPainter extends CustomPainter {
   /// When subtitles show, from [penSpans].
   final List<Span> spans;
 
-  /// The moment this picture shows, in seconds from the start.
+  /// In seconds from the start.
   final double seconds;
 
-  /// How far the moon disc dips, as [moonAt] gives it for [seconds] when
-  /// not given.
+  /// From [moonAt] when null.
   final double? moon;
 
   @override

@@ -9,9 +9,8 @@ import '../ui/progress_text.dart';
 import 'job.dart';
 import 'job_bar.dart';
 
-/// Runs [task] behind a progress dialog titled [title] that cannot be
-/// dismissed. [task] reports how far it has got as a fraction and a line of
-/// text. [run] runs the job made of it, by default just [Job.run].
+/// Runs [task] behind a progress dialog that cannot be dismissed. [run] runs
+/// its job, by default with [Job.run].
 Future<T> runWithProgressDialog<T>(
   BuildContext context,
   String title,
@@ -51,15 +50,12 @@ Future<T> runWithProgressDialog<T>(
   return job.result;
 }
 
-/// Passes byte counts to a progress dialog's [report] as a fraction and
-/// the amounts.
 ByteProgress bytesTo(void Function(double fraction, String text) report) =>
     (done, total) =>
         report(total == 0 ? 1 : done / total, formatBytesOf(done, total));
 
-/// Shows [job]'s status in a dialog with a Cancel button until it ends.
-/// With [canHide], a Hide button and Back close the dialog while the job
-/// runs on. With [showElapsed], it also shows how long the job has run.
+/// Shows [job]'s status in a dialog until it ends. With [canHide], the dialog
+/// can close while the job runs on.
 Future<void> showJobProgress(
   BuildContext context,
   Job job, {
@@ -150,7 +146,6 @@ class _ElapsedState extends State<_Elapsed> {
   }
 }
 
-/// Says that [job], called [name], failed or was cancelled.
 void showUnfinished(Job job, String name) => job.state == JobState.failed
     ? showFailure('$name failed', detail: job.error)
     : showNotice('$name cancelled');

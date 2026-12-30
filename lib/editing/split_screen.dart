@@ -17,7 +17,6 @@ import 'rechunk.dart';
 const _targetPref = 'rechunkTarget';
 const _maxPref = 'rechunkMax';
 
-/// Describes and runs the split of a recording's family into even chunks.
 /// Pops with the first chunk.
 class SplitScreen extends StatefulWidget {
   const SplitScreen({

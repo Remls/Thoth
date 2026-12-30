@@ -45,8 +45,8 @@ $_speakerRule''';
 /// The longest note about a recording the user can write.
 const contextLimit = 2000;
 
-/// [prompt] after a section on the recording: its file name [title] and the
-/// user's [note] about it.
+/// [prompt] after the recording's file name [title] and the user's [note] about
+/// it.
 String withBackground(
   String prompt, {
   required String title,
@@ -67,8 +67,7 @@ String withBackground(
   ].join('\n');
 }
 
-/// [prompt] after the user's [instructions] for this one translation, or
-/// for this one [summary], or [prompt] alone when there are none.
+/// [prompt] after the user's [instructions] for one translation or [summary].
 String withInstructions(
   String prompt,
   String instructions, {
@@ -91,10 +90,9 @@ String withInstructions(
   ].join('\n');
 }
 
-/// [prompt] for one piece of a recording cut into [parts], the one numbered
-/// [part] from 1, with [previous]: the last lines of the piece before it, and
-/// [speakers]: some of what each speaker said in the pieces before it. Every
-/// line is asked to have a speaker label.
+/// [prompt] for piece [part], from 1, of a recording cut into [parts].
+/// [previous] is the end of the piece before it, and [speakers] some of what
+/// each speaker said so far. Every line is asked to have a speaker label.
 String forPart(
   String prompt, {
   required int part,
@@ -171,14 +169,13 @@ bool hasReadings(Language language) => language.code == 'ja';
 
 const _originalMarker = '--- ORIGINAL TRANSCRIPT ---';
 
-/// The input for a translation from an [english] SRT file, with the
-/// [original] transcript after it.
+/// An [english] SRT file with the [original] transcript after it.
 String withOriginal(String english, String original) =>
     '${english.trimRight()}\n\n$_originalMarker\n\n${original.trimRight()}\n';
 
 /// The prompt that translates an SRT file in [source] into [target]. With
-/// [original], the input is an English translation followed by the
-/// transcript it was translated from, in [original], as a reference.
+/// [original], the input is an English translation with its transcript after
+/// it.
 String buildTranslationPrompt(
   Language source,
   Language target, {
@@ -238,8 +235,7 @@ Keep under 250 words. No preamble or sign-off — just the summary.
 Transcript follows.
 ''';
 
-/// [language]'s prompt notes as a section about the language to write in,
-/// or empty when it has none.
+/// [language]'s prompt notes as a section, or empty when it has none.
 String _aboutLanguage(Language language) {
   final notes = [
     for (final line in language.notes.split('\n'))
@@ -251,8 +247,7 @@ String _aboutLanguage(Language language) {
             '${notes.join('\n')}\n';
 }
 
-/// The summary prompt for a transcript in [language], asking for a summary
-/// in it.
+/// Asks for a summary of a transcript in [language], in that language.
 String buildSummaryPrompt(Language language) {
   if (language.code == englishLang) return summaryPrompt;
   return '''You are summarizing a recording transcript in ${language.name}.
@@ -312,8 +307,8 @@ String _withContext(String prompt, String lastLine, String paragraphs) {
       lastLine;
 }
 
-/// The summary prompt for a transcript in [language], English when not
-/// given, explaining note lines and pictures when the input has them.
+/// The summary prompt in [language], or English, explaining note lines and
+/// pictures when the input has them.
 String summaryPromptFor({
   required bool notes,
   bool pictures = false,
@@ -331,8 +326,7 @@ String summaryPromptFor({
       : prompt;
 }
 
-/// The flat folder summary prompt, explaining note lines when the input has
-/// them.
+/// Explains note lines when the input has them.
 String folderFlatPromptFor({required bool notes}) => notes
     ? _withContext(folderFlatPrompt, 'Translations follow.\n', _notesParagraph)
     : folderFlatPrompt;

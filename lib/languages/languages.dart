@@ -19,7 +19,7 @@ class Language {
     this.font = appFontFamily,
   });
 
-  /// A recording whose language code is missing from the list.
+  /// A recording's language that is missing from the list.
   Language.unknown(this.code)
     : name = 'Unknown language ($code)',
       script = '',
@@ -58,23 +58,19 @@ class Language {
   /// Size multiplier for transcript text in this language's script.
   final double textScale;
 
-  /// Points for the transcription prompt, one per line.
   final String notes;
 
   /// Whether subtitles cut lines longer than [lineChars].
   final bool splitLines;
 
-  /// The most characters a subtitle line holds before it is cut, not
-  /// counting combining marks.
+  /// Not counting combining marks.
   final int lineChars;
 
-  /// The font family for text in this language.
   final String font;
 
-  /// The line length subtitles are cut at, or null when they are not cut.
+  /// Null when subtitle lines are not cut.
   int? get splitAt => splitLines ? lineChars : null;
 
-  /// This language with [notes] in place of its own.
   Language withNotes(String notes) => Language(
     code: code,
     name: name,
@@ -109,8 +105,7 @@ const minLineChars = 10;
 /// The longest line length a language can cut subtitles at.
 const maxLineChars = 500;
 
-/// The line length subtitles in [code] are cut at by default: 30 for
-/// Chinese, Japanese and Korean, [defaultLineChars] for the rest.
+/// 30 for Chinese, Japanese and Korean, else [defaultLineChars].
 int lineCharsFor(String code) =>
     const {'ja', 'ko', 'zh'}.contains(code) ? 30 : defaultLineChars;
 
@@ -130,12 +125,10 @@ const languageListFile = '.languages.json';
 /// Codes that cannot be removed from the list.
 const fixedLangs = {'dv', 'en'};
 
-/// Orders languages by name.
 int compareLanguages(Language a, Language b) =>
     a.name.toLowerCase().compareTo(b.name.toLowerCase());
 
-/// [all] in the order of [compareLanguages], with the languages in
-/// [pinned] ahead of the rest.
+/// [all] by [compareLanguages], with [pinned] first.
 List<Language> sortedLanguages(
   Iterable<Language> all, {
   Set<String> pinned = const {},
@@ -146,9 +139,7 @@ List<Language> sortedLanguages(
     return first != 0 ? first : compareLanguages(a, b);
   });
 
-/// Why [language] cannot be removed from the list, a sentence a reason,
-/// when [transcribeLang] and [translateLang] are the default languages for
-/// transcripts and for translations. Empty when it can be.
+/// Why [language] cannot be removed, a sentence a reason. Empty when it can be.
 List<String> lockReasons(
   Language language, {
   required String transcribeLang,
@@ -176,9 +167,7 @@ final _rtlLetter = RegExp(
 );
 final _letter = RegExp(r'\p{L}', unicode: true);
 
-/// Whether [text] reads right to left in a view whose direction is [rtl]. A
-/// line keeps the view's direction unless it has no letters in that
-/// direction and some in the other.
+/// A line keeps the view's direction unless all its letters go the other way.
 bool lineIsRtl(String text, {required bool rtl}) {
   final hasRtl = _rtlLetter.hasMatch(text);
   final hasLtr = _letter.hasMatch(text.replaceAll(_rtlLetter, ''));
@@ -236,10 +225,7 @@ const defaultLanguages = [
   ),
 ];
 
-/// [language] with the direction, text size, notes, subtitle line settings
-/// and font its code ships with. A language the app does not ship gets left
-/// to right, normal size, no notes, [lineCharsFor] its code and the app's
-/// font.
+/// [language] with the settings its code ships with.
 Language withDefaults(Language language) {
   final shipped = defaultLanguages
       .where((l) => l.code == language.code)
@@ -269,8 +255,8 @@ bool hasCustomSettings(Language language) {
       language.font != d.font;
 }
 
-/// The languages recordings can be transcribed in, kept in a file at the
-/// library root. Holds [defaultLanguages] until first changed.
+/// The languages in the file at the library root, or [defaultLanguages] until
+/// first changed.
 class LanguageList extends ChangeNotifier {
   LanguageList(Directory root)
     : _file = File(p.join(root.path, languageListFile)) {
@@ -298,7 +284,6 @@ class LanguageList extends ChangeNotifier {
   List<String> sorted(Iterable<String> codes) =>
       [...codes]..sort((a, b) => compareLanguages(resolve(a), resolve(b)));
 
-  /// The entry for [code], or [Language.unknown] when it is not in the list.
   Language resolve(String code) => this[code] ?? Language.unknown(code);
 
   /// Adds [language], or replaces the entry with its code.
@@ -318,7 +303,7 @@ class LanguageList extends ChangeNotifier {
     _save();
   }
 
-  /// The entries for [codes] that the list has, as the JSON of a list file.
+  /// The entries for [codes], as the JSON of a list file.
   String jsonFor(Iterable<String> codes) {
     final wanted = codes.toSet();
     return _encode([
@@ -327,9 +312,8 @@ class LanguageList extends ChangeNotifier {
     ]);
   }
 
-  /// Adds the entries of the list file [json] that this list lacks. A list
-  /// that has never been changed takes every incoming entry instead. Returns
-  /// how many entries were added or replaced.
+  /// Adds the entries of [json] this list lacks. A list that has never been
+  /// changed takes every entry. Returns how many were added or replaced.
   int merge(String json) {
     final incoming = _parse(json, addFixed: false);
     if (incoming == null || incoming.isEmpty) return 0;
@@ -349,8 +333,7 @@ class LanguageList extends ChangeNotifier {
     return changed;
   }
 
-  /// Whether an entry of the list file [json] was saved before languages
-  /// had subtitle line settings.
+  /// Whether [json] was saved before languages had subtitle line settings.
   static bool _lacksSplitFields(String json) {
     try {
       final data = jsonDecode(json);
@@ -394,9 +377,8 @@ class LanguageList extends ChangeNotifier {
   }
 }
 
-/// The language a [LanguageDropdown] over [languages] without [exclude]
-/// shows for [value]: [value] when it is one of the choices, else the
-/// default language, else the first choice, or null when there are none.
+/// [value] when it is a choice, else the default language, else the first
+/// choice.
 String? pickerLanguage(
   LanguageList languages,
   String? value, {

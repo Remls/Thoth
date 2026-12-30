@@ -2,8 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'job.dart';
 
-/// A ring that fills with [job]'s progress, and spins while there is no
-/// job, the job has no progress to show, or it is still at zero.
+/// Fills with [job]'s progress, and spins while there is none.
 class JobRing extends StatelessWidget {
   const JobRing(this.job, {super.key, this.size = 12});
 

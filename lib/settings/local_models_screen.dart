@@ -10,8 +10,8 @@ import '../ui/notice.dart';
 import '../ui/progress_text.dart';
 import 'settings_group.dart';
 
-/// The TinyASR models, to download and delete: those for the listed
-/// languages first.
+/// The TinyASR models to download and delete, those for the listed languages
+/// first.
 class LocalModelsScreen extends StatelessWidget {
   const LocalModelsScreen({super.key, required this.session});
 

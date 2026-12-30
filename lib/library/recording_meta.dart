@@ -11,60 +11,9 @@ import 'notes.dart';
 /// The `version` this app writes to `metadata.json`.
 const metaVersion = 1;
 
-/// A recording's `metadata.json`:
-///
-/// ```json
-/// {
-///   "version": 1,
-///   "lang": "ja",
-///   "context": "A note about the recording for the model",
-///   "speakerNames": {"1": "Name"},
-///   "speakerOverrides": {"3:0": "2"},
-///   "notes": [{"id": "abc", "time": 12.5, "text": "…", "image": "abc.jpg"}],
-///   "tracks": [{"name": "1-name", "speech": [[0, 5.2], [20, 25.75]]}],
-///   "nameSuggestions": {
-///     "2": {"name": "Name", "confidence": "likely", "reason": "…", "time": 4}
-///   },
-///   "nameHintHidden": true,
-///   "trackNamesHidden": true,
-///   "voices": {"1": "Kore"}
-/// }
-/// ```
-///
-/// - `version`: the format version, an integer. Written as [metaVersion], or
-///   the version read when that is higher.
-/// - `lang`: the transcript's language code. Absent when unknown.
-/// - `context`: the user's note about the recording. Absent when empty.
-/// - `speakerNames`: speaker number to the name the user gave it.
-/// - `speakerOverrides`: `"<cue>:<line>"` to the speaker number the user
-///   moved that line to.
-/// - `notes`: the notes in the recording, ordered by time.
-/// - `tracks`: the separate recordings this one was mixed from. Each has the
-///   `name` of its file without the extension, and the `speech` between its
-///   silences as `[start, end]` pairs in seconds, ordered by start and
-///   written to the hundredth.
-/// - `nameSuggestions`: speaker number to the name a model suggested for it,
-///   with its `confidence` (`sure`, `likely` or `guess`), the `reason` it
-///   gave, and the `time` in seconds of the line that shows it.
-/// - `nameHintHidden`: whether the user turned down the offer to suggest
-///   names for this recording.
-/// - `trackNamesHidden`: whether the user closed the bar offering track names
-///   as speaker names.
-/// - `voices`: speaker number to the voice the user chose for it in
-///   voice-overs. The empty key is for lines without a speaker.
-/// - `importedAt`: when the recording came into the library, as an ISO time
-///   in UTC to the second.
-/// - `importedFrom`: the web link the recording was downloaded from.
-///
-/// Every key is optional, and empty values are left out. A missing file, an
-/// unparseable one, or a key of the wrong type reads as the default. A map
-/// entry that is not a string, a note without a string `id` and numeric
-/// `time`, a track without a nonempty string `name`, a speech pair that is
-/// not two numbers with the end after the start, a name suggestion without
-/// a nonempty string `name`, an invalid `lang` and an `importedAt` that is
-/// not an ISO time and an `importedFrom` that is not an http or https link are
-/// dropped. Keys this app does not know are
-/// kept as they are.
+/// A recording's `metadata.json`. Every key is optional and empty values are
+/// left out. What cannot be read is the default, and keys the app does not know
+/// are kept.
 class RecordingMeta {
   const RecordingMeta({
     this.version = metaVersion,
@@ -158,10 +107,9 @@ class RecordingMeta {
   final DateTime? importedAt;
   final String? importedFrom;
 
-  /// Keys from the file this app does not read, with their values.
+  /// Keys the app does not know, with their values.
   final Map<String, Object?> unknown;
 
-  /// Whether there is nothing to store.
   bool get isEmpty =>
       lang == null &&
       context.isEmpty &&
@@ -230,7 +178,7 @@ class RecordingMeta {
   };
 }
 
-/// [time] as an ISO time in UTC to the second.
+/// In UTC to the second.
 String isoSeconds(DateTime time) {
   final utc = time.toUtc();
   return DateTime.utc(
@@ -249,12 +197,11 @@ enum Confidence {
   likely,
   guess;
 
-  /// The confidence called [name], or [guess] for any other value.
+  /// [guess] for any other value.
   static Confidence parse(Object? name) =>
       values.where((c) => c.name == name).firstOrNull ?? guess;
 }
 
-/// A name a model suggested for a speaker.
 class NameSuggestion {
   const NameSuggestion({
     required this.name,
@@ -301,9 +248,7 @@ typedef Span = ({double start, double end});
 class Track {
   const Track({required this.name, this.speech = const []});
 
-  /// The track [json] describes, or null when it lacks a nonempty string
-  /// `name`. Speech pairs that are not two numbers with the end after the
-  /// start are dropped.
+  /// Null when [json] lacks a name. Bad speech pairs are dropped.
   static Track? tryParse(Object? json) {
     if (json is! Map) return null;
     final name = json['name'];
@@ -320,10 +265,9 @@ class Track {
     );
   }
 
-  /// The track's file name without the extension.
   final String name;
 
-  /// When the track has sound above its silences, ordered by start.
+  /// The stretches with sound above silence, ordered by start.
   final List<Span> speech;
 
   Map<String, Object?> toJson() => {
@@ -335,7 +279,6 @@ class Track {
   };
 }
 
-/// [seconds] to the hundredth, as an integer when it is whole.
 num _rounded(double seconds) {
   final r = (seconds * 100).round() / 100;
   return r == r.roundToDouble() ? r.round() : r;
@@ -350,13 +293,13 @@ Map<String, String> _stringMap(Object? json) => {
 List<Note> _sorted(List<Note> notes) =>
     [...notes]..sort((a, b) => a.time.compareTo(b.time));
 
-/// [recording]'s metadata, or the defaults when it has none or it cannot be
-/// read.
+/// [recording]'s metadata. It is the defaults when there is none or it cannot
+/// be read.
 RecordingMeta readMeta(Library library, File recording) =>
     _read(library.sidecarFile(recording, Sidecar.metadata));
 
-/// Applies [change] to [recording]'s metadata and stores the result,
-/// removing the file when nothing is left. Returns the stored metadata.
+/// Applies [change] to [recording]'s metadata and stores it. The file is
+/// removed when nothing is left.
 RecordingMeta updateMeta(
   Library library,
   File recording,
@@ -368,19 +311,17 @@ RecordingMeta updateMeta(
   return next;
 }
 
-/// When [recording] came into the library: its `importedAt`, else when the
-/// file was last modified.
+/// When [recording] was imported, else when the file was last modified.
 DateTime importedAtOf(Library library, File recording) =>
     readMeta(library, recording).importedAt ??
     recording.lastModifiedSync().toUtc();
 
-/// The earliest [importedAtOf] among [recordings].
 DateTime earliestImport(Library library, Iterable<File> recordings) =>
     [for (final file in recordings) importedAtOf(library, file)]
         .reduce((a, b) => a.isBefore(b) ? a : b);
 
-/// The link every one of [recordings] was downloaded from, or null when
-/// they do not all share one.
+/// The link all of [recordings] were downloaded from, or null when they do not
+/// share one.
 String? sharedImportLink(Library library, Iterable<File> recordings) {
   final links = {
     for (final file in recordings) readMeta(library, file).importedFrom,
@@ -388,8 +329,7 @@ String? sharedImportLink(Library library, Iterable<File> recordings) {
   return links.length == 1 ? links.single : null;
 }
 
-/// Records [at], or now, as when [recording] came into the library, and
-/// [from] as the link it was downloaded from.
+/// Stores [at], or now, as the import time, and [from] as the link.
 void markImported(
   Library library,
   File recording, {
@@ -433,8 +373,6 @@ void _write(File file, RecordingMeta meta) {
   partial.renameSync(file.path);
 }
 
-/// The files older versions kept in a sidecar folder in place of
-/// `metadata.json`.
 const _legacyFiles = {
   'lang',
   'context.txt',
@@ -443,10 +381,9 @@ const _legacyFiles = {
   'notes.json',
 };
 
-/// Moves the values of [_legacyFiles] in every sidecar folder under [root]
-/// into that folder's `metadata.json`, then deletes those files. A value
-/// `metadata.json` already has is kept. Unreadable files are deleted with
-/// nothing moved.
+/// Moves the values of [_legacyFiles] under [root] into `metadata.json` and
+/// deletes those files. Values `metadata.json` already has are kept, and what
+/// cannot be read is dropped.
 void migrateSidecars(String root) {
   final dir = Directory(root);
   if (!dir.existsSync()) return;
@@ -463,8 +400,7 @@ void migrateSidecars(String root) {
   _fillImportedAt(Library(dir));
 }
 
-/// Gives each recording in [library] without an `importedAt` the time its
-/// file was last modified.
+/// Gives each recording without an `importedAt` the file's last-modified time.
 void _fillImportedAt(Library library) {
   final root = library.root;
   final dirs = [

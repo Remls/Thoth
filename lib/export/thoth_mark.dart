@@ -2,15 +2,10 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-/// The app's mark, a moon disc in a crescent on a pen nib, in [color],
-/// filling [box] the way it fills the launcher icon's circle. With [pen] at
-/// 1 the whole mark dips until the nib touches the edge of that circle, as
-/// if writing. Values between 0 and 1 move it part of the way. The moon
-/// disc dips by [moon] instead, the same as [pen] when not given.
-///
-/// [lift] moves the crescent and nib down by that many of the mark's 72
-/// units, and [opacity] fades them as one shape. With [eye], the disc is
-/// drawn as that eye.
+/// The app's mark in [box]. [pen] at 1 dips it until the nib touches the edge
+/// of the launcher icon's circle, and [moon] dips the disc instead of [pen].
+/// [lift] moves the crescent and nib down, in the mark's 72 units. With [eye],
+/// the disc is drawn as that eye.
 void paintThothMark(
   Canvas canvas,
   Rect box,
@@ -82,19 +77,16 @@ class MarkEye {
     this.opacity = 1,
   });
 
-  /// The pupil's color.
   final Color pupilColor;
 
-  /// The color of the light caught in the eye, beside the pupil.
   final Color glintColor;
 
-  /// How far apart the lids are, from 0 for shut to 1 for the whole disc.
+  /// From 0 for shut to 1 for the whole disc.
   final double open;
 
-  /// Where the pupil sits from the disc's centre, or none for no pupil.
+  /// From the disc's centre, or null for no pupil.
   final Offset? pupil;
 
-  /// How opaque the whole eye is.
   final double opacity;
 
   void _paint(Canvas canvas, Offset centre, Color color) {
@@ -144,7 +136,7 @@ class MarkEye {
   }
 }
 
-/// The app's mark as an icon, in the surrounding icon color and size.
+/// Takes the surrounding icon color and size.
 class ThothMarkIcon extends StatelessWidget {
   const ThothMarkIcon({super.key});
 
@@ -164,8 +156,7 @@ class _MarkPainter extends CustomPainter {
 
   final Color color;
 
-  /// How far up the mark moves, as a share of the icon's height, to centre
-  /// it on its own bounds rather than the launcher icon's circle.
+  /// Centres the mark on its own bounds, as a share of the icon's height.
   static const _lift = 4.75 / 72;
 
   @override

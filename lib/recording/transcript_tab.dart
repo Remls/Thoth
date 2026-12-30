@@ -20,7 +20,6 @@ import 'tab_dialogs.dart';
 import 'tab_lines.dart';
 import 'tab_strip.dart';
 
-/// [recording]'s transcript, or the panel that makes one.
 class TranscriptTab extends StatelessWidget {
   const TranscriptTab(this.view, this.recording, {super.key});
 
@@ -111,9 +110,8 @@ class TranscriptTab extends StatelessWidget {
   }
 }
 
-/// The bar about [recording]'s speaker names: track names to use, or names a
-/// model can suggest, is suggesting or has suggested. Empty when there is
-/// nothing to offer.
+/// The offer to use track names or ask a model for names, or the names it
+/// suggested. Empty when there is nothing to offer.
 class _SpeakerBar extends StatelessWidget {
   const _SpeakerBar(this.session, this.recording);
 
@@ -185,14 +183,13 @@ class _SpeakerBar extends StatelessWidget {
   }
 }
 
-/// The values of [bySpeaker] in speaker number order.
+/// The values in speaker number order.
 String _ordered(Map<String, String> bySpeaker) => [
   for (final id in bySpeaker.keys.toList()..sort(compareSpeakers))
     bySpeaker[id]!,
 ].join(', ');
 
-/// Says that the open recording's language is missing from the list, and
-/// offers to add it.
+/// Offers to add the open recording's language to the list.
 class _UnknownLanguageBar extends StatelessWidget {
   const _UnknownLanguageBar({required this.language, required this.onAdd});
 

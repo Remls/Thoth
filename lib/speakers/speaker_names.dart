@@ -12,8 +12,7 @@ import '../subtitles/srt.dart';
 import 'speaker_match.dart';
 import 'speakers.dart';
 
-/// The speakers of [cues] a model can suggest names for: those with lines
-/// that have no name and no track name.
+/// The speakers with lines but without a name or a track name.
 List<String> namesWanted(List<Cue> cues, RecordingMeta meta) {
   final tracks = unnamedSuggestions(cues, meta);
   return [
@@ -22,8 +21,8 @@ List<String> namesWanted(List<Cue> cues, RecordingMeta meta) {
   ];
 }
 
-/// The input for [speakerNamesPrompt]: the speakers in [names], the names
-/// already given, and [cues] as timed lines with speaker moves applied.
+/// The input for [speakerNamesPrompt]: the speakers, the names already given,
+/// and [cues] as timed lines after speaker moves.
 String speakerNamesInput(
   List<Cue> cues,
   RecordingMeta meta,
@@ -52,8 +51,8 @@ String speakerNamesInput(
   return lines.join('\n');
 }
 
-/// The suggestions in a model's [reply] to [speakerNamesPrompt], for the
-/// speakers in [asked] only. Null when the reply is not the JSON asked for.
+/// The suggestions in a model's [reply] for the speakers in [asked], or null
+/// when it is not the JSON asked for.
 Map<String, NameSuggestion>? parseSpeakerNames(
   String reply,
   Iterable<String> asked,
@@ -102,8 +101,8 @@ double? _seconds(Object? value) {
   return total;
 }
 
-/// Asks a model for names for the unnamed speakers of a recording's
-/// transcript and stores them in its metadata.
+/// Asks a model for the unnamed speakers' names and stores them in the
+/// metadata.
 class SpeakerNamesJob extends Job {
   SpeakerNamesJob({
     required this.library,
@@ -116,7 +115,6 @@ class SpeakerNamesJob extends Job {
   final File recording;
   final TextGenerator generator;
 
-  /// The suggestions found, once the job is done.
   Map<String, NameSuggestion> found = const {};
 
   @override

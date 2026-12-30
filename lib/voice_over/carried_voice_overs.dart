@@ -28,12 +28,10 @@ class CarriedVoiceOvers {
   final _cuts = <(String, int), _Joined>{};
   bool _stopped = false;
 
-  /// Stops the join or cut being made.
   void stop() => _stopped = true;
 
   File _file(String name) => File(p.join(folder.path, name));
 
-  /// Joins the voice-overs of [parts] in each of [langs].
   Future<void> join(List<CombinePart> parts, List<String> langs) async {
     if (langs.isEmpty) return;
     folder.createSync(recursive: true);
@@ -69,8 +67,8 @@ class CarriedVoiceOvers {
     }
   }
 
-  /// Makes the voice-overs of the recording numbered [index], which has the
-  /// stretch from [start] to [end] seconds. A null [end] runs to the end.
+  /// Makes the voice-overs of the recording numbered [index], from [start] to
+  /// [end] seconds. A null [end] runs to the end.
   Future<void> cut(int index, {double start = 0, double? end}) async {
     for (final MapEntry(key: lang, value: whole) in _joined.entries) {
       final from = _bytes(start);
@@ -95,9 +93,9 @@ class CarriedVoiceOvers {
     }
   }
 
-  /// Gives [recording] the voice-overs made for [index]. Its translations
-  /// and voices are already written. A voice-over whose translation has no
-  /// lines is left out.
+  /// Gives [recording], whose translations and voices are already written, the
+  /// voice-overs made for [index]. One whose translation has no lines is left
+  /// out.
   void place(int index, File recording) {
     for (final MapEntry(key: (lang, i), value: cut) in _cuts.entries) {
       if (i != index ||
@@ -131,8 +129,8 @@ class CarriedVoiceOvers {
 
   static int _bytes(double seconds) => (seconds * speechRate).round() * 2;
 
-  /// Adds [length] bytes from [from] in [input] to the end of [output]. What
-  /// [input] is short of is silence.
+  /// Adds [length] bytes from [from] in [input] to [output]. What [input] is
+  /// short of is silence.
   Future<void> _copy(
     File input,
     File output, {

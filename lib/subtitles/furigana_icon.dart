@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// ふ in a circle, the toggle for furigana. When [off], a line crosses the
-/// circle from top left to bottom right. Sized and colored by the [IconTheme].
+/// ふ in a circle, crossed out when [off]. Sized and colored by the [IconTheme].
 class FuriganaIcon extends StatelessWidget {
   const FuriganaIcon({super.key, required this.off});
 
@@ -18,8 +17,8 @@ class FuriganaIcon extends StatelessWidget {
   }
 }
 
-/// The outline of ふ from Noto Sans CJK JP Regular, centered on the origin
-/// and scaled so its wider side is 1.
+/// The outline of ふ from Noto Sans CJK JP Regular, centered on the origin, with
+/// its wider side 1.
 final _fu = Path()
   ..moveTo(0.0011, -0.1882)
   ..lineTo(0.0553, -0.1372)

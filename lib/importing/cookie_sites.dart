@@ -6,7 +6,6 @@ import 'video_downloader.dart';
 /// A site signed in to for yt-dlp: its [host], and when.
 typedef CookieSite = ({String host, DateTime at});
 
-/// Sites that offer signing in, by name and address.
 const cookieSiteChoices = [
   ('Instagram', 'https://www.instagram.com/accounts/login/'),
   ('TikTok', 'https://www.tiktok.com/login'),
@@ -19,8 +18,7 @@ const cookieSiteChoices = [
   ('Facebook', 'https://www.facebook.com/login'),
 ];
 
-/// The site [text] names, as a lowercase host without `www.`, or null
-/// when it names none.
+/// The site in [text] as a lowercase host without `www.`, or null.
 String? siteHost(String text) {
   var input = text.trim();
   if (input.isEmpty) return null;
@@ -32,15 +30,15 @@ String? siteHost(String text) {
   return host.startsWith('www.') ? host.substring(4) : host;
 }
 
-/// The host whose cookies a sign-in at [url] leaves for downloads: the
-/// site's own, with Google's sign-in standing for YouTube.
+/// The host whose cookies a sign-in at [url] leaves. Google's sign-in stands
+/// for YouTube.
 String cookieHostFor(String url) {
   final host = siteHost(url) ?? '';
   return host == 'accounts.google.com' ? 'youtube.com' : host;
 }
 
-/// The sites signed in to for yt-dlp and the imported cookies file, kept in
-/// [settings], with the cookies themselves in [downloader].
+/// The sites signed in to and the imported cookies file, kept in [settings],
+/// with the cookies in [downloader].
 class CookieSites {
   CookieSites(this.settings, this.downloader, {DateTime Function()? now})
     : _now = now ?? DateTime.now;
@@ -69,7 +67,6 @@ class CookieSites {
     ]..sort((a, b) => b.at.compareTo(a.at));
   }
 
-  /// When the cookies file was imported, or null when none is.
   DateTime? get imported => switch (_stored['imported']) {
     final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
     _ => null,
@@ -92,7 +89,7 @@ class CookieSites {
     await downloader.writeCookies([for (final s in sites) s.host]);
   }
 
-  /// Opens [url] for signing in. Resolves to whether it left cookies.
+  /// Resolves to whether signing in left cookies.
   Future<bool> signIn(String url) async {
     if (!await downloader.signIn(url)) return false;
     final host = cookieHostFor(url);
@@ -112,7 +109,7 @@ class CookieSites {
     ], imported);
   }
 
-  /// Uses the cookies file at [path]. Resolves to whether it held cookies.
+  /// Resolves to whether the file at [path] held cookies.
   Future<bool> importFile(String path) async {
     if (!await downloader.importCookies(path)) return false;
     await _save(sites, _now());

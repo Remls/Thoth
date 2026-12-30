@@ -9,8 +9,8 @@ import '../subtitles/ruby.dart';
 import '../subtitles/srt.dart';
 import '../ui/progress_text.dart';
 
-/// Reports to [status] how much of a recording [total] seconds long has been
-/// prepared, or null when its length is not known.
+/// Reports how much of a recording [total] seconds long has been prepared. A
+/// null [total] is not known.
 void Function(double seconds)? preparingAudio(
   double? total,
   StatusReport status,
@@ -27,20 +27,17 @@ void Function(double seconds)? preparingAudio(
   };
 }
 
-/// Shows a status line, with how far along the job is when known.
+/// A status line, and how far along the job is when known.
 typedef StatusReport = void Function(String text, {double? progress});
 
-/// [text] after [labels], each followed by a colon, with its first letter
-/// lowered when there are labels.
+/// [text] after [labels], each followed by a colon.
 String labelledStatus(List<String> labels, String text) => labels.isEmpty
     ? text
     : '${labels.join(': ')}: ${text[0].toLowerCase()}${text.substring(1)}';
 
-/// Turns recordings into transcripts.
 abstract interface class Transcriber {
-  /// Transcribes [recording] within [job] and writes the transcript, plain
-  /// text and language sidecars. [where] names the recording within a larger
-  /// job, ahead of each status.
+  /// Writes [recording]'s transcript, plain text and language. [where] names
+  /// the recording within a larger job, ahead of each status.
   Future<void> transcribe(
     Job job, {
     required Library library,
@@ -50,8 +47,7 @@ abstract interface class Transcriber {
   });
 }
 
-/// Saves [srt] as the transcript of [recording] in [language], with its
-/// readings when it has them.
+/// Saves [srt] as [recording]'s transcript, with its readings when it has them.
 void writeTranscript(
   Library library,
   File recording,
@@ -75,7 +71,6 @@ void writeTranscript(
   updateMeta(library, recording, (m) => m.copyWith(lang: language.code));
 }
 
-/// Transcribes one recording with [transcriber].
 class TranscriptionJob extends Job {
   TranscriptionJob({
     required this.library,

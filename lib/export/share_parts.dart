@@ -5,10 +5,8 @@ import 'package:path/path.dart' as p;
 import '../ai/text_jobs.dart';
 import '../library/library.dart';
 
-/// A piece of a recording that can be sent to another app.
 enum ShareKind { recording, transcript, translation, summary, everything }
 
-/// How a transcript, translation or summary is sent.
 enum ShareFormat {
   srt('As subtitle file (.srt)'),
   text('As text file (.txt)'),
@@ -19,18 +17,16 @@ enum ShareFormat {
   final String label;
 }
 
-/// What to send: a piece, in [lang] for a translation or summary, as
-/// [format] for anything but the recording or the zip.
+/// [lang] is for a translation or summary, and [format] for anything but the
+/// recording or the zip.
 typedef ShareChoice = ({ShareKind kind, String? lang, ShareFormat? format});
 
-/// The formats [kind] can be sent as.
 List<ShareFormat> formatsFor(ShareKind kind) => switch (kind) {
   ShareKind.transcript || ShareKind.translation => ShareFormat.values,
   ShareKind.summary => const [ShareFormat.text, ShareFormat.plain],
   _ => const [],
 };
 
-/// The MIME type of the recording at [path], by its extension.
 String mediaMimeType(String path) =>
     _mediaMimeTypes[p.extension(path).toLowerCase()] ??
     'application/octet-stream';
@@ -88,13 +84,9 @@ List<String> shareLangs(Library library, File recording, ShareKind kind) =>
       _ => const [],
     };
 
-/// Prepares [choice] of [recording] for sharing. Files are written into
-/// [tempDir], named after the recording: subtitle files as
-/// `<name>.<language code>.srt`, which video players read as the subtitles'
-/// language, and text files with the language's name from [languageName].
-/// Text files and plain text carry speaker names and manual speaker changes.
-/// [ShareKind.everything] is a zip built in the background and is not
-/// handled here.
+/// Writes [choice] of [recording] into [tempDir]. Subtitle files are named
+/// `<name>.<language code>.srt`, which video players read as the language.
+/// [ShareKind.everything] is not handled here.
 SharePayload buildSharePayload(
   Library library,
   File recording,

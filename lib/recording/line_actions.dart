@@ -47,9 +47,9 @@ enum _LineAction {
   delete,
 }
 
-/// The actions for line [item] of cue [cue] in the transcript, or in the
-/// translation into [translation] when given. [onSelect] starts selecting
-/// lines with this one.
+/// The actions for line [item] of cue [cue], in the transcript or the
+/// translation into [translation]. [onSelect] starts selecting lines with this
+/// one.
 Future<void> showLineActions(
   BuildContext context,
   Session session, {
@@ -111,8 +111,7 @@ Future<void> showLineActions(
   }
 }
 
-/// Opens the trim screen on cue [cue] of the transcript, or of the
-/// translation into [translation], and times the cue to what is picked.
+/// Opens the trim screen on cue [cue] and times the cue to what is picked.
 Future<void> _changeTiming(
   BuildContext context,
   Session session,
@@ -154,9 +153,8 @@ Future<void> _changeTiming(
   );
 }
 
-/// The line sheet: a preview of the line and its actions, then, for a new
-/// speaker, the speaker and how far the change runs. Pops with a
-/// [_LineResult].
+/// The line's preview and actions, then, for a new speaker, the speaker and how
+/// far the change runs.
 class _LineSheet extends StatefulWidget {
   const _LineSheet({
     required this.session,
@@ -172,7 +170,6 @@ class _LineSheet extends StatefulWidget {
   final String text;
   final bool rtl;
 
-  /// The line's language, for its font.
   final Language language;
   final double start;
   final double end;
@@ -183,7 +180,7 @@ class _LineSheet extends StatefulWidget {
 }
 
 class _LineSheetState extends State<_LineSheet> {
-  /// Which step shows: the actions, the speakers, or the scope for [_to].
+  /// The step shown: the actions, the speakers, or the scope for [_to].
   var _step = 0;
   String? _to;
 
@@ -309,7 +306,7 @@ class _LineSheetState extends State<_LineSheet> {
   }
 }
 
-/// The line a sheet acts on: its speaker, time and text.
+/// A line's speaker, time and text.
 class _LinePreview extends StatelessWidget {
   const _LinePreview({
     required this.session,
@@ -325,7 +322,6 @@ class _LinePreview extends StatelessWidget {
   final String text;
   final bool rtl;
 
-  /// The line's language, for its font.
   final Language language;
   final double start;
   final double end;
@@ -382,8 +378,8 @@ class _LinePreview extends StatelessWidget {
   }
 }
 
-/// Gives [lines], each a (cue, item) pair, to a speaker the user picks.
-/// Resolves to whether anything changed.
+/// Gives [lines] to a speaker the user picks. Resolves to whether anything
+/// changed.
 Future<bool> changeSpeakerOf(
   BuildContext context,
   Session session,
@@ -402,8 +398,8 @@ Future<bool> changeSpeakerOf(
   return true;
 }
 
-/// Deletes [lines], each a (cue, item) pair, from the transcript and every
-/// translation after asking. Resolves to whether they were deleted.
+/// Deletes [lines] from the transcript and every translation after asking.
+/// Resolves to whether they were deleted.
 Future<bool> deleteLines(
   BuildContext context,
   Session session,

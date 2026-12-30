@@ -14,7 +14,6 @@ import 'backup_section.dart';
 import 'library.dart';
 import 'trash.dart';
 
-/// Asks for a name. Resolves to null when cancelled.
 Future<String?> promptName(
   BuildContext context, {
   required String title,
@@ -48,17 +47,15 @@ Future<String?> promptName(
   );
 }
 
-/// A destination chosen in [pickFolder]: an existing folder, or the root
-/// when [folder] is null.
+/// The root when [folder] is null.
 class FolderChoice {
   const FolderChoice(this.folder);
 
   final Directory? folder;
 }
 
-/// Lets the user choose a folder, the root ("No folder"), or a new folder,
-/// starting from [initial], which may not exist. A new folder is made only
-/// when [create] is set. Resolves to null when cancelled.
+/// Asks for a folder, starting from [initial], which may not exist. A new
+/// folder is made only when [create] is set. Resolves to null when cancelled.
 Future<FolderChoice?> pickFolder(
   BuildContext context,
   Library library, {
@@ -181,13 +178,11 @@ Future<FolderChoice?> pickFolder(
   }
 }
 
-/// A file to import, with the name it should get when that differs from the
-/// file's own.
+/// [name] is what the recording is called.
 typedef ImportSource = ({File file, String name});
 
-/// Restores each zip in [given] as a backup, then copies the rest into a
-/// folder the user chooses, starts the steps they chose on each, and opens
-/// the first one.
+/// Restores each zip as a backup, then copies the rest into a folder the user
+/// chooses and starts the steps they chose.
 Future<void> importSources(
   BuildContext context,
   Session session,
@@ -318,9 +313,8 @@ Future<void> renameRecording(
   }
 }
 
-/// What a move or trash of several recordings left where they were: [busy]
-/// with a job running, and [taken] whose name is in use at the destination.
-/// Null when it left none.
+/// What a move or trash left where it was: [busy] with a job running, and
+/// [taken] by name. Null when nothing.
 String? skippedDetail({int busy = 0, int taken = 0}) {
   final parts = [
     if (busy > 0) '${recordingCount(busy)} with a running job',
@@ -329,14 +323,13 @@ String? skippedDetail({int busy = 0, int taken = 0}) {
   return parts.isEmpty ? null : 'Skipped ${parts.join(' and ')}';
 }
 
-/// "[name]" for one recording, else the count of [recordings].
+/// The name of one recording, or the count.
 String _named(List<Recording> recordings) => recordings.length == 1
     ? recordings.single.name
     : recordingCount(recordings.length);
 
-/// Asks for a folder and moves [recordings] there, leaving out those with a
-/// running job or whose name is taken. Resolves to false when nothing was
-/// done.
+/// Asks for a folder and moves [recordings] there, except those with a running
+/// job or a taken name. Resolves to false when nothing was done.
 Future<bool> moveRecordings(
   BuildContext context,
   Session session,
@@ -394,7 +387,7 @@ Future<bool> moveRecordings(
   return true;
 }
 
-/// The button that puts back the trashed items in the folders [slots].
+/// Puts back the trashed items in the folders [slots].
 ({String label, VoidCallback onPressed}) _undoTrash(
   Trash trash,
   Set<String> slots,
@@ -409,8 +402,8 @@ Future<bool> moveRecordings(
   },
 );
 
-/// Moves [recordings] to the trash, leaving out those with a running job,
-/// and offers to undo it. Resolves to false when nothing was done.
+/// Trashes [recordings], except those with a running job, and offers to undo
+/// it. Resolves to false when nothing was done.
 Future<bool> trashRecordings(
   BuildContext context,
   Session session,
@@ -470,7 +463,7 @@ Future<void> renameFolder(
   }
 }
 
-/// Moves [folder] and everything in it to the trash and offers to undo it.
+/// Trashes [folder] and offers to undo it.
 Future<void> trashFolder(
   BuildContext context,
   Session session,

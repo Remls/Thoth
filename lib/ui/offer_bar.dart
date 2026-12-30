@@ -1,8 +1,8 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A bar under the action strip with an offer about the open recording or work
-/// being done on it, its [actions], and a close button when [onClose] is set.
+/// A bar with an offer or the work being done, its [actions], and a close
+/// button when [onClose] is set.
 class OfferBar extends StatelessWidget {
   const OfferBar({
     super.key,

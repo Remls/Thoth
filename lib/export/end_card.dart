@@ -8,21 +8,17 @@ import 'branding.dart';
 import 'frame_renderer.dart';
 import 'thoth_mark.dart';
 
-/// How long the end card after a video with subtitles shows, in seconds.
 const endCardSeconds = 3.0;
 
-/// The end card's jingle, an Ogg Opus clip as long as the card.
+/// An Ogg Opus clip as long as the card.
 const endCardJingle = 'assets/audio/end_card.opus';
 
-/// End card pictures a second.
 const endCardFps = 30;
 
-/// When each letter of the app's name is typed on the end card, in seconds
-/// from its start.
+/// When each letter of the app's name is typed, in seconds.
 const endCardLetterTimes = [1.3, 1.5, 1.7, 1.9, 2.1];
 
-/// The end card's raw RGBA pictures, [width] by [height], from its first
-/// moment to its last, at [endCardFps] a second.
+/// The end card's raw RGBA pictures, [endCardFps] a second.
 Stream<Uint8List> endCardFrames({
   required ColorScheme colors,
   required bool subtitled,
@@ -46,7 +42,6 @@ Stream<Uint8List> endCardFrames({
 /// How far the pupil moves from the disc's centre, in the mark's 72 units.
 const _gazeReach = 3.2;
 
-/// What the end card shows at one moment.
 typedef EndCardState = ({
   double glowY,
   double glow,
@@ -61,14 +56,8 @@ typedef EndCardState = ({
   double address,
 });
 
-/// The end card [seconds] from its start. [letters] are the centres of the
-/// name's letters, from -1 at its left edge to 1 at its right.
-///
-/// The glow sweeps down from above the card. The crescent and nib rise into
-/// place and the disc opens as an eye. The name is typed one letter at a
-/// time behind a cursor while the crescent and nib sink a little and the
-/// pupil follows each letter. Then they rise back, the eye blinks, the
-/// pupil is gone when it opens, and the credit and address fade in.
+/// The end card at [seconds]. [letters] are the centres of the name's letters,
+/// from -1 at its left edge to 1 at its right.
 EndCardState endCardState(double seconds, List<double> letters) {
   final t = seconds;
   final times = endCardLetterTimes;
@@ -103,8 +92,7 @@ EndCardState endCardState(double seconds, List<double> letters) {
   );
 }
 
-/// Where the pupil sits at [t]: down at the first letter before it is
-/// typed, following each letter as it is typed, then back to the centre.
+/// Where the pupil sits at [t]. It follows each letter as it is typed.
 Offset _gaze(double t, List<double> letters) {
   final times = endCardLetterTimes;
   final look = _easeInOut(_part(t, times.first - 0.3, times.first - 0.05));
@@ -138,10 +126,7 @@ double _backOut(double x) {
   return 1 + (s + 1) * math.pow(x - 1, 3) + s * math.pow(x - 1, 2);
 }
 
-/// The card after a shared video [seconds] from its start: the app's mark,
-/// its name and its address, centred on a dark background with a glow from
-/// the top, in the dark scheme [colors]. It comes to rest at
-/// [endCardSeconds].
+/// The end card at [seconds]. It comes to rest at [endCardSeconds].
 class EndCardPainter extends CustomPainter {
   const EndCardPainter({
     required this.colors,
@@ -151,7 +136,6 @@ class EndCardPainter extends CustomPainter {
 
   final ColorScheme colors;
 
-  /// Whether the card credits the app with the video's subtitles.
   final bool subtitled;
 
   final double seconds;

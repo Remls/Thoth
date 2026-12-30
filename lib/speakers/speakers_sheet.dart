@@ -14,7 +14,6 @@ import 'name_suggestions.dart';
 import 'speaker_picker.dart';
 import 'speakers.dart';
 
-/// Asks for a name for [speaker] in the open recording.
 Future<void> renameSpeaker(
   BuildContext context,
   Session session,
@@ -148,10 +147,9 @@ Future<void> _reset(BuildContext context, Session session) async {
   }
 }
 
-/// The open recording's speakers with their line counts and first lines, and
-/// the actions that apply to the whole recording. Tapping a speaker plays
-/// from their first line. [onSelect] gets a speaker's lines when the user
-/// selects them all.
+/// The speakers with their line counts and first lines, and the actions for all
+/// of them. Tapping one plays from their first line. [onSelect] gets the lines
+/// of a speaker the user selects.
 Future<void> showSpeakersSheet(
   BuildContext context,
   Session session, {
@@ -259,9 +257,7 @@ Future<void> showSpeakersSheet(
   );
 }
 
-/// A row of the speakers sheet: [speaker]'s name, how many [lines] they
-/// have, and the time and text of their [first] line, in the transcript's
-/// [language].
+/// A speaker's name, how many [lines] they have, and their [first] line.
 class _SpeakerRow extends StatelessWidget {
   const _SpeakerRow({
     required this.session,

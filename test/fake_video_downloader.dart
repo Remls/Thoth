@@ -6,9 +6,8 @@ import 'package:thoth/export/video_part.dart';
 import 'package:thoth/importing/video_downloader.dart';
 import 'package:thoth/importing/video_quality.dart';
 
-/// A [VideoDownloader] that prints [lines], then writes a small file in
-/// place of a download, or fails with [failure]. A check or a download waits
-/// for [hold] when it is set.
+/// Prints [lines], then writes a small file in place of a download, or fails
+/// with [failure]. Checks and downloads wait for [hold].
 class FakeVideoDownloader implements VideoDownloader {
   FakeVideoDownloader({
     this.details = (
@@ -38,11 +37,10 @@ class FakeVideoDownloader implements VideoDownloader {
   String? latest;
   final calls = <String>[];
 
-  /// The quality of each download.
   final qualities = <QualityChoice>[];
 
-  /// Whether a download from saved details fails, after reporting the
-  /// progress in [stalled].
+  /// Whether a download from saved details fails, after the progress in
+  /// [stalled].
   bool savedStale = false;
   List<double> stalled = const [];
 
@@ -120,7 +118,7 @@ class FakeVideoDownloader implements VideoDownloader {
   /// What [signIn] resolves to.
   bool signInWorks = true;
 
-  /// The hosts the last [writeCookies] wrote, or null after [signOutAll].
+  /// The hosts of the last [writeCookies], or null after [signOutAll].
   List<String>? written;
   bool hasImport = false;
 

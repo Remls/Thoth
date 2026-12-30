@@ -26,8 +26,7 @@ class OpenAIClient extends AiClient {
   @override
   Map<String, String> get headers => {'Authorization': 'Bearer $apiKey'};
 
-  /// The models that write text replies, newest first. Ids without a date
-  /// on the end are the [ModelInfo.main] ones.
+  /// Newest first. Ids without a date on the end are the [ModelInfo.main] ones.
   @override
   Future<List<ModelInfo>> listModels() async {
     final json = await getJson('/v1/models');

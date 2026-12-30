@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// A thin row above generated content: what it is on the left, the actions
-/// for it on the right.
+/// A thin row above generated content: what it is, then its actions.
 class ActionStrip extends StatelessWidget {
   const ActionStrip({
     super.key,
@@ -17,11 +16,11 @@ class ActionStrip extends StatelessWidget {
   final String? info;
   final List<Widget> actions;
 
-  /// Bars shown under the row of actions, inside the strip's lower edge.
+  /// Bars under the row, inside the strip's lower edge.
   final List<Widget> below;
 
-  /// Whether content below has scrolled up under the strip, which then
-  /// shows its lower edge.
+  /// Whether the content has scrolled up under the strip, which then shows its
+  /// lower edge.
   final bool scrolledUnder;
 
   @override

@@ -16,12 +16,11 @@ import 'combine.dart';
 
 final _familyStem = RegExp(r'^(.+?)(_\d+)?$');
 
-/// The stem of [stem]'s family: the stem without a trailing `_<digits>`.
+/// [stem] without a trailing `_<digits>`.
 String familyBase(String stem) => _familyStem.firstMatch(stem)?[1] ?? stem;
 
-/// The files next to [recording] with the same extension whose stem is the
-/// family base or the base plus `_<n>`, in order. The unsuffixed file comes
-/// first.
+/// The files next to [recording] with the same extension and family base, in
+/// order, the unsuffixed one first.
 List<File> familyMembers(File recording) {
   final ext = p.extension(recording.path).toLowerCase();
   final base = familyBase(p.basenameWithoutExtension(recording.path));
@@ -41,15 +40,12 @@ List<File> familyMembers(File recording) {
   return [for (final (_, f) in found) f];
 }
 
-/// The usual length of a chunk, in minutes.
 const chunkTargetMinutes = 10;
 
-/// The longest a chunk may be, in minutes.
 const chunkMaxMinutes = 15;
 
-/// How many chunks of [target] seconds a recording of [total] seconds is cut
-/// into. A final piece shorter than [max] minus [target] is merged into the
-/// chunk before it, so the last chunk is at most [max] long.
+/// How many chunks a recording of [total] seconds is cut into. A final piece
+/// shorter than [max] minus [target] joins the chunk before it.
 int planChunkCount(double total, double target, double max) {
   var count = (total.floor() / target.floor()).ceil();
   if (count < 1) count = 1;
@@ -58,8 +54,7 @@ int planChunkCount(double total, double target, double max) {
   return count;
 }
 
-/// Why a family of [total] seconds cannot be split with these settings, or
-/// null when it can.
+/// Why [total] seconds cannot be split with these settings, or null.
 String? splitProblem(double total, double target, double max) {
   if (!(target > 0 && target < max)) {
     return 'The target must be above zero and below the max.';
@@ -71,12 +66,9 @@ String? splitProblem(double total, double target, double max) {
   return null;
 }
 
-/// The most chunks [describeSplit] names one by one.
 const _listedChunks = 6;
 
-/// What a split carries from the originals into the chunks: the family's
-/// transcripts, translations, voice-overs, notes and tracks as if the
-/// recordings were already joined end to end.
+/// What a split carries into the chunks, as if the family were already joined.
 class SplitCarry {
   SplitCarry._({
     required this.problems,
@@ -132,23 +124,22 @@ class SplitCarry {
     );
   }
 
-  /// The reasons the family cannot be joined. Empty when it can.
   final List<String> problems;
   final List<Cue>? transcript;
 
-  /// The translations by language, English first.
+  /// By language, English first.
   final Map<String, List<Cue>> translations;
 
-  /// The carried translations that have readings, with them, by language.
+  /// The translations with readings, by language.
   final Map<String, List<Cue>> translationFurigana;
 
-  /// The transcript with readings, when every recording has them.
+  /// The transcript with readings.
   final List<Cue>? furigana;
 
   /// For each translation that is not carried, the recordings that lack it.
   final Map<String, List<String>> missingTranslations;
 
-  /// The languages of the carried voice-overs, English first.
+  /// By language code, English first.
   final List<String> voiceOvers;
 
   /// For each voice-over that is not carried, the recordings that lack it.
@@ -157,35 +148,33 @@ class SplitCarry {
   /// The voice of each speaker.
   final Map<String, String> voices;
 
-  /// The recordings' notes about themselves for the model, joined.
+  /// The recordings' context notes as one.
   final String context;
   final List<Note> notes;
   final List<Track> tracks;
   final Map<String, String> names;
   final String lang;
 
-  /// How many of the recordings have a summary.
   final int summaries;
 }
 
-/// The cues that start in the stretch from [start] to [end] seconds, with
-/// times counted from [start]. A null [end] runs to the last cue.
+/// The cues that start from [start] to [end] seconds, timed from [start]. A
+/// null [end] runs to the last cue.
 List<Cue> cuesBetween(List<Cue> cues, double start, double? end) => [
   for (final cue in cues)
     if (cue.start >= start && (end == null || cue.start < end))
       Cue(cue.start - start, cue.end - start, cue.items),
 ];
 
-/// The notes in the stretch from [start] to [end] seconds, with times counted
-/// from [start].
+/// The notes from [start] to [end] seconds, timed from [start].
 List<Note> notesBetween(List<Note> notes, double start, double? end) => [
   for (final note in notes)
     if (note.time >= start && (end == null || note.time < end))
       note.copyWith(time: note.time - start),
 ];
 
-/// [tracks] cut to the stretch from [start] to [end] seconds, with times
-/// counted from [start]. A null [end] runs to the end of each track.
+/// [tracks] cut to [start] to [end] seconds, timed from [start]. A null [end]
+/// runs to the end of each track.
 List<Track> tracksBetween(List<Track> tracks, double start, double? end) => [
   for (final track in tracks)
     Track(
@@ -205,9 +194,8 @@ String _listed(List<String> items) => items.length < 2
     ? items.join()
     : '${items.take(items.length - 1).join(', ')} and ${items.last}';
 
-/// What [carry] brings along, with [notes] of its notes, as the start of a
-/// sentence, or null when it brings nothing. [languageName] gives a
-/// language's name from its code.
+/// What [carry] and [notes] notes bring along, as the start of a sentence, or
+/// null when nothing.
 ({String text, bool plural})? carriedPhrase(
   SplitCarry carry, {
   required int notes,
@@ -229,9 +217,7 @@ String _listed(List<String> items) => items.length < 2
   );
 }
 
-/// A plain account of what splitting will do, one statement per entry.
-/// [members] are the family's recordings with their lengths in seconds.
-/// [languageName] gives a language's name from its code.
+/// What splitting [members] will do, a statement per entry.
 List<String> describeSplit(
   List<(String, double)> members,
   String base,
@@ -305,10 +291,8 @@ List<String> describeSplit(
   return lines;
 }
 
-/// Joins a recording's family and cuts it into even chunks named
-/// `<base>_1`, `<base>_2` and so on. Transcripts, translations, voice-overs,
-/// notes and tracks are cut at the same points. The originals go to the
-/// trash.
+/// Joins a recording's family and cuts it into even chunks named `<base>_1`,
+/// `<base>_2` and so on. The originals go to the trash.
 class RechunkJob extends Job {
   RechunkJob({
     required this.library,
@@ -331,7 +315,6 @@ class RechunkJob extends Job {
 
   CarriedVoiceOvers? _voiceOvers;
 
-  /// The chunks written, once the job is done.
   List<File> chunks = const [];
 
   @override
@@ -436,7 +419,7 @@ class RechunkJob extends Job {
   }
 }
 
-/// Writes the part of [carry] between [start] and [end] seconds next to
+/// Writes the part of [carry] from [start] to [end] seconds next to
 /// [recording], with its lines cut by [cut] and its note images taken from
 /// [pictures]. A null [end] runs to the end.
 void writeCarried(

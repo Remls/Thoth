@@ -23,13 +23,11 @@ class UpdateException implements Exception {
   String toString() => message;
 }
 
-/// The version number of the installed app.
 final installedVersion = PackageInfo.fromPlatform().then((i) => i.version);
 
 /// A file attached to a release.
 typedef ReleaseAsset = ({String name, String url, int size});
 
-/// A published release of the app.
 class AppRelease {
   const AppRelease({
     required this.version,
@@ -37,7 +35,7 @@ class AppRelease {
     required this.assets,
   });
 
-  /// The version number, without the tag's leading "v".
+  /// Without the tag's leading "v".
   final String version;
   final String notes;
 
@@ -70,8 +68,8 @@ Future<AppRelease> latestRelease(http.Client client) async {
   );
 }
 
-/// Whether version [latest] comes after [current], comparing dotted
-/// numbers part by part.
+/// Whether [latest] comes after [current], comparing dotted numbers part by
+/// part.
 bool isNewerVersion(String latest, String current) {
   List<int> parts(String v) => [
     for (final p in v.split('+').first.split('.')) int.tryParse(p) ?? 0,
@@ -86,8 +84,7 @@ bool isNewerVersion(String latest, String current) {
   return false;
 }
 
-/// The system's side of updating: installing a download, and the
-/// notification that announces a release.
+/// The system installer and the notification that announces a release.
 class UpdateInstaller {
   const UpdateInstaller();
 
@@ -97,21 +94,18 @@ class UpdateInstaller {
   Future<List<String>> abis() async =>
       (await _channel.invokeListMethod<String>('abis')) ?? const [];
 
-  /// Hands [apk] to the system installer.
   Future<void> install(File apk) =>
       _channel.invokeMethod('install', {'path': apk.path});
 
-  /// Posts a notification that opens the About page when tapped.
+  /// Tapping the notification opens the About page.
   Future<void> notify(String title, String text) =>
       _channel.invokeMethod('notify', {'title': title, 'text': text});
 }
 
-/// The app's [UpdateWatcher], set up when the app starts.
 late final UpdateWatcher appUpdates;
 
-/// Keeps track of whether a release newer than the [installed] version is
-/// out, checking [fetch] at most once a day on its own and announcing each
-/// new version once.
+/// Watches for a release newer than [installed]. It looks at most once a day on
+/// its own and announces each version once.
 class UpdateWatcher extends ChangeNotifier {
   UpdateWatcher({
     required this.settings,
@@ -125,21 +119,20 @@ class UpdateWatcher extends ChangeNotifier {
   final String installed;
   final Future<AppRelease> Function() fetch;
 
-  /// Tells the user about a newer release found by a check of its own.
+  /// Announces a release found by a check of its own.
   final Future<void> Function(AppRelease release)? announce;
   final DateTime Function() _now;
 
-  /// The latest release a check found while the app has been running.
+  /// The latest release found since the app started.
   AppRelease? release;
 
-  /// The version of a newer release known to be out, or null.
+  /// A newer version known to be out, or null.
   String? get available {
     final latest = release?.version ?? settings.updateLatest;
     return latest != null && isNewerVersion(latest, installed) ? latest : null;
   }
 
-  /// Looks for the latest release. A [quiet] check announces a newer one
-  /// unless it was announced before.
+  /// A [quiet] check announces a newer release unless it was announced before.
   Future<AppRelease> check({bool quiet = false}) async {
     final latest = await fetch();
     release = latest;
@@ -157,8 +150,8 @@ class UpdateWatcher extends ChangeNotifier {
 
   Future<void>? _due;
 
-  /// Checks quietly when the last check was a day ago or more. A failed
-  /// check is left for the next time. Calls while one runs share it.
+  /// Checks quietly when the last check was a day ago or more. Failures are
+  /// ignored, and calls while one runs share it.
   Future<void> checkIfDue() =>
       _due ??= _checkIfDue().whenComplete(() => _due = null);
 
@@ -175,8 +168,7 @@ class UpdateWatcher extends ChangeNotifier {
   }
 }
 
-/// The APK in [release] built for the first CPU type in [abis] it has a
-/// build for, or null when it has none.
+/// The APK for the first of [abis] that [release] has a build for, or null.
 ReleaseAsset? apkFor(AppRelease release, List<String> abis) {
   for (final abi in abis) {
     for (final asset in release.assets) {
@@ -186,7 +178,6 @@ ReleaseAsset? apkFor(AppRelease release, List<String> abis) {
   return null;
 }
 
-/// The folder in [cache] that updates are downloaded into.
 Directory _updatesDir(Directory cache) => Directory('${cache.path}/updates');
 
 /// The downloaded update called [name], or null when it is gone.
@@ -195,20 +186,18 @@ File? downloadedUpdate(Directory cache, String name) {
   return file.existsSync() ? file : null;
 }
 
-/// The complete download of [asset] in [cache], or null when there is none.
+/// The complete download of [asset], or null when there is none.
 File? completeUpdate(Directory cache, ReleaseAsset asset) {
   final file = downloadedUpdate(cache, asset.name);
   return file?.lengthSync() == asset.size ? file : null;
 }
 
-/// Downloads [asset], a build of the app, into [cache].
 class UpdateDownloadJob extends Job {
   UpdateDownloadJob(this.asset, this.cache, {super.clientFactory});
 
   final ReleaseAsset asset;
   final Directory cache;
 
-  /// The downloaded file, once the job is done.
   File? apk;
 
   @override
@@ -230,8 +219,8 @@ class UpdateDownloadJob extends Job {
   }
 }
 
-/// Downloads [asset] into an `updates` folder in [cache], in place of
-/// earlier downloads, reporting the bytes received through [onProgress].
+/// Downloads [asset] in place of earlier downloads. [onProgress] gets the bytes
+/// received.
 Future<File> downloadUpdate(
   http.Client client,
   ReleaseAsset asset,

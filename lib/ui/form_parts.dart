@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// A coloured heading above a group of controls or statements.
+/// A coloured heading above a group.
 class SectionHeading extends StatelessWidget {
   const SectionHeading(this.text, {super.key});
 
@@ -21,7 +21,7 @@ class SectionHeading extends StatelessWidget {
   }
 }
 
-/// One bulleted statement of what an operation will do.
+/// A bulleted statement.
 class BulletLine extends StatelessWidget {
   const BulletLine(this.text, {super.key});
 

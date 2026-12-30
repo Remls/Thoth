@@ -7,7 +7,7 @@ import '../ui/confirm_dialog.dart';
 import 'import_options.dart';
 import 'import_presets.dart';
 
-/// Lists the import presets, to add, edit, star and delete them.
+/// The import presets, to add, edit, star and delete.
 class ImportPresetsScreen extends StatelessWidget {
   const ImportPresetsScreen({super.key, required this.session});
 
@@ -93,8 +93,7 @@ class ImportPresetsScreen extends StatelessWidget {
   }
 }
 
-/// The form for a new preset, or for [existing]. Pops with the preset, or
-/// null when cancelled.
+/// Pops with the preset, or null when cancelled.
 class _PresetEditor extends StatefulWidget {
   const _PresetEditor({required this.session, this.existing});
 

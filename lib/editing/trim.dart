@@ -10,7 +10,7 @@ import '../subtitles/srt.dart';
 
 int _ms(double seconds) => (seconds * 1000).round();
 
-/// [seconds] in whole milliseconds, rounded up.
+/// In whole milliseconds, rounded up.
 int msUp(double seconds) => (seconds * 1000 - 1e-6).ceil();
 
 /// [ms] moved to the next whole tenth of a second after it, or before it
@@ -18,14 +18,12 @@ int msUp(double seconds) => (seconds * 1000 - 1e-6).ceil();
 int nextTenth(int ms, {required bool up}) =>
     up ? (ms ~/ 100 + 1) * 100 : (ms % 100 == 0 ? ms - 100 : ms ~/ 100 * 100);
 
-/// The part of a recording [total] milliseconds long that runs from [start]
-/// to [end], in milliseconds. It is at least a millisecond long.
+/// The part of a recording to keep, in milliseconds. It is at least one long.
 class TrimRange {
   TrimRange(int start, int end, this.total)
     : start = start.clamp(0, total - 1),
       end = end.clamp(start.clamp(0, total - 1) + 1, total);
 
-  /// The whole of a recording [seconds] long.
   factory TrimRange.whole(double seconds) {
     final total = math.max(1, msUp(seconds));
     return TrimRange(0, total, total);
@@ -50,13 +48,11 @@ class TrimRange {
   /// This range with its end at [ms], kept after its start.
   TrimRange withEnd(int ms) => TrimRange(start, ms, total);
 
-  /// This range with a typed start at [ms]. A start at or past the end
-  /// moves the end to the recording's end.
+  /// A start at or past the end moves the end to the recording's end.
   TrimRange typedStart(int ms) =>
       ms < end ? withStart(ms) : TrimRange(ms, total, total);
 
-  /// This range with a typed end at [ms]. An end at or before the start
-  /// moves the start to the recording's start.
+  /// An end at or before the start moves the start to the recording's start.
   TrimRange typedEnd(int ms) =>
       ms > start ? withEnd(ms) : TrimRange(0, ms, total);
 
@@ -73,8 +69,8 @@ class TrimRange {
   int get hashCode => Object.hash(start, end, total);
 }
 
-/// [ms] moved to the nearest start or end of a line in [cues] within
-/// [within] milliseconds, else unchanged.
+/// [ms] moved to the nearest start or end of a line within [within]
+/// milliseconds, else unchanged.
 int snapToLines(int ms, List<Cue> cues, {int within = 300}) {
   var best = ms;
   var bestGap = within + 1;
@@ -91,14 +87,12 @@ int snapToLines(int ms, List<Cue> cues, {int within = 300}) {
   return best;
 }
 
-/// The extension of a part cut from [recording]: MP4 with a [picture], else
-/// its own.
+/// MP4 with a [picture], else the recording's own.
 String trimmedExtension(File recording, {required bool picture}) =>
     picture ? '.mp4' : p.extension(recording.path);
 
 enum LineCover { outside, partly, inside }
 
-/// How much of [cue] falls inside [range].
 LineCover lineCover(Cue cue, TrimRange range) {
   final from = range.start;
   final to = range.end;
@@ -109,8 +103,7 @@ LineCover lineCover(Cue cue, TrimRange range) {
   return LineCover.partly;
 }
 
-/// The lines of [cues] that [range] keeps, timed from its start. Lines it
-/// cuts through are cut to fit, and lines that keep less than
+/// The lines [range] keeps, timed from its start. Lines that keep less than
 /// [minMs] milliseconds are left out.
 List<Cue> trimCues(List<Cue> cues, TrimRange range, {int minMs = 100}) {
   final from = range.start;
@@ -125,8 +118,7 @@ List<Cue> trimCues(List<Cue> cues, TrimRange range, {int minMs = 100}) {
   return out;
 }
 
-/// [ms] as m:ss.t, or as m:ss.mmm when it falls between tenths, with the
-/// hours in front from an hour up.
+/// [ms] as m:ss.t, or as [formatTimeExact] when it falls between tenths.
 String formatTime(int ms) => ms % 100 == 0
     ? _clock(ms ~/ 1000, '${ms % 1000 ~/ 100}')
     : formatTimeExact(ms);
@@ -142,9 +134,8 @@ String _clock(int seconds, String fraction) {
   return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$ss' : '$m:$ss';
 }
 
-/// [digits] laid out as a time, filling from the right like a timer: the
-/// last three digits are milliseconds, the two before them seconds, the two
-/// before those minutes, and any more hours. Groups keep what was typed, so
+/// [digits] as a time, filled from the right: three digits of milliseconds, two
+/// of seconds, two of minutes, then hours. Groups keep what was typed, so
 /// seconds can read 75.
 String timeFromDigits(String digits) {
   final d = digits.padLeft(6, '0');
@@ -157,8 +148,7 @@ String timeFromDigits(String digits) {
       '$seconds.$ms';
 }
 
-/// What is wrong with the time [timeFromDigits] laid out in [text], or
-/// null when it is a time.
+/// What is wrong with the time in [text], or null.
 String? timeError(String text) {
   final parts = text.split(RegExp('[:.]')).map(int.parse).toList();
   if (parts[parts.length - 2] > 59) return 'Seconds over 59';
@@ -168,7 +158,7 @@ String? timeError(String text) {
   return null;
 }
 
-/// The time [timeFromDigits] laid out in [text], in milliseconds.
+/// The time in [text], as [timeFromDigits] lays it out, in milliseconds.
 int msFromTime(String text) {
   final parts = text.split(RegExp('[:.]')).map(int.parse).toList();
   final ms = parts.removeLast();
@@ -179,9 +169,7 @@ int msFromTime(String text) {
   return seconds * 1000 + ms;
 }
 
-/// Keeps a time field to digits that fill from the right, as
-/// [timeFromDigits] lays them out, with the caret at the end. Deleting the
-/// last digit leaves the field empty.
+/// Lays out typed digits with [timeFromDigits], with the caret at the end.
 class TimeDigitsFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
@@ -204,12 +192,10 @@ class TimeDigitsFormatter extends TextInputFormatter {
 /// The sample rate the trim timeline measures loudness at.
 const _timelineRate = 1000;
 
-/// Measured timelines by recording path, with the size and modification
-/// time they were measured at.
+/// By recording path, with the size and modification time measured at.
 final _timelines = <String, ({String stamp, Future<List<double>> levels})>{};
 
-/// The loudness of the whole of [file], [seconds] long, for the trim
-/// timeline, kept until the file changes.
+/// The loudness of [file], kept until the file changes.
 Future<List<double>> timelineLevels(
   MediaTools media,
   File file,
@@ -242,17 +228,14 @@ Future<List<double>> timelineLevels(
   return levels;
 }
 
-/// The part of a recording the trim timeline shows, in milliseconds.
+/// The part of a recording the timeline shows, in milliseconds.
 typedef TimelineView = ({int from, int to});
 
-/// How many times closer than the whole recording the timeline can zoom.
+/// How many times closer than the whole recording the timeline zooms.
 const maxZoom = 20;
 
-/// [view] of a recording [total] milliseconds long, zoomed by [scale]
-/// around the point [focal] of the way across it, then moved later by
-/// [shift] of its width.
-/// It stays inside the recording and no more than [maxZoom] times closer
-/// than the whole.
+/// [view] zoomed by [scale] around [focal], a share of the way across it, then
+/// moved later by [shift] of its width. It stays inside the recording.
 TimelineView zoomView(
   TimelineView view,
   int total, {
@@ -268,8 +251,8 @@ TimelineView zoomView(
   return (from: from, to: from + next);
 }
 
-/// The loudness of [file] from [start] for [length] seconds, measured
-/// finely enough for about 600 bars across.
+/// The loudness of [length] seconds of [file] from [start], for about 600 bars
+/// across.
 Future<List<double>> windowLevels(
   MediaTools media,
   File file,

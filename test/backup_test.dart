@@ -32,7 +32,6 @@ void main() {
   Object? metaAt(Directory root, String rel) =>
       (jsonDecode(read(root, rel)!) as Map)..remove('importedAt');
 
-  /// A zip holding [entries], mapping entry names to their text.
   void writeZip(Map<String, String> entries) {
     final staging = Directory(p.join(tmp.path, 'staging'))..createSync();
     final encoder = ZipFileEncoder()..create(zipPath);

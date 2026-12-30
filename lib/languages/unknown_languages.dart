@@ -6,8 +6,7 @@ import 'language_editor.dart';
 import 'language_lookup.dart';
 import 'languages.dart';
 
-/// The language codes recordings in [library] use that [languages] lacks,
-/// each with how many recordings use it.
+/// The codes recordings use that [languages] lacks, with how many use each.
 Map<String, int> unknownLanguages(Library library, LanguageList languages) {
   final counts = <String, int>{};
   for (final section in library.scan()) {
@@ -22,8 +21,6 @@ Map<String, int> unknownLanguages(Library library, LanguageList languages) {
 
 String recordingCount(int n) => '$n ${n == 1 ? 'recording' : 'recordings'}';
 
-/// A row for a code recordings use that is missing from the list, with the
-/// button that adds it.
 class UnknownLanguageTile extends StatelessWidget {
   const UnknownLanguageTile({
     super.key,
@@ -53,8 +50,7 @@ class UnknownLanguageTile extends StatelessWidget {
   }
 }
 
-/// Lists the codes recordings use that the language list lacks, if any, so
-/// the user can add them.
+/// Offers to add the languages recordings use that the list lacks.
 Future<void> askForUnknownLanguages(
   BuildContext context,
   Session session,

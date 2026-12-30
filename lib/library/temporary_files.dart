@@ -5,10 +5,9 @@ import 'package:path/path.dart' as p;
 
 import 'library.dart';
 
-/// The saved parts of an unfinished transcription, in a sidecar folder.
+/// The saved parts of an unfinished transcription.
 const transcriptPartsFile = '.transcript.parts.tmp.json';
 
-/// The names of copies in a sidecar folder that are made again when needed.
 final _keptCopies = {
   Sidecar.playbackVideo.fileName,
   Sidecar.playbackSound.fileName,
@@ -16,13 +15,13 @@ final _keptCopies = {
   Sidecar.transcriptionAudioInfo.fileName,
 };
 
-/// The saved speech of an unfinished voice-over, in a sidecar folder.
+/// The saved speech of an unfinished voice-over.
 final _voiceOverParts = RegExp(r'^\.voiceover\.\w+\.parts\.tmp\.');
 
 bool _isTmpName(String name) => name.startsWith('.') && name.contains('.tmp');
 
-/// Whether [path] is a working file in a sidecar folder: a copy made again
-/// when needed, one being made, or a job's temporary file.
+/// Whether [path] is a temporary file in a sidecar folder, or a copy that is
+/// made again when needed.
 bool isWorkingFile(String path) {
   final name = p.basename(path);
   return p.basename(p.dirname(path)).startsWith('.') &&
@@ -43,8 +42,8 @@ bool _isTemporary(FileSystemEntity entity) {
       : isWorkingFile(entity.path) || _isTmpName(name);
 }
 
-/// The temporary files under the library at [root] and in the app's cache
-/// folder [cache], other than those in [keep], and their size in bytes.
+/// The temporary files in the library at [root] and in [cache], except those in
+/// [keep], and their size in bytes.
 ({List<String> paths, int bytes}) findTemporaryFiles(
   String root,
   String cache, {
@@ -95,14 +94,13 @@ int _sizeOf(FileSystemEntity entity) {
   return 0;
 }
 
-/// [findTemporaryFiles] on a background isolate.
 Future<({List<String> paths, int bytes})> scanTemporaryFiles(
   String root,
   String cache, {
   Set<String> keep = const {},
 }) => Isolate.run(() => findTemporaryFiles(root, cache, keep: keep));
 
-/// Deletes [paths], skipping any that are gone or cannot be deleted.
+/// Skips files that are gone or cannot be deleted.
 Future<void> deleteTemporaryFiles(List<String> paths) => Isolate.run(() {
   for (final path in paths) {
     try {
@@ -118,6 +116,6 @@ Future<void> deleteTemporaryFiles(List<String> paths) => Isolate.run(() {
   }
 });
 
-/// The size in bytes of every file under [path], on a background isolate.
+/// In bytes.
 Future<int> folderSize(String path) =>
     Isolate.run(() => _sizeOf(Directory(path)));

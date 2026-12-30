@@ -3,14 +3,12 @@ import 'dart:math';
 import '../subtitles/srt.dart';
 import '../ui/progress_text.dart';
 
-/// A stretch of a video: from [start], or its beginning when null, to
-/// [end], or its end when null.
+/// Null for the beginning or end of the video.
 typedef VideoPart = ({Duration? start, Duration? end});
 
 final _clock = RegExp(r'^(?:(?:(\d+):)?(\d+):)?(\d+)$');
 
-/// The time written in [text] as seconds, minutes and seconds, or hours,
-/// minutes and seconds, or null when it is not one.
+/// The time in [text], as s, m:ss or h:mm:ss, or null.
 Duration? parseClock(String text) {
   final match = _clock.firstMatch(text.trim());
   if (match == null) return null;
@@ -22,9 +20,8 @@ Duration? parseClock(String text) {
   return Duration(hours: hours, minutes: minutes, seconds: seconds);
 }
 
-/// The part of a video [length] long that the times typed in [from] and
-/// [to] mark out, each empty for that end of the video. The part is null
-/// for the whole video. With a [problem], the times cannot be used.
+/// The part from [from] to [to], each empty for that end of the video. The part
+/// is null for the whole video. With a [problem], the times cannot be used.
 ({VideoPart? part, String? problem}) readPart(
   String from,
   String to,
@@ -56,10 +53,10 @@ Duration? parseClock(String text) {
 
 String _clockOf(Duration time) => formatClock(time.inMilliseconds / 1000);
 
-/// The time [time] as the part fields take it, or nothing for null.
+/// [time] as the part fields take it.
 String partFieldText(Duration? time) => time == null ? '' : _clockOf(time);
 
-/// What the import sheet says about [part] of a video [length] long.
+/// [part] of a video [length] long, in words.
 String partLabel(VideoPart? part, Duration length) {
   if (part == null) return 'Whole video';
   final start = part.start ?? Duration.zero;
@@ -81,10 +78,8 @@ int bytesOfPart(int bytes, VideoPart part, Duration length) {
   return (bytes * (end - start).inMilliseconds / length.inMilliseconds).round();
 }
 
-/// What a part's download shows with [bytes] of it written: the status
-/// line, and how far along it is from 0 to 1. The progress is measured
-/// against [expected], about how many bytes the part is, and is null when
-/// that is unknown or already passed.
+/// The status line and progress with [bytes] written of about [expected]. The
+/// progress is null when [expected] is unknown or passed.
 ({String status, double? progress}) partProgress(int bytes, int? expected) {
   final size = formatBytes(bytes);
   if (expected == null || expected <= 0 || bytes > expected) {

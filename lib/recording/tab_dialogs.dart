@@ -12,8 +12,7 @@ import '../ui/sheet.dart';
 import 'context_field.dart';
 import 'recording_view.dart';
 
-/// A link to [lang]'s notes for every [noun] in it, or null when [lang] is
-/// not on the language list.
+/// A link to [lang]'s notes, or null when [lang] is not on the language list.
 LanguageNotesLink? languageNotesLink(
   Session session,
   String? lang,
@@ -27,8 +26,7 @@ LanguageNotesLink? languageNotesLink(
         noun: noun,
       );
 
-/// A field for the instructions of one translation into [lang], which are
-/// not saved.
+/// The instructions for one translation into [lang], which are not saved.
 class InstructionsField extends StatelessWidget {
   const InstructionsField({
     super.key,
@@ -53,8 +51,7 @@ class InstructionsField extends StatelessWidget {
   );
 }
 
-/// Asks whether to make what [tab] shows of [recording] again, and with
-/// what, then starts it.
+/// Asks whether to make what [tab] shows again, and with what, then starts it.
 Future<void> regenerate(
   BuildContext context,
   RecordingView view,
@@ -121,7 +118,7 @@ Future<void> regenerate(
   );
 }
 
-/// Asks whether to delete what [tab] shows, then deletes it.
+/// Asks before it deletes what [tab] shows.
 Future<void> deleteOutput(
   BuildContext context,
   RecordingView view,
@@ -141,8 +138,7 @@ Future<void> deleteOutput(
   );
 }
 
-/// Asks which of [recording]'s translations or summaries to show on [tab],
-/// or to start a new one.
+/// Asks which translation or summary to show, or to start a new one.
 Future<void> pickLanguageOn(
   BuildContext context,
   RecordingView view,
@@ -180,8 +176,8 @@ Future<void> pickLanguageOn(
   }
 }
 
-/// Asks for a language [recording] has no translation or summary in, for
-/// [tab], then starts one and shows it.
+/// Asks for a language that is not taken, then starts a translation or summary
+/// in it.
 Future<void> _newInLanguage(
   BuildContext context,
   RecordingView view,
@@ -204,7 +200,7 @@ Future<void> _newInLanguage(
 
 typedef _NewOutput = ({String lang, bool viaEnglish, String instructions});
 
-/// Asks for the language of a new translation or summary of [recording].
+/// Asks for the language of a new translation or summary.
 class _NewOutputDialog extends StatefulWidget {
   const _NewOutputDialog(this.view, this.recording, this.tab);
 

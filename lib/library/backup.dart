@@ -16,8 +16,7 @@ const _trashDir = '.trash';
 const _macResourceDir = '__MACOSX';
 const _ignoredNames = {'.DS_Store', '.gitkeep'};
 
-/// A top-level folder that a zip of a whole library folder wraps its entries
-/// in.
+/// The folder a zip of the whole library wraps its entries in.
 const _wrapperDir = 'audios';
 
 /// Deflate level for text sidecars. Media is stored without compression.
@@ -33,20 +32,17 @@ class RestoreResult {
     this.languages,
   });
 
-  /// Files written to the library.
   final int added;
 
-  /// Files left out because the library already had them.
   final int skipped;
 
-  /// Restored SRT files whose timestamps or speaker lines were repaired.
+  /// SRT files whose timestamps or speaker lines were repaired.
   final int repaired;
 
-  /// The zip's language list file, which is merged rather than restored.
+  /// The zip's language list, which is merged rather than restored.
   final String? languages;
 }
 
-/// A backup that cannot be read, with a message for the user.
 class BackupException implements Exception {
   const BackupException(this.message);
 
@@ -59,7 +55,7 @@ class BackupException implements Exception {
 /// Bytes handled so far of a task's total.
 typedef ByteProgress = void Function(int done, int total);
 
-/// Reports [done] of [total] through [onProgress], once per whole percent.
+/// Reports through [onProgress] once per whole percent.
 class _Progress {
   _Progress(this.total, this.onProgress);
 
@@ -79,9 +75,8 @@ class _Progress {
   void finish() => onProgress(total, total);
 }
 
-/// Writes [filePaths] into a zip at [zipPath]. Entry names are the paths
-/// relative to [basePath], with forward slashes. Media is stored, text is
-/// deflated. [languages] becomes the zip's language list file.
+/// Writes [filePaths] into a zip, named relative to [basePath]. [languages]
+/// becomes the zip's language list file.
 void createArchive(
   String basePath,
   List<String> filePaths,
@@ -116,7 +111,6 @@ void createArchive(
   progress.finish();
 }
 
-/// Every file under [dir], minus the ignored names and working files.
 List<String> _filesUnder(Directory dir) {
   if (!dir.existsSync()) return [];
   return [
@@ -126,7 +120,7 @@ List<String> _filesUnder(Directory dir) {
   ];
 }
 
-/// Writes every library file except the trash into a zip at [zipPath].
+/// Leaves out the trash.
 void createBackup(String rootPath, String zipPath, ByteProgress onProgress) {
   final root = Directory(rootPath)..createSync(recursive: true);
   final files = [
@@ -141,8 +135,7 @@ List<String> recordingArchiveFiles(Library library, File recording) {
   return [recording.path, ..._filesUnder(library.sidecarDir(recording))];
 }
 
-/// Writes [recordingPath] and its sidecar folder into a zip at [zipPath], laid
-/// out as a loose recording of a backup.
+/// Laid out as a loose recording of a backup.
 void createRecordingZip(
   String rootPath,
   String recordingPath,
@@ -160,8 +153,7 @@ void createRecordingZip(
   );
 }
 
-/// Writes the recordings at [recordingPaths] and their sidecar folders into a
-/// zip at [zipPath], each in the folder it has in the library.
+/// Each recording sits in the folder it has in the library.
 void createRecordingsZip(
   String rootPath,
   List<String> recordingPaths,
@@ -182,8 +174,7 @@ void createRecordingsZip(
   );
 }
 
-/// Writes the folder at [folderPath] into a zip at [zipPath], with every entry
-/// under the folder's name.
+/// Every entry sits under the folder's name.
 void createFolderZip(
   String folderPath,
   String zipPath,
@@ -200,8 +191,8 @@ void createFolderZip(
   );
 }
 
-/// The path parts an archive entry is restored to, or null when the entry is
-/// not library content or would land outside the library.
+/// Where [name] is restored to, or null when it is not library content or lands
+/// outside the library.
 List<String>? _entryParts(String name) {
   final parts = name
       .split(RegExp(r'[/\\]'))
@@ -213,7 +204,7 @@ List<String>? _entryParts(String name) {
   return parts;
 }
 
-/// Moves every folder and loose recording in [library] to its trash.
+/// Every folder and loose recording.
 void _trashEverything(Library library) {
   final trash = Trash(library);
   for (final section in library.scan()) {
@@ -228,9 +219,8 @@ void _trashEverything(Library library) {
   }
 }
 
-/// Normalizes timestamps, repairs backward cues and splits inline speakers in
-/// [srt]. The original is kept next to it as `.srt.bak`. Returns whether the
-/// file changed.
+/// Repairs timestamps, backward cues and inline speakers. The original is kept
+/// as `.srt.bak`. Returns whether the file changed.
 bool repairSrtFile(File srt) {
   final original = srt.readAsStringSync();
   final repaired = splitInlineSpeakers(
@@ -279,15 +269,13 @@ bool _isWrapped(List<(ArchiveFile, List<String>)> entries) => entries.every(
       _isLanguageList(e.$2) || (e.$2.length > 1 && e.$2.first == _wrapperDir),
 );
 
-/// Whether every file in the zip at [zipPath] is inside one top-level folder
-/// named `audios`. Such a zip is either a zip of the whole library folder or a
-/// shared folder of that name.
+/// Whether every file in the zip is inside one folder named `audios`: the whole
+/// library, or a shared folder of that name.
 bool hasWrapperFolder(String zipPath) => _withEntries(zipPath, _isWrapped);
 
-/// Extracts the backup at [zipPath] into the library at [rootPath]. In merge
-/// mode, files the library already has are kept. In replace mode, the current
-/// folders and recordings are moved to the trash first. With [unwrap], a
-/// top-level `audios` folder holding every file is dropped from the paths.
+/// Merging keeps files the library already has. Replacing moves the current
+/// library to the trash first. [unwrap] drops a top-level `audios` folder from
+/// the paths.
 RestoreResult restoreBackup(
   String zipPath,
   String rootPath,
@@ -352,7 +340,6 @@ RestoreResult restoreBackup(
   });
 }
 
-/// Runs [task] on another isolate, delivering its progress to [onProgress].
 Future<T> runWithProgress<T>(
   T Function(ByteProgress report) task,
   ByteProgress onProgress,
@@ -450,7 +437,6 @@ Future<bool> hasWrapperFolderInBackground(String zipPath) {
   return Isolate.run(() => hasWrapperFolder(zipPath));
 }
 
-/// The file name for a backup made at [now].
 String backupFileName(DateTime now) {
   String two(int v) => v.toString().padLeft(2, '0');
   return 'thoth-backup-${now.year}-${two(now.month)}-${two(now.day)}.zip';

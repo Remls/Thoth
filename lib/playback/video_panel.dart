@@ -8,8 +8,7 @@ import 'fullscreen_video.dart';
 import 'hold_speed.dart';
 import 'pip.dart';
 
-/// The picture of the open video recording, and whether the fullscreen
-/// video screen is open.
+/// The picture of the open video, and whether it is fullscreen.
 class VideoPicture extends ChangeNotifier {
   VideoPicture(this._controller) {
     controller.addListener(_onChange);
@@ -19,7 +18,6 @@ class VideoPicture extends ChangeNotifier {
 
   VideoPlayerController get controller => _controller;
 
-  /// Shows [value] in place of the current one.
   set controller(VideoPlayerController value) {
     _controller.removeListener(_onChange);
     _controller = value..addListener(_onChange);
@@ -38,7 +36,6 @@ class VideoPicture extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether the fullscreen video screen is open.
   bool get fullscreen => _fullscreen;
   set fullscreen(bool value) {
     if (value == _fullscreen) return;
@@ -53,10 +50,9 @@ class VideoPicture extends ChangeNotifier {
   }
 }
 
-/// The video of [picture] above the transcript, with a fullscreen button.
-/// The empty space beside a narrow video takes the same touches.
-/// Dragging it up opens fullscreen, following the finger, and swiping it
-/// sideways calls [onSwipe].
+/// The video above the transcript. Dragging it up opens fullscreen, and swiping
+/// it sideways calls [onSwipe]. The space beside a narrow video takes the same
+/// touches.
 class VideoPanel extends StatefulWidget {
   const VideoPanel({
     super.key,
@@ -71,10 +67,9 @@ class VideoPanel extends StatefulWidget {
   final VideoPicture picture;
   final PipController pip;
 
-  /// The subtitles fullscreen opens with.
   final SubtitleMode Function() subtitles;
 
-  /// Called with 1 for a swipe to the next tab and -1 for the one before.
+  /// Gets 1 for the next tab and -1 for the one before.
   final ValueChanged<int> onSwipe;
 
   @override
@@ -235,7 +230,6 @@ class _VideoPanelState extends State<VideoPanel>
   }
 }
 
-/// The video of [picture] alone, centred on black.
 class PipVideo extends StatelessWidget {
   const PipVideo({super.key, required this.picture});
 

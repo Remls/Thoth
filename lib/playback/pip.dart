@@ -3,9 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// The system's floating video window.
 abstract class PipWindow {
-  /// Sets whether leaving the app shrinks the video into the window, whether
-  /// it is playing, and the video's size in pixels. A size of zero keeps the
-  /// last one.
+  /// Whether leaving the app shrinks the video into the window, whether it is
+  /// playing, and its size in pixels. A size of zero keeps the last one.
   Future<void> setVideo({
     required bool active,
     required bool playing,
@@ -13,8 +12,8 @@ abstract class PipWindow {
     required int height,
   });
 
-  /// Calls [onModeChanged] when the app enters or leaves the window, and
-  /// [onAction] when one of the window's buttons is tapped.
+  /// [onModeChanged] hears when the app enters or leaves the window, and
+  /// [onAction] when one of its buttons is tapped.
   void listen({
     required void Function(bool inPip) onModeChanged,
     required void Function(PipAction action) onAction,
@@ -70,7 +69,7 @@ bool pipAllowed({
   required bool inFront,
 }) => isVideo && showVideo && playing && videoReady && inFront;
 
-/// Tracks the floating video window and tells the system when it may open.
+/// The floating video window, and when the system may open it.
 class PipController extends ChangeNotifier {
   PipController(this._window) {
     _window.listen(
@@ -87,14 +86,11 @@ class PipController extends ChangeNotifier {
   bool _inPip = false;
   (bool, bool, int, int)? _sent;
 
-  /// Called when one of the window's buttons is tapped.
   void Function(PipAction action)? onAction;
 
-  /// Whether the app is showing in the floating window.
   bool get inPip => _inPip;
 
-  /// Passes [active], [playing] and the video size to the system when they
-  /// changed.
+  /// Tells the system what has changed.
   Future<void> update({
     required bool active,
     bool playing = false,
@@ -113,5 +109,4 @@ class PipController extends ChangeNotifier {
   }
 }
 
-/// Reports which screen is in front, for routes that subscribe to it.
 final pipRouteObserver = RouteObserver<ModalRoute<void>>();

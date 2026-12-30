@@ -18,8 +18,7 @@ import '../ui/progress_text.dart';
 import 'settings_group.dart';
 import 'updates.dart';
 
-/// The app's version, a check for a newer release, its licenses, and who
-/// made it.
+/// The app's version, updates, licenses and author.
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key, required this.session});
 
@@ -81,8 +80,8 @@ class _AboutScreenState extends State<AboutScreen> {
         isNewerVersion(latest.version, version);
   }
 
-  /// Shows [release]'s notes, then downloads the build for this phone,
-  /// unless it is there already, and hands it to the system installer.
+  /// Shows [release]'s notes, then downloads this phone's build, unless it is
+  /// there already, and opens the system installer.
   Future<void> _update(AppRelease release) async {
     const installer = UpdateInstaller();
     final asset = apkFor(release, await installer.abis());
@@ -144,8 +143,7 @@ class _AboutScreenState extends State<AboutScreen> {
     }
   }
 
-  /// Downloads [asset] behind a dialog. Null when that fails or is
-  /// cancelled.
+  /// Null when the download fails or is cancelled.
   Future<File?> _downloadUpdate(
     AppRelease release,
     ReleaseAsset asset,

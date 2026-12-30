@@ -8,7 +8,7 @@ import 'note_editor.dart';
 import 'recording_view.dart';
 import 'transcript_view.dart';
 
-/// The lines of the transcript or translation of [recording], for [tab].
+/// The lines of the transcript or translation on [tab].
 class TabLines extends StatelessWidget {
   const TabLines(this.view, this.recording, this.tab, {super.key});
 
@@ -75,8 +75,7 @@ class TabLines extends StatelessWidget {
   }
 }
 
-/// What a transcript or translation [file] without cues shows: the text it
-/// has instead.
+/// The text of a transcript or translation [file] without cues.
 class NoLines extends StatelessWidget {
   const NoLines(this.file, {super.key});
 

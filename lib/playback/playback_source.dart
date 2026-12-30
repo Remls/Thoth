@@ -6,19 +6,16 @@ import '../ui/progress_text.dart';
 
 /// How a recording is made playable.
 enum PlaybackPlan {
-  /// The file plays as it is.
   asIs,
 
-  /// A copy with the sound converted, keeping the picture.
+  /// The sound converted, with the picture as it is.
   convertSound,
 
-  /// A sound-only copy, for audio Android cannot play or a picture it
-  /// cannot show.
+  /// Sound alone.
   soundOnly,
 }
 
-/// Containers Android's player opens, as `ffprobe` names them. A name may
-/// list several, separated by commas.
+/// As `ffprobe` names them. A name may list several, separated by commas.
 const _playableFormats = {
   'mov',
   'mp4',
@@ -37,7 +34,6 @@ const _playableFormats = {
   'aac',
 };
 
-/// Sound codecs Android plays.
 const _playableAudio = {
   'aac',
   'mp3',
@@ -55,11 +51,9 @@ const _playableAudio = {
   'pcm_mulaw',
 };
 
-/// Picture codecs Android plays.
 const _playableVideo = {'h264', 'hevc', 'vp8', 'vp9', 'av1', 'mpeg4', 'h263'};
 
-/// How to make a file with [streams] playable. [isVideo] is whether it is a
-/// video recording.
+/// How to make a file with [streams] playable.
 PlaybackPlan planPlayback(MediaStreams streams, {required bool isVideo}) {
   final container = streams.format.split(',').any(_playableFormats.contains);
   final audio = streams.audio == null || _playableAudio.contains(streams.audio);
@@ -71,14 +65,12 @@ PlaybackPlan planPlayback(MediaStreams streams, {required bool isVideo}) {
   return container && audio ? PlaybackPlan.asIs : PlaybackPlan.convertSound;
 }
 
-/// The file to play for a recording, and whether a video's picture cannot
-/// be shown.
+/// The file to play, and whether a video's picture cannot be shown.
 typedef PlaybackSource = ({File file, bool pictureUnavailable});
 
-/// The file to play for [recording]: the recording itself, or a playback
-/// copy in its sidecar folder, made with [media] the first time it is
-/// needed. [onConverting] is called before a copy is made, then with how
-/// far it is from 0 to 1, when that is known.
+/// [recording] itself, or a playback copy in its sidecar folder, made the first
+/// time it is needed. [onConverting] is called before a copy is made, then with
+/// how far it is from 0 to 1, when that is known.
 Future<PlaybackSource> playbackSource(
   Library library,
   MediaTools media,

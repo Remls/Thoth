@@ -6,12 +6,9 @@ import '../settings/settings.dart';
 /// Stands in an [ImportPlan] for the default language in Settings.
 const settingsLang = 'default';
 
-/// What a step of an import does.
 enum StepKind { download, transcribe, translate, voiceOver, summarize }
 
-/// One step of an import: the download of a link, or a piece of model work
-/// on the recording, a transcription in [lang], or a translation into, a
-/// voice-over or a summary in it.
+/// One step of an import. [lang] is what it transcribes, or writes in.
 class PlanStep {
   const PlanStep(this.kind, this.lang);
 
@@ -29,8 +26,7 @@ class PlanStep {
   String toString() => '${kind.name}:$lang';
 }
 
-/// What to do with a recording once it is imported, as chosen in the import
-/// sheet.
+/// What to do with a recording once it is imported.
 class ImportPlan {
   const ImportPlan({
     this.transcribe = false,
@@ -47,51 +43,39 @@ class ImportPlan {
     this.summaryInstructions = '',
   });
 
-  /// Whether to transcribe the recording, in [lang].
   final bool transcribe;
 
-  /// The language spoken in the recording.
   final String lang;
 
-  /// What transcribes the recording, or null for the default in Settings.
+  /// Null for the default in Settings.
   final TranscriptionProvider? transcribeWith;
 
-  /// The user's note about the recording, saved with it.
   final String context;
 
-  /// Whether to translate the transcript.
   final bool translate;
 
-  /// The languages chosen to translate into, in the order chosen. English
-  /// is added ahead of them when the recording is in another language.
+  /// In the order chosen. English is added first when the recording is in
+  /// another language.
   final List<String> translateInto;
 
-  /// The user's notes for these translations.
   final String translateInstructions;
 
-  /// Whether to read translations aloud.
   final bool voiceOver;
 
-  /// The languages chosen for voice-overs. Those not in [translations] are
-  /// left out.
+  /// Those not in [translations] are left out.
   final List<String> voiceOverIn;
 
-  /// Whether to summarize the recording.
   final bool summarize;
 
-  /// The languages chosen to summarize in. Those not in [summaryChoices]
-  /// are left out.
+  /// Those not in [summaryChoices] are left out.
   final List<String> summarizeIn;
 
-  /// The user's notes for these summaries.
   final String summaryInstructions;
 
-  /// Whether nothing runs after the import.
   bool get isEmpty => steps.isEmpty;
 
-  /// The languages the recording is translated into, in the order the
-  /// translations run: English first when the recording is in another
-  /// language. Never the spoken language itself.
+  /// In the order they run: English first when the recording is in another
+  /// language. Never the spoken language.
   List<String> get translations {
     if (!transcribe || !translate) return const [];
     return {
@@ -104,15 +88,11 @@ class ImportPlan {
   /// Whether English is translated into first whatever else is chosen.
   bool get englishFirst => lang != englishLang;
 
-  /// The languages a summary can be written in: the spoken language and
-  /// each language translated into.
+  /// The spoken language and each language translated into.
   List<String> get summaryChoices =>
       transcribe ? [lang, ...translations] : const [];
 
-  /// The steps to run, in order. A translation needs the transcript, a
-  /// voice-over needs the translation in its language, and a summary needs the
-  /// transcript or the translation in its language, so steps without what they
-  /// need are left out.
+  /// The steps in order. Steps without the text they need are left out.
   List<PlanStep> get steps {
     if (!transcribe) return const [];
     return [
@@ -125,12 +105,11 @@ class ImportPlan {
     ];
   }
 
-  /// This plan with languages to run it in. Each [settingsLang] becomes the
-  /// default: [transcribeLang] for the recording, [translateLangFor] it for
-  /// the translation and the voice-over, or the last language translated
-  /// into when that one is not, and [translateLang] for the summary, or the
-  /// recording's own language when there is no text in that one. Languages
-  /// that are not [listed] are left out.
+  /// This plan with each [settingsLang] replaced: by [transcribeLang] for the
+  /// recording, [translateLangFor] it for the translation and voice-over, or
+  /// the last language translated into, and [translateLang] for the summary, or
+  /// the recording's own language without text in that one. Languages that are
+  /// not [listed] are left out.
   ImportPlan settled({
     required String transcribeLang,
     required String translateLang,
@@ -162,20 +141,19 @@ class ImportPlan {
     );
   }
 
-  /// The languages chosen to summarize in that there is text in.
+  /// The languages in [summarizeIn] that there is text in.
   List<String> get summaries => [
     for (final code in summaryChoices)
       if (summarizeIn.contains(code)) code,
   ];
 
-  /// The languages chosen for voice-overs that are translated into.
+  /// The languages in [voiceOverIn] that are translated into.
   List<String> get voiceOvers => [
     for (final code in translations)
       if (voiceOverIn.contains(code)) code,
   ];
 
-  /// The plan read from [json], or null when it is not a plan. Language
-  /// codes are kept as they are.
+  /// The plan in [json], or null when it is not one.
   static ImportPlan? fromJson(Object? json) {
     if (json is! Map) return null;
     List<String> codes(Object? list) => [
@@ -223,8 +201,7 @@ class ImportPlan {
   @override
   int get hashCode => jsonEncode(toJson()).hashCode;
 
-  /// This plan with other values. [transcribeWith] is a function, since null
-  /// is a value of its own.
+  /// [transcribeWith] is a function, since null is a value of its own.
   ImportPlan copyWith({
     bool? transcribe,
     String? lang,
@@ -256,9 +233,8 @@ class ImportPlan {
   );
 }
 
-/// Why [kind], a step after transcription, cannot be switched on in [plan],
-/// or null when it can. [text] is what the text model still needs in
-/// Settings, when it needs anything.
+/// Why [kind] cannot be switched on in [plan], or null. [text] is what the text
+/// model still needs in Settings.
 String? lockedReason(ImportPlan plan, StepKind kind, {String? text}) =>
     switch (kind) {
       .download || .transcribe => null,
@@ -269,9 +245,7 @@ String? lockedReason(ImportPlan plan, StepKind kind, {String? text}) =>
       .summarize => plan.transcribe ? text : 'Turn on Transcribe first',
     };
 
-/// Whether [step] cannot run once [failed] has not: any other step after a
-/// failed transcription, or a voice-over or summary in the language of a
-/// failed translation. Other translations still run, from the transcript.
+/// Whether [step] cannot run without what [failed] would have made.
 bool dependsOn(PlanStep step, PlanStep failed) => switch (failed.kind) {
   .download => true,
   .transcribe => step.kind != .transcribe,

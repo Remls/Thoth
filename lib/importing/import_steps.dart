@@ -12,40 +12,33 @@ import 'link_import.dart';
 /// How far one step of an [ImportRun] has got.
 enum StepStatus { waiting, running, done, failed, skipped }
 
-/// The download of a recording, [download], and the steps of an
-/// [ImportPlan] being worked through on it.
+/// An [ImportPlan] being worked through on a recording, after its [download]
+/// when it comes from a link.
 class ImportRun {
   ImportRun(this.relPath, this.plan, {this.download, this.named = true})
     : steps = [if (download != null) downloadStep, ...plan.steps] {
     states.addAll([for (final _ in steps) .waiting]);
   }
 
-  /// The recording's path in the library, or the path it is downloaded to.
+  /// The recording's path in the library, or the one it is downloaded to.
   String relPath;
   final ImportPlan plan;
 
-  /// The link the recording is downloaded from, when it is.
   final CheckedLink? download;
 
-  /// Whether the user gave the recording its name.
   final bool named;
 
-  /// The name the recording will get once it is downloaded, when that is
-  /// not the one in [relPath].
+  /// The name the recording will get, when that is not the one in [relPath].
   String? title;
 
-  /// What the recording is called.
   String get name => title ?? p.basenameWithoutExtension(relPath);
   final List<PlanStep> steps;
 
-  /// The state of each of [steps].
   final List<StepStatus> states = [];
 
-  /// The folder the download made for the recording, until it is
-  /// downloaded.
+  /// Until the recording is downloaded.
   Directory? madeFolder;
 
-  /// Why the failed step failed.
   String? error;
 
   int? _first(StepStatus state) {
@@ -53,32 +46,25 @@ class ImportRun {
     return i < 0 ? null : i;
   }
 
-  /// The index of the step that failed, while the run waits on the user.
   int? get failedAt => _first(.failed);
 
-  /// The index of the step running now.
   int? get runningAt => _first(.running);
 
-  /// The index of the next step to run.
   int? get nextAt => _first(.waiting);
 
-  /// Whether nothing is left to run or to decide.
+  /// Whether nothing is left to run or decide.
   bool get ended => failedAt == null && runningAt == null && nextAt == null;
 
-  /// Whether the recording has yet to be downloaded.
   bool get downloading => download != null && states.first != .done;
 
-  /// Whether the step running now is the download.
   bool get _downloadRunning => downloading && states.first == .running;
 }
 
-/// The first step of an [ImportRun] that downloads its recording.
+/// The step that downloads a recording.
 const downloadStep = PlanStep(.download, '');
 
-/// Runs the steps chosen at import, one at a time across all recordings.
-/// Downloads start at once, alongside the other steps. A run whose step
-/// fails waits until it is retried, skipped or stopped, and the other runs
-/// carry on. Whatever a run finished stays with its recording.
+/// Runs import steps, one at a time across all recordings. Downloads start at
+/// once. A failed step holds its run until it is retried, skipped or stopped.
 class ImportRuns extends ChangeNotifier {
   ImportRuns({
     required this._recordingAt,
@@ -88,10 +74,9 @@ class ImportRuns extends ChangeNotifier {
     this._onFailed,
   });
 
-  /// The recording at a path in the library, or null when it is gone.
   final Recording? Function(String relPath) _recordingAt;
 
-  /// Starts a step's job. Returns a message instead when it cannot start.
+  /// Returns a message when the job cannot start.
   final String? Function(Recording recording, ImportRun run, PlanStep step)
   _startStep;
 
@@ -107,7 +92,6 @@ class ImportRuns extends ChangeNotifier {
   final _runs = <ImportRun>[];
   final _downloads = <ImportRun, LinkImportJob>{};
 
-  /// The runs that have not ended, oldest first.
   List<ImportRun> get all => List.unmodifiable(_runs);
 
   /// The runs whose recordings have yet to be downloaded, oldest first.
@@ -116,11 +100,10 @@ class ImportRuns extends ChangeNotifier {
       if (run.downloading) run,
   ];
 
-  /// The run on the recording at [relPath], if any.
   ImportRun? of(String relPath) =>
       _runs.where((run) => run.relPath == relPath).firstOrNull;
 
-  /// The job working on [run]'s step at [index], when it is running.
+  /// The job of [run]'s step at [index], when it is running.
   Job? jobOf(ImportRun run, int index) {
     if (run.states[index] != .running) return null;
     if (run.steps[index].kind == .download) return _downloads[run];
@@ -128,9 +111,8 @@ class ImportRuns extends ChangeNotifier {
     return recording == null ? null : _jobOf(recording, run.steps[index]);
   }
 
-  /// Starts working through [plan] on the recording at [relPath], in place
-  /// of a run on it that is waiting on the user. Does nothing when [plan]
-  /// has no steps or a step is running on the recording.
+  /// Works through [plan] on the recording at [relPath], replacing a run that
+  /// is waiting on the user. Does nothing while a step is running on it.
   void add(String relPath, ImportPlan plan) {
     if (plan.isEmpty) return;
     final current = of(relPath);
@@ -143,9 +125,7 @@ class ImportRuns extends ChangeNotifier {
     _pump();
   }
 
-  /// Starts downloading [link] to [relPath], then working through [plan]
-  /// on it. [named] is whether the user gave the recording its name. Returns
-  /// the download.
+  /// Downloads [link] to [relPath], then works through [plan] on it.
   LinkImportJob addDownload(
     String relPath,
     CheckedLink link,
@@ -159,8 +139,7 @@ class ImportRuns extends ChangeNotifier {
     return _downloads[run]!;
   }
 
-  /// Moves the runs on the recording at [from], or on the recordings in the
-  /// folder at [from], to [to]. Drops them when [to] is null.
+  /// Moves runs at or under [from] to [to], or drops them when [to] is null.
   void moved(String from, String? to) {
     final inside = '$from/';
     var changed = false;
@@ -195,8 +174,7 @@ class ImportRuns extends ChangeNotifier {
     _pump();
   }
 
-  /// Gives up on [run]'s failed step and on the steps that need what it
-  /// would have made, then carries on with the rest.
+  /// Skips the failed step and the steps that need what it would have made.
   void skip(ImportRun run) {
     final failed = run.failedAt;
     if (failed == null || !_runs.contains(run)) return;
@@ -212,8 +190,8 @@ class ImportRuns extends ChangeNotifier {
     _pump();
   }
 
-  /// Forgets [run]. A folder made for a download that never came is removed
-  /// when it is empty, or left to another download going into it.
+  /// Forgets [run], and removes a folder made for its download when it is empty
+  /// and no other download is going into it.
   void _drop(ImportRun run) {
     _runs.remove(run);
     final made = run.madeFolder;
@@ -227,9 +205,7 @@ class ImportRuns extends ChangeNotifier {
     if (made.existsSync() && made.listSync().isEmpty) made.deleteSync();
   }
 
-  /// Drops [run]'s remaining steps. A step that is running finishes, and a
-  /// step that is cancelled ends the run the same way. A download that is
-  /// running stays in the run until it ends.
+  /// Drops the remaining steps. A running step or download is left to end.
   void stop(ImportRun run) {
     if (!_runs.contains(run)) return;
     if (run._downloadRunning) {
@@ -243,8 +219,8 @@ class ImportRuns extends ChangeNotifier {
     _pump();
   }
 
-  /// Starts every waiting download, then the next waiting step unless a
-  /// step other than a download is running.
+  /// Starts every waiting download, and the next waiting step when none is
+  /// running.
   void _pump() {
     for (final run in [..._runs]) {
       if (run.downloading && run.states.first == .waiting) _download(run);
@@ -325,8 +301,7 @@ class ImportRuns extends ChangeNotifier {
     ended();
   }
 
-  /// Records that [run]'s step at [index] ended, with [error] when it did
-  /// not finish, and moves on.
+  /// Records that a step ended, with [error] when it did not finish.
   void _end(ImportRun run, int index, String? error) {
     if (_runs.contains(run)) {
       run.states[index] = error == null ? .done : .failed;
@@ -339,8 +314,7 @@ class ImportRuns extends ChangeNotifier {
   }
 }
 
-/// What [step] is called in a list of steps while it is in [state], given
-/// the name of its [language].
+/// [step] in a list of steps, for its [state].
 String stepLabel(PlanStep step, StepStatus state, String language) =>
     switch ((step.kind, state)) {
       (.download, .done) => 'Downloaded',
@@ -360,17 +334,14 @@ String stepLabel(PlanStep step, StepStatus state, String language) =>
       (.summarize, _) => 'Summarize in $language',
     };
 
-/// Which of [run]'s steps it is on, as "2 of 4": the step that failed, is
-/// running, or is next.
+/// The step it is on, as "2 of 4".
 String runPosition(ImportRun run) {
   final total = run.steps.length;
   final at = run.failedAt ?? run.runningAt ?? run.nextAt ?? total - 1;
   return '${at + 1} of $total';
 }
 
-/// Where [run] has got to, as one line: the step running, with its
-/// [parts], [progress] and the [size] downloaded when known, or the step
-/// failed, or the step it waits to start. [languageOf] names a language code.
+/// Where [run] has got to, as one line.
 String runStatus(
   ImportRun run,
   String Function(String code) languageOf, {

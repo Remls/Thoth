@@ -23,8 +23,8 @@ List<int> zipOf(Map<String, String> files) {
   return ZipEncoder().encode(archive);
 }
 
-/// Craig's site with a finished download of [zip], or answering every
-/// request with [error] when given.
+/// Craig's site with a finished download of [zip], or answering every request
+/// with [error].
 http.Client craigServing(List<int> zip, {String? error}) =>
     MockClient((req) async {
       if (error != null) {

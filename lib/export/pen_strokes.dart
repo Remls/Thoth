@@ -5,21 +5,18 @@ import 'package:material_ui/material_ui.dart';
 import '../library/recording_meta.dart';
 import '../subtitles/srt.dart';
 import '../subtitles/subtitle_tracks.dart';
-import 'thoth_mark.dart';
 
 /// Seconds the nib takes to reach the circle or lift off it.
 const _penSeconds = 0.25;
 
-/// The stretches of [cues] that show a subtitle, in seconds, one per line.
+/// When each of [cues] shows a subtitle, in seconds.
 List<Span> penSpans(List<Cue> cues) => [
   for (final cue in cues)
     if (subtitleText(cue).trim().isNotEmpty) (start: cue.start, end: cue.end),
 ];
 
-/// How far the mark dips at [seconds], from 0 resting to 1 with the nib on
-/// the circle. It eases down when a subtitle in [spans] appears and back up
-/// when it goes, so between lines that follow closely it lifts only part of
-/// the way.
+/// How far the mark dips at [seconds], from 0 resting to 1 with the nib on the
+/// circle.
 double penAt(List<Span> spans, double seconds) {
   double ease(double x) {
     final t = x.clamp(0.0, 1.0);
@@ -36,13 +33,12 @@ double penAt(List<Span> spans, double seconds) {
   return pen;
 }
 
-/// How far the moon disc dips at [seconds]: it follows [penAt] on a spring,
-/// so it trails the nib, overshoots a little and settles.
+/// How far the moon disc dips at [seconds]. It follows [penAt] on a spring.
 double moonAt(List<Span> spans, double seconds) =>
     MoonSpring(spans).at(seconds);
 
-/// The moon's spring over [spans], carried forward from the last moment
-/// asked for when moments come in order, as frames do.
+/// The moon's spring, carried forward from the last moment asked for when
+/// moments come in order.
 class MoonSpring {
   MoonSpring(this.spans);
 
@@ -51,7 +47,6 @@ class MoonSpring {
   double _moon = 0;
   double _speed = 0;
 
-  /// How far the moon disc dips at [seconds], as [moonAt] gives it.
   double at(double seconds) {
     const omega = 2 * math.pi * 3;
     const damping = 0.45;
@@ -94,8 +89,8 @@ bool strokesShow(List<Span> spans, double seconds) =>
 /// The latest end among the first spans of a list, for [_around].
 final _endsSoFar = Expando<List<double>>();
 
-/// The spans in [spans] that started by [seconds] and ended less than
-/// [after] seconds before it, found from the end without scanning the rest.
+/// The spans that started by [seconds] and ended less than [after] seconds
+/// before it.
 Iterable<Span> _around(List<Span> spans, double seconds, double after) sync* {
   final ends = _endsSoFar[spans] ??= () {
     var latest = double.negativeInfinity;
@@ -116,12 +111,9 @@ Iterable<Span> _around(List<Span> spans, double seconds, double after) sync* {
   }
 }
 
-/// Draws in [color] the strokes the pen has written by [seconds] around the
-/// circle that [box] holds, as [paintThothMark] maps it. The pen touches
-/// the bottom of the circle while a subtitle in [spans] shows, and the
-/// circle turns clockwise under it, so each stroke grows from the bottom
-/// and travels round. Older ink is thinner and fainter, a stroke is at
-/// most one full turn long, and it fades once the pen lifts.
+/// Draws the strokes the pen has written by [seconds] around the circle in
+/// [box]. The circle turns clockwise under the pen, and older ink is thinner
+/// and fainter.
 void paintRecordStrokes(
   Canvas canvas,
   Rect box,
@@ -152,8 +144,7 @@ void paintRecordStrokes(
     Offset at(double angle, double radius) =>
         center + Offset(math.cos(angle), math.sin(angle)) * radius;
     final round = sweep < 2 * math.pi;
-    // How far the rounded head reaches: none under the nib while writing,
-    // growing as the circle carries the head away after the pen lifts.
+    // The head is flat under the nib and rounds once the pen lifts.
     final cap = round
         ? math.min(
             math.min(sweep / 2, width * 0.5 / (edge - width * 0.5)),

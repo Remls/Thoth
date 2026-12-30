@@ -2,8 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-/// The search in the open recording: whether it is open, what it looks for
-/// and which match is current.
+/// The search in the open recording.
 class RecordingSearch extends ChangeNotifier {
   final field = TextEditingController();
 
@@ -24,7 +23,6 @@ class RecordingSearch extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Opens the search on [text], at match [index].
   void openAt(String text, int index) {
     _debounce?.cancel();
     field.text = text;
@@ -53,18 +51,16 @@ class RecordingSearch extends ChangeNotifier {
     _debounce = Timer(const Duration(milliseconds: 300), () => _setQuery(text));
   }
 
-  /// Searches for [text], or moves on when it is already searched for.
   void onSubmitted(String text, int count) =>
       text != query ? _setQuery(text) : step(1, count);
 
-  /// Moves [by] matches along the [count] there are, around the ends.
+  /// Moves [by] matches along, around the ends.
   void step(int by, int count) {
     if (count == 0) return;
     _index = (current(count) + by) % count;
     notifyListeners();
   }
 
-  /// Goes back to the first match.
   void restart() => _index = 0;
 
   @override

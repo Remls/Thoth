@@ -7,13 +7,12 @@ import '../speakers/speakers.dart';
 import 'ruby.dart';
 import 'srt.dart';
 
-/// Subtitles to put in a shared video: the transcript, or the translation
-/// into [lang].
+/// The transcript, or the translation into [lang].
 class SubtitleTrack {
   const SubtitleTrack.transcript() : lang = null;
   const SubtitleTrack.translation(String this.lang);
 
-  /// The translation's language, or null for the transcript.
+  /// Null for the transcript.
   final String? lang;
 
   bool get isTranscript => lang == null;
@@ -26,8 +25,7 @@ class SubtitleTrack {
   int get hashCode => lang.hashCode;
 }
 
-/// The subtitle tracks [recording] has: its transcript, then each
-/// translation in the order of [languages].
+/// The transcript, then each translation in the order of [languages].
 List<SubtitleTrack> subtitleTracks(
   Library library,
   File recording,
@@ -39,14 +37,12 @@ List<SubtitleTrack> subtitleTracks(
     SubtitleTrack.translation(lang),
 ];
 
-/// The language [track] of [recording] is in.
 Language trackLanguage(
   SubtitleTrack track,
   Recording recording,
   LanguageList languages,
 ) => languages.resolve(track.lang ?? recording.lang);
 
-/// [track] of [recording] by name, with its language.
 String trackName(
   SubtitleTrack track,
   Recording recording,
@@ -61,10 +57,8 @@ SubtitleTrack? startingTrack(
   SubtitleTrack? wanted,
 ) => tracks.contains(wanted) ? wanted : tracks.firstOrNull;
 
-/// The cues of [track] for [recording] as subtitles, each line under the
-/// speaker the user moved it to, with furigana in ruby notation when
-/// [readings] and it has them, cut by [splitLongCues] at [splitAt]
-/// characters when set.
+/// The cues of [track] after speaker moves, with furigana in ruby notation when
+/// [readings] and it has them, cut by [splitLongCues] at [splitAt].
 List<Cue> subtitleCues(
   Library library,
   File recording,
@@ -88,25 +82,23 @@ List<Cue> subtitleCues(
   return shown(stripRuby(file.readAsStringSync()));
 }
 
-/// [track] with furigana for [recording], which exists only when it has
-/// readings.
+/// [track] with furigana, which exists only when it has readings.
 File readingsFile(Library library, File recording, SubtitleTrack track) =>
     track.isTranscript
     ? library.sidecarFile(recording, Sidecar.furigana)
     : library.translationFuriganaFile(recording, track.lang!);
 
-/// The text of [cue] as subtitles: one line per item, as the video player
-/// shows it.
+/// One line per item of [cue].
 String subtitleText(Cue cue) => subtitleLines(cue).join('\n');
 
-/// The text shown at [seconds] in [cues], or null between cues.
+/// The text shown at [seconds], or null between cues.
 String? subtitleAt(List<Cue> cues, double seconds) {
   final i = activeCueIndex(cues, seconds);
   return i < 0 ? null : subtitleText(cues[i]);
 }
 
-/// The text lines of [cue], without speaker labels. When the lines come
-/// from more than one speaker, each starts with a dash.
+/// The lines of [cue] without speaker labels. When they come from more than one
+/// speaker, each starts with a dash.
 List<String> subtitleLines(Cue cue) {
   final shown = [
     for (final item in cue.items)
@@ -116,10 +108,9 @@ List<String> subtitleLines(Cue cue) {
   return [for (final item in shown) dash + item.text.trim()];
 }
 
-/// [cues] as subtitles: each line with its readings from [readings] where
-/// they match it, and its speaker from [speakerOverrides], keyed by
-/// "cueIndex:itemIndex", then cut by [splitLongCues] at [splitAt]
-/// characters when set.
+/// [cues] with [readings] where they match and speakers from
+/// [speakerOverrides], keyed by "cueIndex:itemIndex", cut by [splitLongCues] at
+/// [splitAt].
 List<Cue> subtitleCuesShown(
   List<Cue> cues, {
   List<Cue>? readings,

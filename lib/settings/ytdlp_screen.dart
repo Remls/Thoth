@@ -9,7 +9,6 @@ import '../ui/notice.dart';
 import 'settings.dart';
 import 'settings_group.dart';
 
-/// The settings row for yt-dlp, with its version once known.
 class YtdlpRow extends StatefulWidget {
   const YtdlpRow({super.key, required this.downloader, required this.onTap});
 
@@ -41,7 +40,6 @@ class _YtdlpRowState extends State<YtdlpRow> {
   );
 }
 
-/// yt-dlp's version and a check for a newer one.
 class YtdlpScreen extends StatefulWidget {
   const YtdlpScreen({
     super.key,
@@ -60,8 +58,7 @@ class _YtdlpScreenState extends State<YtdlpScreen> {
   String? _version;
   bool _updating = false;
 
-  /// Whether a check has left yt-dlp at its latest version while this
-  /// screen has been open.
+  /// Whether yt-dlp was found up to date while this screen is open.
   bool _latest = false;
 
   @override

@@ -11,7 +11,7 @@ const noticeDuration = Duration(seconds: 4);
 /// A button on a notice. Pressing it also takes the notice down.
 typedef NoticeAction = ({String label, VoidCallback onPressed});
 
-/// A short message shown over the top of the screen.
+/// A short message over the top of the screen.
 class Notice {
   const Notice(
     this.text, {
@@ -25,25 +25,24 @@ class Notice {
   /// The message, or its heading when there is a [detail].
   final String text;
 
-  /// A second, quieter line under [text].
+  /// A second, quieter line.
   final String? detail;
 
-  /// Shown in place of [text] when the message needs more than plain text.
+  /// Shown in place of [text].
   final InlineSpan? rich;
 
   final NoticeAction? action;
 
-  /// Whether this reports something that went wrong. A failure stays up
-  /// until it is dismissed.
+  /// A failure stays up until it is dismissed.
   final bool failure;
 
-  /// Whether this names something still going on. It shows a spinner and
-  /// stays up until it is taken down.
+  /// Something still going on, with a spinner. It stays up until it is taken
+  /// down.
   final bool busy;
 }
 
-/// The notice that shared files are being copied in, shown on [notices]
-/// when that takes longer than [_after].
+/// Says that shared files are being copied in, when that takes longer than
+/// [_after].
 class ReceivingNotice {
   ReceivingNotice(this.notices);
 
@@ -71,8 +70,7 @@ class ReceivingNotice {
   }
 }
 
-/// The notice on screen, if any. A new notice takes the place of the one
-/// showing.
+/// The notice on screen, if any. A new one takes its place.
 class Notices extends ChangeNotifier {
   Notice? _current;
 
@@ -92,11 +90,9 @@ class Notices extends ChangeNotifier {
   }
 }
 
-/// The app's notices, shown by the [NoticeHost] around its screens.
 final appNotices = Notices();
 
-/// Shows [text] as a notice, with [detail] under it and an [action] button
-/// when given. A [failure] stays up until it is dismissed.
+/// A [failure] stays up until it is dismissed.
 void showNotice(
   String text, {
   String? detail,
@@ -107,11 +103,10 @@ void showNotice(
   Notice(text, detail: detail, rich: rich, action: action, failure: failure),
 );
 
-/// Shows [text] as a failure notice.
 void showFailure(String text, {String? detail, NoticeAction? action}) =>
     showNotice(text, detail: detail, action: action, failure: true);
 
-/// Draws the current notice of [notices] over the top of [child].
+/// Draws the current notice over the top of [child].
 class NoticeHost extends StatefulWidget {
   const NoticeHost({
     super.key,
@@ -161,8 +156,8 @@ class _NoticeHostState extends State<NoticeHost> {
     if (mounted) setState(() {});
   }
 
-  /// Starts the countdown that takes down the notice showing, unless it is
-  /// a failure or still going on.
+  /// Starts the countdown to take the notice down, unless it is a failure or
+  /// still going on.
   void _schedule() {
     _timer?.cancel();
     _timer = null;
@@ -203,7 +198,6 @@ class _NoticeHostState extends State<NoticeHost> {
   }
 }
 
-/// One notice: an icon, its text, and its action or a close button.
 class NoticeCard extends StatelessWidget {
   const NoticeCard({super.key, required this.notice, required this.onClose});
 
@@ -308,7 +302,7 @@ class NoticeCard extends StatelessWidget {
   }
 }
 
-/// Whether [busy], telling the user to wait for the running job when so.
+/// Returns [busy], telling the user to wait for the running job when so.
 bool blockedByJob(bool busy) {
   if (busy) showNotice(Session.busyMessage);
   return busy;

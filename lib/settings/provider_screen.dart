@@ -14,7 +14,7 @@ import '../ui/sheet.dart';
 import 'settings.dart';
 import 'settings_group.dart';
 
-/// A provider's key and model, with links to get a key and see usage.
+/// A provider's key and model, with its links.
 class ProviderScreen extends StatefulWidget {
   const ProviderScreen({
     super.key,
@@ -63,8 +63,8 @@ class _ProviderScreenState extends State<ProviderScreen> {
     setLoading: (loading) => _loadingVoice = loading,
   );
 
-  /// Lets the user choose from the models [list] gets for the key, or type
-  /// a model id like [example], then saves the choice with [save].
+  /// Asks for a model from [list], or a typed id like [example], and saves it
+  /// with [save].
   Future<void> _pick({
     required String title,
     required String current,
@@ -132,7 +132,6 @@ class _ProviderScreenState extends State<ProviderScreen> {
     );
   }
 
-  /// The row for a model, with a spinner while its list is [loading].
   Widget _modelRow({
     required IconData icon,
     required String title,
@@ -219,9 +218,8 @@ class _ProviderScreenState extends State<ProviderScreen> {
   }
 }
 
-/// The models to choose from: the main ones, and the rest after "Show all
-/// models". Pops with the chosen [ModelInfo], or one with an empty id to
-/// type an id.
+/// The main models, and the rest after "Show all models". Pops with a
+/// [ModelInfo], or one with an empty id to type an id.
 class _ModelSheet extends StatefulWidget {
   const _ModelSheet({
     required this.title,

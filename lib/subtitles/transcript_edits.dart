@@ -5,7 +5,6 @@ import '../library/recording_meta.dart';
 import '../speakers/speakers.dart';
 import 'srt.dart';
 
-/// [cues] as SRT text, numbered from 1.
 String formatSrt(List<Cue> cues) {
   final out = StringBuffer();
   for (final (i, cue) in cues.indexed) {
@@ -23,7 +22,7 @@ String formatSrt(List<Cue> cues) {
   return out.toString();
 }
 
-/// Edits to a recording's stored transcript, translations and speaker files.
+/// Edits to a recording's transcript, translations and speakers.
 class TranscriptEditor {
   TranscriptEditor(this.library, this.recording);
 
@@ -44,9 +43,8 @@ class TranscriptEditor {
     (m) => m.copyWith(speakerOverrides: overrides),
   );
 
-  /// Replaces the text of line [item] of cue [cue] in the transcript, or in
-  /// the translation into [translation] when given. Editing the transcript
-  /// also refreshes its plain-text copy. The line loses its readings.
+  /// Replaces the text of line [item] of cue [cue] in the transcript, or in the
+  /// translation into [translation]. The line loses its readings.
   void setText(int cue, int item, String rawText, {String? translation}) {
     final text = rawText.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim();
     if (text.isEmpty) throw const LibraryException('Enter some text');
@@ -76,12 +74,11 @@ class TranscriptEditor {
     }
   }
 
-  /// Names [speaker] for this recording. An empty name removes it.
+  /// An empty name removes it.
   void setSpeakerName(String speaker, String rawName) =>
       setSpeakerNames({speaker: rawName});
 
-  /// Names each speaker in [rawNames] for this recording in one write. An
-  /// empty name removes it.
+  /// Names every speaker in one write. An empty name removes it.
   void setSpeakerNames(Map<String, String> rawNames) {
     final names = {...readMeta(library, recording).speakerNames};
     for (final MapEntry(key: speaker, value: rawName) in rawNames.entries) {
@@ -117,7 +114,7 @@ class TranscriptEditor {
     _writeOverrides(overrides);
   }
 
-  /// Assigns each of [lines], (cue, item) pairs, to [speaker].
+  /// Assigns [lines] to [speaker].
   void setLinesSpeaker(Iterable<(int, int)> lines, String speaker) {
     final cues = _cues(Sidecar.transcriptSrt);
     final overrides = _overrides();
@@ -127,9 +124,8 @@ class TranscriptEditor {
     _writeOverrides(overrides);
   }
 
-  /// Reassigns lines according to [mapping], from current speaker to new
-  /// speaker, starting at line [fromItem] of cue [fromCue] and running to the
-  /// end. Lines of speakers not in [mapping] are left alone.
+  /// Reassigns lines by [mapping], from current speaker to new, from line
+  /// [fromItem] of cue [fromCue] to the end.
   void remapSpeakers(
     Map<String, String> mapping, {
     int fromCue = 0,
@@ -146,17 +142,15 @@ class TranscriptEditor {
     _writeOverrides(overrides);
   }
 
-  /// Gives every line of [a] to [b] and every line of [b] to [a].
   void swapSpeakers(String a, String b) => remapSpeakers({a: b, b: a});
 
-  /// Gives every line of [from] to [into].
   void mergeSpeakers(String from, String into) => remapSpeakers({from: into});
 
-  /// Drops every manual speaker change, back to the transcript's own labels.
+  /// Goes back to the transcript's own labels.
   void resetSpeakerChanges() => _writeOverrides({});
 
-  /// Times cue [cue] from [start] to [end] seconds in the transcript, every
-  /// translation and the readings.
+  /// Times cue [cue], in seconds, in the transcript, every translation and the
+  /// readings.
   void setCueTimes(int cue, double start, double end) {
     for (final file in [
       library.sidecarFile(recording, Sidecar.transcriptSrt),
@@ -174,9 +168,8 @@ class TranscriptEditor {
     }
   }
 
-  /// Removes [lines], each a (cue, item) pair, from the transcript, every
-  /// translation and the readings. A cue left with no lines is removed.
-  /// Manual speaker changes move with the lines that remain.
+  /// Removes [lines] from the transcript, every translation and the readings,
+  /// and cues left empty. Speaker changes move with the lines that remain.
   void deleteLines(Iterable<(int, int)> lines) {
     final doomed = lines.toSet();
     if (doomed.isEmpty) return;

@@ -9,10 +9,8 @@ import '../ui/theme.dart';
 import 'ruby.dart';
 import 'ruby_text.dart';
 
-/// Draws [text] as subtitles near the bottom of a frame of [size] the way
-/// the video player shows them: each line on its own dark band, in
-/// [language]'s text size and each line's own direction, sized to the
-/// frame's height.
+/// Draws [text] near the bottom of a frame of [size], each line on its own dark
+/// band.
 void paintSubtitle(
   Canvas canvas,
   Size size, {
@@ -41,8 +39,8 @@ void paintSubtitle(
   canvas.drawPicture(picture);
 }
 
-/// The readings of [text] laid out as [paintSubtitle] draws them in a
-/// frame of [size], each with its box relative to its line's top left.
+/// The readings of [text] in a frame of [size], each with its box relative to
+/// its line's top left.
 List<List<(String, Rect)>> subtitleReadings(
   String text,
   Size size,
@@ -54,14 +52,12 @@ List<List<(String, Rect)>> subtitleReadings(
   return readings;
 }
 
-/// Subtitles drawn lately, reused while the same line shows from frame to
-/// frame, the latest last.
+/// Subtitles drawn lately, the latest last.
 final _subtitlePictures =
     <(String, double, double, double, bool, double), ui.Picture>{};
 
 /// How far up from the bottom of a frame of [size] the subtitles of [text]
-/// reach, in [language]'s text size, laid out as [paintSubtitle] draws
-/// them.
+/// reach.
 double subtitleReach(
   String text,
   Size size,
@@ -74,8 +70,7 @@ double subtitleReach(
   return reach;
 }
 
-/// [text] laid out as subtitles at the bottom of a frame of [size]: one
-/// dark box a line, in [language]'s text size and each line's direction,
+/// [text] laid out at the bottom of a frame of [size], one dark box a line,
 /// sized from the frame's shorter side.
 class _SubtitleBlock {
   _SubtitleBlock(Size size, String text, this.language, {double scale = 1})
@@ -159,8 +154,7 @@ void _drawSubtitle(
   block.dispose();
 }
 
-/// One subtitle line, with readings above its words when it has them in
-/// ruby notation.
+/// One subtitle line, in ruby notation when it has readings.
 class _SubtitleLine {
   _SubtitleLine(String text, this.style, this.scaler)
     : segments = parseRuby(text);
@@ -172,8 +166,7 @@ class _SubtitleLine {
 
   bool get _ruby => segments.any((s) => s.reading != null);
 
-  /// Where each of [segments] sits in the laid out text, as the start and
-  /// end of its base.
+  /// The start and end of each segment's base in the laid out text.
   final List<(int, int)> _ranges = [];
 
   void layout(double maxWidth, {required Language? language}) {
@@ -236,8 +229,7 @@ class _SubtitleLine {
           );
   }
 
-  /// The room to leave on each side of [segment]'s base so that its
-  /// reading fits over it.
+  /// The room on each side of [segment]'s base that its reading needs.
   double _gap(RubySegment segment, TextStyle baseStyle) {
     final reading = segment.reading;
     if (reading == null) return 0;
@@ -253,7 +245,6 @@ class _SubtitleLine {
     return gap;
   }
 
-  /// [reading] laid out in the size readings are drawn in.
   TextPainter _reading(String reading) => TextPainter(
     text: TextSpan(
       text: reading,
@@ -270,8 +261,7 @@ class _SubtitleLine {
     if (_ruby) _paintReadings(canvas, offset);
   }
 
-  /// The readings and the boxes they are drawn in, relative to the line's
-  /// top left.
+  /// The readings and their boxes, relative to the line's top left.
   List<(String, Rect)> get readingRects {
     final fontSize = scaler.scale(style.fontSize!);
     final lines = painter.computeLineMetrics();
@@ -325,7 +315,6 @@ class SubtitlePainter extends CustomPainter {
   final String? text;
   final Language? language;
 
-  /// How large the subtitles are, as a share of the default.
   final double scale;
 
   @override
@@ -340,9 +329,8 @@ class SubtitlePainter extends CustomPainter {
       old.text != text || old.language != language || old.scale != scale;
 }
 
-/// The narrowest width up to [maxWidth] that lays [span] out in as few
-/// lines as [maxWidth] does, so that its lines come out about even.
-/// [placeholders] are the sizes of its widgets, in order.
+/// The narrowest width up to [maxWidth] that takes no more lines than
+/// [maxWidth] does. [placeholders] are the sizes of [span]'s widgets, in order.
 double balancedWidth(
   InlineSpan span,
   double maxWidth, {

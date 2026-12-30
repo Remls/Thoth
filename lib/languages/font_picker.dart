@@ -8,9 +8,8 @@ import 'font_catalog.dart';
 import 'font_store.dart';
 import 'languages.dart';
 
-/// Shows the fonts that cover [language]'s script, or every font when the
-/// script is not one Google Fonts knows, with [current] ticked and first. Returns the
-/// family picked, or null when dismissed.
+/// The fonts that cover [language]'s script, or every font when Google Fonts
+/// does not know it. Resolves to the family picked, or null.
 Future<String?> showFontPicker(
   BuildContext context, {
   required Language language,
@@ -32,8 +31,8 @@ Future<String?> showFontPicker(
   ),
 );
 
-/// How the download of [family] stands, and whether it failed, or null when
-/// it is bundled, loaded or not started.
+/// [family]'s download status and whether it failed, or null when there is
+/// none.
 (String, bool)? fontStatus(FontStore fonts, String family) =>
     switch (fonts.stateOf(family)) {
       FontState.downloading => (

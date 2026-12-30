@@ -17,8 +17,8 @@ import 'combine_mode_icon.dart';
 
 const _newSpeaker = '\u0000new';
 
-/// [files] with those in [ticked] moved to the top, each group in the order
-/// it had. Unchanged when fewer than two are ticked.
+/// [files] with those in [ticked] at the top. Unchanged when fewer than two are
+/// ticked.
 List<File> tickedFirst(List<File> files, Set<String> ticked) =>
     ticked.length < 2
     ? files
@@ -27,9 +27,7 @@ List<File> tickedFirst(List<File> files, Set<String> ticked) =>
         ...files.where((f) => !ticked.contains(f.path)),
       ];
 
-/// Chooses recordings from one folder, their order and how their speakers
-/// line up, describes the outcome, and combines them. Pops with the combined
-/// recording.
+/// Pops with the combined recording.
 class CombineScreen extends StatefulWidget {
   const CombineScreen({
     super.key,
@@ -41,7 +39,6 @@ class CombineScreen extends StatefulWidget {
   final Session session;
   final Directory folder;
 
-  /// Paths of the recordings ticked when the screen opens.
   final Set<String> preselected;
 
   @override
@@ -57,7 +54,6 @@ class _CombineScreenState extends State<CombineScreen> {
   late final Set<String> _selected = {...widget.preselected};
   final _durations = <String, double>{};
 
-  /// The chosen recordings' transcripts and details, by path.
   final _loaded = <String, CombinePart>{};
   final _name = TextEditingController();
   bool _nameEdited = false;
@@ -96,8 +92,8 @@ class _CombineScreenState extends State<CombineScreen> {
         ),
   ];
 
-  /// Makes [change] to which recordings are combined or their order, and
-  /// names the result after them unless the user has named it.
+  /// Makes [change], and names the result after it unless the user has named
+  /// it.
   void _changeParts(VoidCallback change) => setState(() {
     change();
     _suggestName();

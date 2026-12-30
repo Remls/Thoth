@@ -1,7 +1,6 @@
 const defaultGeminiModel = 'gemini-3.8-flash';
 
-/// The service that translates and summarizes. Settings are stored under
-/// these names.
+/// Settings are stored under these names.
 enum TextProvider {
   gemini(
     assistant: 'Gemini',
@@ -44,21 +43,17 @@ enum TextProvider {
   final String assistant;
   final String company;
 
-  /// The name its API key goes by.
   final String keyLabel;
 
   final String exampleModel;
   final String keysUrl;
   final String billingUrl;
 
-  /// The asset with the logo.
   final String logo;
 
-  /// The message for a missing API key.
   String get noKey =>
       'Add ${this == gemini ? 'a' : 'an'} $keyLabel API key in Settings';
 
-  /// The message for a missing model.
   String get noModel => 'Choose a $assistant model in Settings';
 
   /// The company and its assistant.

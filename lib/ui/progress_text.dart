@@ -1,6 +1,6 @@
 import 'dart:math';
 
-/// A byte count as B, KB, MB or GB.
+/// As B, KB, MB or GB.
 String formatBytes(int bytes) {
   const units = ['B', 'KB', 'MB', 'GB'];
   var value = bytes.toDouble();
@@ -27,14 +27,14 @@ String formatBytesOf(int done, int total) {
   return '${amount(done)} of ${amount(total)} ${units[unit]}';
 }
 
-/// Lets a frequent update through at most once per [every].
 class Throttle {
   Throttle([this.every = const Duration(milliseconds: 200)]);
 
   final Duration every;
   final _since = Stopwatch();
 
-  /// Whether an update may go through now. The first call always may.
+  /// Whether [every] has passed since the last update let through. The first
+  /// always is.
   bool get ready {
     if (_since.isRunning && _since.elapsed < every) return false;
     _since
@@ -44,8 +44,8 @@ class Throttle {
   }
 }
 
-/// [n] in short form: as it is below a thousand, else in thousands (k) or
-/// millions (M) to one decimal place, without a trailing ".0".
+/// As it is below a thousand, else in thousands (k) or millions (M) to one
+/// decimal place, without a trailing ".0".
 String formatCompact(int n) {
   if (n.abs() < 1000) return '$n';
   final (scale, unit) = n.abs() < 999950 ? (1e3, 'k') : (1e6, 'M');
@@ -53,8 +53,8 @@ String formatCompact(int n) {
   return '${value.endsWith('.0') ? value.substring(0, value.length - 2) : value}$unit';
 }
 
-/// The part being worked on, [progress] in percent and the [size] done, each
-/// when known, to follow what a job is doing: ", part 2 of 4, 67%".
+/// The part, [progress] in percent and the [size] done, each when known: ",
+/// part 2 of 4, 67%".
 String progressDetail(
   double? progress, {
   ({int done, int total})? parts,

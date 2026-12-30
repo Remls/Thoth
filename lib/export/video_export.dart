@@ -21,11 +21,9 @@ import 'save_file.dart';
 import 'share_options.dart';
 import 'video_job.dart';
 
-/// The app's navigator, for showing a video that finished while its dialog
-/// was hidden.
+/// The app's navigator.
 final appNavigator = GlobalKey<NavigatorState>();
 
-/// A video being made from [recording] by [job] into [file].
 class VideoExport {
   VideoExport({
     required this.session,
@@ -40,14 +38,13 @@ class VideoExport {
   final File file;
 }
 
-/// Folders of videos still being made or not yet dealt with.
 final _live = <String>{};
 
 /// The folders of videos still being made or not yet dealt with.
 Set<String> get liveVideoFolders => Set.of(_live);
 
-/// A file to make a video of [name] into, in a folder of its own. Folders
-/// of earlier videos that are done with are deleted.
+/// A file to make a video of [name] into, in a new folder. Folders of earlier
+/// videos that are done with are deleted.
 Future<File> videoExportFile(String name) async {
   final root = Directory(
     p.join((await getTemporaryDirectory()).path, 'videos'),
@@ -64,9 +61,8 @@ Future<File> videoExportFile(String name) async {
   return File(p.join(dir.path, '$name.mp4'));
 }
 
-/// Shows [export] being made, then lets the user save or share it. If the
-/// user hides the dialog, it comes back once the video is done and the app
-/// is on screen.
+/// Shows [export] being made, then lets the user save or share it. A hidden
+/// dialog comes back once the video is done and the app is on screen.
 Future<void> showVideoExport(BuildContext context, VideoExport export) async {
   final hidden = await showDialog<bool>(
     context: context,
@@ -227,8 +223,7 @@ class _VideoExportDialogState extends State<_VideoExportDialog> {
   }
 }
 
-/// The latest moment of [export]'s video: the frame last drawn, or the
-/// recording at that point with its subtitle.
+/// The latest moment of [export]'s video.
 class _MomentView extends StatelessWidget {
   const _MomentView(this.export);
 
@@ -398,7 +393,7 @@ class _RecordingMomentState extends State<_RecordingMoment> {
     );
   }
 
-  /// The corner logo the video gets, at [moment], or null when it has none.
+  /// The corner logo at [moment], or null when it has none.
   Widget? _logo(VideoMoment? moment) {
     final job = widget.export.job;
     if (job is! VideoSubtitlesJob || job.options.watermark == Watermark.none) {
@@ -434,7 +429,6 @@ class _RecordingMomentState extends State<_RecordingMoment> {
   }
 }
 
-/// The finished video at [file], playing muted on a loop.
 class _Finished extends StatefulWidget {
   const _Finished(this.file);
 
@@ -491,7 +485,7 @@ class _FinishedState extends State<_Finished> {
   }
 }
 
-/// The body of the video dialog, the same width whatever it holds.
+/// The body of the video dialog, at one width.
 class _Content extends StatelessWidget {
   const _Content({required this.children});
 
@@ -508,7 +502,7 @@ class _Content extends StatelessWidget {
   );
 }
 
-/// A fixed-height box that a picture of any shape fits into, centred.
+/// A fixed-height box a picture of any shape fits into.
 class _Box extends StatelessWidget {
   const _Box({required this.child});
 

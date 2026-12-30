@@ -13,15 +13,9 @@ import 'pen_strokes.dart';
 import 'share_options.dart';
 import 'thoth_mark.dart';
 
-/// The layers of a frame of a video made from an audio recording.
 enum FramePart { background, circle, subtitle }
 
-/// One frame of a video made from an audio recording: a circle that grows
-/// with [level] (0 to 1) in the middle, [subtitle] below it, written in
-/// [language]'s direction, and the app's branding as [watermark] says,
-/// crediting it with the subtitles when [subtitled]. Drawn on a square of
-/// any size, laid out as [videoFrameSize] pixels, in the dark scheme
-/// [colors].
+/// One frame of a video made from an audio recording. [level] is from 0 to 1.
 class AudioFramePainter extends CustomPainter {
   const AudioFramePainter({
     required this.colors,
@@ -44,22 +38,19 @@ class AudioFramePainter extends CustomPainter {
   final ColorScheme colors;
   final bool subtitled;
 
-  /// How large [subtitle] is, as a share of the default.
+  /// As a share of the default.
   final double subtitleScale;
 
-  /// The layers drawn, on a transparent canvas when the background is not
-  /// one of them.
+  /// Without the background, the canvas is transparent.
   final Set<FramePart> parts;
 
-  /// When subtitles show, from [penSpans], so the app's mark can write
-  /// around the circle while they do.
+  /// When subtitles show, from [penSpans].
   final List<Span> spans;
 
-  /// The moment this frame shows, in seconds from the start.
+  /// In seconds from the start.
   final double seconds;
 
-  /// How far the moon disc dips, as [moonAt] gives it for [seconds] when
-  /// not given.
+  /// From [moonAt] when null.
   final double? moon;
 
   /// Anything but [Watermark.none] puts the app's mark in the circle, and
@@ -97,8 +88,6 @@ class AudioFramePainter extends CustomPainter {
     }
   }
 
-  /// The circle that grows with [level], with the app's mark or a sound
-  /// icon in it.
   void _circle(Canvas canvas) {
     const side = videoFrameSize;
     const center = Offset(side / 2, side / 2);
@@ -149,7 +138,6 @@ class AudioFramePainter extends CustomPainter {
     );
   }
 
-  /// The app's name and address, centred at the top.
   void _brand(Canvas canvas) {
     final key = (colors.onSurface, colors.onSurfaceVariant, subtitled);
     var picture = _brandPictures[key];
@@ -223,8 +211,7 @@ class AudioFramePainter extends CustomPainter {
       old.language != language;
 }
 
-/// The app's name and address drawn in each pair of text colors.
+/// By the text colors and whether the video is subtitled.
 final _brandPictures = <(Color, Color, bool), ui.Picture>{};
 
-/// The size of the app's name at the top of an audio video's frame.
 const _brandName = 46.0;

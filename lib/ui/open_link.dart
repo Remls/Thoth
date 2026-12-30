@@ -3,7 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'notice.dart';
 
-/// Opens [url] in the browser, or says that it could not be.
+/// Opens [url] in the browser, or says that it could not.
 Future<void> openLink(String url) async {
   var opened = false;
   try {

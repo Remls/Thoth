@@ -30,11 +30,10 @@ class ModelFile {
     '/TelegramMessenger/TinyASR/resolve/$_revision/models/$name.gz',
   );
 
-  /// The name the unpacked file is kept under, different for each version.
+  /// The unpacked file's name, different for each version.
   String get savedName => '${sha256.substring(0, 8)}-$name';
 }
 
-/// A TinyASR speech recognition model.
 class LocalModel extends ModelFile {
   const LocalModel(
     this.id,
@@ -46,21 +45,21 @@ class LocalModel extends ModelFile {
 
   final String id;
 
-  /// The names of the languages it transcribes.
+  /// Language names.
   final String title;
 
-  /// The codes of the languages it transcribes.
+  /// Language codes.
   final Set<String> languages;
 }
 
-/// Finds where speech starts and stops, for every [LocalModel].
+/// Finds where speech starts and stops.
 const speechFinder = ModelFile(
   'silero_vad.onnx',
   bytes: 1936861,
   sha256: '4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13',
 );
 
-/// Every model there is, the preferred one for a language first.
+/// The preferred one for a language first.
 const localModels = [
   LocalModel(
     'en-es-it-pt',
@@ -343,7 +342,6 @@ class LocalModelStore extends ChangeNotifier {
 
   final Directory? dir;
 
-  /// Makes the HTTP clients for downloading models.
   final http.Client Function() client;
   final List<LocalModel> models;
   final ModelFile finder;
@@ -351,7 +349,6 @@ class LocalModelStore extends ChangeNotifier {
   final _running = <LocalModel, _Download>{};
   Future<void>? _finderDownload;
 
-  /// Where [file] is kept, unpacked.
   File fileOf(ModelFile file) => File(p.join(dir!.path, file.savedName));
   File _part(ModelFile file) => File('${fileOf(file).path}.part');
 
@@ -361,8 +358,7 @@ class LocalModelStore extends ChangeNotifier {
 
   bool isDownloading(LocalModel model) => _running.containsKey(model);
 
-  /// The bytes of [model] received so far, by a download that is running or
-  /// one that stopped early.
+  /// The bytes received so far, by a download that is running or stopped early.
   int received(LocalModel model) {
     if (_running[model] case final running?) return running.received;
     if (dir == null) return 0;
@@ -370,16 +366,15 @@ class LocalModelStore extends ChangeNotifier {
     return part.existsSync() ? part.lengthSync() : 0;
   }
 
-  /// The model that transcribes [language]: a downloaded one if there is one,
-  /// else the preferred one. Null when no model does.
+  /// A downloaded model for [language], else the preferred one, or null when
+  /// there is none.
   LocalModel? modelFor(String language) {
     final able = models.where((m) => m.languages.contains(language));
     return able.where(has).firstOrNull ?? able.firstOrNull;
   }
 
-  /// Downloads [model], from where an earlier download stopped, or joins the
-  /// download that is running. Resolves to whether it was downloaded, false
-  /// when it was cancelled.
+  /// Downloads [model] from where an earlier download stopped, or joins the one
+  /// running. Resolves to false when it was cancelled.
   Future<bool> download(LocalModel model) {
     if (_running[model] case final running?) return running.result;
     if (dir == null || has(model)) return Future.value(has(model));
@@ -428,7 +423,7 @@ class LocalModelStore extends ChangeNotifier {
     }
   }
 
-  /// Stops downloading [model] and drops what was received.
+  /// Stops the download and drops what was received.
   void cancel(LocalModel model) {
     final run = _running[model];
     if (run == null) return;
@@ -539,8 +534,8 @@ class ModelDownloadJob extends Job {
 Future<void> _unpackApart(String from, String to, String checksum) =>
     Isolate.run(() => _unpack(from, to, checksum));
 
-/// Unpacks the gzipped file at [from] into [to] and deletes it. Throws when
-/// its SHA-256 is not [checksum].
+/// Unpacks the gzipped [from] into [to] and deletes it. Throws when its SHA-256
+/// is not [checksum].
 Future<void> _unpack(String from, String to, String checksum) async {
   final part = File(from);
   if ('${await sha256.bind(part.openRead()).first}' != checksum) {

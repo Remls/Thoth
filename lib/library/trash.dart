@@ -6,13 +6,12 @@ import 'library.dart';
 
 const _originFile = 'origin';
 
-/// [origin] when it names one visible folder at the library root, else the
-/// root itself.
+/// [origin] when it is one visible folder at the library root, else empty for
+/// the root.
 String _folderName(String origin) =>
     p.basename(origin) == origin && !origin.startsWith('.') ? origin : '';
 
-/// A trashed recording or folder. Its files sit in [dir] next to a note of
-/// the folder they came from.
+/// A trashed recording or folder, in its own folder [dir].
 class TrashItem {
   const TrashItem({
     required this.dir,
@@ -27,14 +26,13 @@ class TrashItem {
   final String name;
   final bool isFolder;
 
-  /// The folder the item was in, relative to the library root. Empty for the
-  /// root itself.
+  /// Relative to the library root. Empty for the root itself.
   final String origin;
   final DateTime deletedAt;
   final int bytes;
 }
 
-/// The library's trash, a hidden `.trash/` folder at its root.
+/// The library's hidden `.trash/` folder.
 class Trash {
   Trash(this.library);
 
@@ -53,8 +51,7 @@ class Trash {
     }
   }
 
-  /// Moves [recording] and its sidecar folder to the trash. Returns the
-  /// trashed item's folder.
+  /// Returns the trashed item's folder.
   Directory trashRecording(File recording) {
     final origin = p.relative(recording.parent.path, from: library.root.path);
     final slot = _newSlot(origin == '.' ? '' : origin);
@@ -66,14 +63,14 @@ class Trash {
     return slot;
   }
 
-  /// Moves [folder] to the trash. Returns the trashed item's folder.
+  /// Returns the trashed item's folder.
   Directory trashFolder(Directory folder) {
     final slot = _newSlot('');
     folder.renameSync(p.join(slot.path, p.basename(folder.path)));
     return slot;
   }
 
-  /// Trashed items, most recently deleted first.
+  /// Most recently deleted first.
   List<TrashItem> items() {
     if (!_dir.existsSync()) return [];
     final items = <TrashItem>[];
@@ -121,7 +118,7 @@ class Trash {
   }
 
   /// Puts [item] back where it came from, under a free name when its own is
-  /// taken. Returns the restored recording or folder.
+  /// taken.
   FileSystemEntity restore(TrashItem item) {
     final payload = _payload(item.dir)!;
     final FileSystemEntity restored;

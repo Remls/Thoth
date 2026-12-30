@@ -1,7 +1,6 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A rounded block of settings.
 class SettingsGroup extends StatelessWidget {
   const SettingsGroup(this.children, {super.key, this.padding});
 
@@ -26,7 +25,6 @@ class SettingsGroup extends StatelessWidget {
   }
 }
 
-/// A coloured heading above a [SettingsGroup].
 class SettingsHeading extends StatelessWidget {
   const SettingsHeading(this.text, {super.key});
 
@@ -47,8 +45,7 @@ class SettingsHeading extends StatelessWidget {
   }
 }
 
-/// A settings row: [title] with its current [value] below. A row that opens
-/// a [page] ends with a chevron.
+/// A settings row. One that opens a [page] ends with a chevron.
 class SettingsRow extends StatelessWidget {
   const SettingsRow({
     super.key,
@@ -64,12 +61,10 @@ class SettingsRow extends StatelessWidget {
 
   final IconData? icon;
 
-  /// Shown in place of [icon].
   final Widget? leading;
   final String title;
   final String? value;
 
-  /// A second, smaller line below [value].
   final String? detail;
   final bool page;
   final Widget? trailing;

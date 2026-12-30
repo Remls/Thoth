@@ -11,7 +11,6 @@ import 'language_lookup.dart';
 import 'languages.dart';
 import 'unknown_languages.dart';
 
-/// The number of recordings in [library] marked with language [code].
 int recordingsInLanguage(Library library, String code) {
   var count = 0;
   for (final section in library.scan()) {
@@ -22,8 +21,7 @@ int recordingsInLanguage(Library library, String code) {
   return count;
 }
 
-/// Lists the languages recordings can be transcribed in, to add, edit and
-/// remove them.
+/// The language list, to add, edit and remove.
 class LanguagesScreen extends StatelessWidget {
   const LanguagesScreen({
     super.key,
@@ -105,7 +103,7 @@ class LanguagesScreen extends StatelessWidget {
     if (reset) languages.put(withDefaults(language));
   }
 
-  /// [language]'s script and font, and how its font's download stands.
+  /// [language]'s script and font, and its font's download status.
   Widget _subtitle(BuildContext context, Language language) {
     final scheme = Theme.of(context).colorScheme;
     final font = language.font;

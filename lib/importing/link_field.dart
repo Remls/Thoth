@@ -10,18 +10,14 @@ import 'link_import.dart';
 import 'link_read.dart';
 import 'video_downloader.dart';
 
-/// Why [text] has no link that can be imported, or null when it is empty or
-/// has a link.
 String? linkProblem(String text) {
   if (text.trim().isEmpty || findWebLink(text) != null) return null;
   return 'This is not a link';
 }
 
-/// A field for a link to import, starting with [text]. Once typing settles,
-/// checks a Craig link with [craig] and any other link with [downloader],
-/// and calls [onChecked] with the link when it can be imported, and with
-/// null when it no longer can. A link for [downloader] can be imported while
-/// it is still being checked.
+/// A field for a link, starting with [text]. Once typing settles, checks the
+/// link with [craig] or [downloader], and calls [onChecked] with it, or with
+/// null when it cannot be imported.
 class LinkField extends StatefulWidget {
   const LinkField({
     super.key,
@@ -51,7 +47,7 @@ class _LinkFieldState extends State<LinkField>
   bool _checking = false;
   Timer? _wait;
 
-  /// The yt-dlp check running, with a timer that ticks each second it runs.
+  /// With a timer that ticks each second it runs.
   LinkRead? _read;
   Timer? _tick;
 
@@ -83,7 +79,7 @@ class _LinkFieldState extends State<LinkField>
     widget.onChecked(value);
   }
 
-  /// Stops the yt-dlp check running, if any, unless a download took it over.
+  /// Stops the check, unless a download took it over.
   void _stopCheck() {
     _tick?.cancel();
     final read = _read;
@@ -193,8 +189,7 @@ class _LinkFieldState extends State<LinkField>
     _report();
   }
 
-  /// What the yt-dlp check is doing and how long it has taken, while it
-  /// runs.
+  /// What the check is doing and how long it has taken.
   String? get _progress {
     final read = _read;
     if (read == null) return null;

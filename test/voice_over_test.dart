@@ -62,7 +62,6 @@ http.Response get _dailyReply => http.Response(
   429,
 );
 
-/// A second of speech.
 final _second = List.filled(speechRate, 5000);
 
 void main() {

@@ -14,8 +14,7 @@ import '../ui/sheet.dart';
 import 'voice_over.dart';
 import 'voices.dart';
 
-/// Shows the voices of the open recording's voice-over of its translation
-/// into [lang], and what can be done with it.
+/// The voices of the voice-over in [lang], and what can be done with it.
 Future<void> showVoiceOverSheet(
   BuildContext context,
   Session session,
@@ -29,7 +28,7 @@ Future<void> showVoiceOverSheet(
   ),
 );
 
-/// Folds [gender] when it is open, else opens it.
+/// Folds or opens [gender].
 void _toggle(Set<String> folded, String gender) {
   if (!folded.remove(gender)) folded.add(gender);
 }
@@ -325,8 +324,7 @@ class _VoiceOverSheet extends StatelessWidget {
   }
 }
 
-/// The voices of Gemini's voice library in the language [lang], to search
-/// and pick from.
+/// Gemini's voice library in [lang], to search and pick from.
 class _VoiceLibrary extends StatefulWidget {
   const _VoiceLibrary(this.session, this.lang, this.current);
 

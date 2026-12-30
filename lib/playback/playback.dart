@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
 
-/// How far the back and forward buttons skip.
 const skipInterval = Duration(seconds: 10);
 
 /// A file that could not be loaded, with a message for the user.
@@ -16,7 +15,7 @@ class PlaybackException implements Exception {
   String toString() => message;
 }
 
-/// What the notification and lock screen show for a loaded file.
+/// What the media session shows for a file.
 typedef PlaybackLabel = ({String id, String title, String? album});
 
 /// Plays one recording at a time.
@@ -24,7 +23,6 @@ abstract class Playback {
   Duration get position;
   Stream<Duration> get positionStream;
 
-  /// The loaded file's length, once known.
   Duration? get duration;
   Stream<Duration?> get durationStream;
 
@@ -40,8 +38,7 @@ abstract class Playback {
   /// Fires with the new position after each seek.
   Stream<Duration> get seeks;
 
-  /// Loads [file] at [position]. Throws [PlaybackException] when it cannot
-  /// be played.
+  /// Throws [PlaybackException] when [file] cannot be played.
   Future<void> load(
     File file, {
     required PlaybackLabel label,
@@ -53,16 +50,13 @@ abstract class Playback {
   Future<void> seek(Duration position);
   Future<void> setSpeed(double speed);
 
-  /// The loaded video, for drawing its picture, or null for audio.
   VideoPlayerController? get video;
 
-  /// Stops playback and unloads the file.
   Future<void> stop();
   Future<void> dispose();
 }
 
-/// Where skipping [by] from the current position of [player] lands, kept
-/// within the recording.
+/// Where skipping [by] lands, kept within the recording.
 Duration skipTarget(Playback player, Duration by) {
   final to = player.position + by;
   final end = player.duration;
@@ -70,7 +64,6 @@ Duration skipTarget(Playback player, Duration by) {
   return end != null && to > end ? end : to;
 }
 
-/// [Playback] through `just_audio`.
 class JustAudioPlayback implements Playback {
   final _player = AudioPlayer();
 

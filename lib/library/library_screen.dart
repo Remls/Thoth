@@ -34,7 +34,6 @@ import 'library_search_screen.dart';
 import 'mini_player.dart';
 import 'sort_sheet.dart';
 
-/// Opens the recording at a path in the library over the library screen.
 /// Set while the library screen is up.
 Future<void> Function(String relPath)? openRecording;
 
@@ -53,16 +52,14 @@ class _LibraryScreenState extends State<LibraryScreen>
     with WidgetsBindingObserver {
   late List<LibrarySection> _sections;
 
-  /// The titles of the sections the user has open.
   final _expanded = <String>{};
 
-  /// The paths of the recordings ticked, or null when not selecting.
   Set<String>? _ticked;
 
-  /// The recording screen's route while it is open above this one.
+  /// The recording screen's route while it is open.
   Route<void>? _recordingRoute;
 
-  /// Ends when the recording that was open last is open again.
+  /// Ends when the last open recording is open again.
   late final Future<void> _restored;
 
   Session get _session => widget.session;
@@ -72,7 +69,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     _session.settings,
   );
 
-  /// How far the loaded recording has played, from 0 to 1.
+  /// From 0 to 1.
   late final Stream<double> _progress = _session.player.positionStream.map((
     position,
   ) {
@@ -97,11 +94,10 @@ class _LibraryScreenState extends State<LibraryScreen>
     _copiedLink.check();
   }
 
-  /// The paths of the recordings being downloaded when the library was
-  /// last scanned.
+  /// The downloads running at the last scan.
   String _downloadingWith = '';
 
-  /// How many jobs had ended when the library was last scanned.
+  /// How many jobs had ended at the last scan.
   int _jobsEndedWith = 0;
 
   String get _downloading =>
@@ -143,7 +139,6 @@ class _LibraryScreenState extends State<LibraryScreen>
   Iterable<Recording> get _recordings =>
       _sections.expand((section) => section.recordings);
 
-  /// Ticks only [paths], and stops selecting when there are none.
   void _setTicked(Set<String>? paths) =>
       _ticked = paths == null || paths.isEmpty ? null : paths;
 
@@ -158,8 +153,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (_ticked?.contains(r.relPath) ?? false) r,
   ];
 
-  /// Combines the ticked recordings, which sit in [folder], and opens the
-  /// result.
+  /// Opens the result.
   Future<void> _combineTicked(Directory folder) async {
     final combined = await combineInFolder(context, _session, folder, {
       for (final r in _tickedRecordings) r.file.path,
@@ -170,8 +164,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     await _openProduced(combined);
   }
 
-  /// Runs [action] on the ticked recordings, and stops selecting once it
-  /// has done something.
+  /// Stops selecting once [action] has done something.
   Future<void> _onTicked(
     Future<bool> Function(List<Recording> recordings) action,
   ) async {
@@ -180,8 +173,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     _rescan();
   }
 
-  /// The app bar while selecting. Select all ticks the recordings in the
-  /// open [sections].
+  /// Select all ticks the recordings in the open [sections].
   AppBar _selectionBar(Set<String> ticked, List<LibrarySection> sections) =>
       AppBar(
         leading: IconButton(
@@ -256,8 +248,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     ]);
   }
 
-  /// Opens [recording] in the recording screen, at [hit] with [query] when
-  /// given.
+  /// At [hit] with [query] when given.
   Future<void> _open(
     Recording recording, {
     LibraryHit? hit,
@@ -270,8 +261,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     await _showRecording(hit: hit, query: query);
   }
 
-  /// Opens the recording at [relPath] over whatever is showing, or says it
-  /// is gone.
+  /// Says so when the recording is gone.
   Future<void> _openPath(String relPath) async {
     await _restored;
     if (!mounted) return;
@@ -289,7 +279,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     await _open(_session.library.describe(file));
   }
 
-  /// Pushes the recording screen for the open recording, unless it is open.
+  /// Does nothing when the screen is already open.
   Future<void> _showRecording({LibraryHit? hit, String query = ''}) async {
     if (_recordingRoute != null || _session.recording == null) return;
     final route = MaterialPageRoute<void>(
@@ -307,7 +297,6 @@ class _LibraryScreenState extends State<LibraryScreen>
     _rescan();
   }
 
-  /// Opens [file] when a flow produced it.
   Future<void> _openProduced(File? file) async {
     if (file == null || !mounted) return;
     await _open(_session.library.describe(file));
@@ -315,13 +304,11 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   final _receiving = ReceivingNotice(appNotices);
 
-  /// Opens the link import with the [text] another app shared.
   Future<void> _importSharedText(String text) async {
     if (!mounted) return;
     await _importLink(text: text.trim());
   }
 
-  /// Opens the link import with the link on the clipboard.
   Future<void> _importCopiedLink() async {
     final text = await _copiedLink.take();
     if (!mounted) return;
@@ -353,7 +340,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     await FilePicker.clearTemporaryFiles();
   }
 
-  /// Imports files another app shared, then removes their cache copies.
+  /// Removes the cache copies afterwards.
   Future<void> _importShared(List<File> files, int unreadable) async {
     if (!mounted) return;
     if (files.isEmpty) {
@@ -705,8 +692,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     );
   }
 
-  /// The total length of [section]'s recordings, or null while any is
-  /// unknown.
+  /// Null while any length is unknown.
   String? _totalDuration(LibrarySection section) {
     var total = 0.0;
     for (final r in section.recordings) {
@@ -730,8 +716,6 @@ class EmptyLibrary extends StatelessWidget {
   final VoidCallback onImport;
   final VoidCallback onImportLink;
 
-  /// Imports the link on the clipboard, or null when it holds none on
-  /// offer.
   final VoidCallback? onImportCopiedLink;
 
   @override

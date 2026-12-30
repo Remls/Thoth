@@ -16,21 +16,15 @@ import '../ui/sheet.dart';
 import '../ui/theme.dart';
 import 'trim.dart';
 
-/// How far either side of a moved marker its preview plays, in
-/// milliseconds.
+/// How far either side of a moved marker its preview plays, in ms.
 const _previewMs = 1000;
 
-/// A set of lines the trim screen can show: the transcript or a
-/// translation, named for the picker.
+/// The transcript or a translation, named for the picker.
 typedef TrimLines = ({String name, List<Cue> lines, Language language});
 
-/// Lets the user pick the part of [file] to keep: by typing its start and
-/// end, by dragging two markers over its loudness, or by tapping its first
-/// and last line in one of [tracks], starting with [initialTrack]. Pops
-/// with the [TrimRange] picked. [player] plays the range, after loading
-/// [file] into it when [loadPlayer]. The app bar shows [title], and [done]
-/// on the button that pops or, when given, calls [onDone] instead, with a
-/// button for the whole recording when [canPickWhole].
+/// Picks the part of [file] to keep. [player] plays the range, after loading
+/// [file] into it when [loadPlayer]. The button named [done] pops with the
+/// [TrimRange], or calls [onDone] when given.
 class TrimScreen extends StatefulWidget {
   const TrimScreen({
     super.key,
@@ -56,7 +50,6 @@ class TrimScreen extends StatefulWidget {
   final Playback player;
   final bool loadPlayer;
 
-  /// Whether to show the recording's picture, following the playhead.
   final bool picture;
 
   final String title;
@@ -91,8 +84,8 @@ class _TrimScreenState extends State<TrimScreen> {
   /// Where Play starts, in ms, always inside the range.
   late int _cursor = _range.start;
 
-  /// Where the cursor goes back to when playing from it reaches the end, or
-  /// null when the cursor is not following playback.
+  /// Where the cursor returns to when playback ends, or null when it is not
+  /// following playback.
   int? _cursorFrom;
 
   /// Where the playing part stops, in ms, or null when nothing plays.
@@ -109,15 +102,14 @@ class _TrimScreenState extends State<TrimScreen> {
   /// The part of the recording the timeline shows.
   late TimelineView _view = (from: 0, to: _total);
 
-  /// Loudness measured finely for a zoomed-in view.
+  /// Loudness measured for a zoomed-in view.
   ({TimelineView view, List<double> levels})? _detail;
   Timer? _detailWait;
   int _detailRound = 0;
 
   bool get _zoomed => _view.from > 0 || _view.to < _total;
 
-  /// Shows [view] on the timeline, and measures it finely once it stops
-  /// changing.
+  /// Shows [view], and measures it finely once it stops changing.
   void _setView(TimelineView view) {
     setState(() => _view = view);
     _detailWait?.cancel();
@@ -154,8 +146,7 @@ class _TrimScreenState extends State<TrimScreen> {
   List<Cue> get _lines =>
       widget.tracks.isEmpty ? const [] : widget.tracks[_track].lines;
 
-  /// The line playing at [ms], or the first one after it, or the last
-  /// line when [ms] is past them all.
+  /// The line playing at [ms], or the next one, or the last.
   int _lineAt(int ms) {
     final lines = _lines;
     for (final (i, cue) in lines.indexed) {
@@ -164,8 +155,8 @@ class _TrimScreenState extends State<TrimScreen> {
     return lines.length - 1;
   }
 
-  /// Whether the playhead's line is off screen above the visible lines
-  /// (true) or below them (false). Null when it is on screen.
+  /// Whether the playhead's line is above (true) or below (false) the visible
+  /// lines, or null when it is on screen.
   bool? _playheadIsAbove() {
     if (_lines.isEmpty) return null;
     final line = _lineAt(_live ?? _cursor);
@@ -247,8 +238,8 @@ class _TrimScreenState extends State<TrimScreen> {
   int? _nextPicture;
   bool _seekingPicture = false;
 
-  /// Shows the picture at [ms] while nothing plays. A seek waits for the
-  /// one before it to finish, then goes to the latest place asked for.
+  /// Shows the picture at [ms] while nothing plays. A seek waits for the one
+  /// before it, then goes to the latest place asked for.
   Future<void> _showAt(int ms) async {
     if (!widget.picture || !_loaded || _stopAt != null) return;
     _nextPicture = ms;
@@ -299,8 +290,7 @@ class _TrimScreenState extends State<TrimScreen> {
     }
   }
 
-  /// What is wrong with the time typed into each field, kept until the
-  /// field changes.
+  /// Kept until the field changes.
   String? _startError;
   String? _endError;
 
@@ -327,8 +317,8 @@ class _TrimScreenState extends State<TrimScreen> {
   /// Whether the picked range is being handed over.
   bool _finishing = false;
 
-  /// Applies a time still being typed, then hands over the range, unless a
-  /// typed time is wrong.
+  /// Applies a time still being typed, then hands over the range unless a typed
+  /// time is wrong.
   void _finish() {
     _finishing = true;
     _startFocus.unfocus();
@@ -346,8 +336,7 @@ class _TrimScreenState extends State<TrimScreen> {
     }
   }
 
-  /// Plays what [moved] changed once edits stop for a moment, or at once
-  /// when not [settle].
+  /// Plays what [moved] changed, once edits stop for a moment when [settle].
   void _replayAfter(_Moved moved, {bool settle = false}) {
     _replay?.cancel();
     if (_finishing) return;
@@ -363,9 +352,8 @@ class _TrimScreenState extends State<TrimScreen> {
     }
   }
 
-  /// Selects a time field's text when it gains focus, so the first digit
-  /// typed replaces it, and applies what was typed when it loses focus. An
-  /// emptied field goes back to the time it had.
+  /// Selects a time field's text when it gains focus, and applies what was
+  /// typed when it loses it. An emptied field goes back to the time it had.
   void _focusChanged({required bool start}) {
     final field = start ? _startField : _endField;
     if ((start ? _startFocus : _endFocus).hasFocus) {
@@ -402,8 +390,7 @@ class _TrimScreenState extends State<TrimScreen> {
   }
 
   /// Moves a marker to the next whole tenth of a second, later when [by] is
-  /// positive: from the time typed into its field while that is being
-  /// edited, else from where the marker is.
+  /// positive.
   void _nudge(int by, {required bool start}) {
     final field = start ? _startField : _endField;
     final editing = (start ? _startFocus : _endFocus).hasFocus;
@@ -453,8 +440,8 @@ class _TrimScreenState extends State<TrimScreen> {
     unawaited(_showAt(_cursor));
   }
 
-  /// Plays from [ms], kept inside the range, to the range's end, with
-  /// the cursor following and going back there at the end.
+  /// Plays from [ms] to the range's end, with the cursor following and going
+  /// back there at the end.
   void _playFrom(int ms) {
     _replay?.cancel();
     final from = _inRange(ms);
@@ -507,7 +494,6 @@ class _TrimScreenState extends State<TrimScreen> {
     }
   }
 
-  /// The recording's picture on black, a quarter of the screen high.
   Widget _picture(BuildContext context) {
     final video = widget.player.video;
     return SizedBox(
@@ -751,7 +737,6 @@ class _TimeField extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focus;
 
-  /// What is wrong with the time typed, shown under the field.
   final String? error;
   final VoidCallback onChanged;
   final ValueChanged<int> onNudge;
@@ -806,11 +791,9 @@ class _TimeField extends StatelessWidget {
   }
 }
 
-/// The recording's loudness, scaled to its loudest point, with the kept
-/// part between two markers and the [cursor] where Play starts, over the
-/// part [view] shows. Tapping calls [onTap]. Dragging from near a marker's
-/// handle moves that marker, and dragging anywhere else moves the cursor.
-/// Pinching zooms and dragging with two fingers pans, through [onView].
+/// The recording's loudness with the kept part between two markers. Tapping
+/// calls [onTap]. Dragging near a handle moves that marker, and elsewhere the
+/// cursor. Two fingers zoom and pan through [onView].
 class _Timeline extends StatefulWidget {
   const _Timeline({
     required this.levels,
@@ -828,7 +811,6 @@ class _Timeline extends StatefulWidget {
     required this.onView,
   });
 
-  /// The loudness of the whole recording.
   final List<double>? levels;
 
   /// The loudness of part of it measured more finely, when there is one.
@@ -851,7 +833,6 @@ class _Timeline extends StatefulWidget {
   State<_Timeline> createState() => _TimelineState();
 }
 
-/// What a drag on the timeline moves.
 enum _Grab { start, end, cursor }
 
 class _TimelineState extends State<_Timeline> {
@@ -1015,11 +996,11 @@ class _TimelinePainter extends CustomPainter {
   static const _handle = 8.0;
   static const _tab = 12.0;
 
-  /// How far up from the bottom a marker's handle can be grabbed.
+  /// How far up from the bottom a handle can be grabbed.
   static const handleZone = 32.0;
 
-  /// The loudest value of [values] from [from] to [to] ms, where
-  /// [values] covers [covers] evenly.
+  /// The loudest of [values] from [from] to [to] ms, where they cover [covers]
+  /// evenly.
   static double _peak(
     List<double> values,
     TimelineView covers,

@@ -19,8 +19,8 @@ String confidenceLabel(Confidence confidence) => switch (confidence) {
   Confidence.guess => 'Guess',
 };
 
-/// Starts asking a model for names for the open recording's unnamed
-/// speakers, with a message when it cannot start, fails or finds none.
+/// Asks a model for speaker names, with a message when it cannot start, fails
+/// or finds none.
 void suggestSpeakerNames(BuildContext context, Session session) {
   final problem = session.startNameSuggestions();
   if (problem != null) return showNotice(problem);
@@ -39,8 +39,7 @@ void suggestSpeakerNames(BuildContext context, Session session) {
   job.addListener(ended);
 }
 
-/// Turns down the offer to suggest names for the open recording, saying
-/// where to ask later.
+/// Turns down the offer to suggest names, saying where to ask later.
 void declineNameHint(BuildContext context, Session session) {
   session.hideNameHint();
   final color = Theme.of(context).colorScheme.onInverseSurface;
@@ -59,8 +58,7 @@ void declineNameHint(BuildContext context, Session session) {
   );
 }
 
-/// The names a model suggested for the open recording's speakers, to tick
-/// and use. Sure and likely names start ticked.
+/// The suggested names, to tick and use. Sure and likely ones start ticked.
 Future<void> reviewNameSuggestions(BuildContext context, Session session) {
   final suggestions = session.nameSuggestions;
   final speakers = suggestions.keys.toList()..sort(compareSpeakers);
@@ -229,8 +227,7 @@ class _SuggestionRow extends StatelessWidget {
   }
 }
 
-/// Names every unnamed speaker of the open recording after the track they
-/// talk over.
+/// Names every unnamed speaker after the track they talk over.
 void useTrackNames(BuildContext context, Session session) {
   final names = session.suggestedNames;
   editTranscript(session, (e) => e.setSpeakerNames(names));

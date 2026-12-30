@@ -31,7 +31,7 @@ Color speakerColor(String speaker) {
   return _speakerColors[(n - 1).clamp(0, 1 << 30) % _speakerColors.length];
 }
 
-/// The cue list. Follows the active cue until the user scrolls away, then
+/// The cue list. It follows the active cue until the user scrolls away, then
 /// offers a button to jump back.
 class TranscriptView extends StatefulWidget {
   const TranscriptView({
@@ -56,46 +56,44 @@ class TranscriptView extends StatefulWidget {
 
   final List<Cue> cues;
 
-  /// [cues] with readings above their kanji, shown in their place when set.
+  /// [cues] with readings, shown in their place when set.
   final List<Cue>? readings;
 
-  /// The user's notes, shown between the cues at their times.
   final List<Note> notes;
   final Language language;
   final Map<String, String> speakerNames;
 
-  /// Speaker ids keyed by "cueIndex:itemIndex", replacing the SRT's own label.
+  /// By "cueIndex:itemIndex", in place of the SRT's own label.
   final Map<String, String> speakerOverrides;
   final ValueListenable<int> activeIndex;
   final ValueChanged<double> onSeek;
 
-  /// Called with the cue index and the line's index within the cue.
+  /// Gets the cue index and the line's index in the cue.
   final void Function(int cue, int item) onLineLongPress;
   final ValueChanged<Note> onNoteTap;
 
-  /// The picture attached to a note, if it has one.
+  /// Null when the note has no picture.
   final File? Function(Note note) noteImage;
   final ValueChanged<File> onPictureTap;
 
-  /// The open search, or null when none is open. While one is open the list
-  /// shows the current match instead of following playback.
+  /// The open search, or null. While one is open the list shows the current
+  /// match instead of following playback.
   final SearchHighlight? search;
 
-  /// The selected lines as (cue, item) pairs, or null when not selecting.
-  /// While selecting, tapping a line calls [onLineTap] instead of seeking.
+  /// The selected lines, or null when not selecting. While selecting, a tap
+  /// calls [onLineTap] instead of seeking.
   final Set<(int, int)>? selected;
   final void Function(int cue, int item)? onLineTap;
 
-  /// Called with whether the list's content has scrolled up past its top
-  /// edge.
+  /// Gets whether the content has scrolled up past the top edge.
   final ValueChanged<bool>? onScrolledUnder;
 
   @override
   State<TranscriptView> createState() => _TranscriptViewState();
 }
 
-/// How far down the list, as a fraction of its height, the active row may
-/// end before the list scrolls to follow playback.
+/// How far down the list the active row may end before the list scrolls, as a
+/// share of its height.
 const _followEdge = 0.85;
 
 class _TranscriptViewState extends State<TranscriptView> {
@@ -104,10 +102,10 @@ class _TranscriptViewState extends State<TranscriptView> {
   bool _userScrolled = false;
   bool? _scrolledUnder;
 
-  /// The list's rows: cue indexes and notes, in reading order.
+  /// Cue indexes and notes, in reading order.
   late List<Object> _rows;
 
-  /// The row each cue is on.
+  /// The row of each cue.
   late List<int> _rowOfCue;
 
   void _layOutRows() {
@@ -118,7 +116,7 @@ class _TranscriptViewState extends State<TranscriptView> {
     }
   }
 
-  /// The row of the active cue, or -1.
+  /// The active cue's row, or -1.
   int get _activeRow {
     final active = widget.activeIndex.value;
     return active >= 0 && active < _rowOfCue.length ? _rowOfCue[active] : -1;
@@ -138,7 +136,7 @@ class _TranscriptViewState extends State<TranscriptView> {
     }
   }
 
-  /// Runs [action] once the list knows where its rows are.
+  /// Runs [action] once the rows are laid out.
   void _afterLayout(VoidCallback action) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.isAttached) return;
@@ -156,9 +154,7 @@ class _TranscriptViewState extends State<TranscriptView> {
     widget.onScrolledUnder?.call(under);
   }
 
-  /// Brings the active row into view when it is off screen or close to the
-  /// bottom, leaving the list where it is otherwise. Waits for a layout when
-  /// the list has none yet.
+  /// Scrolls to the active row when it is off screen or close to the bottom.
   void _follow({bool jump = false}) {
     final index = _activeRow;
     if (index < 0 || !_scroll.isAttached) return;
@@ -215,9 +211,8 @@ class _TranscriptViewState extends State<TranscriptView> {
     );
   }
 
-  /// Whether the active cue is off-screen above the visible cues (true) or
-  /// below them (false). Null when there is no active cue or any part of it
-  /// is on screen.
+  /// Whether the active cue is above (true) or below (false) the visible cues,
+  /// or null when it is on screen or there is none.
   bool? _activeIsAbove() {
     final active = _activeRow;
     if (active < 0) return null;
@@ -250,8 +245,8 @@ class _TranscriptViewState extends State<TranscriptView> {
     }
   }
 
-  /// The lines of cue [i] with readings, or null where a line has none or
-  /// no longer matches the transcript.
+  /// The lines of cue [i] with readings, null where a line has none or no
+  /// longer matches the transcript.
   List<String?>? _readingsOf(int i) {
     final readings = widget.readings;
     if (readings == null || i >= readings.length) return null;
@@ -386,8 +381,8 @@ class _TranscriptViewState extends State<TranscriptView> {
   }
 }
 
-/// The part of a selected run's outline around one line: both sides, and
-/// the rounded [top] and [bottom] edges where the run starts and ends.
+/// A selected run's outline around one line, with the rounded [top] and
+/// [bottom] edges where the run starts and ends.
 class _RunOutline extends CustomPainter {
   _RunOutline({required this.color, required this.top, required this.bottom});
 
@@ -426,11 +421,10 @@ class _RunOutline extends CustomPainter {
       old.color != color || old.top != top || old.bottom != bottom;
 }
 
-/// A search match within a row: the line it is on (null for a note's text),
-/// its offsets, and whether it is the current match.
+/// A search match in a row. [item] is null in a note.
 typedef _Highlight = ({int? item, int start, int end, bool current});
 
-/// [text] in [style], with [highlights] marked, in order of their offsets.
+/// [text] with [highlights], ordered by offset, marked.
 InlineSpan _highlighted(
   String text,
   List<_Highlight> highlights,
@@ -440,9 +434,8 @@ InlineSpan _highlighted(
     ? runSpan(text, 0, runs, style: style)
     : TextSpan(style: style, children: _marked(text, 0, highlights, runs));
 
-/// Spans for [text], which starts at [offset] in its line, with the parts of
-/// [highlights] that fall within it marked and the parts inside [runs] in the
-/// app's font.
+/// [text], which starts at [offset] in its line, with [highlights] marked and
+/// [runs] in the app's font.
 List<InlineSpan> _marked(
   String text,
   int offset,
@@ -477,8 +470,7 @@ List<InlineSpan> _marked(
   return spans;
 }
 
-/// A note between cues. It reads left to right whatever the transcript's
-/// direction, since the user writes it.
+/// A note between cues. It always reads left to right.
 class _NoteTile extends StatelessWidget {
   const _NoteTile({
     required this.note,
@@ -589,14 +581,13 @@ class _CueTile extends StatelessWidget {
 
   final Cue cue;
 
-  /// Each line's text with readings, or null for a line shown plain.
+  /// Null for a line without readings.
   final List<String?>? readings;
   final int index;
   final bool active;
   final List<_Highlight> highlights;
   final double textScale;
 
-  /// The language of the text, for its font.
   final Language language;
   final Map<String, String> speakerNames;
   final Map<String, String> speakerOverrides;
@@ -607,8 +598,7 @@ class _CueTile extends StatelessWidget {
   final Set<int>? selected;
   final ValueChanged<int> onLineTap;
 
-  /// Whether the selected lines run on from the cue above this one, and
-  /// into the cue below it.
+  /// Whether the selection runs on from the cue above, and into the cue below.
   final bool joinsAbove;
   final bool joinsBelow;
 
@@ -642,8 +632,8 @@ class _CueTile extends StatelessWidget {
     );
   }
 
-  /// The cue while lines are being selected: each line taps to select, and
-  /// each run of selected lines has one outline around it.
+  /// The cue while selecting, with an outline around each run of selected
+  /// lines.
   Widget _selecting(ThemeData theme, Set<int> selected, bool viewRtl) {
     final scheme = theme.colorScheme;
     final last = cue.items.length - 1;

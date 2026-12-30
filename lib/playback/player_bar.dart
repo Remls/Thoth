@@ -19,7 +19,6 @@ class PlayerBar extends StatelessWidget {
 
   final Session session;
 
-  /// Adds a note at the current position.
   final VoidCallback onAddNote;
 
   Playback get _player => session.player;
@@ -113,8 +112,8 @@ class PlayerBar extends StatelessWidget {
   }
 }
 
-/// The seek bar of [player], with the elapsed and total time on either side.
-/// Reads zero while not [enabled].
+/// The seek bar of [player] between the elapsed and total time. Reads zero
+/// while not [enabled].
 class PositionBar extends StatefulWidget {
   const PositionBar({super.key, required this.player, this.enabled = true});
 
@@ -126,7 +125,7 @@ class PositionBar extends StatefulWidget {
 }
 
 class _PositionBarState extends State<PositionBar> {
-  /// The slider value in seconds while the thumb is being dragged.
+  /// In seconds, while the thumb is dragged.
   double? _dragValue;
 
   Playback get _player => widget.player;
@@ -178,7 +177,7 @@ class _PositionBarState extends State<PositionBar> {
   }
 }
 
-/// The playback speed of [session], with a menu of [playbackSpeeds].
+/// The playback speed, with a menu of [playbackSpeeds].
 class SpeedButton extends StatelessWidget {
   const SpeedButton({
     super.key,
@@ -189,7 +188,6 @@ class SpeedButton extends StatelessWidget {
 
   final Session session;
 
-  /// Called when the speed menu opens and closes.
   final VoidCallback? onOpen;
   final VoidCallback? onClose;
 

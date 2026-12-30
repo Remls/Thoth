@@ -17,10 +17,9 @@ import 'trim.dart';
 import 'trim_job.dart';
 import 'trim_picker.dart';
 
-/// Asks for the part of [recording] to keep, then for its name, and saves it
-/// as a new recording. The part is picked with the lines of [track] first.
-/// Resolves to the new recording, or null when none was made. [onChanged] is
-/// called when moving the original to the trash is undone.
+/// Asks for the part of [recording] to keep and saves it as a new recording, or
+/// resolves to null. [onChanged] is called when moving the original to the
+/// trash is undone.
 Future<File?> trimRecording(
   BuildContext context,
   Session session,
@@ -49,8 +48,7 @@ Future<File?> trimRecording(
   },
 );
 
-/// Names the [range] of [recording] to keep, describes the outcome, and
-/// saves it, moving the original to the trash when asked. Pops with the new
+/// Names and saves the [range] of [recording] to keep. Pops with the new
 /// recording, or with nothing to pick the range again.
 class SaveTrimScreen extends StatefulWidget {
   const SaveTrimScreen({
@@ -65,7 +63,6 @@ class SaveTrimScreen extends StatefulWidget {
   final Recording recording;
   final TrimRange range;
 
-  /// Called when moving the original to the trash is undone.
   final VoidCallback onChanged;
 
   @override
@@ -112,8 +109,7 @@ class _SaveTrimScreenState extends State<SaveTrimScreen> {
     }
   }
 
-  /// Moves the original to the trash, opening [result] in its place when it
-  /// is the open recording.
+  /// Opens [result] in place of an open original.
   Future<void> _trash(File result) async {
     final session = widget.session;
     if (session.recording?.relPath == widget.recording.relPath) {

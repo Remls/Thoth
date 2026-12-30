@@ -21,8 +21,7 @@ class Note {
     this.image,
   });
 
-  /// The note [json] describes, or null when it lacks a string `id` or a
-  /// numeric `time`.
+  /// Null when [json] lacks a string `id` or a numeric `time`.
   static Note? tryParse(Object? json) {
     if (json is! Map) return null;
     final id = json['id'];
@@ -40,11 +39,11 @@ class Note {
 
   final String id;
 
-  /// Where the note sits in the recording, in seconds.
+  /// In seconds.
   final double time;
   final String text;
 
-  /// The file name of an attached picture inside the sidecar's notes folder.
+  /// A file name inside the sidecar's notes folder.
   final String? image;
 
   Note copyWith({double? time, String? text}) => Note(
@@ -54,7 +53,6 @@ class Note {
     image: image,
   );
 
-  /// This note with [image] as its picture, or with none when null.
   Note withImage(String? image) =>
       Note(id: id, time: time, text: text, image: image);
 
@@ -68,18 +66,16 @@ class Note {
 
 String newNoteId() => DateTime.now().microsecondsSinceEpoch.toRadixString(36);
 
-/// The notes of [recording], ordered by time.
+/// Ordered by time.
 List<Note> readNotes(Library library, File recording) =>
     readMeta(library, recording).notes;
 
-/// Stores [notes] for [recording], ordered by time. With no notes, the file
-/// is removed.
+/// Without notes, the file is removed.
 void writeNotes(Library library, File recording, List<Note> notes) =>
     updateMeta(library, recording, (m) => m.copyWith(notes: notes));
 
-/// The order a transcript is read in with its notes: each entry is a cue's
-/// index (an [int]) or a [Note]. A note comes after the cue it falls in, just
-/// before the first cue that starts later than it.
+/// Cue indexes and [Note]s in reading order. A note comes after the cue it
+/// falls in.
 List<Object> transcriptRows(List<Cue> cues, List<Note> notes) {
   final sorted = [...notes]..sort((a, b) => a.time.compareTo(b.time));
   final rows = <Object>[];
@@ -94,9 +90,8 @@ List<Object> transcriptRows(List<Cue> cues, List<Note> notes) {
   return rows;
 }
 
-/// A note as one line of summary input, naming its picture as
-/// "Picture [picture]" when it has one that is being sent along. Null when
-/// the note has nothing to say.
+/// A line of summary input, naming the note's picture "Picture [picture]". Null
+/// when the note has nothing to say.
 String? noteLine(Note note, {int? picture}) {
   final text = note.text.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim();
   final at = formatClock(note.time);
@@ -110,7 +105,7 @@ String? noteLine(Note note, {int? picture}) {
 Directory noteImagesDir(Library library, File recording) =>
     Directory(p.join(library.sidecarDir(recording).path, 'notes'));
 
-/// The picture attached to [note], when it has one and the file exists.
+/// Null when the picture's file does not exist.
 File? noteImage(Library library, File recording, Note note) {
   final name = note.image;
   if (name == null) return null;
@@ -118,8 +113,7 @@ File? noteImage(Library library, File recording, Note note) {
   return file.existsSync() ? file : null;
 }
 
-/// Copies [source] into the recording's notes folder as the picture of the
-/// note with [noteId]. Returns the stored file's name.
+/// Copies [source] into the notes folder and returns its file name.
 String storeNoteImage(
   Library library,
   File recording,
@@ -133,13 +127,11 @@ String storeNoteImage(
   return name;
 }
 
-/// Removes the picture file of [note], if it has one.
 void removeNoteImage(Library library, File recording, Note note) {
   noteImage(library, recording, note)?.deleteSync();
 }
 
-/// Copies the pictures of [notes], which belong to [recording], into
-/// [staging], keeping their file names.
+/// Copies the pictures of [notes] into [staging].
 void stageNoteImages(
   Library library,
   File recording,
@@ -154,8 +146,7 @@ void stageNoteImages(
   }
 }
 
-/// Moves the staged pictures of [notes] from [staging] into the notes folder
-/// of [recording].
+/// Moves staged pictures into the notes folder of [recording].
 void claimNoteImages(
   Library library,
   File recording,

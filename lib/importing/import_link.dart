@@ -5,10 +5,8 @@ import '../ui/notice.dart';
 import 'import_sheet.dart';
 import 'link_import.dart';
 
-/// Asks for a link, starting with [text], a name, a folder and the steps to
-/// run afterwards, then starts importing the recording and calls
-/// [onStarted] with the download. Resolves to the download, or to null
-/// when nothing started.
+/// Asks for a link, starting with [text], and starts its import. Resolves to
+/// the download, or null when nothing started.
 Future<LinkImportJob?> importLink(
   BuildContext context,
   Session session, {

@@ -6,9 +6,8 @@ import 'languages.dart';
 final _letter = RegExp(r'\p{L}', unicode: true);
 final _latin = RegExp(r'\p{Script=Latin}', unicode: true);
 
-/// The stretches of [text] written in Latin letters, as start and end
-/// offsets. Spaces, digits, marks and punctuation belong to the letters
-/// before them, or to the first letter when they start the text.
+/// The start and end of each stretch of Latin letters. Spaces, digits and
+/// punctuation belong to the letters before them.
 List<(int, int)> latinRuns(String text) {
   final runs = <(int, int)>[];
   bool? latin;
@@ -32,20 +31,18 @@ List<(int, int)> latinRuns(String text) {
   return runs;
 }
 
-/// Whether text in [language] draws its Latin stretches in the app's font
-/// rather than its own.
+/// Whether [language] draws its Latin stretches in the app's font.
 bool splitsLatin(Language? language) =>
     language != null && language.font != appFontFamily;
 
-/// The Latin stretches of [text] in [language], or none when the language
-/// keeps one font throughout.
+/// [latinRuns], or none when [language] keeps one font throughout.
 List<(int, int)> latinRunsIn(String text, Language? language) =>
     splitsLatin(language) ? latinRuns(text) : const [];
 
 const _latinStyle = TextStyle(fontFamily: appFontFamily);
 
-/// [text], which starts at [offset] in its line, in [style], with the parts
-/// inside [runs] (offsets into the line) in the app's font.
+/// [text], which starts at [offset] in its line, with the parts inside [runs]
+/// in the app's font.
 InlineSpan runSpan(
   String text,
   int offset,
@@ -75,8 +72,7 @@ InlineSpan runSpan(
   return TextSpan(style: style, children: children);
 }
 
-/// [text] in [language]'s font and [style], with its Latin stretches in the
-/// app's font.
+/// [text] in [language]'s font, with its Latin stretches in the app's font.
 InlineSpan languageSpan(String text, Language? language, {TextStyle? style}) {
   final base = (style ?? const TextStyle()).merge(fontOf(language));
   return runSpan(text, 0, latinRunsIn(text, language), style: base);

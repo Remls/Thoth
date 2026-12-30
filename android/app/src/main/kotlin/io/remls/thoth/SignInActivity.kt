@@ -8,8 +8,7 @@ import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 
-// A site's own pages in a WebView, for signing in so yt-dlp can use the
-// cookies. Reports through [onClosed] whether Done was tapped.
+// A site's own pages in a WebView, for signing in.
 class SignInActivity : Activity() {
     private lateinit var web: WebView
     private var done = false

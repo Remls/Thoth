@@ -6,14 +6,12 @@ import 'package:video_player/video_player.dart';
 
 import 'playback.dart';
 
-/// The system media session: the notification, lock screen and media
-/// buttons. It shows and controls whatever [MediaSessionPlayback] plays.
+/// The system media session: the notification, lock screen and media buttons.
 class PlaybackHandler extends BaseAudioHandler {
   Playback? _playback;
   final _subscriptions = <StreamSubscription<Object?>>[];
 
-  /// Shows [playback] in the media session, with [label], its length and
-  /// the picture at [art].
+  /// Shows [playback] in the media session, with the picture at [art].
   void show(Playback playback, PlaybackLabel label, {Uri? art}) {
     _detach();
     _playback = playback;
@@ -41,8 +39,7 @@ class PlaybackHandler extends BaseAudioHandler {
     _broadcast();
   }
 
-  /// Gives the item shown the picture at [art], while it is still the one
-  /// with [id].
+  /// Does nothing once another item than [id] is shown.
   void setArt(String id, Uri art) {
     final item = mediaItem.value;
     if (item != null && item.id == id) {
@@ -50,7 +47,6 @@ class PlaybackHandler extends BaseAudioHandler {
     }
   }
 
-  /// Takes the media session down.
   void hide() {
     _detach();
     playbackState.add(
@@ -126,8 +122,8 @@ class PlaybackHandler extends BaseAudioHandler {
   }
 }
 
-/// Plays each file with [audioPlayback] or [videoPlayback] by its kind, and shows it in the
-/// system media session through [handler].
+/// Plays each file with [audioPlayback] or [videoPlayback] by its kind, and
+/// shows it in the media session.
 class MediaSessionPlayback implements Playback {
   MediaSessionPlayback({
     required this.audioPlayback,
@@ -143,10 +139,9 @@ class MediaSessionPlayback implements Playback {
   final Playback videoPlayback;
   final PlaybackHandler handler;
 
-  /// Whether a file is played with [videoPlayback].
   final bool Function(File file) isVideo;
 
-  /// The picture the media session shows for a file, or null to show none.
+  /// The media session's picture for a file, or null to show none.
   final Future<Uri> Function(File file, {required bool video})? artwork;
 
   late Playback _current;
@@ -159,7 +154,6 @@ class MediaSessionPlayback implements Playback {
   final _completed = StreamController<void>.broadcast();
   final _seeks = StreamController<Duration>.broadcast();
 
-  /// Passes [playback]'s events on as this one's.
   void _follow(Playback playback) {
     for (final s in _subscriptions) {
       s.cancel();

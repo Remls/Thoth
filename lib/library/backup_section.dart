@@ -48,9 +48,8 @@ Future<RestoreMode?> _askMode(BuildContext context) {
   );
 }
 
-/// Asks whether a zip whose files are all inside a folder named `audios`
-/// restores that folder's contents or the folder itself. Resolves to null
-/// when cancelled.
+/// Asks whether a zip wrapped in `audios` restores that folder's contents or
+/// the folder. Resolves to null when cancelled.
 Future<bool?> _askUnwrap(BuildContext context) {
   return showDialog<bool>(
     context: context,
@@ -80,9 +79,8 @@ Future<bool?> _askUnwrap(BuildContext context) {
   );
 }
 
-/// Restores the zip at [zipPath] into the library after asking how, then
-/// reports the outcome in a notice. With [askLanguages], then asks about
-/// language codes the library uses that the language list lacks.
+/// Restores the zip at [zipPath] after asking how. With [askLanguages], then
+/// offers to add languages the list lacks.
 Future<void> restoreZip(
   BuildContext context,
   Session session,
@@ -137,7 +135,6 @@ Future<void> restoreZip(
   }
 }
 
-/// The controls to save the library as a zip and to restore one.
 class BackupSection extends StatelessWidget {
   const BackupSection({super.key, required this.session});
 
@@ -209,7 +206,6 @@ class BackupSection extends StatelessWidget {
   }
 }
 
-/// Creating a backup of the library and restoring one.
 class BackupScreen extends StatelessWidget {
   const BackupScreen({super.key, required this.session});
 

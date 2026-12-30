@@ -4,14 +4,12 @@ import '../library/recording_meta.dart';
 import '../subtitles/srt.dart';
 import 'speakers.dart';
 
-/// The least overlap, in seconds, for a track to be suggested for a speaker.
+/// In seconds.
 const minSuggestionOverlap = 5.0;
 
-/// For each speaker in [cues], the name of the track whose speech overlaps
-/// their lines most, as the speakers read after [overrides]. A line's cue
-/// time is shared evenly among the lines in that cue. Pairs are taken from
-/// the largest overlap down, and each track goes to one speaker at most. A
-/// track is suggested only when it holds at least half of the speaker's
+/// For each speaker, the name of the track whose speech overlaps their lines
+/// most. A cue's time is shared evenly among its lines, and each track goes to
+/// one speaker at most. The track must hold at least half of the speaker's
 /// overlap with all tracks, and at least [minSuggestionOverlap] seconds.
 Map<String, String> suggestSpeakerNames(
   List<Cue> cues,
@@ -58,8 +56,8 @@ double _overlap(List<Span> speech, double start, double end) {
   return sum;
 }
 
-/// [suggestSpeakerNames] for the speakers [meta] has no name for, each
-/// with its track's [trackDisplayName].
+/// [suggestSpeakerNames] for the speakers without a name, as
+/// [trackDisplayName].
 Map<String, String> unnamedSuggestions(List<Cue> cues, RecordingMeta meta) => {
   for (final MapEntry(:key, :value) in suggestSpeakerNames(
     cues,

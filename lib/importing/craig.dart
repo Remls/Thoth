@@ -28,7 +28,6 @@ class CraigCancelled implements Exception {
   const CraigCancelled();
 }
 
-/// A Craig recording's address: its id and the key that opens it.
 typedef CraigLink = ({String id, String key});
 
 /// The web address of the Craig recording [link].
@@ -37,7 +36,6 @@ String craigUrl(CraigLink link) =>
 
 final _recordingId = RegExp(r'^[A-Za-z0-9]{10,12}$');
 
-/// The first Craig recording link in [text], or null when it has none.
 CraigLink? findCraigLink(String text) {
   for (final word in text.split(RegExp(r'\s+'))) {
     final uri = Uri.tryParse(word);
@@ -82,17 +80,14 @@ class CraigInfo {
   /// When recording began, in local time.
   final DateTime? startTime;
 
-  /// How many speakers have a track.
   final int tracks;
 
-  /// The length in seconds, when Craig knows it.
+  /// In seconds, when Craig knows it.
   final double? duration;
 
-  /// Whether it is still recording.
   final bool live;
 }
 
-/// A download Craig is preparing or has prepared.
 class CraigJob {
   const CraigJob({
     required this.status,
@@ -140,20 +135,20 @@ class CraigJob {
   final String? container;
   final String? outputFileName;
 
-  /// The size of the prepared file in bytes.
+  /// In bytes.
   final int? outputSize;
 
   /// The job's place in Craig's queue while queued, from 1.
   final int? place;
 
-  /// What Craig is doing while running, such as `encoding` or `writing`.
+  /// Such as `encoding` or `writing`.
   final String? step;
 
-  /// How many of [tracksTotal] tracks Craig has finished while running.
+  /// Out of [tracksTotal].
   final int? tracksDone;
   final int? tracksTotal;
 
-  /// What Craig is doing, in words, or null when it gives nothing.
+  /// What Craig is doing, in words, or null.
   String? get detail {
     if (status == 'queued') {
       return place == null ? null : 'number $place in line';
@@ -176,7 +171,6 @@ class CraigJob {
 /// The format [CraigClient.startJob] asks for each track in.
 const craigTrackFormat = 'opus';
 
-/// Talks to Craig's download site at [base].
 class CraigClient {
   CraigClient(this.client, {Uri? base})
     : base = base ?? Uri.parse('https://craig.horse');
@@ -221,8 +215,8 @@ class CraigClient {
     return CraigJob.fromJson(body is Map ? body['job'] : null);
   }
 
-  /// Asks Craig to prepare the separate tracks as a zip of
-  /// [craigTrackFormat] files. Returns null when another job is running.
+  /// Asks Craig for a zip of the tracks. Returns null when another job is
+  /// running.
   Future<CraigJob?> startJob(CraigLink link) async {
     final res = await client.post(
       _api(link, '/job'),
@@ -239,8 +233,8 @@ class CraigClient {
     return CraigJob.fromJson(body is Map ? body['job'] : null);
   }
 
-  /// Downloads [job]'s file into [output], reporting the bytes received
-  /// through [onProgress].
+  /// Downloads [job]'s file into [output]. [onProgress] gets the bytes
+  /// received.
   Future<void> download(
     CraigJob job,
     File output, {
@@ -274,13 +268,10 @@ class CraigClient {
   }
 }
 
-/// Gets the separate tracks of the recording at [link] from Craig into
-/// [zip]. Reuses a finished download of the tracks, waits for one being
-/// made, and otherwise asks Craig to make one, checking every [poll].
-/// When Craig turns a request away, waits as long as it asks and tries
-/// again. [onStatus] gets a line about what is happening and, while
-/// downloading, how much is done from 0 to 1. Throws [CraigCancelled] once
-/// [cancelled] returns true.
+/// Gets the tracks of the recording at [link] into [zip], reusing a finished
+/// download or one being made. Asks again every [poll], and waits as long as
+/// Craig asks. [onStatus] gets a line and, while downloading, progress from 0
+/// to 1. Throws [CraigCancelled] once [cancelled] returns true.
 Future<CraigInfo> fetchCraigTracks(
   CraigClient craig,
   CraigLink link,

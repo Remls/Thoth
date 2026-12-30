@@ -33,13 +33,11 @@ class LanguageSuggestion {
   final String code;
   final String name;
 
-  /// The language's name for itself.
   final String native;
   final String script;
   final bool rtl;
 }
 
-/// The languages in the bundled CLDR table.
 class LanguageCatalog {
   LanguageCatalog(this.entries);
 
@@ -56,8 +54,7 @@ class LanguageCatalog {
 
   final List<LanguageSuggestion> entries;
 
-  /// Up to [limit] entries whose name, own name or code matches [query],
-  /// best matches first.
+  /// Up to [limit] entries that match [query], best first.
   List<LanguageSuggestion> search(String query, {int limit = 6}) {
     final q = foldForSearch(query.trim());
     if (q.isEmpty) return const [];
@@ -94,8 +91,7 @@ class LookupException implements Exception {
   String toString() => message;
 }
 
-/// Where the add form looks languages up: the bundled table, and Gemini for
-/// names the table does not have.
+/// Looks languages up in the bundled table, and with Gemini for the rest.
 class LanguageLookup {
   LanguageLookup({
     required this.catalog,
@@ -107,13 +103,11 @@ class LanguageLookup {
 
   final Future<LanguageCatalog> catalog;
 
-  /// The downloaded fonts a language can use.
   final FontStore fonts;
 
-  /// The Google Fonts families a language can use.
   final Future<FontCatalog> fontCatalog;
 
-  /// Asks Gemini for the language called [name]. Throws [LookupException].
+  /// Throws [LookupException].
   final Future<LanguageSuggestion> Function(String name) askGemini;
 }
 
@@ -127,7 +121,6 @@ Reply with only a JSON object, no code fences or commentary:
 - rtl: true if that writing system runs right to left.
 If "$name" is not a language, reply {"error": "unknown"}.''';
 
-/// Asks Gemini [model] for the language called [name].
 Future<LanguageSuggestion> askGeminiForLanguage(
   http.Client client, {
   required String apiKey,

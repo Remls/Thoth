@@ -5,7 +5,7 @@ import '../speakers/speakers.dart';
 import '../subtitles/srt.dart';
 import 'voices.dart';
 
-/// The samples in a second of speech from Gemini, in 16-bit mono.
+/// In samples a second, 16-bit mono.
 const speechRate = 24000;
 
 /// The longest silence inside a passage, in seconds.
@@ -26,7 +26,7 @@ const maxSpeechSpeed = 1.75;
 /// How long after its subtitles a passage may start, in seconds.
 const latestStart = 1.0;
 
-/// The silence kept between two passages, in seconds.
+/// The silence between two passages, in seconds.
 const _breath = 0.1;
 
 /// A stretch of subtitles by one speaker, spoken in one go.
@@ -39,7 +39,7 @@ class Passage {
     this.voice = '',
   });
 
-  /// When its subtitles start and end, in seconds.
+  /// In seconds.
   final double start;
   final double end;
 
@@ -61,11 +61,10 @@ final _sentenceEnd = RegExp(r'''[.!?…。！？؟۔।]["'”’」』)）]*$''
 final _notSpoken = RegExp(r'\[[^\]]*\]|<[^>]*>');
 final _spoken = RegExp(r'[\p{L}\p{N}]', unicode: true);
 
-/// The passages [cues] are spoken as, in the order they start, each in its
-/// speaker's voice from [chosen] or an automatic one. [overrides] are the
-/// speakers of lines keyed by "cue:line". A line that starts at one of
-/// [breaks], in seconds, starts a passage. Text in square or angle brackets is
-/// left out.
+/// The passages of [cues], in order, each in its speaker's voice from [chosen]
+/// or an automatic one. [overrides] are keyed by "cue:line". A line that starts
+/// at one of [breaks], in seconds, starts a passage. Text in square or angle
+/// brackets is left out.
 List<Passage> passagesOf(
   List<Cue> cues, {
   Map<String, String> overrides = const {},
@@ -129,8 +128,7 @@ List<Passage> passagesOf(
   return [for (final p in joined) p.withVoice(voiceOf[p.speaker]!)];
 }
 
-/// [sound] without the silence before and after its speech, or null when it
-/// is all silence.
+/// [sound] without the silence at either end, or null when it is all silence.
 Int16List? trimSilence(Int16List sound) {
   final first = sound.indexWhere((s) => s.abs() > _quiet);
   if (first < 0) return null;
@@ -142,16 +140,13 @@ Int16List? trimSilence(Int16List sound) {
   );
 }
 
-/// Where a passage goes in the voice-over: when it starts, and how much it
-/// is sped up.
+/// When a passage starts, and how much it is sped up.
 typedef Placement = ({double at, double speed});
 
-/// Where to put each of [passages], whose speech lasts [lengths] seconds
-/// and is already sped up by [speeds], in a voice-over of [total] seconds.
-/// Each starts with its subtitles, or once the one before has ended. Speech
-/// is sped up evenly over a crowded stretch, so that none starts more than
-/// [latestStart] after its subtitles and the last ends in time, as far as
-/// [maxSpeechSpeed] allows.
+/// Where to put [passages], whose speech lasts [lengths] seconds and is already
+/// sped up by [speeds], in [total] seconds. Each starts with its subtitles, or
+/// once the one before has ended. A crowded stretch is sped up evenly, so that
+/// none starts more than [latestStart] late, as far as [maxSpeechSpeed] allows.
 List<Placement> placementsOf(
   List<Passage> passages,
   List<double> lengths,

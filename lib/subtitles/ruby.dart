@@ -1,11 +1,11 @@
-/// A run of text, with the reading shown above it when [reading] is set.
+/// A run of text, and the reading above it if any.
 typedef RubySegment = ({String base, String? reading});
 
-/// Kanji, including the iteration and abbreviation marks used with them.
+/// Kanji, with their iteration and abbreviation marks.
 final _kanji = RegExp(r'[㐀-䶿一-鿿豈-﫿々〆ヶ]');
 
-/// A reading in Aozora Bunko notation: `｜漢字《かんじ》`. The `｜` may be
-/// left out when the base is the kanji right before `《`.
+/// Aozora Bunko notation: `｜漢字《かんじ》`. The `｜` may be left out when the base is
+/// the kanji right before `《`.
 final _ruby = RegExp(r'｜([^｜《》]+)《([^《》]*)》|《([^《》]*)》');
 
 /// [text] split into plain runs and runs with readings.
@@ -43,8 +43,7 @@ List<RubySegment> parseRuby(String text) {
   return segments;
 }
 
-/// [base] with [reading], with the kana they share at either end split off
-/// as plain runs, so the reading sits over the kanji only.
+/// [base] with [reading], with the kana they share at either end split off.
 List<RubySegment> _trimmed(String base, String? reading) {
   if (reading == null) return [(base: base, reading: null)];
   var head = 0;
@@ -80,7 +79,6 @@ String? _reading(String raw) {
 String stripRuby(String text) =>
     parseRuby(text).map((segment) => segment.base).join();
 
-/// Whether [text] has any readings.
 bool hasRuby(String text) => text.contains('《');
 
 /// [marked] when it is [plain] with readings added, else null.

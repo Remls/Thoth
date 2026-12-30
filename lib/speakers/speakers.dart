@@ -1,17 +1,16 @@
 import '../subtitles/srt.dart';
 
-/// Orders speaker ids by number.
 int compareSpeakers(String a, String b) {
   final x = int.tryParse(a);
   final y = int.tryParse(b);
   return x != null && y != null ? x.compareTo(y) : a.compareTo(b);
 }
 
-/// The name of speaker [id] in [names], or "Speaker" and its number.
+/// The name in [names], or "Speaker" and the number.
 String speakerLabel(Map<String, String> names, String id) =>
     names[id] ?? 'Speaker $id';
 
-/// The speaker of [line] in [cues], after [overrides].
+/// The speaker of [line], after [overrides].
 String? speakerOfLine(
   List<Cue> cues,
   Map<String, String> overrides,
@@ -21,7 +20,7 @@ String? speakerOfLine(
   return overrides['$c:$i'] ?? cues[c].items[i].speaker;
 }
 
-/// How many lines each speaker has, in the order of [compareSpeakers].
+/// In the order of [compareSpeakers].
 Map<String, int> speakerLineCounts(
   List<Cue> cues,
   Map<String, String> overrides,
@@ -37,7 +36,7 @@ Map<String, int> speakerLineCounts(
   };
 }
 
-/// The id for a speaker that is not in [existing]: one above the highest.
+/// One above the highest id in [existing].
 String nextSpeakerId(Iterable<String> existing) {
   var highest = 0;
   for (final id in existing) {

@@ -1,8 +1,8 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Shows a bottom sheet built by [builder], with a drag handle, sized to its
-/// content up to most of the screen's height.
+/// A bottom sheet with a drag handle, sized to its content up to most of the
+/// screen's height.
 Future<T?> showSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -21,8 +21,8 @@ Future<T?> showSheet<T>(
 }
 
 /// A sheet's layout: [title] with a back arrow when [onBack] is set and
-/// [trailing] at its end, an optional [header] below it, then [children] in
-/// a scrolling list.
+/// [trailing] at its end, an optional [header], then [children] in a scrolling
+/// list.
 class SheetBody extends StatelessWidget {
   const SheetBody({
     super.key,
@@ -93,9 +93,8 @@ class SheetBody extends StatelessWidget {
   }
 }
 
-/// One row of a sheet: an option to pick or an action to take, with
-/// [detail] between its title and subtitle. A [selected] row is tinted and
-/// ticked. A [destructive] row is in the error color.
+/// A row of a sheet, with [detail] between its title and subtitle. A [selected]
+/// row is tinted and ticked.
 class SheetOption extends StatelessWidget {
   const SheetOption({
     super.key,
@@ -192,8 +191,7 @@ class SheetOption extends StatelessWidget {
   }
 }
 
-/// A coloured heading above a group of [SheetOption]s that folds and unfolds
-/// it.
+/// A heading that folds the [SheetOption]s under it.
 class SheetFold extends StatelessWidget {
   const SheetFold({
     super.key,
@@ -239,7 +237,7 @@ class SheetFold extends StatelessWidget {
   }
 }
 
-/// [label] with a switch, as one tap target, for the end of a sheet's title.
+/// [label] with a switch, as one tap target.
 class SheetSwitch extends StatelessWidget {
   const SheetSwitch({
     super.key,
@@ -278,7 +276,6 @@ class SheetSwitch extends StatelessWidget {
   }
 }
 
-/// A divider between groups of [SheetOption]s.
 class SheetDivider extends StatelessWidget {
   const SheetDivider({super.key});
 
@@ -289,7 +286,7 @@ class SheetDivider extends StatelessWidget {
   );
 }
 
-/// A button that shows [label] and opens a picker, with a drop-down arrow.
+/// A button that shows [label] and a drop-down arrow.
 class PickerButton extends StatelessWidget {
   const PickerButton({super.key, required this.label, required this.onPressed});
 
@@ -316,8 +313,7 @@ class PickerButton extends StatelessWidget {
   }
 }
 
-/// A labelled round button for a sheet's main actions, laid out in a row.
-/// It is greyed out when [onPressed] is null.
+/// A labelled round button, greyed out when [onPressed] is null.
 class SheetAction extends StatelessWidget {
   const SheetAction({
     super.key,

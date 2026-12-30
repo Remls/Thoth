@@ -16,10 +16,8 @@ import 'prompts.dart';
 import 'text_generator.dart';
 import 'writing_progress.dart';
 
-/// The cue text of [srt], one of [recording]'s SRT files, as "Name: text"
-/// lines, with speaker overrides and custom names applied. [notes] are
-/// placed between the lines at their times. Null when the file does not
-/// exist.
+/// [srt]'s text as "Name: text" lines, with [notes] between them at their
+/// times. Null when the file does not exist.
 String? speakerLines(
   Library library,
   File recording,
@@ -52,16 +50,14 @@ String? speakerLines(
   return lines.join('\n');
 }
 
-/// [recording]'s text in [lang]: the transcript when the recording is in
-/// [lang], else its translation into [lang].
+/// The transcript when it is in [lang], else the translation into [lang].
 File textIn(Library library, File recording, String lang) =>
     library.langOf(recording) == lang
     ? library.sidecarFile(recording, Sidecar.transcriptSrt)
     : library.translationFile(recording, lang);
 
-/// The English transcript as speaker lines with the user's notes in place,
-/// as given to the summarizer. Reads the translation, or the transcript
-/// itself for an English recording. Null when that file does not exist.
+/// The English transcript as speaker lines with notes in place, or null when
+/// there is none.
 String? translatedTranscriptText(Library library, File recording) {
   return speakerLines(
     library,
@@ -75,7 +71,6 @@ String? translatedTranscriptText(Library library, File recording) {
 class SummaryInput {
   const SummaryInput(this.text, this.images, {required this.hasNotes});
 
-  /// The English transcript with notes in place.
   final String text;
 
   /// The notes' pictures, numbered as the note lines name them.
@@ -83,8 +78,8 @@ class SummaryInput {
   final bool hasNotes;
 }
 
-/// The summary input for [recording] in [lang] with its notes' pictures
-/// attached. Null when there is no text in [lang] to summarize.
+/// The text of [recording] in [lang] with its notes and pictures, or null when
+/// it has none in [lang].
 SummaryInput? summaryInput(
   Library library,
   File recording, {
@@ -121,7 +116,6 @@ SummaryInput? summaryInput(
   );
 }
 
-/// Whether [recording] has a note with text.
 bool hasTextNotes(Library library, File recording) =>
     readNotes(library, recording).any((n) => n.text.trim().isNotEmpty);
 
@@ -133,9 +127,8 @@ String _aboutRecording(String prompt, Library library, File recording) =>
       note: library.contextOf(recording),
     );
 
-/// The model's answer to [prompt] about [input], streamed into [job]'s
-/// output when [live], else gathered apart so other work can share the
-/// job. [writing] estimates how far a live answer is.
+/// The model's answer to [prompt] about [input], streamed into [job]'s output
+/// when [live]. [writing] estimates how far a live answer is.
 Future<String> _generate(
   Job job,
   TextGenerator generator, {
@@ -165,12 +158,10 @@ Future<String> _generate(
   return text;
 }
 
-/// Translates [recording]'s transcript into [to], storing the plain
-/// translation and, when the model adds readings, the translation with them.
-/// A recording in another language that has an English translation is
-/// translated from the English, with the transcript as a reference.
-/// [instructions] are the user's notes for this translation only. The
-/// answer streams into [job]'s output when [live].
+/// Translates [recording]'s transcript into [to]. A recording in another
+/// language is translated from its English translation when it has one, with
+/// the transcript as a reference. The answer streams into [job]'s output when
+/// [live].
 Future<void> translateRecording(
   Job job,
   Library library,
@@ -225,8 +216,8 @@ Future<void> translateRecording(
   }
 }
 
-/// Summarizes [recording] in [lang] from its text in that language. The
-/// answer streams into [job]'s output when [live].
+/// Summarizes [recording]'s text in [lang]. The answer streams into [job]'s
+/// output when [live].
 Future<void> summarizeRecording(
   Job job,
   Library library,
@@ -284,13 +275,11 @@ class TranslationJob extends Job {
   final TextGenerator generator;
   final LanguageList languages;
 
-  /// The language to translate into.
   final String to;
 
   /// Whether to translate into English first and then from the English.
   final bool viaEnglish;
 
-  /// The user's notes for this translation, sent with each pass.
   final String instructions;
 
   @override
@@ -321,8 +310,8 @@ class TranslationJob extends Job {
   }
 }
 
-/// Summarizes a recording in [lang], translating it into [lang] first when
-/// it has no text in that language.
+/// Summarizes a recording in [lang], translating it first when it has no text
+/// in that language.
 class SummaryJob extends Job {
   SummaryJob({
     required this.library,
@@ -340,7 +329,6 @@ class SummaryJob extends Job {
   final LanguageList languages;
   final String lang;
 
-  /// The user's notes for this summary.
   final String instructions;
 
   @override
@@ -382,12 +370,11 @@ enum FolderSummaryMode {
   final String fileKey;
 }
 
-/// How many recordings a folder summary translates or summarizes at once.
+/// How many recordings a folder summary works on at once.
 const _atOnce = 3;
 
-/// Summarizes every recording in a folder as one document. Transcribes,
-/// translates and (in hierarchical mode) summarizes the recordings that lack
-/// those files first.
+/// Summarizes a folder as one document, first making the transcripts,
+/// translations and, in hierarchical mode, summaries it lacks.
 class FolderSummaryJob extends Job {
   FolderSummaryJob({
     required this.library,
@@ -404,10 +391,8 @@ class FolderSummaryJob extends Job {
   final Directory folder;
   final FolderSummaryMode mode;
 
-  /// The language used to transcribe recordings that have no transcript.
   final Language language;
 
-  /// The languages of recordings being translated.
   final LanguageList languages;
   final TextGenerator generator;
 
@@ -500,16 +485,14 @@ class FolderSummaryJob extends Job {
     library.folderSummaryFile(folder, mode.fileKey).writeAsStringSync('$out\n');
   }
 
-  /// The texts the job writes, the folder's summary included, and how many
-  /// of them are written.
+  /// How many texts the job writes, and how many are written.
   var _total = 1;
   var _done = 0;
 
   bool _transcribed(File file) =>
       library.sidecarFile(file, Sidecar.transcriptSrt).existsSync();
 
-  /// How many texts [file] lacks for the summary: its transcript, its
-  /// English translation and, in hierarchical mode, its summary.
+  /// How many texts [file] lacks for the folder summary.
   int _stepsFor(File file) {
     final transcribed = _transcribed(file);
     final lang = transcribed ? library.langOf(file) : language.code;
@@ -522,9 +505,9 @@ class FolderSummaryJob extends Job {
     ].where((missing) => missing).length;
   }
 
-  /// Runs [work] on each of [files], [_atOnce] at a time, reporting as
-  /// [doing] how many are done. Once one fails, no new one starts and the
-  /// first failure is thrown when the rest end.
+  /// Runs [work] on each of [files], [_atOnce] at a time, with [doing] as the
+  /// status. After a failure no new one starts, and the first failure is thrown
+  /// when the rest end.
   Future<void> _together(
     String doing,
     List<File> files,

@@ -2,16 +2,14 @@ import 'dart:math';
 
 import '../subtitles/srt.dart';
 
-/// Estimates how much of an SRT a model has written from the text it has
-/// streamed so far.
+/// Estimates how much of an SRT a model has written.
 class WritingProgress {
-  /// Goes by the time the last cue ends, in audio [seconds] long.
+  /// Goes by the time the last cue ends, out of [seconds].
   WritingProgress.ofAudio(double seconds) : _total = seconds, _byTime = true;
 
   /// Goes by the number of cues, out of [cues].
   WritingProgress.ofCues(int cues) : _total = cues.toDouble(), _byTime = false;
 
-  /// The estimate stays below this until the reply ends.
   static const most = 0.99;
 
   final double _total;
@@ -19,8 +17,7 @@ class WritingProgress {
   var _cues = 0;
   var _line = '';
 
-  /// The estimate from 0 to [most], or null before the first cue. It never
-  /// goes down.
+  /// From 0 to [most], or null before the first cue. It never goes down.
   double? value;
 
   /// Takes the next [chunk] of the reply and returns [value].

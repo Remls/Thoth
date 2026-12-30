@@ -15,8 +15,8 @@ import '../session.dart';
 import '../subtitles/subtitle_tracks.dart';
 import '../ui/open_link.dart';
 
-/// Opens the combine screen for [folder] with [preselected] ticked. Resolves
-/// to the combined recording, or null when nothing was combined.
+/// Combines recordings in [folder], starting with [preselected]. Resolves to
+/// the result, or null when nothing was combined.
 Future<File?> combineInFolder(
   BuildContext context,
   Session session,
@@ -45,8 +45,8 @@ Set<String> allIfOneFormat(LibrarySection section) {
       : {};
 }
 
-/// The folder [recordings] can be combined in: the one they all sit in when
-/// there are at least two, else null.
+/// The one folder all [recordings] sit in when there are at least two, else
+/// null.
 Directory? combineFolderOf(List<Recording> recordings) {
   final folders = {for (final r in recordings) r.file.parent.path};
   return recordings.length > 1 && folders.length == 1
@@ -55,9 +55,8 @@ Directory? combineFolderOf(List<Recording> recordings) {
 }
 
 /// Runs [action] on [recording]. Resolves to the recording a trim, split or
-/// combine produced, or null. [onChanged] is called when an undone trash
-/// changes the library. A shared video and the trim screen start with
-/// [subtitles].
+/// combine made, or null. [onChanged] is called when moving to the trash is
+/// undone.
 Future<File?> runRecordingAction(
   BuildContext context,
   Session session,

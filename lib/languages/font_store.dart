@@ -15,10 +15,8 @@ const bundledFonts = {appFontFamily, 'Faruma'};
 /// The weights downloaded for each font.
 const downloadWeights = [400, 700];
 
-/// Where a font stands.
 enum FontState { bundled, missing, downloading, ready, failed }
 
-/// Registers the font files of [family] with the engine.
 typedef RegisterFont = Future<void> Function(String family, List<Uint8List>);
 
 Future<void> _registerWithEngine(String family, List<Uint8List> files) {
@@ -29,9 +27,8 @@ Future<void> _registerWithEngine(String family, List<Uint8List> files) {
   return loader.load();
 }
 
-/// Fonts from Google Fonts, downloaded into [dir] the first time they are
-/// needed and loaded under their family names. Without a [dir], fonts that
-/// are not bundled stay missing.
+/// Fonts from Google Fonts, downloaded into [dir] when first needed. Without a
+/// [dir], fonts that are not bundled stay missing.
 class FontStore extends ChangeNotifier {
   FontStore({
     this.dir,
@@ -41,7 +38,6 @@ class FontStore extends ChangeNotifier {
 
   final Directory? dir;
 
-  /// Makes the HTTP clients for downloading fonts.
   final http.Client Function() client;
   final RegisterFont _register;
 
@@ -49,8 +45,7 @@ class FontStore extends ChangeNotifier {
   final _progress = <String, (int, int)>{};
   final _running = <String, Future<void>>{};
 
-  /// The names preview fonts are loaded under, by family and text, with
-  /// null while one loads or when it failed.
+  /// By family and text. Null while one loads or when it failed.
   final _previews = <(String, String), String?>{};
   var _previewCount = 0;
 
@@ -58,11 +53,9 @@ class FontStore extends ChangeNotifier {
       ? FontState.bundled
       : _states[family] ?? FontState.missing;
 
-  /// The bytes of [family] received and expected while it downloads.
   (int, int)? progressOf(String family) => _progress[family];
 
-  /// Loads each of [families] that is not bundled, from [dir] or else from
-  /// Google Fonts. Fonts already loaded or loading are left alone.
+  /// Loads those of [families] that are not bundled or loaded.
   void fetch(Iterable<String> families) {
     for (final family in families) {
       if (stateOf(family) case FontState.missing || FontState.failed) {
@@ -71,9 +64,8 @@ class FontStore extends ChangeNotifier {
     }
   }
 
-  /// The family to draw [text] in to show [family]: [family] itself when it
-  /// is bundled or loaded, else a font from Google Fonts with only the
-  /// characters of [text], once that has loaded. Null until then.
+  /// The family to draw [text] in to show [family], loading one with only those
+  /// characters when needed. Null until then.
   String? previewOf(String family, String text) {
     if (stateOf(family) case FontState.bundled || FontState.ready) {
       return family;
@@ -103,7 +95,7 @@ class FontStore extends ChangeNotifier {
     }
   }
 
-  /// Completes when [family] is loaded or has failed, starting it if needed.
+  /// Completes when [family] is loaded or has failed.
   Future<void> ready(String family) {
     if (stateOf(family) case FontState.missing || FontState.failed) {
       return _load(family);
@@ -189,10 +181,8 @@ class FontStore extends ChangeNotifier {
   }
 }
 
-/// The TTF file of each weight of [family] in [downloadWeights], from the
-/// Google Fonts CSS API. A family without those weights gives its default.
-/// With [text], only its default weight, cut down to the characters of
-/// [text].
+/// The TTF file of each weight of [family]. With [text], only its default
+/// weight, cut down to those characters.
 Future<Map<int, Uri>> fontUrls(
   http.Client client,
   String family, {
@@ -223,7 +213,7 @@ final _weight = RegExp(r'font-weight:\s*(\d+)');
 final _style = RegExp(r'font-style:\s*(\w+)');
 final _src = RegExp(r"src:\s*url\(([^)]+)\)\s*format\('truetype'\)");
 
-/// The TrueType file of each upright weight in a Google Fonts stylesheet.
+/// The TrueType file of each upright weight in [css].
 Map<int, Uri> parseFontCss(String css) => {
   for (final face in _face.allMatches(css))
     if (_style.firstMatch(face[1]!)?[1] != 'italic')

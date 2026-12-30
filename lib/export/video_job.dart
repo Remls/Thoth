@@ -23,10 +23,8 @@ import 'frame_renderer.dart';
 import 'pen_strokes.dart';
 import 'share_options.dart';
 
-/// A moment of a video being made, to show how far it has got: the
-/// [frame] drawn for it as raw RGBA pixels [videoFrameSize] square, or for
-/// a video recording, the [subtitle] in [language] over the recording at
-/// [source] seconds.
+/// A moment of a video being made: the raw RGBA [frame] drawn for it, or for a
+/// video recording, the [subtitle] over the recording at [source] seconds.
 typedef VideoMoment = ({
   Uint8List? frame,
   double source,
@@ -34,8 +32,7 @@ typedef VideoMoment = ({
   Language? language,
 });
 
-/// A job that makes a video of [recording] at [video], publishing the latest
-/// [moment] as it goes.
+/// Makes a video of [recording], publishing the latest [moment].
 sealed class VideoJob extends Job {
   VideoJob._({
     required this.library,
@@ -48,8 +45,7 @@ sealed class VideoJob extends Job {
     required this.fonts,
   });
 
-  /// The job for [recording]'s kind: [VideoSubtitlesJob] for a video,
-  /// [AudioVideoJob] for sound.
+  /// The job for [recording]'s kind.
   factory VideoJob({
     required Library library,
     required Recording recording,
@@ -75,14 +71,12 @@ sealed class VideoJob extends Job {
   final LanguageList languages;
   final MediaTools media;
 
-  /// The file being made.
   final File video;
 
-  /// The dark scheme the app's branding is drawn in.
+  /// The scheme the branding is drawn in.
   final ColorScheme colors;
   final RecordingShareOptions options;
 
-  /// The downloaded fonts, or null to use only the bundled ones.
   final FontStore? fonts;
 
   final moment = ValueNotifier<VideoMoment?>(null);
@@ -91,7 +85,7 @@ sealed class VideoJob extends Job {
   String _making = 'Making the video';
   Directory? _mix;
 
-  /// The part of the recording to keep, or null for all of it.
+  /// Null for all of the recording.
   Clip? get _clip => options.trim?.clip;
 
   @override
@@ -114,7 +108,7 @@ sealed class VideoJob extends Job {
 
   void _onRetry() => _making = 'Making the video again with another encoder';
 
-  /// Shows that picture [i] of [count], at [fps] a second, has been made.
+  /// Shows that picture [i] of [count] has been made.
   void _showMade(int i, int count, int fps) {
     if (!_throttle.ready && i + 1 < count) return;
     setStatus(
@@ -124,7 +118,7 @@ sealed class VideoJob extends Job {
     );
   }
 
-  /// The video's sound, [seconds] long, as [voicedSound] gives it.
+  /// The sound of [seconds] of video.
   Future<SoundPart> _sound(double seconds) async {
     final voice = options.voice;
     var dir = video.parent;
@@ -146,8 +140,8 @@ sealed class VideoJob extends Job {
     return sound;
   }
 
-  /// The subtitles over a picture of [width] by [height], once their font
-  /// has loaded.
+  /// The subtitles for a picture [width] by [height], once their font has
+  /// loaded.
   Future<_SubtitleBand> _subtitles(int width, int height) async {
     final track = options.subtitles;
     final language = track == null
@@ -164,8 +158,7 @@ sealed class VideoJob extends Job {
     );
   }
 
-  /// Waits for [language]'s font to load, if it is downloading or not
-  /// downloaded yet.
+  /// Waits for [language]'s font to load.
   Future<void> _waitForFont(Language? language) async {
     final fonts = this.fonts;
     if (fonts == null || language == null) return;
@@ -178,8 +171,7 @@ sealed class VideoJob extends Job {
   }
 
   /// The pictures of [subtitles] over [seconds] of video, or null when it has
-  /// none. [onPicture] hears of each one once it is used, with how many there
-  /// are and its text.
+  /// none. [onPicture] hears of each one used.
   Pictures? _band(
     _SubtitleBand subtitles,
     double seconds, {
@@ -213,8 +205,7 @@ sealed class VideoJob extends Job {
   }
 }
 
-/// The subtitles [cues] in [language] over a picture of [width] by [height],
-/// drawn on a band along its bottom.
+/// The subtitles [cues] on a band along the bottom of a picture.
 class _SubtitleBand {
   _SubtitleBand(
     this.cues,
@@ -230,7 +221,6 @@ class _SubtitleBand {
   final int height;
   final double scale;
 
-  /// How tall the band is to fit every line, or 0 without any.
   late final int band = () {
     final frame = Size(width.toDouble(), height.toDouble());
     var reach = 0.0;
@@ -259,11 +249,10 @@ class _SubtitleBand {
   }, straightAlpha: true);
 }
 
-/// Frames a second in a video made from an audio recording.
+/// Frames a second in an audio recording's video.
 const videoFps = 24;
 
-/// [raw] loudness eased so the picture does not flicker: it rises quickly
-/// and falls slowly.
+/// [raw] loudness eased to rise quickly and fall slowly.
 List<double> smoothLevels(List<double> raw) {
   var current = 0.0;
   return [
@@ -271,11 +260,9 @@ List<double> smoothLevels(List<double> raw) {
   ];
 }
 
-/// How far from the middle of an audio video's frame its circle reaches
-/// at its loudest, rings included, in [videoFrameSize] pixels.
+/// How far an audio video's circle reaches from the middle at its loudest.
 const _circleReach = 196.0;
 
-/// Makes an audio recording into a square video, with its subtitles drawn in.
 class AudioVideoJob extends VideoJob {
   AudioVideoJob._({
     required super.library,
@@ -411,24 +398,20 @@ class AudioVideoJob extends VideoJob {
   }
 }
 
-/// Corner logo pictures a second, enough for its nib to move smoothly.
+/// Corner logo pictures a second.
 const _cornerFps = 30;
 
-/// How often the picture shown while a video recording is made moves on,
-/// in seconds. Each move makes the player seek the recording, which slows
-/// the export.
+/// How often the preview of a video being made moves on, in seconds. Each move
+/// seeks the recording, which slows the export.
 const _previewSeconds = 3;
 
-/// Overlay pictures a second when subtitles are laid over a video.
+/// Subtitle pictures a second over a video.
 const _overlayFps = 10;
 
-/// The most pixels the shorter side of a video keeps when subtitles are laid
-/// over it. Larger videos are scaled down.
+/// The most pixels a subtitled video's shorter side keeps.
 const _maxShortSide = 1080;
 
-/// Makes a copy of a video recording with its subtitles, the app's logo in
-/// the top left corner unless the watermark is [Watermark.none], and the end
-/// card when it is [Watermark.full].
+/// Copies a video recording with its subtitles, corner logo and end card.
 class VideoSubtitlesJob extends VideoJob {
   VideoSubtitlesJob._({
     required super.library,
@@ -441,7 +424,7 @@ class VideoSubtitlesJob extends VideoJob {
     required super.fonts,
   }) : super._();
 
-  /// The spans the corner logo's pen follows, once the subtitles are read.
+  /// When subtitles show, from [penSpans].
   List<Span> logoSpans = const [];
 
   @override
@@ -469,8 +452,7 @@ class VideoSubtitlesJob extends VideoJob {
     final corner = cornerLogoBox(width, height);
     final spans = logoSpans = penSpans(cues);
 
-    /// Reports that picture [i] of [count], at [fps] a second and with
-    /// [subtitle] showing, has been made.
+    /// Reports that picture [i] of [count] has been made.
     void report(int i, int count, int fps, String? subtitle) {
       if (i % (fps * _previewSeconds) == 0) {
         moment.value = (
@@ -488,7 +470,7 @@ class VideoSubtitlesJob extends VideoJob {
       final pictures = <(int, int), Future<Uint8List>>{};
       final count = (duration * _cornerFps).ceil();
 
-      /// Picture [i], reused while the mark rests in the same pose.
+      /// Reused while the mark rests in the same pose.
       Future<Uint8List> picture(int i) {
         final seconds = i / _cornerFps;
         final moon = spring.at(seconds);

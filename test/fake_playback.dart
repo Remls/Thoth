@@ -10,7 +10,7 @@ class FakePlayback implements Playback {
   PlaybackLabel? label;
   String? failWith;
 
-  /// The name of a file that cannot be loaded, when set.
+  /// The name of a file that cannot be loaded.
   String? failFor;
 
   /// Holds each load until completed, when set.
@@ -30,7 +30,6 @@ class FakePlayback implements Playback {
   @override
   double speed = 1;
 
-  /// Reports that playback reached the end.
   void finish() => _completed.add(null);
 
   @override

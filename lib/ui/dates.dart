@@ -13,7 +13,7 @@ const _months = [
   'Dec',
 ];
 
-/// [time] as a day and month, with the year when it is not [now]'s.
+/// A day and month, with the year when it is not [now]'s.
 String shortDate(DateTime time, DateTime now) {
   final day = '${time.day} ${_months[time.month - 1]}';
   return time.year == now.year ? day : '$day ${time.year}';
@@ -30,8 +30,7 @@ String minuteAfter(DateTime time, DateTime now) {
   return '${_clock(next)} on ${shortDate(next, now)}';
 }
 
-/// [time] as today or yesterday with the hour, or as a [shortDate] before
-/// then.
+/// Today or yesterday with the hour, else a [shortDate].
 String recentDate(DateTime time, DateTime now) {
   final clock = _clock(time);
   bool isDay(int day) =>
@@ -42,10 +41,8 @@ String recentDate(DateTime time, DateTime now) {
   return shortDate(time, now);
 }
 
-/// What an update row says before a check: when the last one was, or null
-/// when there has been none.
+/// When the last check was, or null when there has been none.
 String? lastChecked(DateTime? time, DateTime now) =>
     time == null ? null : 'Last checked ${recentDate(time, now)}';
 
-/// What an update row says when a check found nothing newer.
 const latestVersionText = 'You have the latest version';

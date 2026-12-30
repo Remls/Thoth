@@ -21,8 +21,8 @@ class FakeMediaTools implements MediaTools {
     }
   }
 
-  /// What [streams] reports, by file name. Other files read as AAC sound
-  /// with an H.264 picture in an MP4.
+  /// By file name. Other files read as AAC sound with an H.264 picture in an
+  /// MP4.
   final streamsByName = <String, MediaStreams?>{};
 
   @override
@@ -57,7 +57,7 @@ class FakeMediaTools implements MediaTools {
     return file.existsSync() ? file.readAsStringSync().length.toDouble() : null;
   }
 
-  /// What [bitrate] reports, by file name. Other files read as 128 kbps.
+  /// By file name. Other files read as 128 kbps.
   final bitratesByName = <String, int?>{};
 
   @override
@@ -67,8 +67,7 @@ class FakeMediaTools implements MediaTools {
     return bitratesByName.containsKey(name) ? bitratesByName[name] : 128000;
   }
 
-  /// What [silences], [prepareForTranscription] and [mix] report, by file
-  /// name. Other files have none.
+  /// By file name. Other files have none.
   final silencesByName = <String, List<Silence>>{};
 
   @override
@@ -161,7 +160,7 @@ class FakeMediaTools implements MediaTools {
     );
   }
 
-  /// What [levels] reports, by file name. Other files are silent.
+  /// By file name. Other files are silent.
   final levelsByName = <String, List<double>>{};
 
   @override
@@ -177,13 +176,10 @@ class FakeMediaTools implements MediaTools {
     return levelsByName[name] ?? List.filled((length * fps).ceil(), 0);
   }
 
-  /// The sizes of the frames [encodeVideo] was given last.
   final frameSizes = <int>[];
 
-  /// The sizes of the band pictures [encodeVideo] was given last.
   final bandSizes = <int>[];
 
-  /// The size of the background [encodeVideo] was given last.
   int backgroundSize = 0;
 
   @override
@@ -261,10 +257,10 @@ class FakeMediaTools implements MediaTools {
     output.writeAsStringSync('video ${frameSizes.length}');
   }
 
-  /// The frames [burnSubtitles] was given last.
+  /// The frames of the last [burnSubtitles].
   final burnedFrames = <Uint8List>[];
 
-  /// How many corner logo pictures [burnSubtitles] was given last.
+  /// The corner logo pictures of the last [burnSubtitles].
   int cornerFrames = 0;
 
   String _sound(SoundPart? sound) => sound == null

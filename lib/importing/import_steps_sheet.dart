@@ -7,9 +7,8 @@ import '../session.dart';
 import '../ui/sheet.dart';
 import 'import_steps.dart';
 
-/// Shows the steps chosen at import for the recording at [relPath], named
-/// [name]: what is done, running and waiting, with the ways to cancel,
-/// stop, skip or retry. Closes when the run ends.
+/// Shows the import steps of the recording at [relPath]. Closes when the run
+/// ends.
 Future<void> showImportSteps(
   BuildContext context,
   Session session, {
@@ -42,8 +41,7 @@ class _StepsSheetState extends State<_StepsSheet> {
   bool _closed = false;
   late final _opened = _imports.of(widget.relPath);
 
-  /// The run shown: the one opened, wherever its recording is now, or the
-  /// one that took its place.
+  /// The run opened, or the one that took its place.
   ImportRun? get _run =>
       _imports.all.contains(_opened) ? _opened : _imports.of(widget.relPath);
 
@@ -138,9 +136,7 @@ class _StepsSheetState extends State<_StepsSheet> {
   }
 }
 
-/// One step in the steps sheet: a mark for its [state] and its [label],
-/// with the [error] under a failed step and the status of the [job] under
-/// a running one, which can be cancelled.
+/// One step with its mark, and its [error] or the status of its [job].
 class _StepRow extends StatelessWidget {
   const _StepRow({
     required this.label,

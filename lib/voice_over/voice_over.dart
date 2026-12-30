@@ -40,7 +40,7 @@ class SpokenPassage {
     this.cut = false,
   });
 
-  /// The spoken passage [json] describes, or null when it lacks a value.
+  /// Null when [json] lacks a value.
   static SpokenPassage? tryParse(Object? json) => switch (json) {
     {
       'start': final num start,
@@ -109,8 +109,7 @@ class SpokenPassage {
 
 double _rounded(double value) => (value * 1000).round() / 1000;
 
-/// What [recording]'s voice-over in [lang] says, or null when it has none
-/// or that is not known.
+/// What the voice-over in [lang] says, or null when that is not known.
 List<SpokenPassage>? readVoiceOver(
   Library library,
   File recording,
@@ -122,15 +121,14 @@ List<SpokenPassage>? readVoiceOver(
   return [for (final passage in passages) ?SpokenPassage.tryParse(passage)];
 }
 
-/// The model that spoke [recording]'s voice-over in [lang], or null when
-/// that is not known.
+/// Null when it is not known.
 String? voiceOverModel(Library library, File recording, String lang) =>
     switch (_readInfo(library, recording, lang)?['model']) {
       final String model => model,
       _ => null,
     };
 
-/// Writes what [recording]'s voice-over in [lang] says, spoken by [model].
+/// Writes what the voice-over in [lang] says, spoken by [model].
 void writeVoiceOverInfo(
   Library library,
   File recording,
@@ -160,9 +158,8 @@ Map<Object?, Object?>? _readInfo(Library library, File recording, String lang) {
   }
 }
 
-/// The passages of [recording]'s translation into [lang], in the voices
-/// chosen for it. They start where the passages of its voice-over do, or at
-/// [breaks].
+/// The passages of the translation into [lang], in the voices chosen for it.
+/// They start where those of its voice-over do, or at [breaks].
 List<Passage> voiceOverPassages(
   Library library,
   File recording,
@@ -198,8 +195,7 @@ bool voiceOverIsOld(List<Passage> passages, List<SpokenPassage>? spoken) =>
           (passage.start - spoken[i].start).abs() > 0.01;
     });
 
-/// Whether passages of a voice-over that says [spoken] start late although
-/// the speech before them can be faster.
+/// Whether passages start late although the speech before them can be faster.
 bool voiceOverIsLate(List<SpokenPassage> spoken) => spoken.indexed.any((entry) {
   final (i, passage) = entry;
   return i > 0 &&
@@ -207,8 +203,8 @@ bool voiceOverIsLate(List<SpokenPassage> spoken) => spoken.indexed.any((entry) {
       spoken[i - 1].speed < maxSpeechSpeed - 0.01;
 });
 
-/// How long [message], the API's answer when its request limit is reached,
-/// asks to wait, and a little more. 15 seconds when it does not say.
+/// How long the API's [message] asks to wait, and a little more. 15 seconds
+/// when it does not say.
 Duration limitWait(String message) {
   final asked = RegExp(
     r'retry in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:(\d+(?:\.\d+)?)(m?)s)?',
@@ -224,8 +220,8 @@ Duration limitWait(String message) {
   );
 }
 
-/// How many requests a day [message], the API's answer when its request limit
-/// is reached, says there can be, or null when it names no daily limit.
+/// The requests a day in the API's [message], or null when it names no daily
+/// limit.
 int? dailyLimitIn(String message) {
   final limit = RegExp(
     r'limit: (\d[\d,]*) requests per day',
@@ -234,9 +230,7 @@ int? dailyLimitIn(String message) {
   return limit == null ? null : int.parse(limit.replaceAll(',', ''));
 }
 
-/// The passages of [passages] to ask the model for when the voices and texts
-/// in [had] are already spoken. One that is said more than once is asked for
-/// once.
+/// Those of [passages] whose voice and text are not in [had], each once.
 List<Passage> passagesToSpeak(
   List<Passage> passages,
   Set<(String, String)> had,
@@ -248,8 +242,8 @@ List<Passage> passagesToSpeak(
   ];
 }
 
-/// Says that a voice-over takes [requests], and for how many days when that
-/// is more than the daily [limit].
+/// Says that a voice-over takes [requests], and how many days when that is over
+/// the daily [limit].
 String requestsText(int requests, int? limit) {
   final count = requests == 1 ? '1 request.' : '$requests requests.';
   if (limit == null || limit < 1 || requests <= limit) return count;
@@ -257,7 +251,7 @@ String requestsText(int requests, int? limit) {
       '${(requests / limit).ceil()} days.';
 }
 
-/// How many of [passages] are among the voices and texts in [had].
+/// How many of [passages] are in [had].
 int passagesSaved(List<Passage> passages, Set<(String, String)> had) => passages
     .where((passage) => had.contains((passage.voice, passage.text)))
     .length;
@@ -266,7 +260,6 @@ int passagesSaved(List<Passage> passages, Set<(String, String)> had) => passages
 String savedPassagesText(int saved, int total) =>
     '$saved of $total passages ${saved == 1 ? 'is' : 'are'} saved.';
 
-/// Deletes [recording]'s voice-over in [lang].
 void deleteVoiceOver(Library library, File recording, String lang) {
   for (final file in [
     library.voiceOverFile(recording, lang),
@@ -277,8 +270,8 @@ void deleteVoiceOver(Library library, File recording, String lang) {
   deleteSavedSpeech(library, recording, lang);
 }
 
-/// The finished speech of an unfinished voice-over in [lang], and the file
-/// that says what is in it.
+/// The finished speech of an unfinished voice-over, and the file that says what
+/// is in it.
 List<File> _partsFiles(Library library, File recording, String lang) => [
   for (final ext in ['pcm', 'json'])
     File(
@@ -289,9 +282,8 @@ List<File> _partsFiles(Library library, File recording, String lang) => [
     ),
 ];
 
-/// What was said for [recording]'s unfinished voice-over in [lang], and the
-/// model that said it: the voice, text, start and length in samples of each
-/// passage. Null when there is none.
+/// What an unfinished voice-over says, and the model that said it: the voice,
+/// text, start and length in samples of each passage. Null when there is none.
 ({String model, List<Map<String, Object?>> parts})? _readParts(
   Library library,
   File recording,
@@ -325,12 +317,12 @@ List<File> _partsFiles(Library library, File recording, String lang) => [
   }
 }
 
-/// The speech saved for an unfinished voice-over: the voice and text of each
-/// passage, and the model that said them.
+/// The voice and text of each passage of an unfinished voice-over, and the
+/// model that said them.
 typedef SavedSpeech = ({String model, Set<(String, String)> said});
 
-/// The saved speech that [recording]'s unfinished voice-over in [lang] can
-/// carry on from, or null when none of [passages] is in it.
+/// The saved speech an unfinished voice-over can carry on from, or null when
+/// none of [passages] is in it.
 SavedSpeech? savedSpeech(
   Library library,
   File recording,
@@ -348,16 +340,13 @@ SavedSpeech? savedSpeech(
       : (model: saved.model, said: said);
 }
 
-/// Deletes the speech saved for [recording]'s unfinished voice-over in
-/// [lang].
 void deleteSavedSpeech(Library library, File recording, String lang) {
   for (final file in _partsFiles(library, recording, lang)) {
     if (file.existsSync()) file.deleteSync();
   }
 }
 
-/// Speech saved in [file]: [length] samples from [from], already sped up by
-/// [speed].
+/// [length] samples of [file] from [from], already sped up by [speed].
 typedef _Clip = ({File file, int from, int length, double speed});
 
 /// The speech in [reply], or null when it is silent.
@@ -366,9 +355,8 @@ Future<Int16List?> _speechOf(Uint8List reply) => Isolate.run(() {
   return speech == null ? null : Int16List.fromList(speech);
 });
 
-/// Reads [recording]'s translation into [lang] aloud and lines the speech up
-/// with its subtitles. Speech is saved as it comes, so a failed run carries
-/// on where it stopped.
+/// Reads [recording]'s translation into [lang] aloud. Speech is saved as it
+/// comes, so a failed run can carry on.
 class VoiceOverJob extends Job {
   VoiceOverJob({
     required this.library,
@@ -399,20 +387,20 @@ class VoiceOverJob extends Job {
   /// Whether passages the current voice-over already says are taken from it.
   final bool keepUnchanged;
 
-  /// How many requests a day [model] was last known to take, if known.
+  /// The requests a day [model] was last known to take.
   final int? dailyLimit;
 
-  /// Called with the daily limit when it is reached, and with null when the
-  /// job gets past [dailyLimit].
+  /// Gets the daily limit when it is reached, and null when the job gets past
+  /// [dailyLimit].
   final void Function(int? limit)? onDailyLimit;
 
-  /// How long to wait before each new try of a request that failed in a way
-  /// that may pass.
+  /// The wait before each new try of a request that failed in a way that may
+  /// pass.
   final List<Duration> retryDelays;
 
   final _stopped = Completer<void>();
 
-  /// The speech there is for each voice and text.
+  /// By voice and text.
   final _clips = <(String, String), List<_Clip>>{};
   final _saved = <Map<String, Object?>>[];
 
@@ -535,8 +523,6 @@ class VoiceOverJob extends Job {
     if (_clips.isEmpty) throw const JobFailure('the model sent no speech');
   }
 
-  /// What the job says when the daily [limit] is reached and [wait] is left
-  /// of it.
   String _limitText(int limit, Duration wait, List<Passage> passages) {
     final now = DateTime.now();
     final when = minuteAfter(now.add(wait), now);
@@ -554,8 +540,7 @@ class VoiceOverJob extends Job {
   /// Whether the job is sitting out the API's request limit.
   bool get isLimited => _resumeAt != null;
 
-  /// Asks for the speech of [passage]. One the model does not speak is left
-  /// out.
+  /// A passage the model does not speak is left out.
   Future<void> _speak(GeminiClient gemini, Passage passage) async {
     Int16List? speech;
     try {
@@ -577,8 +562,7 @@ class VoiceOverJob extends Job {
     if (!isLimited) _showSpeaking();
   }
 
-  /// Saves the [speech] of [passage] for this run and any that carries on
-  /// from it.
+  /// Saves [speech] for this run and any that carries on from it.
   void _save(Passage passage, Int16List speech) {
     final [pcm, info] = _parts;
     final from = pcm.existsSync() ? pcm.lengthSync() ~/ 2 : 0;
@@ -604,9 +588,8 @@ class VoiceOverJob extends Job {
     if (isCancelled) throw const JobFailure('cancelled');
   }
 
-  /// Runs [request], trying again when it fails in a way that may pass.
-  /// When the API's request limit is reached, every request waits for as
-  /// long as it says.
+  /// Runs [request], trying again when it fails in a way that may pass. At the
+  /// API's request limit, every request waits for as long as it says.
   Future<T> _patiently<T>(Future<T> Function() request) async {
     var limited = 0;
     var failed = 0;

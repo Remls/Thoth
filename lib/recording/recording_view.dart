@@ -13,7 +13,6 @@ import '../ui/notice.dart';
 import 'recording_search.dart';
 import 'search.dart';
 
-/// The tabs of an open recording.
 enum RecordingTab {
   transcript('Transcript', 'transcript', JobKind.transcribe),
   translation('Translation', 'translation', JobKind.translate),
@@ -26,33 +25,31 @@ enum RecordingTab {
   final JobKind kind;
 }
 
-/// What is typed and chosen in the panels of a recording's tabs before a job
-/// starts.
+/// What is typed and chosen in a recording's panels before a job starts.
 class PanelDraft {
   PanelDraft(this._session, this._recording);
 
   final Session _session;
   final Recording _recording;
 
-  /// The note about the recording, starting from its saved one.
+  /// Starts as the recording's saved note.
   late String note = _session.library.contextOf(_recording.file);
 
-  /// The language to transcribe in, starting from the default in Settings.
+  /// Starts as the default in Settings.
   late String transcribeLang = _session.transcribeLang;
 
-  /// What to transcribe with, or null for the default in Settings.
+  /// Null for the default in Settings.
   TranscriptionProvider? transcribeWith;
 
-  /// The instructions for the next translation.
+  /// For the next translation.
   String instructions = '';
 
-  /// Raised whenever [instructions] are cleared.
+  /// Raised when [instructions] are cleared.
   int instructionsRound = 0;
 }
 
 /// What the recording screen shows of the open recording: its tab, search,
-/// selected lines and drafts, and the languages of its translations and
-/// summaries.
+/// selected lines and drafts.
 class RecordingView extends ChangeNotifier {
   RecordingView(this.session, {required this.onOpenSettings}) {
     search.addListener(notifyListeners);
@@ -65,10 +62,9 @@ class RecordingView extends ChangeNotifier {
   final VoidCallback onOpenSettings;
   final search = RecordingSearch();
 
-  /// The tab on screen.
   RecordingTab tab = RecordingTab.transcript;
 
-  /// The selected lines, or null when not selecting.
+  /// Null when not selecting.
   Set<LineRef>? selection;
 
   /// The tabs whose content has scrolled up under their strip.
@@ -90,7 +86,7 @@ class RecordingView extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Drops the selection and the place in the search, for another recording.
+  /// Drops the selection and the place in the search.
   void reset() {
     search.restart();
     selection = null;
@@ -98,8 +94,7 @@ class RecordingView extends ChangeNotifier {
 
   bool isScrolledUnder(RecordingTab tab) => _scrolledUnder.contains(tab);
 
-  /// Records whether [tab]'s content has scrolled under its strip, after the
-  /// current frame.
+  /// Takes effect after the current frame.
   void setScrolledUnder(RecordingTab tab, bool under) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (isScrolledUnder(tab) == under) return;
@@ -109,9 +104,7 @@ class RecordingView extends ChangeNotifier {
     });
   }
 
-  // Selected lines.
-
-  /// Selects [lines], or stops selecting when there are none.
+  /// Stops selecting when [lines] is empty.
   void select(Set<LineRef> lines) =>
       _update(() => selection = lines.isEmpty ? null : lines);
 
@@ -123,31 +116,28 @@ class RecordingView extends ChangeNotifier {
     select(lines);
   }
 
-  /// The selected lines in reading order.
+  /// In reading order.
   List<LineRef> get selectedLines =>
       [...?selection]..sort((a, b) => a.$1 != b.$1 ? a.$1 - b.$1 : a.$2 - b.$2);
 
-  // Search.
-
-  /// The lines shown on [tab] of [recording], or null when it shows none.
+  /// The lines shown on [tab], or null when it shows none.
   List<Cue>? _cuesOn(Recording recording, RecordingTab tab) => switch (tab) {
     .transcript => recording.hasTranscript ? session.cues : null,
     .translation => recording.hasTranslation ? session.translatedCues : null,
     .summary => null,
   };
 
-  /// The matches of [query] on [tab] of [recording].
   List<SearchMatch> _find(Recording recording, RecordingTab tab, String query) {
     final cues = _cuesOn(recording, tab);
     if (cues == null) return const [];
     return findMatches(transcriptRows(cues, session.notes), cues, query);
   }
 
-  /// The matches of the open search on [tab] of [recording].
+  /// The matches of the open search.
   List<SearchMatch> matchesOn(Recording recording, RecordingTab tab) =>
       search.isOpen ? _find(recording, tab, search.query) : const [];
 
-  /// The search to show on [tab], or null when no search is open.
+  /// Null when no search is open.
   SearchHighlight? highlightOn(Recording recording, RecordingTab tab) {
     if (!search.isOpen) return null;
     final matches = matchesOn(recording, tab);
@@ -159,9 +149,8 @@ class RecordingView extends ChangeNotifier {
     );
   }
 
-  /// Opens the recording [hit] is in at its time, and a search for [query]
-  /// on that match in the tab that shows it. Returns that recording, or null
-  /// when it is gone.
+  /// Opens [hit]'s recording at its time, with a search for [query] on that
+  /// match. Returns the recording, or null when it is gone.
   Future<Recording?> openHit(LibraryHit hit, String query) async {
     final file = session.library.recordingAt(hit.relPath);
     if (file == null) return null;
@@ -197,19 +186,15 @@ class RecordingView extends ChangeNotifier {
     return recording;
   }
 
-  /// The subtitles of the tab on screen, for sharing.
   SubtitleTrack get subtitles => tab == RecordingTab.translation
       ? SubtitleTrack.translation(session.translationLang)
       : const SubtitleTrack.transcript();
-
-  // Languages.
 
   /// The language shown on the Translation or Summary [tab].
   String shownLang(RecordingTab tab) => tab == RecordingTab.summary
       ? session.summaryLang
       : session.translationLang;
 
-  /// Shows [lang] on the Translation or Summary [tab].
   void show(RecordingTab tab, String lang) => tab == RecordingTab.summary
       ? session.showSummary(lang)
       : session.showTranslation(lang);
@@ -219,7 +204,7 @@ class RecordingView extends ChangeNotifier {
       ? tab.noun
       : '${session.languages.resolve(shownLang(tab)).name} ${tab.noun}';
 
-  /// The languages [recording] has a translation or summary in, for [tab].
+  /// The languages [recording] has a translation or summary in.
   List<String> langsOn(Recording recording, RecordingTab tab) =>
       tab == RecordingTab.summary
       ? recording.summaries
@@ -230,14 +215,14 @@ class RecordingView extends ChangeNotifier {
       ? recording.hasTranscript
       : langsOn(recording, tab).contains(shownLang(tab));
 
-  /// The languages a new translation or summary of [recording] cannot be in.
+  /// The languages a new translation or summary cannot be in.
   Set<String> takenLangs(Recording recording, RecordingTab tab) => {
     if (tab == RecordingTab.translation) recording.lang,
     ...langsOn(recording, tab),
   };
 
-  /// The language a new translation or summary of [recording] starts on: the
-  /// preferred one, else the first in the list it is not taken by.
+  /// The language a new translation or summary starts on: the preferred one,
+  /// else the first that is not taken.
   String? newLang(Recording recording, RecordingTab tab) {
     final taken = takenLangs(recording, tab);
     final preferred = tab == RecordingTab.translation
@@ -252,23 +237,22 @@ class RecordingView extends ChangeNotifier {
     return null;
   }
 
-  /// What summarizing [recording] in [lang] does first, or null when it
-  /// summarizes straight away.
+  /// What summarizing [recording] in [lang] does first, or null when nothing.
   String? summaryNote(Recording recording, String lang) =>
       recording.lang == lang || recording.translations.contains(lang)
       ? null
       : 'This translates the recording into '
             '${session.languages.resolve(lang).name} first.';
 
-  /// Whether translating [recording] into [lang] would go better through an
-  /// English translation it does not have yet.
+  /// Whether [recording] would translate better through an English translation
+  /// it does not have yet.
   bool suggestsEnglish(Recording recording, String lang) =>
       lang != englishLang &&
       recording.lang != englishLang &&
       !recording.translations.contains(englishLang);
 
-  /// The language the panel of [tab] offers for [recording]: the one shown,
-  /// unless its picker cannot offer it.
+  /// The language the panel of [tab] offers: the one shown, unless its picker
+  /// cannot offer it.
   String panelLang(Recording recording, RecordingTab tab) =>
       pickerLanguage(
         session.languages,
@@ -277,9 +261,6 @@ class RecordingView extends ChangeNotifier {
       ) ??
       shownLang(tab);
 
-  // Jobs.
-
-  /// What is typed and chosen in [recording]'s panels.
   PanelDraft draftOf(Recording recording) {
     if (_draftPath != recording.relPath) {
       _draftPath = recording.relPath;
@@ -288,26 +269,23 @@ class RecordingView extends ChangeNotifier {
     return _draft!;
   }
 
-  /// Makes [change] to [recording]'s draft.
   void editDraft(Recording recording, void Function(PanelDraft draft) change) =>
       _update(() => change(draftOf(recording)));
 
-  /// The language to transcribe [recording] in.
   String transcribeLang(Recording recording) {
     final lang = draftOf(recording).transcribeLang;
     return pickerLanguage(session.languages, lang) ?? lang;
   }
 
-  /// The latest job behind [tab] of [recording], for the language shown.
+  /// The latest job behind [tab], for the language shown.
   Job? jobOn(Recording recording, RecordingTab tab) => session.jobFor(
     tab.kind,
     recording.relPath,
     lang: tab == RecordingTab.transcript ? null : shownLang(tab),
   );
 
-  /// Starts a translation or summary from the panel of [tab], in the language
-  /// the panel offers. A translation takes the draft's instructions, which
-  /// are then cleared.
+  /// Starts a translation or summary in the language the panel offers. A
+  /// translation takes the draft's instructions and clears them.
   void startFromPanel(
     Recording recording,
     RecordingTab tab, {
@@ -327,10 +305,9 @@ class RecordingView extends ChangeNotifier {
     start(recording, tab, viaEnglish: viaEnglish, instructions: instructions);
   }
 
-  /// Starts the job behind [tab], reporting a missing setting or a failed
-  /// regeneration in a notice. [into] starts a translation or summary in a
-  /// language other than the one shown, which is shown while it runs and
-  /// dropped again if it does not finish.
+  /// Starts the job behind [tab], and says why when it cannot. [into] is a
+  /// language other than the one shown. It is shown while the job runs, and
+  /// dropped again if the job does not finish.
   void start(
     Recording recording,
     RecordingTab tab, {

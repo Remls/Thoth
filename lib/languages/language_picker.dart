@@ -10,11 +10,9 @@ import 'language_editor.dart';
 import 'language_lookup.dart';
 import 'languages.dart';
 
-/// Asks for a language from [languages], leaving out [exclude], with
-/// [current] ticked and those in [running] marked as having a job running,
-/// in a sheet that can also add a language. [followed], when given, is the
-/// name of the default language, offered first as [settingsLang]. Resolves
-/// to the code, or null when cancelled.
+/// Asks for a language from [languages] without [exclude]. Those in [running]
+/// are marked. [followed] names the default language, offered first as
+/// [settingsLang]. Resolves to null when cancelled.
 Future<String?> pickLanguage(
   BuildContext context,
   LanguageList languages,
@@ -65,9 +63,7 @@ Future<String?> pickLanguage(
   return (await showLanguageEditor(context, languages, lookup))?.code;
 }
 
-/// Picks a code from [languages], leaving out [exclude], in a sheet that
-/// can also add a language. Languages in [running] are marked as having a
-/// job running.
+/// A button that opens [pickLanguage].
 class LanguageDropdown extends StatelessWidget {
   const LanguageDropdown({
     super.key,
@@ -82,7 +78,6 @@ class LanguageDropdown extends StatelessWidget {
   final LanguageList languages;
   final LanguageLookup lookup;
 
-  /// The chosen code, or null for none.
   final String? value;
   final ValueChanged<String> onChanged;
   final Set<String> exclude;
@@ -115,8 +110,8 @@ class LanguageDropdown extends StatelessWidget {
   }
 }
 
-/// A line saying that text for every [noun] in [language] belongs in its
-/// notes for the model, with a link that opens its editor.
+/// A line that points to [language]'s notes for the model, for text about every
+/// [noun].
 class LanguageNotesLink extends StatefulWidget {
   const LanguageNotesLink({
     super.key,
@@ -179,7 +174,6 @@ class _LanguageNotesLinkState extends State<LanguageNotesLink> {
   }
 }
 
-/// A labelled language picker row.
 class LanguageRow extends StatelessWidget {
   const LanguageRow({
     super.key,
@@ -198,10 +192,8 @@ class LanguageRow extends StatelessWidget {
   final String? value;
   final ValueChanged<String> onChanged;
 
-  /// Languages left out of the choices.
   final Set<String> exclude;
 
-  /// Languages marked as having a job running.
   final Set<String> running;
 
   @override

@@ -25,11 +25,8 @@ import 'video_job.dart';
 /// How long the preview plays before it starts over, in seconds.
 const _loopSeconds = 5.0;
 
-/// A preview of how [recording] will look when shared as [options] say: an
-/// audio card, the video made from its sound, or the video itself, muted, with
-/// its subtitles over it. It loops a few seconds from the first subtitle. An
-/// audio recording moves to its voice-over when it has one. [media] measures
-/// loudness and finds a playable copy.
+/// A preview of [recording] shared as [options] say, looping a few seconds from
+/// the first subtitle.
 class SharePreview extends StatefulWidget {
   const SharePreview({
     super.key,
@@ -55,8 +52,7 @@ class _SharePreviewState extends State<SharePreview>
   List<Cue> _cues = const [];
   List<Span> _spans = const [];
 
-  /// Loudness from the loop start, [videoFps] values a second, or null
-  /// while it is measured.
+  /// [videoFps] values a second, or null while it is measured.
   List<double>? _levels;
   double? _levelsFrom;
 
@@ -196,13 +192,13 @@ class _SharePreviewState extends State<SharePreview>
     if (widget.options.asVideo) setState(() => _elapsed = elapsed);
   }
 
-  /// Where the kept part starts in the recording, in seconds.
+  /// In seconds.
   double get _shift => (widget.options.trim?.start ?? 0) / 10;
 
   /// Where the loop starts in the kept part, in seconds.
   double get _loopStart => _cues.isEmpty ? 0 : _cues.first.start;
 
-  /// How long the loop runs, in seconds, ending with the kept part.
+  /// In seconds.
   double get _loopLength {
     final clip = widget.options.trim?.clip;
     if (clip == null) return _loopSeconds;

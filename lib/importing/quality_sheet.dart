@@ -6,10 +6,8 @@ import '../ui/sheet.dart';
 import 'video_downloader.dart';
 import 'video_quality.dart';
 
-/// Asks for the quality of a download, starting from [quality], and calls
-/// [onChanged] with each change. Shows the sizes for [part] of the video
-/// once its [info] is known. [followed], when given, is the default quality
-/// in Settings, offered first and passed on as null.
+/// Asks for the quality of a download, with sizes for [part] of the video in
+/// [info]. [followed] is the default quality, passed on as null.
 Future<void> pickQuality(
   BuildContext context, {
   required VideoQuality? quality,

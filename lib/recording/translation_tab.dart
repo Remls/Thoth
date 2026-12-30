@@ -15,7 +15,7 @@ import 'tab_dialogs.dart';
 import 'tab_lines.dart';
 import 'tab_strip.dart';
 
-/// The voice-over being made of [recording]'s translation shown, or null.
+/// The running voice-over job for the translation shown, or null.
 VoiceOverJob? runningVoiceOver(Session session, Recording recording) =>
     switch (session.jobFor(
       JobKind.voiceOver,
@@ -26,8 +26,6 @@ VoiceOverJob? runningVoiceOver(Session session, Recording recording) =>
       _ => null,
     };
 
-/// [recording]'s translation in the language shown, or the panel that makes
-/// one.
 class TranslationTab extends StatelessWidget {
   const TranslationTab(this.view, this.recording, {super.key});
 
@@ -115,7 +113,6 @@ class TranslationTab extends StatelessWidget {
   }
 }
 
-/// The bar under the strip while [job] makes a voice-over.
 class _VoiceOverBar extends StatelessWidget {
   const _VoiceOverBar(this.job);
 

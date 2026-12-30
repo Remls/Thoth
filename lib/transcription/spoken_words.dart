@@ -2,7 +2,7 @@ import 'dart:math';
 
 import '../subtitles/srt.dart';
 
-/// A word, or a character of one, heard from [start] to [end] seconds.
+/// A word, or a character of one, with its times in seconds.
 class SpokenWord {
   const SpokenWord(this.text, this.start, this.end, {this.joined = false});
 
@@ -10,7 +10,7 @@ class SpokenWord {
   final double start;
   final double end;
 
-  /// Whether it follows the word before it without a space.
+  /// Whether no space comes before it.
   final bool joined;
 }
 
@@ -24,14 +24,14 @@ String textOf(Iterable<SpokenWord> words) {
   return out.toString();
 }
 
-/// The silence, in seconds, that ends a subtitle.
+/// The silence that ends a subtitle, in seconds.
 const _pause = 1.0;
 
-/// The silence, in seconds, that sets a short sentence apart from the next.
+/// The silence that sets a short sentence apart from the next, in seconds.
 const _shortPause = 0.5;
 
-/// The shortest time, in seconds, a subtitle shows for when nothing follows
-/// it sooner.
+/// The least time a subtitle shows for when nothing follows it sooner, in
+/// seconds.
 const _shortest = 1.0;
 
 final _sentenceEnd = RegExp(r'[.!?。！？؟۔।።։။]["”’)」』]*$');
@@ -52,9 +52,9 @@ List<SpokenWord> _withMarksJoined(List<SpokenWord> words) {
   return out;
 }
 
-/// Subtitles for [heard]: one a sentence, or one a stretch between pauses,
-/// cut where longer than [maxChars]. A very short sentence shares a subtitle
-/// with the one said right after it.
+/// Subtitles for [heard]: one a sentence or stretch between pauses, cut where
+/// longer than [maxChars]. A very short sentence shares a subtitle with the one
+/// said right after it.
 List<Cue> cuesOf(List<SpokenWord> heard, {required int maxChars}) {
   final words = _withMarksJoined(heard);
   final cues = <Cue>[];
@@ -79,7 +79,6 @@ List<Cue> cuesOf(List<SpokenWord> heard, {required int maxChars}) {
   return cues;
 }
 
-/// [words] as subtitles of at most [maxChars] characters where possible.
 List<Cue> _cut(List<SpokenWord> words, int maxChars) {
   final text = textOf(words);
   final wordAt = <int>[];

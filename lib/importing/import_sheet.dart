@@ -21,9 +21,7 @@ import 'link_import.dart';
 import 'video_downloader.dart';
 import 'video_quality.dart';
 
-/// Where an import goes and what runs on it afterwards, with the link to
-/// import and the name typed for it, if any, when the sheet asked for a
-/// link.
+/// [link] and [name] are set when the sheet asked for a link.
 typedef ImportChoice = ({
   Directory? folder,
   ImportPlan plan,
@@ -31,7 +29,7 @@ typedef ImportChoice = ({
   String name,
 });
 
-/// What the import sheet's button says for [plan].
+/// The import button's label for [plan].
 String importButtonLabel(ImportPlan plan) {
   final steps = plan.steps;
   if (steps.isEmpty) return 'Import only';
@@ -39,10 +37,8 @@ String importButtonLabel(ImportPlan plan) {
   return 'Import and run ${steps.length} steps';
 }
 
-/// Asks where to import to and which steps to run afterwards, under
-/// [title] and [subtitle]. With [askLink], first asks for a link, starting
-/// with [linkText], checks it, and asks for a name. Resolves to null when
-/// cancelled.
+/// Asks where to import to and which steps to run. With [askLink], asks for a
+/// link first, starting with [linkText]. Resolves to null when cancelled.
 Future<ImportChoice?> showImportSheet(
   BuildContext context,
   Session session, {
@@ -86,7 +82,7 @@ class _ImportSheet extends StatefulWidget {
 class _ImportSheetState extends State<_ImportSheet> {
   late final _presets = ImportPresets(_session.settings);
 
-  /// The settings chosen, called what the preset they came from is called.
+  /// Keeps the name of the preset it came from.
   late final _choices = ValueNotifier(_presets.starred);
 
   /// The folder the name was last suggested for.
@@ -100,16 +96,14 @@ class _ImportSheetState extends State<_ImportSheet> {
     final name => Directory(p.join(_session.library.root.path, name)),
   };
 
-  /// The link to import, once it can be.
   CheckedLink? _link;
 
-  /// The part of the linked video to import, or null for all of it.
+  /// Null for all of the video.
   VideoPart? _part;
 
-  /// The length of the linked video, when the link is one and says so.
+  /// Null when the link does not say.
   Duration? get _videoLength => _info?.duration;
 
-  /// The details of the linked video, once they are read.
   final _details = ValueNotifier<VideoInfo?>(null);
   VideoInfo? get _info => _details.value;
 
@@ -130,8 +124,8 @@ class _ImportSheetState extends State<_ImportSheet> {
     _choices.addListener(_onChosen);
   }
 
-  /// Shows the settings chosen, and suggests a name again when the folder
-  /// is another one.
+  /// Shows the settings chosen, and suggests a name again when the folder has
+  /// changed.
   void _onChosen() => setState(() {
     if (_choices.value.folder == _folderName) return;
     _folderName = _choices.value.folder;
@@ -159,8 +153,7 @@ class _ImportSheetState extends State<_ImportSheet> {
     _suggestName();
   }
 
-  /// Fills in a free name for the link in the folder chosen, unless the
-  /// name has been typed over. Leaves it empty until the link is read.
+  /// Fills in a free name for the link, unless the user has typed one.
   void _suggestName() {
     final link = _link;
     if (_nameEdited) return;
@@ -173,8 +166,7 @@ class _ImportSheetState extends State<_ImportSheet> {
     };
   }
 
-  /// Why the name typed cannot be used, or null when it can or no link is
-  /// ready yet.
+  /// Why the name typed cannot be used, or null.
   String? get _nameProblem {
     final name = _name.text.trim();
     if (_link == null || name.isEmpty) return null;
@@ -184,7 +176,6 @@ class _ImportSheetState extends State<_ImportSheet> {
     );
   }
 
-  /// Whether the sheet has what it needs to start the import.
   bool get _ready => !widget.askLink || _link != null && _nameProblem == null;
 
   Session get _session => widget.session;
@@ -421,8 +412,7 @@ class _ImportSheetState extends State<_ImportSheet> {
   }
 }
 
-/// Asks which part of a video [length] long to import, starting from
-/// [part]. Pops with the part chosen, null for the whole video.
+/// Pops with the part of the video chosen, null for all of it.
 class _PartDialog extends StatefulWidget {
   const _PartDialog({required this.length, required this.part});
 

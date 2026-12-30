@@ -22,21 +22,21 @@ class MediaException implements Exception {
   String toString() => message;
 }
 
-/// A file's container format and the codecs of its first sound and picture
-/// streams, as `ffprobe` names them. Cover art does not count as a picture.
+/// A file's container and the codecs of its first sound and picture streams, as
+/// `ffprobe` names them. Cover art is not a picture.
 typedef MediaStreams = ({String format, String? audio, String? video});
 
-/// A stretch of silence, in seconds from the start of a file.
+/// In seconds.
 typedef Silence = ({double start, double end});
 
 /// [length] seconds of a recording from [start].
 typedef Clip = ({double start, double length});
 
-/// A file's first sound stream, only its [clip] when given.
+/// A file's first sound stream, or a [clip] of it.
 typedef SoundPart = ({File file, Clip? clip});
 
-/// Raw RGBA pictures with straight alpha, [width] by [height] pixels at
-/// [fps] a second. Each call of [frames] starts them again from the first.
+/// Raw RGBA pictures with straight alpha, [width] by [height] pixels at [fps] a
+/// second. Each call of [frames] starts from the first.
 class Pictures {
   const Pictures(
     this.frames, {
@@ -65,19 +65,18 @@ class Pictures {
   ];
 }
 
-/// A logo [margin] pixels in from the top left of a video.
+/// A logo [margin] pixels from the top left of a video.
 typedef CornerLogo = ({Pictures pictures, int margin});
 
-/// Pictures of a video's full size that follow it, with [jingle], an Ogg
-/// Opus clip as long as they last.
+/// Pictures shown after a video at its size, with [jingle], an Ogg Opus clip as
+/// long as they last.
 typedef EndCard = ({Pictures pictures, Uint8List jingle});
 
 final _silenceStart = RegExp(r'silence_start[:=] ?(-?[\d.]+)');
 final _silenceEnd = RegExp(r'silence_end[:=] ?([\d.]+)');
 
-/// The silences `silencedetect` reports in [log], from its log lines or the
-/// frame metadata `ametadata` prints. A silence still running at the end of
-/// the file ends at [end], or is left out when [end] is null.
+/// The silences in a `silencedetect` or `ametadata` [log]. One still running at
+/// the end of the file ends at [end], or is left out when that is null.
 List<Silence> parseSilences(String log, {double? end}) {
   final out = <Silence>[];
   double? start;
@@ -96,15 +95,14 @@ List<Silence> parseSilences(String log, {double? end}) {
   return out;
 }
 
-/// The loudness under which [FfmpegMediaTools.mix] counts a track as silent.
+/// The loudness below which a mixed track is silent.
 const trackSilenceNoise = '-40dB';
 
-/// The filters that clean up speech.
+/// Cleans up speech.
 const speechFilter = 'highpass=f=80,dynaudnorm';
 
-/// The filter graph that mixes as many inputs as there are [silenceFiles],
-/// printing each input's silences to its file, then applies [speechFilter]
-/// when [speech] is set.
+/// Mixes as many inputs as there are [silenceFiles], printing each input's
+/// silences to its file. [speech] adds [speechFilter].
 String mixFilter(List<String> silenceFiles, {bool speech = false}) {
   final n = silenceFiles.length;
   return [
@@ -118,10 +116,8 @@ String mixFilter(List<String> silenceFiles, {bool speech = false}) {
   ].join(';');
 }
 
-/// The filter graph that lays a [circleSize] circle stream (input 1) in
-/// the middle of a [size] square background picture (input 0), and a
-/// [bandHeight] subtitle band (input 2) along its bottom when there is one,
-/// for [seconds] at [fps], in YUV, ending in [pixelFormat].
+/// Lays the circle (input 1) on the middle of the background (input 0), and the
+/// subtitle band (input 2) along the bottom when there is one.
 String audioVideoFilter({
   required int size,
   required int circleSize,
@@ -143,14 +139,9 @@ String audioVideoFilter({
   ].join(';');
 }
 
-/// The filter graph that scales a video (input 0) to [width] by [height]
-/// and lays over it a [band] pixel subtitle band from input [bandInput]
-/// along the bottom and a corner logo from input [cornerInput] at
-/// [cornerMargin] from the top left, in YUV, ending in [pixelFormat]. The
-/// end card's pictures from input [cardInput] follow, fading in, with its
-/// jingle from input [jingleInput]. When [hasSound], the video's sound is
-/// input [soundInput]'s. Without, the jingle starts [leadSeconds] in, after
-/// the video.
+/// Scales a video (input 0) and lays the subtitle band along its bottom and the
+/// corner logo over its top left. The end card's pictures and jingle follow.
+/// Without sound in the video, the jingle starts [leadSeconds] in.
 String videoSubtitlesFilter({
   required int width,
   required int height,
@@ -202,7 +193,7 @@ String videoSubtitlesFilter({
   return graph.join(';');
 }
 
-/// The ffmpeg options that run filter graphs on up to four threads.
+/// Runs filter graphs on up to four threads.
 List<String> get _filterThreads => [
   '-filter_complex_threads',
   '${math.min(4, Platform.numberOfProcessors)}',
@@ -211,30 +202,26 @@ List<String> get _filterThreads => [
 /// The pixel format [codec]'s arguments ask for.
 String _pixelFormat(List<String> codec) => codec[codec.indexOf('-pix_fmt') + 1];
 
-/// [levelsFromPcm] on another isolate.
 Future<List<double>> _measure(Uint8List pcm, int sampleRate, int fps) =>
     Isolate.run(() => levelsFromPcm(pcm, sampleRate: sampleRate, fps: fps));
 
-/// The bits per second to encode a picture of [pixels] a frame at: 3 a
-/// pixel and at least 2 Mbps, or a quarter above [source], the bitrate of
-/// the video it comes from, when that is lower, and at least 1 Mbps.
+/// The bits per second for a picture of [pixels] a frame: 3 a pixel and at
+/// least 2 Mbps. When a quarter above [source] is lower, that is used, and at
+/// least 1 Mbps.
 int videoBitrate(int pixels, int? source) {
   final most = math.max(2000000, pixels * 3);
   if (source == null || source <= 0) return most;
   return (source * 1.25).round().clamp(1000000, most);
 }
 
-/// A sample rate for loudness that video frames divide exactly: 100
-/// samples a frame at 24 frames a second.
+/// 100 samples a frame at 24 frames a second.
 const videoLevelSampleRate = 2400;
 
-/// The sample rate [MediaTools.levels] decodes at unless told otherwise.
 const levelSampleRate = 8000;
 
-/// The loudness of 16-bit little-endian mono [pcm] at [sampleRate], [fps]
-/// values a second, each from 0 at -50 dBFS or quieter to 1 at -10 dBFS or
-/// louder. Value k covers the samples from k / [fps] seconds, so the
-/// values keep time with the sound however [sampleRate] divides.
+/// The loudness of 16-bit little-endian mono [pcm], [fps] values a second, each
+/// from 0 at -50 dBFS or quieter to 1 at -10 dBFS or louder. Value k covers the
+/// samples from k / [fps] seconds.
 List<double> levelsFromPcm(
   Uint8List pcm, {
   int sampleRate = levelSampleRate,
@@ -258,16 +245,14 @@ List<double> levelsFromPcm(
   return out;
 }
 
-/// The ffmpeg filter that plays the first input's sound at a fifth of its
-/// volume under the second's.
+/// Plays the first input at a fifth of its volume under the second.
 const underneathFilter =
     '[0:a:0]volume=0.2,aresample=48000[low];'
     '[1:a:0]aresample=48000[voice];'
     '[voice][low]amix=inputs=2:duration=longest:normalize=0,'
     'alimiter=limit=0.95[out]';
 
-/// The extension of a copy that keeps the picture of [video] as it is and
-/// gets AAC sound.
+/// The extension for [video]'s picture with AAC sound.
 String pictureCopyExtension(File video) =>
     const {
       '.mp4',
@@ -278,13 +263,12 @@ String pictureCopyExtension(File video) =>
     ? '.mp4'
     : '.mkv';
 
-/// The audio and video processing the app needs.
 abstract class MediaTools {
-  /// The container and codecs of [file], or null when it cannot be read.
+  /// Null when [file] cannot be read.
   Future<MediaStreams?> streams(File file);
 
-  /// Writes a copy of [input] that Android can play: the sound as AAC and,
-  /// with [keepPicture], the picture as it is.
+  /// Copies [input] with its sound as AAC and, with [keepPicture], its picture
+  /// as it is.
   Future<void> convertForPlayback(
     File input,
     File output, {
@@ -292,45 +276,40 @@ abstract class MediaTools {
     void Function(double seconds)? onTime,
   });
 
-  /// The length of [file] in seconds, or null when it cannot be read.
+  /// In seconds, or null when [file] cannot be read.
   Future<double?> duration(File file);
 
-  /// The bits per second of [file]'s first sound stream, else of the whole
-  /// file, or null when neither is known.
+  /// The bits per second of the first sound stream, else of the whole file, or
+  /// null when neither is known.
   Future<int?> bitrate(File file);
 
-  /// The silences in the first sound stream of [file]: stretches of half a
-  /// second or more below -35 dB.
+  /// Stretches of half a second or more below -35 dB in the first sound stream.
   Future<List<Silence>> silences(File file);
 
-  /// Writes the first sound stream of [input] to [output] as Ogg Opus for
-  /// speech: rumble below 80 Hz cut, loudness evened out, mono at 16 kHz and
-  /// 32 kbps. [onTime] gets how many seconds of [input] are written.
-  /// Returns the silences in [output], as [silences] finds them.
+  /// Writes the sound of [input] as mono 16 kHz Opus at 32 kbps, with rumble
+  /// below 80 Hz cut and the loudness evened out. [onTime] gets the seconds
+  /// written. Returns the silences in [output].
   Future<List<Silence>> prepareForTranscription(
     File input,
     File output, {
     void Function(double seconds)? onTime,
   });
 
-  /// Writes the first sound stream of [input] to [output] as raw 16-bit mono
-  /// at 16 kHz. [onTime] gets how many seconds of [input] are written.
+  /// Writes the sound of [input] as raw 16-bit mono at 16 kHz. [onTime] gets
+  /// the seconds written.
   Future<void> decodeForRecognition(
     File input,
     File output, {
     void Function(double seconds)? onTime,
   });
 
-  /// Joins [inputs] end to end into [output] without re-encoding.
+  /// Joins [inputs] end to end without re-encoding.
   Future<void> concat(List<File> inputs, File output);
 
-  /// Plays the sound of [inputs] over each other, all from their start, into
-  /// [output] as AAC, as long as the longest. Each keeps its own volume, and
-  /// peaks where they add up are limited. With [speech], the output goes
-  /// through [speechFilter] into mono 48 kHz Opus at 30 kbps.
-  /// [onTime] gets how many seconds are written. Returns each input's
-  /// silences, in the order of [inputs]. A silence that lasts to the end of
-  /// an input ends at infinity.
+  /// Mixes the sound of [inputs], all from their start, as AAC, or as mono 48
+  /// kHz Opus through [speechFilter] with [speech]. Peaks are limited. [onTime]
+  /// gets the seconds written. Returns each input's silences, where one that
+  /// lasts to the end of an input ends at infinity.
   Future<List<List<Silence>>> mix(
     List<File> inputs,
     File output, {
@@ -338,8 +317,8 @@ abstract class MediaTools {
     void Function(double seconds)? onTime,
   });
 
-  /// Copies [length] seconds of [input] from [start] into [output] without
-  /// re-encoding. Copies to the end when [length] is null.
+  /// Copies [length] seconds of [input] from [start] without re-encoding. A
+  /// null [length] runs to the end.
   Future<void> split(
     File input,
     File output, {
@@ -347,12 +326,10 @@ abstract class MediaTools {
     double? length,
   });
 
-  /// Writes [clip] of [input] to [output]. Sound alone is copied as it is.
-  /// With a [picture], the picture is encoded as H.264 and the first sound
-  /// stream as AAC, so the cut falls where asked. The sound comes from
-  /// [sound] instead when given. [onRetry] is called before
-  /// it starts over with another encoder. [onProgress] gets how much is
-  /// written, from 0 to 1.
+  /// Writes [clip] of [input]. Sound alone is copied, and a [picture] is
+  /// encoded again as H.264 with AAC sound, from [sound] when given. [onRetry]
+  /// is called before it starts over with another encoder. [onProgress] runs
+  /// from 0 to 1.
   Future<void> trim(
     File input,
     File output, {
@@ -363,9 +340,8 @@ abstract class MediaTools {
     void Function(double done)? onProgress,
   });
 
-  /// The loudness of [length] seconds of [file]'s first sound stream from
-  /// [start], [fps] values a second, as [levelsFromPcm] gives it, measured
-  /// at [sampleRate].
+  /// The loudness of [length] seconds of [file] from [start], [fps] values a
+  /// second, as [levelsFromPcm] gives it.
   Future<List<double>> levels(
     File file, {
     required double start,
@@ -374,11 +350,9 @@ abstract class MediaTools {
     int sampleRate = levelSampleRate,
   });
 
-  /// Writes an MP4 to [output], [size] pixels square and [seconds] long at
-  /// the rate of [circle], as H.264 with [sound] as AAC. The picture is
-  /// [background], one raw RGBA picture, with the square [circle] laid over
-  /// its middle and [band] over its bottom. Their pictures may be started
-  /// again with another encoder, after [onRetry] is called.
+  /// Writes a square H.264 and AAC MP4 of [size] pixels: [background], one raw
+  /// RGBA picture, with [circle] over its middle and [band] over its bottom.
+  /// [onRetry] is called before it starts over with another encoder.
   Future<void> encodeVideo({
     required Uint8List background,
     required int size,
@@ -390,16 +364,14 @@ abstract class MediaTools {
     void Function()? onRetry,
   });
 
-  /// The width and height [file]'s first picture stream shows at, turned
-  /// as it plays, or null when it has none.
+  /// The size the first picture stream shows at once rotated, or null when
+  /// there is none.
   Future<({int width, int height})?> videoSize(File file);
 
-  /// Writes an MP4 to [output] of [video], only its [clip] when given,
-  /// [seconds] long and scaled to [width] by [height], with [band] laid over
-  /// its bottom and [corner] over its top left. [endCard] follows, faded in.
-  /// The picture is H.264. The sound is AAC, [video]'s own when it
-  /// [hasSound], or [sound] when given. The pictures may be started again
-  /// with another encoder, after [onRetry] is called.
+  /// Writes an H.264 and AAC MP4 of [video], or a [clip] of it, scaled to
+  /// [width] by [height], with [band] over its bottom and [corner] over its top
+  /// left, then [endCard]. [sound] replaces the video's own. [onRetry] is
+  /// called before it starts over with another encoder.
   Future<void> burnSubtitles({
     required File video,
     required File output,
@@ -415,22 +387,18 @@ abstract class MediaTools {
     void Function()? onRetry,
   });
 
-  /// Writes [pcm], raw 16-bit mono samples at [speechRate], to [output] as
-  /// AAC.
+  /// Encodes [pcm], raw 16-bit mono at [speechRate], as AAC.
   Future<void> encodeSpeech(File pcm, File output);
 
-  /// Writes the sound of [input] to [pcm] as [encodeSpeech] takes it.
   Future<void> decodeSpeech(File input, File pcm);
 
-  /// Writes [pcm], as [encodeSpeech] takes it, to [output] [speed] times as
-  /// fast at the same pitch.
+  /// Writes [pcm] [speed] times as fast at the same pitch.
   Future<void> speedUpSpeech(File pcm, File output, double speed);
 
-  /// Writes [recording] with [voice] as its sound to [output], keeping its
-  /// [picture] as it is, or as sound alone. With [underneath], the
-  /// recording's own sound plays quietly under the voice. Without a
-  /// [picture], [clip] keeps only that part. [onTime] gets how many seconds
-  /// are written.
+  /// Writes [recording] with [voice] as its sound, keeping its [picture] as it
+  /// is, or as sound alone. [underneath] keeps its own sound quietly under the
+  /// voice. Without a [picture], [clip] keeps only that part. [onTime] gets the
+  /// seconds written.
   Future<void> addVoiceOver(
     File recording,
     File voice,
@@ -444,19 +412,17 @@ abstract class MediaTools {
   /// Stops the operation in progress, which then fails as cancelled.
   void cancel();
 
-  /// Media tools of their own for one job, so that cancelling it stops
-  /// only that job's work.
+  /// Tools whose [cancel] stops only their own work.
   MediaTools fresh();
 }
 
 class FfmpegMediaTools implements MediaTools {
   int? _sessionId;
 
-  /// Whether the phone's H.264 encoder has worked in this run of the app,
-  /// or null before it has been tried.
+  /// Whether the phone's H.264 encoder works, or null before it has been tried.
   static bool? _hardwareH264;
 
-  /// The options that end an MP4's: its sound as AAC, and its index first.
+  /// AAC sound, with the index at the start of the file.
   static const _mp4 = [
     '-c:a',
     'aac',
@@ -466,7 +432,7 @@ class FfmpegMediaTools implements MediaTools {
     '+faststart',
   ];
 
-  /// What ffprobe reads of [file], or null when it cannot be read.
+  /// Null when [file] cannot be read.
   Future<MediaInformation?> _info(File file) async =>
       (await FFprobeKit.getMediaInformation(file.path)).getMediaInformation();
 
@@ -679,7 +645,7 @@ class FfmpegMediaTools implements MediaTools {
     );
   }
 
-  /// Runs ffmpeg with [arguments] and returns its log.
+  /// Returns ffmpeg's log.
   Future<String> _run(
     List<String> arguments,
     String what, {
@@ -853,14 +819,13 @@ class FfmpegMediaTools implements MediaTools {
     );
   }
 
-  /// The options that read [sound].
   List<String> _soundInput(SoundPart sound) => [
     ..._clipArgs(sound.clip),
     '-i',
     sound.file.path,
   ];
 
-  /// Input options that read only [clip] of the next input.
+  /// Input options that read only [clip].
   List<String> _clipArgs(Clip? clip) => clip == null
       ? const []
       : [
@@ -970,8 +935,8 @@ class FfmpegMediaTools implements MediaTools {
         : (width: width, height: height);
   }
 
-  /// The bits per second of [file]'s first picture stream, else of the
-  /// whole file less its sound, or null when neither is known.
+  /// The bits per second of the first picture stream, else of the whole file
+  /// less its sound, or null when neither is known.
   Future<int?> _videoBitrate(File file) async {
     final info = await _info(file);
     if (info == null) return null;
@@ -990,7 +955,7 @@ class FfmpegMediaTools implements MediaTools {
     return total - (rateOf('audio') ?? 0);
   }
 
-  /// The rotation in degrees a video stream's [properties] give it.
+  /// In degrees.
   int _rotation(Map<dynamic, dynamic>? properties) {
     final sideData = properties?['side_data_list'];
     if (sideData is List) {
@@ -1070,12 +1035,9 @@ class FfmpegMediaTools implements MediaTools {
     );
   }
 
-  /// Runs [encode] with the phone's H.264 encoder at a bitrate for
-  /// [pixels] a frame, or near [sourceBitrate] when the picture comes from
-  /// a video, as [videoBitrate] gives it. Then with ffmpeg's MPEG-4 encoder
-  /// if that fails or leaves [output] without a picture, calling [onRetry]
-  /// before it starts over. Once H.264 has failed where MPEG-4 then
-  /// worked, later calls go straight to MPEG-4.
+  /// Runs [encode] with the phone's H.264 encoder, then with ffmpeg's MPEG-4
+  /// encoder when that fails or leaves [output] without a picture. Once only
+  /// MPEG-4 has worked, later calls go straight to it.
   Future<void> _withEncoder(
     int pixels,
     File output,
@@ -1115,10 +1077,8 @@ class FfmpegMediaTools implements MediaTools {
     }
   }
 
-  /// Runs ffmpeg with the arguments [arguments] gives for the options that
-  /// read [pictures], and for the pipe [jingle] is in when given, writing
-  /// each into a pipe of its own while it runs. Fails when ffmpeg stops
-  /// reading before the last picture.
+  /// Runs ffmpeg with [pictures] and [jingle] each written into a pipe while it
+  /// runs. Fails when ffmpeg stops reading before the last picture.
   Future<void> _withFramePipes(
     List<Pictures> pictures,
     List<String> Function(List<String> pictures, String? jingle) arguments, {

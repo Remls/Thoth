@@ -9,15 +9,14 @@ import 'package:ffi/ffi.dart';
 
 import 'spoken_words.dart';
 
-/// Called with the [words] heard since the last call, in order, once the
-/// first [seconds] of the audio are done.
+/// Gets the [words] heard since the last call once the first [seconds] of the
+/// audio are done.
 typedef OnHeard = void Function(List<SpokenWord> words, double seconds);
 
 /// Recognizes the speech in one file of audio.
 abstract class SpeechRecognizer {
-  /// Recognizes [audio], raw 16-bit mono at [speechSampleRate], in
-  /// [language] with the speech model in [model] and the one that finds
-  /// speech in [finder]. Words in [context] are more likely to be heard.
+  /// Recognizes [audio], raw 16-bit mono at [speechSampleRate]. [finder] is the
+  /// model that finds speech. Words in [context] are more likely to be heard.
   /// Ends early once [stop] is called.
   Future<void> recognize(
     File audio, {
@@ -51,11 +50,11 @@ const _codes = {
   'nn': 'no-Nynorsk',
 };
 
-/// A [SpeechRecognizer] that runs TinyASR in an isolate of its own.
+/// Runs TinyASR in an isolate of its own.
 class TinyAsr implements SpeechRecognizer {
   TinyAsr({this.library = 'libtinyasr.so'});
 
-  /// The TinyASR library's file name or path.
+  /// A file name or path.
   final String library;
 
   Pointer<Uint8>? _stop;
@@ -193,7 +192,7 @@ void _recognize(_Request request) {
 
 const _errorSize = 512;
 
-/// The words in [json], a list as TinyASR writes it.
+/// The words in TinyASR's [json].
 List<SpokenWord> wordsFrom(String json) => [
   for (final word in (jsonDecode(json) as List).cast<Map>())
     SpokenWord(
@@ -208,7 +207,7 @@ final class _Models extends Opaque {}
 
 final class _File extends Opaque {}
 
-/// The functions of TinyASR's C interface.
+/// TinyASR's C interface.
 class _Library {
   _Library(DynamicLibrary library)
     : load = library
@@ -371,8 +370,7 @@ class _Affinity {
   }
 }
 
-/// The speed of each processor core as the system rates it, empty when it
-/// does not say.
+/// The speed of each core as the system rates it, empty when it does not say.
 List<int> coreCapacities() {
   final out = <int>[];
   try {
@@ -386,7 +384,7 @@ List<int> coreCapacities() {
   return out;
 }
 
-/// The cores whose speed in [capacities] is within a tenth of the highest.
+/// The cores within a tenth of the highest speed in [capacities].
 List<int> fastCores(List<int> capacities) {
   final highest = capacities.fold(0, max);
   return [

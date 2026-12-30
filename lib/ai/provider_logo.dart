@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'text_provider.dart';
 
-/// [provider]'s logo, in the colour and size of the icons around it.
 class ProviderLogo extends StatelessWidget {
   const ProviderLogo(this.provider, {super.key});
 

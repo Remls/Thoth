@@ -13,9 +13,8 @@ import '../ui/progress_text.dart';
 import '../ui/sheet.dart';
 import 'library.dart';
 
-/// A recording being downloaded, at [relPath] once it is: its [name],
-/// whether it comes from Craig or is a [video], where its steps have got
-/// to, and whether one [failed]. [job] is the download while it runs.
+/// A recording being downloaded to [relPath]. [job] is the download while it
+/// runs.
 typedef PendingImport = ({
   String relPath,
   String name,
@@ -26,8 +25,7 @@ typedef PendingImport = ({
   Job? job,
 });
 
-/// Where the work on a recording has got to, whether it [failed], and the
-/// [job] that is running.
+/// How far the work on a recording is.
 typedef RowProgress = ({String Function() status, bool failed, Job? job});
 
 enum FolderAction { summary, combine, shareZip, rename, trash }
@@ -43,7 +41,7 @@ enum RecordingAction {
   trash,
 }
 
-/// The actions on [recording], in menu order, with the groups they fall in.
+/// The actions on [recording], in menu groups.
 List<List<(RecordingAction, IconData, String)>> recordingActionsFor(
   Recording recording,
 ) => [
@@ -73,8 +71,8 @@ const _recordingActionGroups = [
   ],
 ];
 
-/// [sections] with an empty section added for each of [folders] that has
-/// none. [root] stands for the section of loose files.
+/// [sections] with an empty one for each of [folders] that has none. [root] is
+/// the section of loose files.
 List<LibrarySection> withFolders(
   List<LibrarySection> sections,
   Iterable<Directory> folders,
@@ -125,20 +123,17 @@ class LibraryList extends StatefulWidget {
 
   final List<LibrarySection> sections;
 
-  /// A total shown after each folder's count, or null for none.
+  /// Shown after each folder's count.
   final String? Function(LibrarySection section)? folderTotal;
 
-  /// The open recording's path relative to the library root.
   final String? selected;
 
-  /// The titles of the sections shown open. The list updates it as the user
-  /// opens and closes sections.
+  /// The titles of the open sections, updated by the list.
   final Set<String> expanded;
 
-  /// A recording's length in seconds, when known.
+  /// In seconds, when known.
   final double? Function(Recording recording) durationOf;
 
-  /// Whether a job is running on a recording.
   final bool Function(Recording recording) isBusy;
   final ValueChanged<Recording> onSelect;
   final void Function(LibrarySection section, FolderAction action)
@@ -150,22 +145,18 @@ class LibraryList extends StatefulWidget {
   final List<PendingImport> Function(LibrarySection section)? importsIn;
   final ValueChanged<PendingImport>? onImportTap;
 
-  /// Where the jobs running on a recording have got to, or null when there
-  /// are none.
+  /// The jobs running on a recording, or null when there are none.
   final RowProgress? Function(Recording recording)? workOn;
 
-  /// Where the steps chosen at import have got to on a recording, and
-  /// whether one failed, or null when it has none left.
+  /// A recording's import steps, or null when none are left.
   final RowProgress? Function(Recording recording)? stepsOf;
 
-  /// Called to show a recording's steps.
   final ValueChanged<Recording>? onStepsTap;
 
-  /// The paths of the recordings ticked, relative to the library root, or
-  /// null when not selecting.
+  /// Paths relative to the library root, or null when not selecting.
   final Set<String>? ticked;
 
-  /// Called to tick or untick a recording, or to start selecting with it.
+  /// Ticks or unticks a recording, or starts selecting with it.
   final ValueChanged<Recording>? onTick;
 
   @override
@@ -277,8 +268,7 @@ class _LibraryListState extends State<LibraryList> {
   }
 }
 
-// Column positions shared by folder and recording rows, so icons, names,
-// numbers and trailing controls line up.
+// Column positions shared by folder and recording rows.
 const _iconLeft = 32.0;
 const _iconBox = 18.0;
 const _nameGap = 8.0;
@@ -302,7 +292,6 @@ class _Spinner extends StatelessWidget {
   }
 }
 
-/// A folder's header row: tap to open or close it.
 class _FolderRow extends StatelessWidget {
   const _FolderRow({
     required this.section,
@@ -318,7 +307,7 @@ class _FolderRow extends StatelessWidget {
   final String? total;
   final bool open;
 
-  /// How many of its recordings are ticked, or null when not selecting.
+  /// Null when not selecting.
   final int? ticked;
   final bool busy;
   final VoidCallback onToggle;
@@ -466,19 +455,16 @@ class _RecordingRow extends StatelessWidget {
   final double? duration;
   final bool busy;
 
-  /// Where the jobs running have got to, shown in place of the length and
-  /// size when there are no [steps].
+  /// Shown in place of the length and size when there are no [steps].
   final RowProgress? work;
 
-  /// Where the steps chosen at import have got to, shown in place of the
-  /// length and size, or null when there are none left.
+  /// Shown in place of the length and size.
   final RowProgress? steps;
   final VoidCallback onSteps;
 
-  /// Whether it is ticked, or null when not selecting.
+  /// Null when not selecting.
   final bool? ticked;
 
-  /// Whether the row is highlighted.
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
@@ -599,8 +585,7 @@ class _RecordingRow extends StatelessWidget {
   }
 }
 
-/// A recording being downloaded, in the place it will take: its name, with
-/// where its steps have got to below.
+/// A recording being downloaded, in the place it will take.
 class _ImportRow extends StatelessWidget {
   const _ImportRow({required this.import, required this.onTap});
 

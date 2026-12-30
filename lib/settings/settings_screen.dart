@@ -408,14 +408,12 @@ class _StorageGroupState extends State<_StorageGroup> {
   }
 }
 
-/// Each provider's logo, for the options that choose one.
 final _providerLogos = {
   for (final provider in TextProvider.values) provider: ProviderLogo(provider),
 };
 
-/// A setting chosen from a few [options], one active at a time, leaving
-/// [disabled] ones greyed out. Without [onChanged] the whole choice is
-/// greyed out, with [note] below it.
+/// One of a few [options], with [disabled] ones greyed out. Without [onChanged]
+/// all of it is greyed out, with [note] below.
 class _Choice<T> extends StatelessWidget {
   const _Choice({
     required this.icon,

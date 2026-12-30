@@ -3,9 +3,9 @@ import 'dart:ui';
 import '../library/notes.dart';
 import '../subtitles/srt.dart';
 
-/// One occurrence of the query: in line [item] of cue [cue], or in the text
-/// of a note when [cue] is null. [row] is its row in [transcriptRows], and
-/// [start] and [end] are code-unit offsets into the text.
+/// One match: in line [item] of cue [cue], or in a note when [cue] is null.
+/// [row] is its row in [transcriptRows], and [start] and [end] are code-unit
+/// offsets.
 class SearchMatch {
   const SearchMatch({
     required this.row,
@@ -22,8 +22,7 @@ class SearchMatch {
   final int end;
 }
 
-/// [text] with case and full-width forms folded, one code unit for one, so
-/// offsets into the result are offsets into [text].
+/// [text] with case and full-width forms folded, one code unit for one.
 String foldForSearch(String text) {
   final units = text.codeUnits;
   final out = List<int>.filled(units.length, 0);
@@ -43,7 +42,7 @@ String foldForSearch(String text) {
   return String.fromCharCodes(out);
 }
 
-/// The query's start and end offsets in [text], without overlaps.
+/// Start and end offsets, without overlaps.
 List<(int, int)> _find(String text, String folded) {
   final hay = foldForSearch(text);
   final found = <(int, int)>[];
@@ -56,8 +55,8 @@ List<(int, int)> _find(String text, String folded) {
   }
 }
 
-/// Every match of [query] in [rows], in reading order. Rows are cue indexes
-/// into [cues] and notes, as [transcriptRows] lays them out.
+/// Every match of [query] in [rows], in reading order. Rows are laid out by
+/// [transcriptRows].
 List<SearchMatch> findMatches(List<Object> rows, List<Cue> cues, String query) {
   if (query.trim().isEmpty) return const [];
   final folded = foldForSearch(query);
@@ -99,6 +98,5 @@ class SearchHighlight {
       current >= 0 && current < matches.length ? matches[current] : null;
 }
 
-/// The background of a search match, and of the current one.
 const matchColor = Color(0x66FFD54F);
 const currentMatchColor = Color(0xFFFFB300);

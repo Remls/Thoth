@@ -4,11 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import 'ruby.dart';
 
-/// Line height for text with readings, leaving room above for them.
+/// Leaves room above the text for readings.
 const rubyLineHeight = 2.2;
 
-/// [ruby] as spans in [style], with readings drawn above their words.
-/// [build] gives the spans for a run of the plain text starting at [offset].
+/// [ruby] as spans, with readings above their words. [build] gives the spans
+/// for a run of the plain text starting at [offset].
 TextSpan rubySpan(
   String ruby,
   TextStyle style,
@@ -52,8 +52,7 @@ TextPainter _readingPainter(String reading, TextStyle style) => TextPainter(
   textScaler: .noScaling,
 )..layout();
 
-/// The box a [RubyWord] of [base] and [reading] in [style] takes, scaled by
-/// [scale].
+/// The box a [RubyWord] takes.
 PlaceholderDimensions rubyWordDimensions(
   String base,
   String reading,
@@ -126,7 +125,7 @@ class _ReadingPainter extends CustomPainter {
 
   final TextPainter reading;
 
-  /// Where the reading's bottom edge sits, from the top of the word.
+  /// The reading's bottom edge, from the top of the word.
   final double bottom;
 
   @override

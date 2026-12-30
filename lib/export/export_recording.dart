@@ -6,15 +6,12 @@ import '../editing/trim.dart';
 import '../library/library.dart';
 import '../media/media_tools.dart';
 
-/// A recording's voice-over in [lang] as a video's or a shared file's
-/// sound, with the recording's own sound quietly under it when
-/// [underneath].
+/// A voice-over in [lang] as the sound, with the recording's own quietly under
+/// it when [underneath].
 typedef VoiceTrack = ({String lang, bool underneath});
 
-/// The sound of [recording] with [voice], and the part of it that [clip]
-/// is, or null when it is all of it. The voice-over is mixed with the
-/// original into [dir] when they play together, with [onProgress] told how
-/// far that is from 0 to 1.
+/// The sound of [recording] with [voice], cut to [clip]. When both sounds play,
+/// they are mixed into [dir]. [onProgress] runs from 0 to 1.
 Future<SoundPart> voicedSound(
   Library library,
   MediaTools media,
@@ -43,9 +40,8 @@ Future<SoundPart> voicedSound(
   return (file: mix, clip: null);
 }
 
-/// Writes [recording] with [voice] as its sound, cut to [trim], either of
-/// them when set, into [dir] and returns the file. [onProgress] gets how
-/// far it is from 0 to 1.
+/// Writes [recording] with [voice] as its sound, cut to [trim], into [dir].
+/// [onProgress] runs from 0 to 1.
 Future<File> exportRecording(
   Library library,
   MediaTools media,

@@ -7,8 +7,8 @@ import '../jobs/job.dart';
 import '../jobs/job_bar.dart';
 import '../subtitles/srt.dart';
 
-/// Shown where generated content is missing: the control to start generating
-/// it, or the progress of a running job.
+/// The control to start making missing content, or the progress of the job
+/// making it.
 class JobPanel extends StatelessWidget {
   const JobPanel({
     super.key,
@@ -28,13 +28,11 @@ class JobPanel extends StatelessWidget {
   final String title;
   final String actionLabel;
 
-  /// Starts the job. Null disables the button.
   final VoidCallback? onStart;
 
-  /// The latest run, if any.
   final Job? job;
 
-  /// Explains what the action does or what it is waiting on.
+  /// What the action does or is waiting on.
   final String? note;
 
   /// Extra controls shown above the button.
@@ -43,11 +41,9 @@ class JobPanel extends StatelessWidget {
   /// The label and action of a second button, before the main one.
   final (String, VoidCallback)? secondary;
 
-  /// Whether the streamed output reads right to left.
   final bool outputRtl;
 
-  /// The streamed output as shown, when it differs from what the model
-  /// writes.
+  /// The output as shown, when it differs from what the model writes.
   final String Function(String output)? showOutput;
 
   @override
@@ -157,11 +153,11 @@ class JobPanel extends StatelessWidget {
   }
 }
 
-/// How many characters of a running job's output its panel shows.
+/// In characters.
 const _tailLength = 4000;
 
-/// The end of [output] that a running job's panel shows: about the last
-/// [_tailLength] characters, starting at a line break so no line is cut.
+/// About the last [_tailLength] characters of [output], from the start of a
+/// line.
 String outputTail(String output) {
   if (output.length <= _tailLength) return output;
   final from = output.indexOf('\n', output.length - _tailLength);
@@ -170,8 +166,7 @@ String outputTail(String output) {
       : output.substring(from + 1);
 }
 
-/// [job]'s status with how long it has run, and below it what the model is
-/// thinking about while it thinks.
+/// [job]'s status and how long it has run, above the model's latest thought.
 class JobStatusLine extends StatefulWidget {
   const JobStatusLine(this.job, {super.key});
 

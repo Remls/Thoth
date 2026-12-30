@@ -67,27 +67,24 @@ class Recording {
   final String lang;
   final bool hasTranscript;
 
-  /// The languages the recording is translated into, English first.
+  /// English first.
   final List<String> translations;
 
-  /// The languages the recording is summarized in, English first.
+  /// English first.
   final List<String> summaries;
 
-  /// The languages the recording has a voice-over in, English first.
+  /// English first.
   final List<String> voiceOvers;
 
-  /// The recording file's size in bytes.
+  /// In bytes.
   final int size;
 
-  /// When the recording came into the library.
   final DateTime importedAt;
 
-  /// The web link the recording was downloaded from.
   final String? importedFrom;
 
   bool get hasTranslation => translations.isNotEmpty;
 
-  /// Every language the recording has text in.
   Set<String> get languages => {lang, ...translations, ...summaries};
   bool get hasSummary => summaries.isNotEmpty;
 
@@ -104,14 +101,12 @@ enum LibrarySort {
 
   const LibrarySort({required this.ascending});
 
-  /// Whether this order starts from the smallest value when first chosen.
+  /// Whether this order starts from the smallest value.
   final bool ascending;
 }
 
-/// [sections] with each one's recordings ordered by [sort], smallest first
-/// when [ascending]. Recordings of equal value go A to Z by path, ignoring
-/// case, and those whose [durationOf] is unknown go last when ordering by
-/// duration.
+/// [sections] with recordings ordered by [sort]. Equal values go A to Z by
+/// path, and unknown durations go last.
 List<LibrarySection> sortSections(
   List<LibrarySection> sections,
   LibrarySort sort, {
@@ -160,10 +155,9 @@ class LibrarySection {
   final String title;
   final List<Recording> recordings;
 
-  /// The folder's directory, or null for the section of loose files.
   final Directory? folder;
 
-  /// The size of its recordings in bytes.
+  /// In bytes.
   int get size => recordings.fold(0, (sum, r) => sum + r.size);
 }
 
@@ -179,8 +173,8 @@ class LibraryException implements Exception {
   String toString() => message;
 }
 
-/// The on-disk library: recordings at the root or one folder deep, each with a
-/// hidden sidecar folder `.<basename>/` next to it.
+/// Recordings at the root or one folder deep, each with a hidden sidecar folder
+/// `.<basename>/` next to it.
 class Library {
   Library(this.root);
 
@@ -195,7 +189,7 @@ class Library {
     );
   }
 
-  /// The cached summary of a whole folder, for mode "flat" or "hier".
+  /// For mode "flat" or "hier".
   File folderSummaryFile(Directory folder, String mode) {
     return File(p.join(folder.path, '.summary-$mode.md'));
   }
@@ -204,42 +198,35 @@ class Library {
     return File(p.join(sidecarDir(recording).path, key.fileName));
   }
 
-  /// [recording]'s translation into [lang]: `translation.srt` for English,
-  /// else `translation.<lang>.srt`.
+  /// `translation.srt` for English, else `translation.<lang>.srt`.
   File translationFile(File recording, String lang) =>
       _langFile(recording, 'translation', '.srt', lang);
 
-  /// [recording]'s translation into [lang] with readings in Aozora ruby
-  /// notation: `furigana.<lang>.srt`.
+  /// With readings in Aozora ruby notation: `furigana.<lang>.srt`.
   File translationFuriganaFile(File recording, String lang) =>
       File(p.join(sidecarDir(recording).path, 'furigana.$lang.srt'));
 
-  /// [recording]'s summary in [lang]: `summary.md` for English, else
-  /// `summary.<lang>.md`.
+  /// `summary.md` for English, else `summary.<lang>.md`.
   File summaryFile(File recording, String lang) =>
       _langFile(recording, 'summary', '.md', lang);
 
-  /// [recording]'s voice-over in [lang]: `voiceover.m4a` for English, else
-  /// `voiceover.<lang>.m4a`.
+  /// `voiceover.m4a` for English, else `voiceover.<lang>.m4a`.
   File voiceOverFile(File recording, String lang) =>
       _langFile(recording, 'voiceover', '.m4a', lang);
 
-  /// What [recording]'s voice-over in [lang] says and when, beside
-  /// [voiceOverFile].
+  /// What the voice-over says and when.
   File voiceOverInfoFile(File recording, String lang) =>
       _langFile(recording, 'voiceover', '.json', lang);
 
-  /// The languages [recording] has a translation in, English first, then by
-  /// code.
+  /// English first, then by code.
   List<String> translationLangs(File recording) =>
       _langsOf(recording, 'translation', '.srt');
 
-  /// The languages [recording] has a voice-over in, English first, then by
-  /// code.
+  /// English first, then by code.
   List<String> voiceOverLangs(File recording) =>
       _langsOf(recording, 'voiceover', '.m4a');
 
-  /// The languages [recording] has a summary in, English first, then by code.
+  /// English first, then by code.
   List<String> summaryLangs(File recording) =>
       _langsOf(recording, 'summary', '.md');
 
@@ -271,11 +258,9 @@ class Library {
   String langOf(File recording) =>
       readMeta(this, recording).lang ?? defaultLang;
 
-  /// The user's note about [recording] for the model, or empty when none.
   String contextOf(File recording) => readMeta(this, recording).context;
 
-  /// Saves [text] as the note about [recording], or removes the note when
-  /// [text] is blank.
+  /// Removes the note when [text] is blank.
   void writeContext(File recording, String text) =>
       updateMeta(this, recording, (m) => m.copyWith(context: text));
 
@@ -300,7 +285,7 @@ class Library {
     );
   }
 
-  /// Folders sorted by name, followed by the loose files when there are any.
+  /// Folders by name, then the loose files when there are any.
   List<LibrarySection> scan() {
     root.createSync(recursive: true);
     final sections = <LibrarySection>[];
@@ -321,7 +306,6 @@ class Library {
     return sections;
   }
 
-  /// The recordings directly inside [dir], sorted by path.
   List<Recording> recordingsIn(Directory dir) {
     return [
       for (final f in _sorted(dir).whereType<File>())
@@ -329,7 +313,6 @@ class Library {
     ];
   }
 
-  /// The top-level folders, sorted by name.
   List<Directory> folders() {
     root.createSync(recursive: true);
     return [
@@ -338,8 +321,8 @@ class Library {
     ];
   }
 
-  /// A trimmed file or folder name, rejected when it is empty, hidden, or
-  /// contains a path separator.
+  /// [raw] trimmed. Throws when it is empty, hidden or contains a path
+  /// separator.
   String checkName(String raw) {
     final name = raw.trim();
     if (name.isEmpty) throw const LibraryException('Enter a name');
@@ -352,8 +335,8 @@ class Library {
     return name;
   }
 
-  /// Whether [dir] already holds a recording named [stem], with any
-  /// extension, or its sidecar folder.
+  /// Whether [dir] has a recording named [stem], with any extension, or its
+  /// sidecar folder.
   bool stemTaken(Directory dir, String stem) {
     if (Directory(p.join(dir.path, '.$stem')).existsSync()) return true;
     if (!dir.existsSync()) return false;
@@ -362,8 +345,7 @@ class Library {
     );
   }
 
-  /// [stem], or the first of "stem (2)", "stem (3)" and so on that is free
-  /// in [dir].
+  /// [stem], or the first free of "stem (2)", "stem (3)" and so on.
   String freeStem(Directory dir, String stem) {
     if (!stemTaken(dir, stem)) return stem;
     for (var n = 2; ; n++) {
@@ -393,9 +375,8 @@ class Library {
     return folder.renameSync(target);
   }
 
-  /// Copies [source] into [folder] (the root when null) under a free name,
-  /// making the folder when it is missing. Returns the new recording. A
-  /// folder made for a copy that fails is removed again.
+  /// Copies [source] into [folder], or the root, under a free name. Makes the
+  /// folder when it is missing, and removes it again when the copy fails.
   Future<File> importFile(
     File source,
     Directory? folder, {
@@ -420,7 +401,7 @@ class Library {
     }
   }
 
-  /// Moves [recording] and its sidecar folder to [dir] under [stem].
+  /// Takes the sidecar folder along.
   File _relocate(File recording, Directory dir, String stem) {
     final sidecar = sidecarDir(recording);
     final target = File(
@@ -443,7 +424,7 @@ class Library {
     return _relocate(recording, recording.parent, stem);
   }
 
-  /// Moves [recording] to [folder], or to the root when null.
+  /// To the root when [folder] is null.
   File moveRecording(File recording, Directory? folder) {
     final dir = folder ?? root;
     if (dir.path == recording.parent.path) return recording;
@@ -456,8 +437,7 @@ class Library {
     return _relocate(recording, dir, stem);
   }
 
-  /// Moves [recording] and its sidecar folder to [dir], renaming it when the
-  /// name is taken there.
+  /// Renames the recording when its name is taken in [dir].
   File relocateFreely(File recording, Directory dir) {
     final stem = p.basenameWithoutExtension(recording.path);
     return _relocate(recording, dir, freeStem(dir, stem));

@@ -206,7 +206,6 @@ class ThothApp extends StatelessWidget {
   }
 }
 
-/// The licenses of the speech recognition library and its models.
 Stream<LicenseEntry> _speechLicenses() async* {
   for (final name in ['TinyASR', 'Silero VAD']) {
     yield LicenseEntryWithLineBreaks([
@@ -215,7 +214,6 @@ Stream<LicenseEntry> _speechLicenses() async* {
   }
 }
 
-/// The licenses of the fonts bundled for shared videos.
 Stream<LicenseEntry> _fontLicenses() async* {
   for (final (family, file) in [
     ('Bricolage Grotesque', 'BricolageGrotesque'),

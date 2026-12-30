@@ -6,18 +6,15 @@ import '../settings/settings.dart';
 
 /// The system clipboard, as the copied link offer uses it.
 abstract class LinkClipboard {
-  /// What tells the link on the clipboard from any copied before it, or null
-  /// when the clipboard holds no link. Does not read the clipboard's text.
+  /// A stamp for the link on the clipboard, or null when it holds none. Does
+  /// not read the clipboard's text.
   Future<String?> linkStamp();
 
-  /// The text on the clipboard.
   Future<String?> text();
 
-  /// Calls [callback] each time the app's window takes the focus.
   void onFocus(VoidCallback callback);
 }
 
-/// The clipboard of the phone the app runs on.
 class PlatformLinkClipboard implements LinkClipboard {
   const PlatformLinkClipboard();
 
@@ -37,8 +34,8 @@ class PlatformLinkClipboard implements LinkClipboard {
       });
 }
 
-/// The offer to import the link on the clipboard. It ends for a link once
-/// that link is taken or turned down.
+/// The offer to import the link on the clipboard, until that link is taken or
+/// turned down.
 class CopiedLinkOffer extends ChangeNotifier {
   CopiedLinkOffer(this._clipboard, this._settings) {
     _clipboard.onFocus(check);
@@ -49,10 +46,8 @@ class CopiedLinkOffer extends ChangeNotifier {
   String? _stamp;
   bool _disposed = false;
 
-  /// Whether the clipboard holds a link that is still on offer.
   bool get available => _stamp != null;
 
-  /// Looks at the clipboard again.
   Future<void> check() async {
     final found = await _clipboard.linkStamp();
     if (_disposed) return;
@@ -62,7 +57,6 @@ class CopiedLinkOffer extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Ends the offer for the link on the clipboard.
   void dismiss() {
     final stamp = _stamp;
     if (stamp == null) return;
@@ -84,14 +78,11 @@ class CopiedLinkOffer extends ChangeNotifier {
   }
 }
 
-/// The height of [CopiedLinkPill].
 const copiedLinkPillHeight = 40.0;
 
-/// The gap between [CopiedLinkPill] and the button under it.
 const copiedLinkPillGap = 10.0;
 
-/// The button that offers to import the link on the clipboard, with a
-/// button to turn the offer down.
+/// Offers to import the link on the clipboard, with a button to turn it down.
 class CopiedLinkPill extends StatelessWidget {
   const CopiedLinkPill({
     super.key,

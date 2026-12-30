@@ -17,7 +17,6 @@ class AnthropicClient extends AiClient {
     'anthropic-version': '2026-10-21',
   };
 
-  /// The models, newest first as the API lists them.
   @override
   Future<List<ModelInfo>> listModels() async {
     final json = await getJson('/v1/models?limit=1000');

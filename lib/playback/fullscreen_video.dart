@@ -28,7 +28,6 @@ import 'video_panel.dart';
 const _hideAfter = Duration(seconds: 3);
 const _fade = Duration(milliseconds: 200);
 
-/// What fullscreen video shows as subtitles.
 enum SubtitleMode { off, transcript, translation }
 
 /// The first of [preferred] that the recording has, or off.
@@ -44,8 +43,7 @@ SubtitleMode firstSubtitles(
   return .off;
 }
 
-/// A choice in the subtitle menu: a mode, with the translation's language
-/// for [SubtitleMode.translation].
+/// The language is a translation's, else null.
 typedef SubtitleChoice = (SubtitleMode, String?);
 
 /// The subtitle menu's choices for a recording with a transcript when
@@ -62,9 +60,9 @@ List<SubtitleChoice> subtitleChoices({
   ],
 ];
 
-/// The choice [step] along from [shown] in [choices], leaving out off and
-/// stopping at the first and last. The first when subtitles are off, and
-/// null when there is nothing to show.
+/// The choice [step] along from [shown], stopping at the first and last and
+/// leaving out off. The first when subtitles are off, and null when there are
+/// none.
 SubtitleChoice? swipedSubtitles(
   List<SubtitleChoice> choices,
   SubtitleChoice shown,
@@ -83,12 +81,10 @@ SubtitleChoice? swipedSubtitles(
 /// How long fullscreen takes to open or close when not dragged.
 const fullscreenTransition = Duration(milliseconds: 250);
 
-/// [video] at [t] of the way from [from] to filling the screen, over black
-/// that fades in with it. A wide video on an upright screen instead zooms
-/// in with the bottom of [from] held in place, before the screen turns
-/// sideways. [drop]
-/// moves it down and shrinks it over the black, for a drag that closes
-/// fullscreen.
+/// [video] at [t] of the way from [from] to filling the screen, over black that
+/// fades in. On an upright screen a wide video zooms in with the bottom of
+/// [from] held in place. [drop] moves it down and shrinks it, for a drag that
+/// closes fullscreen.
 class FullscreenFrame extends StatelessWidget {
   const FullscreenFrame({
     super.key,
@@ -143,9 +139,8 @@ class FullscreenFrame extends StatelessWidget {
   }
 }
 
-/// The route [FullscreenVideo] opens in. It is see-through, so the video can
-/// grow out of the panel at [from] over the recording screen, and it starts
-/// at [startProgress] to carry on from a drag that opened it.
+/// A see-through route whose video grows out of the panel at [from].
+/// [startProgress] carries on from a drag that opened it.
 class FullscreenRoute extends PageRoute<void> {
   FullscreenRoute({
     required this.from,
@@ -153,7 +148,7 @@ class FullscreenRoute extends PageRoute<void> {
     this.startProgress = 0,
   });
 
-  /// Where the video sits in the panel, in global coordinates.
+  /// In global coordinates.
   final Rect from;
   final WidgetBuilder builder;
   final double startProgress;
@@ -200,9 +195,8 @@ class FullscreenRoute extends PageRoute<void> {
   }
 }
 
-/// The video of [picture] filling the screen, with playback controls that
-/// fade out while it plays, and subtitles. Opened in a [FullscreenRoute]; a
-/// drag down closes it.
+/// The video of [picture] filling the screen, with subtitles, and controls that
+/// fade out while it plays. A drag down closes it.
 class FullscreenVideo extends StatefulWidget {
   const FullscreenVideo({
     super.key,
@@ -230,18 +224,17 @@ class _FullscreenVideoState extends State<FullscreenVideo>
   bool _entered = false;
   FullscreenRoute? _route;
 
-  /// How far a drag has moved the video down while the screen is landscape.
+  /// How far a drag has moved the video down, in landscape.
   late final _drop = AnimationController.unbounded(vsync: this);
   late final _hold = HoldSpeed(widget.session.player);
 
   /// Whether a drag down is moving the route itself, in portrait.
   bool _routeDrag = false;
 
-  /// The least height of the strip along the top edge where drags are left to
-  /// the system, in logical pixels.
+  /// The least height of the strip along the top where drags are left to the
+  /// system, in logical pixels.
   static const _topEdge = 48.0;
 
-  /// Whether the current drag began in the strip along the top edge.
   bool _fromTopEdge = false;
   late SubtitleMode _subtitleMode = widget.subtitles;
   Completer<void>? _portrait;
@@ -256,10 +249,10 @@ class _FullscreenVideoState extends State<FullscreenVideo>
 
   final _swipe = SwipeTracker();
 
-  /// The name of the subtitles last swiped to, while its marker shows.
+  /// The subtitles last swiped to, while their marker shows.
   String? _swipedTo;
 
-  /// The step of the swipe that chose the subtitles, or 0 when the menu did.
+  /// The swipe that chose the subtitles, or 0 for the menu.
   int _swipedStep = 0;
   Timer? _swipedTimer;
 
@@ -289,7 +282,6 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     _onRouteStatus(route.animation!.status);
   }
 
-  /// Once fully open, hides the system bars and turns wide videos sideways.
   void _onRouteStatus(AnimationStatus status) {
     if (status != .completed || _entered || _exiting) return;
     _entered = true;
@@ -335,8 +327,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     }
   }
 
-  /// Leaves fullscreen, turning the screen back to portrait first so the
-  /// recording screen is never drawn in landscape on the way out.
+  /// Turns the screen back to portrait before it leaves fullscreen.
   Future<void> _exit() async {
     if (_exiting) return;
     setState(() => _exiting = true);
@@ -421,7 +412,6 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     });
   }
 
-  /// The subtitles the open recording has, in the menu's order.
   List<SubtitleChoice> get _choices => subtitleChoices(
     hasTranscript: _session.cues.isNotEmpty,
     translations: _session.languages.sorted(
@@ -472,7 +462,6 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     });
   }
 
-  /// Says that a voice-over is being prepared, and how far it is.
   Widget _preparingMarker() => ListenableBuilder(
     listenable: Listenable.merge([_session, _session.audio.progress]),
     builder: (context, _) {
@@ -526,9 +515,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     );
   }
 
-  /// Asks which subtitles to show: off, the transcript or a translation.
-  /// The sheet takes its colors from [context], inside fullscreen's dark
-  /// theme.
+  /// The sheet takes its colors from [context].
   Future<void> _pickSubtitles(BuildContext context) async {
     _hideTimer?.cancel();
     final choices = _choices;
@@ -669,7 +656,6 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     );
   }
 
-  /// The language of the subtitles [mode] shows.
   Language _subtitleLanguage(SubtitleMode mode) {
     final recording = _session.recording;
     final translated =
@@ -857,9 +843,8 @@ class _FullscreenVideoState extends State<FullscreenVideo>
   }
 }
 
-/// The subtitle for the cue at [index] in [cues], above the bottom edge and
-/// raised while the controls show. Empty [cues] show nothing. A change of
-/// [choice] slides the old subtitle out and the new one in.
+/// The subtitle for the cue at [index], raised while the controls show. A
+/// change of [choice] slides the old one out and the new one in.
 class SubtitleLayer extends StatelessWidget {
   const SubtitleLayer({
     super.key,
@@ -877,10 +862,9 @@ class SubtitleLayer extends StatelessWidget {
 
   final List<Cue> cues;
 
-  /// [cues] with readings above their kanji, shown where they match.
+  /// [cues] with readings, shown where they match.
   final List<Cue>? readings;
 
-  /// The playback position in seconds.
   final ValueListenable<double> seconds;
   final Language language;
 
@@ -888,10 +872,10 @@ class SubtitleLayer extends StatelessWidget {
   final int? splitAt;
   final bool raised;
 
-  /// The video's width over its height, for sizing the text to the picture.
+  /// The video's width over its height.
   final double aspectRatio;
 
-  /// Speaker ids keyed by "cueIndex:itemIndex", replacing the SRT's own label.
+  /// By "cueIndex:itemIndex", in place of the SRT's own label.
   final Map<String, String> speakerOverrides;
 
   /// Which subtitles [cues] are.
@@ -957,7 +941,6 @@ class SubtitleLayer extends StatelessWidget {
   }
 }
 
-/// A white icon on a dark circle.
 class _RoundButton extends StatelessWidget {
   const _RoundButton({
     required this.icon,
@@ -987,9 +970,8 @@ class _RoundButton extends StatelessWidget {
   }
 }
 
-/// The lines of one subtitle, each on a dark band, in the direction and size
-/// [language] gives it. Each line is at most about 26 em wide, and lines that
-/// wrap are evened out.
+/// The lines of one subtitle, each on a dark band at most about 26 em wide.
+/// Lines that wrap are evened out.
 class _SubtitleText extends StatelessWidget {
   const _SubtitleText({
     required this.lines,

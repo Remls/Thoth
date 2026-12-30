@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// A round animal face with ears, the mark for Craig recordings. Sized and
-/// colored by the [IconTheme].
+/// The mark for Craig recordings.
 class CraigIcon extends StatelessWidget {
   const CraigIcon({super.key});
 

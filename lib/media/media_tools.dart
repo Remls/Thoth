@@ -449,6 +449,23 @@ class FfmpegMediaTools implements MediaTools {
   Future<MediaInformation?> _info(File file) async =>
       (await FFprobeKit.getMediaInformation(file.path)).getMediaInformation();
 
+  /// The arguments that open [video] to decode its picture, with Android's
+  /// decoder for AV1.
+  Future<List<String>> _pictureInput(
+    File video, [
+    List<String> options = const [],
+  ]) async => [
+    if ((await streams(video))?.video == 'av1') ...[
+      '-c:v',
+      'av1_mediacodec',
+      '-ndk_codec',
+      '1',
+    ],
+    ...options,
+    '-i',
+    video.path,
+  ];
+
   @override
   Future<double?> duration(File file) async {
     final raw = (await _info(file))?.getDuration();
@@ -807,6 +824,7 @@ class FfmpegMediaTools implements MediaTools {
     }
     final size = await videoSize(input);
     final source = await _videoBitrate(input);
+    final opened = await _pictureInput(input, _clipArgs(clip));
     await _withEncoder(
       (size?.width ?? 1280) * (size?.height ?? 720),
       output,
@@ -814,9 +832,7 @@ class FfmpegMediaTools implements MediaTools {
       sourceBitrate: source,
       (codec) => _run(
         [
-          ..._clipArgs(clip),
-          '-i',
-          input.path,
+          ...opened,
           if (sound != null) ..._soundInput(sound),
           '-map',
           '0:v:0',
@@ -1005,6 +1021,7 @@ class FfmpegMediaTools implements MediaTools {
     final jingleInput = endCard == null ? null : next++;
     final soundInput = sound == null ? 0 : next++;
     final source = await _videoBitrate(video);
+    final opened = await _pictureInput(video, _clipArgs(clip));
     return _withEncoder(
       width * height,
       output,
@@ -1015,9 +1032,7 @@ class FfmpegMediaTools implements MediaTools {
         jingle: endCard?.jingle,
         (pictures, jingle) => [
           ..._filterThreads,
-          ..._clipArgs(clip),
-          '-i',
-          video.path,
+          ...opened,
           ...pictures,
           if (jingle != null) ...['-f', 'ogg', '-i', jingle],
           if (sound != null) ..._soundInput(sound),
@@ -1158,9 +1173,6 @@ class FfmpegMediaTools implements MediaTools {
     }
   }
 
-  /// The input options for AV1, which the bundled ffmpeg cannot decode itself.
-  static const _av1Decoder = ['-c:v', 'av1_mediacodec', '-ndk_codec', '1'];
-
   @override
   Future<T> readStills<T>(
     File video, {
@@ -1179,13 +1191,12 @@ class FfmpegMediaTools implements MediaTools {
         (await pipe.open(mode: FileMode.write)).close();
     var wasRead = false;
     try {
-      final codec = (await streams(video))?.video;
+      final opened = await _pictureInput(video, [
+        if (at != null) ...['-ss', '$at'],
+      ]);
       final writing =
           _run([
-            if (codec == 'av1') ..._av1Decoder,
-            if (at != null) ...['-ss', '$at'],
-            '-i',
-            video.path,
+            ...opened,
             '-map',
             '0:v:0',
             '-vf',

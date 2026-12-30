@@ -133,6 +133,6 @@ Three guards repair SRT timestamps at different points, and all three are needed
 - `AlertDialog` content with an infinite-width child renders blank. Wrap it in `SizedBox(width: double.maxFinite)`.
 - Closures passed to `Isolate.run` must be created in top-level functions.
 - The bundled ffmpeg has no `drawtext`, libass or PNG decoder. Shared videos get their subtitles and branding drawn in Dart and piped to ffmpeg as raw frames.
-- The bundled ffmpeg cannot decode AV1 itself. `_av1Decoder` in `media/media_tools.dart` has the input options for Android's decoder.
+- The bundled ffmpeg cannot decode AV1 itself. Every call that decodes a video's picture opens it with `_pictureInput()` in `media/media_tools.dart`, which picks Android's decoder.
 - The H.264 MediaCodec encoder can finish without an error and write no video stream. `_withEncoder` in `media/media_tools.dart` looks for one in the output and retries with mpeg4.
 - Text in a known language uses `fontOf(language)`, other text the bundled Noto Sans. Both fall back to `fallbackFonts`. A style with no font family lets a fallback font draw Latin text, and after an emoji the emoji font draws spaces and digits.

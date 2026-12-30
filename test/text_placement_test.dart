@@ -69,6 +69,18 @@ void main() {
     expect(translationFontSize(30), closeTo(24, 0.001));
   });
 
+  test('text that shows briefly does not push a lasting one down', () {
+    const upper = (left: 0.2, top: 0.0, width: 0.6, height: 0.5);
+    expect(
+      _place([_text('a', 0, 100, corner), _text('b', 40, 45, upper)])['a']!.top,
+      4,
+    );
+    expect(
+      _place([_text('a', 0, 100, corner), _text('b', 40, 99, upper)])['a']!.top,
+      104,
+    );
+  });
+
   test('covers as little as it can when the picture is full of text', () {
     const most = (left: 0.0, top: 0.0, width: 1.0, height: 0.95);
     expect(_place([_text('a', 0, 5, most)])['a']!.bottom, 196);

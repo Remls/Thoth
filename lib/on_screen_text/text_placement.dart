@@ -12,9 +12,9 @@ const _gap = 0.02;
 /// Where the translations of on-screen texts go in a picture of [size], by the
 /// ids of [texts]. [bands] has the size of each translation to show.
 ///
-/// Each goes to the highest place, from [top] to [bottom], that is clear of the
-/// text in the picture, of [taken] and of the other translations at that time.
-/// When no place is clear, it goes where it covers least. A translation that
+/// Each goes high in the picture, from [top] to [bottom], where it covers little
+/// of the text in the picture, of [taken] and of the other translations at that
+/// time. Text counts less the shorter it shows with it. A translation that
 /// would be one too many at its time is left out.
 Map<String, Rect> placeTranslations(
   List<ScreenText> texts,
@@ -37,21 +37,24 @@ Map<String, Rect> placeTranslations(
     final showing = others.where((other) => other.$1.end > text.start);
     if (showing.length >= _mostAtOnce) continue;
     final inPicture = [
-      ...taken,
+      for (final rect in taken) (rect, 1.0),
       for (final other in texts)
         if (other.box case final box? when _showTogether(text, other))
-          Rect.fromLTWH(
-            box.left * size.width,
-            box.top * size.height,
-            box.width * size.width,
-            box.height * size.height,
+          (
+            Rect.fromLTWH(
+              box.left * size.width,
+              box.top * size.height,
+              box.width * size.width,
+              box.height * size.height,
+            ),
+            _sharedTime(text, other),
           ),
     ];
-    final translations = [for (final (_, rect) in others) rect];
     final lowest = max(highest, size.height - bottom - gap - band.height);
     final tops = [
       highest,
-      for (final rect in inPicture.followedBy(translations)) rect.bottom + gap,
+      for (final (rect, _) in inPicture) rect.bottom + gap,
+      for (final (_, rect) in others) rect.bottom + gap,
       lowest,
     ].where((y) => y >= highest && y <= lowest).toList()..sort();
     Rect? best;
@@ -63,13 +66,18 @@ Map<String, Rect> placeTranslations(
         band.width,
         band.height,
       );
-      final covered =
-          _covered(rect, inPicture) +
-          _covered(rect, translations) * _translationWeight;
-      if (covered >= least) continue;
-      least = covered;
+      var cost =
+          band.width * band.height * (y - highest) / size.height * _lowerWeight;
+      if (cost >= least) break;
+      for (final (other, time) in inPicture) {
+        cost += _covered(rect, other) * time;
+      }
+      for (final (_, other) in others) {
+        cost += _covered(rect, other) * _translationWeight;
+      }
+      if (cost >= least) continue;
+      least = cost;
       best = rect;
-      if (covered == 0) break;
     }
     placed.add((text, best!));
   }
@@ -79,17 +87,21 @@ Map<String, Rect> placeTranslations(
 /// How much worse it is to cover a translation than text in the picture.
 const _translationWeight = 10;
 
+/// How bad the bottom of the picture is, next to covering text all the time.
+const _lowerWeight = 0.3;
+
 bool _showTogether(ScreenText a, ScreenText b) =>
     a.start < b.end && b.start < a.end;
 
-/// How much of [rect] is over [others].
-double _covered(Rect rect, List<Rect> others) {
-  var area = 0.0;
-  for (final other in others) {
-    final shared = rect.intersect(other);
-    if (shared.width > 0 && shared.height > 0) {
-      area += shared.width * shared.height;
-    }
-  }
-  return area;
+/// The share of the time [text] shows that [other] shows too.
+double _sharedTime(ScreenText text, ScreenText other) =>
+    (min(text.end, other.end) - max(text.start, other.start)) /
+    (text.end - text.start);
+
+/// How much of [rect] is over [other].
+double _covered(Rect rect, Rect other) {
+  final shared = rect.intersect(other);
+  return shared.width > 0 && shared.height > 0
+      ? shared.width * shared.height
+      : 0;
 }

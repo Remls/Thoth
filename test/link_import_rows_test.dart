@@ -174,6 +174,7 @@ void main() {
     final job = s.linkImports.start(
       const VideoLink('https://example.com/v', (
         title: 'Clip',
+        description: null,
         duration: null,
         ext: 'mp4',
         site: null,

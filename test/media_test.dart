@@ -384,12 +384,17 @@ void main() {
       touch('set/.talk/summary.md', 'old');
       touch('set/other.mp3', 'zzz');
       const from = 'https://example.com/talk';
-      markImported(library, a, at: DateTime.utc(2025, 3, 2), from: from);
+      markImported(
+        library,
+        a,
+        at: DateTime.utc(2025, 3, 2),
+        source: (link: from, title: null, description: ''),
+      );
       markImported(
         library,
         File(at('set/talk_2.mp3')),
         at: DateTime.utc(2025, 3, 1),
-        from: from,
+        source: (link: from, title: null, description: ''),
       );
 
       final j = job(a);

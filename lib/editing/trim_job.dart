@@ -121,7 +121,7 @@ class TrimJob extends Job {
         library,
         trimmed,
         at: importedAtOf(library, file),
-        from: readMeta(library, file).importedFrom,
+        source: sharedSource(library, [file]),
       );
       result = trimmed;
     } finally {

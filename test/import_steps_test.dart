@@ -41,6 +41,7 @@ class _DownloadJob extends LinkImportJob {
 
 const _link = VideoLink('https://example.com/v', (
   title: 'Clip',
+  description: null,
   duration: null,
   ext: 'mp4',
   site: null,

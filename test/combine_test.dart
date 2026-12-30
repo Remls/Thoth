@@ -478,13 +478,13 @@ void main() {
           library,
           parts[0].file,
           at: DateTime.utc(2025, 3, 2),
-          from: 'https://example.com/a',
+          source: (link: 'https://example.com/a', title: null, description: ''),
         );
         markImported(
           library,
           parts[1].file,
           at: DateTime.utc(2025, 3, 1),
-          from: 'https://example.com/b',
+          source: (link: 'https://example.com/b', title: null, description: ''),
         );
         final j = job(parts, 'talk');
         await j.run();

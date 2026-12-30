@@ -346,7 +346,15 @@ class VideoImportJob extends LinkImportJob {
       }
       final free = library.freeStem(folder, title ?? stem);
       final target = file.renameSync(p.join(folder.path, '$free$ext'));
-      markImported(library, target, from: url);
+      markImported(
+        library,
+        target,
+        source: (
+          link: url,
+          title: info?.title,
+          description: info?.description ?? '',
+        ),
+      );
       result = target;
       if (saved case final path? when File(path).existsSync()) {
         File(path).deleteSync();

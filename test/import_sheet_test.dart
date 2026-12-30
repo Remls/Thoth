@@ -173,6 +173,7 @@ void main() {
         ..hold = Completer<void>();
       downloader.details = (
         title: 'Clip',
+        description: null,
         duration: const Duration(minutes: 1),
         ext: 'mp4',
         site: null,

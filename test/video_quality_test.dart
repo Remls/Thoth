@@ -25,6 +25,7 @@ VideoFormat _sound(String codec, int channels, int mb, {String ext = 'm4a'}) =>
 
 VideoInfo _info(List<VideoFormat> formats) => (
   title: null,
+  description: null,
   duration: const Duration(minutes: 10),
   ext: 'mp4',
   site: null,

@@ -29,6 +29,8 @@ class RecordingMeta {
     this.voices = const {},
     this.importedAt,
     this.importedFrom,
+    this.originalTitle,
+    this.description = '',
     this.unknown = const {},
   });
 
@@ -42,6 +44,8 @@ class RecordingMeta {
     final suggestions = json['nameSuggestions'];
     final importedAt = json['importedAt'];
     final importedFrom = json['importedFrom'];
+    final originalTitle = json['originalTitle'];
+    final description = json['description'];
     return RecordingMeta(
       version: version is int ? max(version, metaVersion) : metaVersion,
       lang: lang is String && isValidLangCode(lang) ? lang : null,
@@ -70,6 +74,8 @@ class RecordingMeta {
       importedFrom: importedFrom is String && isWebLink(importedFrom)
           ? importedFrom
           : null,
+      originalTitle: originalTitle is String ? _filled(originalTitle) : null,
+      description: description is String ? description.trim() : '',
       unknown: {
         for (final MapEntry(:key, :value) in json.entries)
           if (key is String && !_known.contains(key)) key: value,
@@ -91,6 +97,8 @@ class RecordingMeta {
     'voices',
     'importedAt',
     'importedFrom',
+    'originalTitle',
+    'description',
   };
 
   final int version;
@@ -106,6 +114,12 @@ class RecordingMeta {
   final Map<String, String> voices;
   final DateTime? importedAt;
   final String? importedFrom;
+
+  /// The title of the video on its site.
+  final String? originalTitle;
+
+  /// What the uploader wrote about the video.
+  final String description;
 
   /// Keys the app does not know, with their values.
   final Map<String, Object?> unknown;
@@ -123,6 +137,8 @@ class RecordingMeta {
       voices.isEmpty &&
       importedAt == null &&
       importedFrom == null &&
+      originalTitle == null &&
+      description.isEmpty &&
       unknown.isEmpty;
 
   RecordingMeta copyWith({
@@ -138,6 +154,8 @@ class RecordingMeta {
     Map<String, String>? voices,
     DateTime? importedAt,
     String? importedFrom,
+    String? originalTitle,
+    String? description,
   }) => RecordingMeta(
     version: version,
     lang: lang ?? this.lang,
@@ -152,6 +170,8 @@ class RecordingMeta {
     voices: voices ?? this.voices,
     importedAt: importedAt ?? this.importedAt,
     importedFrom: importedFrom ?? this.importedFrom,
+    originalTitle: _filled(originalTitle) ?? this.originalTitle,
+    description: description?.trim() ?? this.description,
     unknown: unknown,
   );
 
@@ -175,7 +195,15 @@ class RecordingMeta {
     if (voices.isNotEmpty) 'voices': voices,
     if (importedAt case final at?) 'importedAt': isoSeconds(at),
     'importedFrom': ?importedFrom,
+    'originalTitle': ?originalTitle,
+    if (description.isNotEmpty) 'description': description,
   };
+}
+
+/// [text] trimmed, or null when nothing is left.
+String? _filled(String? text) {
+  final trimmed = text?.trim() ?? '';
+  return trimmed.isEmpty ? null : trimmed;
 }
 
 /// In UTC to the second.
@@ -320,25 +348,43 @@ DateTime earliestImport(Library library, Iterable<File> recordings) =>
     [for (final file in recordings) importedAtOf(library, file)]
         .reduce((a, b) => a.isBefore(b) ? a : b);
 
-/// The link all of [recordings] were downloaded from, or null when they do not
-/// share one.
-String? sharedImportLink(Library library, Iterable<File> recordings) {
-  final links = {
-    for (final file in recordings) readMeta(library, file).importedFrom,
-  };
-  return links.length == 1 ? links.single : null;
+/// The video a recording was downloaded from.
+typedef ImportSource = ({String? link, String? title, String description});
+
+/// The link and title all of [recordings] share, each null when they do not,
+/// and their different descriptions, joined.
+ImportSource sharedSource(Library library, Iterable<File> recordings) {
+  final metas = [for (final file in recordings) readMeta(library, file)];
+  String? shared(String? Function(RecordingMeta) of) {
+    final values = metas.map(of).toSet();
+    return values.length == 1 ? values.single : null;
+  }
+
+  return (
+    link: shared((m) => m.importedFrom),
+    title: shared((m) => m.originalTitle),
+    description: {
+      for (final meta in metas)
+        if (meta.description.isNotEmpty) meta.description,
+    }.join('\n\n'),
+  );
 }
 
-/// Stores [at], or now, as the import time, and [from] as the link.
+/// Stores [at], or now, as the import time, and [source] as where it is from.
 void markImported(
   Library library,
   File recording, {
   DateTime? at,
-  String? from,
+  ImportSource? source,
 }) => updateMeta(
   library,
   recording,
-  (m) => m.copyWith(importedAt: at ?? DateTime.now(), importedFrom: from),
+  (m) => m.copyWith(
+    importedAt: at ?? DateTime.now(),
+    importedFrom: source?.link,
+    originalTitle: source?.title,
+    description: source?.description,
+  ),
 );
 
 /// Whether [text] is an http or https link.

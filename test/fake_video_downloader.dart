@@ -12,6 +12,7 @@ class FakeVideoDownloader implements VideoDownloader {
   FakeVideoDownloader({
     this.details = (
       title: 'Clip',
+      description: null,
       duration: const Duration(seconds: 42),
       ext: 'mp4',
       site: 'Example',

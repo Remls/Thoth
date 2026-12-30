@@ -63,7 +63,8 @@ void main() {
           '{"id": "b", "time": 10, "text": "kept", "image": "in.jpg"}], '
           '"tracks": [{"name": "one", "speech": [[0, 6], [12, 20]]}], '
           '"importedAt": "2025-03-01T05:00:00Z", '
-          '"importedFrom": "https://example.com/v"}',
+          '"importedFrom": "https://example.com/v", '
+          '"originalTitle": "Harbour talk", "description": "One.\\nTwo."}',
     );
     return library.describe(file);
   }
@@ -111,6 +112,8 @@ void main() {
     ]);
     expect(meta.importedAt, DateTime.utc(2025, 3, 1, 5));
     expect(meta.importedFrom, 'https://example.com/v');
+    expect(meta.originalTitle, 'Harbour talk');
+    expect(meta.description, 'One.\nTwo.');
     for (final name in ['.talk', '.part']) {
       final image = File(p.join(root.path, 'set', name, 'notes', 'in.jpg'));
       expect(image.readAsStringSync(), 'picture');

@@ -58,7 +58,15 @@ void main() {
 
     touch('lib/set/.My talk/translation.ja.srt', _srt);
     touch('lib/set/.My talk/translation.srt', _srt);
-    markImported(library, recording, from: 'https://example.com/watch?v=1');
+    markImported(
+      library,
+      recording,
+      source: (
+        link: 'https://example.com/watch?v=1',
+        title: null,
+        description: '',
+      ),
+    );
     expect(availableShareKinds(library, recording), ShareKind.values);
     expect(shareLangs(library, recording, ShareKind.translation), ['en', 'ja']);
     expect(shareLangs(library, recording, ShareKind.summary), ['ja']);
@@ -80,7 +88,15 @@ void main() {
   });
 
   test('the original link is shared as plain text', () {
-    markImported(library, recording, from: 'https://example.com/watch?v=1');
+    markImported(
+      library,
+      recording,
+      source: (
+        link: 'https://example.com/watch?v=1',
+        title: null,
+        description: '',
+      ),
+    );
     final payload = build(ShareKind.originalLink);
     expect(payload.text, 'https://example.com/watch?v=1');
     expect(payload.file, isNull);

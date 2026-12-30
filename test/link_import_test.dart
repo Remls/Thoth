@@ -16,6 +16,7 @@ import 'fake_video_downloader.dart';
 VideoLink _video({String? title, String? ext, String? site, int? seconds}) =>
     VideoLink('https://example.com/v', (
       title: title,
+      description: null,
       duration: seconds == null ? null : Duration(seconds: seconds),
       ext: ext,
       site: site,
@@ -25,10 +26,12 @@ VideoLink _video({String? title, String? ext, String? site, int? seconds}) =>
 
 VideoInfo _details({
   String? saved,
+  String? description,
   int? seconds,
   List<VideoFormat> formats = const [],
 }) => (
   title: 'Clip',
+  description: description,
   duration: seconds == null ? null : Duration(seconds: seconds),
   ext: 'mp4',
   site: null,
@@ -211,6 +214,23 @@ void main() {
         'from ${saved.path}',
       ]);
       expect(saved.existsSync(), isFalse);
+    });
+
+    test('stores the title and description of the video', () async {
+      final job = VideoImportJob(
+        library: library,
+        url: 'https://example.com/v',
+        info: _details(description: 'About tides.\n\n#tides\n'),
+        folder: folder,
+        outputStem: 'My name',
+        downloader: downloader,
+      );
+      await job.run();
+
+      expect(job.state, JobState.done);
+      final meta = readMeta(library, job.result!);
+      expect(meta.originalTitle, 'Clip');
+      expect(meta.description, 'About tides.\n\n#tides');
     });
 
     test('reads the link again when the saved details are stale', () async {
@@ -402,6 +422,7 @@ void main() {
     test('refuses a file the app cannot open', () async {
       downloader.details = (
         title: 'Clip',
+        description: null,
         duration: null,
         ext: 'mhtml',
         site: null,

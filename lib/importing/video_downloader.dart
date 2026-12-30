@@ -9,6 +9,7 @@ import 'video_quality.dart';
 /// [saved] is the path of the file yt-dlp keeps the details in.
 typedef VideoInfo = ({
   String? title,
+  String? description,
   Duration? duration,
   String? ext,
   String? site,
@@ -136,6 +137,7 @@ class AndroidVideoDownloader implements VideoDownloader {
     final seconds = (info['duration'] as num?)?.toDouble() ?? 0;
     return (
       title: info['title'] as String?,
+      description: info['description'] as String?,
       duration: seconds > 0
           ? Duration(milliseconds: (seconds * 1000).round())
           : null,

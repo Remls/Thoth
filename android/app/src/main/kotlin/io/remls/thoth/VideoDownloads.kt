@@ -110,10 +110,11 @@ class VideoDownloads(private val activity: Activity, messenger: BinaryMessenger)
                 .addCommands(listOf("--print-to-file", "%()j", file.absolutePath))
             YoutubeDL.execute(request, id) { _, _, line -> sendLine(id, line) }
             val info = JSONObject(file.readText())
-            fun text(key: String) = info.optString(key).ifEmpty { null }
+            fun text(key: String) = if (info.isNull(key)) null else info.optString(key).ifEmpty { null }
             fun number(key: String) = info.optDouble(key).takeUnless { it.isNaN() }
             return mapOf(
                 "title" to (text("title") ?: text("fulltitle")),
+                "description" to text("description"),
                 "duration" to number("duration"),
                 "formats" to formats(info),
                 "ext" to text("ext"),

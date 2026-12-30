@@ -803,14 +803,14 @@ class CombineJob extends Job {
       setStatus('Moving the originals to the trash');
       final originals = [for (final part in parts) part.file];
       final importedAt = earliestImport(library, originals);
-      final importedFrom = sharedImportLink(library, originals);
+      final source = sharedSource(library, originals);
       final trash = Trash(library);
       for (final part in parts) {
         trash.trashRecording(part.file);
       }
 
       final target = joined.renameSync(p.join(folder.path, '$stem$ext'));
-      markImported(library, target, at: importedAt, from: importedFrom);
+      markImported(library, target, at: importedAt, source: source);
       void write(Sidecar key, String content) {
         library.sidecarFile(target, key)
           ..parent.createSync(recursive: true)

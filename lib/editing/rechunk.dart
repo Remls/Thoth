@@ -390,7 +390,7 @@ class RechunkJob extends Job {
       setParts(count, count);
       setStatus('Moving the originals to the trash');
       final importedAt = earliestImport(library, members);
-      final importedFrom = sharedImportLink(library, members);
+      final source = sharedSource(library, members);
       final trash = Trash(library);
       for (final m in members) {
         trash.trashRecording(m);
@@ -412,7 +412,7 @@ class RechunkJob extends Job {
           cut: (cues) => cuesBetween(cues, start(i), end),
         );
         voiceOvers.place(i, chunk);
-        markImported(library, chunk, at: importedAt, from: importedFrom);
+        markImported(library, chunk, at: importedAt, source: source);
       }
     } finally {
       for (final f in [merged, ...pieces]) {

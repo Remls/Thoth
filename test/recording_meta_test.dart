@@ -383,16 +383,45 @@ void main() {
     }
   });
 
-  test('sharedImportLink needs one link on every recording', () {
+  test('originalTitle and description are trimmed, or dropped', () {
+    writeRaw({'originalTitle': ' Tides ', 'description': 'One.\n\nTwo.\n'});
+    expect(read().originalTitle, 'Tides');
+    expect(read().description, 'One.\n\nTwo.');
+    writeRaw({'originalTitle': ' ', 'description': 7});
+    expect(read().originalTitle, isNull);
+    expect(read().description, '');
+    updateMeta(library, recording, (m) => m);
+    expect(metaFile().existsSync(), isFalse);
+  });
+
+  test('sharedSource needs one link and title, and joins descriptions', () {
     final other = File(p.join(root.path, 'b.mp3'))..writeAsStringSync('x');
-    expect(sharedImportLink(library, [recording, other]), isNull);
-    markImported(library, recording, from: 'https://example.com/a');
-    expect(sharedImportLink(library, [recording, other]), isNull);
-    markImported(library, other, from: 'https://example.com/a');
-    expect(
-      sharedImportLink(library, [recording, other]),
-      'https://example.com/a',
+    const nothing = (link: null, title: null, description: '');
+    expect(sharedSource(library, [recording, other]), nothing);
+    const first = (
+      link: 'https://example.com/a',
+      title: 'Tides',
+      description: 'About tides.',
     );
+    markImported(library, recording, source: first);
+    expect(sharedSource(library, [recording]), first);
+    expect(sharedSource(library, [recording, other]), (
+      link: null,
+      title: null,
+      description: 'About tides.',
+    ));
+    markImported(library, other, source: first);
+    expect(sharedSource(library, [recording, other]), first);
+    markImported(
+      library,
+      other,
+      source: (link: first.link, title: 'Reefs', description: 'About reefs.'),
+    );
+    expect(sharedSource(library, [recording, other]), (
+      link: first.link,
+      title: null,
+      description: 'About tides.\n\nAbout reefs.',
+    ));
   });
 
   group('migrateSidecars', () {

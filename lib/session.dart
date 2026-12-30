@@ -31,6 +31,7 @@ import 'library/notes.dart';
 import 'library/recording_meta.dart';
 import 'media/media_tools.dart';
 import 'on_screen_text/find_text_job.dart';
+import 'on_screen_text/found_text.dart';
 import 'on_screen_text/screen_text.dart';
 import 'on_screen_text/text_finder.dart';
 import 'playback/playback.dart';
@@ -584,6 +585,14 @@ class Session extends ChangeNotifier {
 
   void deleteScreenText(ScreenText text) =>
       _writeScreenTexts(_textsWithout(text));
+
+  /// The [screenTexts] without what shows for most of the video.
+  List<ScreenText> get textsWithoutLasting => withoutLasting(
+    screenTexts,
+    (player.duration ?? Duration.zero).inMilliseconds / 1000,
+  );
+
+  void removeLastingTexts() => _writeScreenTexts(textsWithoutLasting);
 
   List<ScreenText> _textsWithout(ScreenText text) => [
     for (final t in screenTexts)

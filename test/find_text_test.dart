@@ -218,6 +218,63 @@ void main() {
     expect(parseScreenTexts('{"lines": []}', 2), isNull);
   });
 
+  group('withoutLasting', () {
+    List<String> left(List<ScreenText> texts, {double length = 1000}) => [
+      for (final t in withoutLasting(texts, length)) t.text,
+    ];
+
+    test('adds up the times a text shows', () {
+      final texts = [
+        _text(0, 350, 'Follow us!'),
+        _text(360, 380, 'Title'),
+        _text(400, 700, 'Follow us'),
+      ];
+      expect(left(texts), ['Title']);
+      expect(left(texts, length: 2000), hasLength(3));
+      expect(left([_text(0, 50, 'Title')], length: 55), hasLength(1));
+    });
+
+    test('counts times that overlap once', () {
+      expect(
+        left([_text(0, 400, 'Banner'), _text(100, 450, 'Banner')]),
+        hasLength(2),
+      );
+    });
+
+    test('drops less of what keeps coming back, with letters covered', () {
+      final texts = [
+        for (var i = 0; i < 3; i++) _text(i * 100, i * 100 + 70, 'Radio show'),
+        _text(300, 370, '…io show'),
+        _text(400, 470, 'Rad…how'),
+        _text(500, 570, 'Weather'),
+      ];
+      expect(left(texts), ['Weather']);
+      expect(left(texts.take(4).toList()), hasLength(4));
+    });
+
+    test('keeps the other lines of a text, and their translations', () {
+      final texts = withoutLasting([
+        _text(0, 700, 'Radio show\nTown hall'),
+        _text(
+          700,
+          710,
+          'Question\nRadio show\nTown ha…\n…\nA',
+        ).copyWith(translations: {'xx': 'q\nr\nt\n…\na'}),
+        _text(
+          710,
+          720,
+          'Quiz\nRadio show',
+        ).copyWith(translations: {'xx': 'one line'}),
+        _text(720, 730, 'Town meeting'),
+      ], 1000);
+      expect(
+        [for (final t in texts) t.text],
+        ['Question\nA', 'Quiz\nRadio show', 'Town meeting'],
+      );
+      expect(texts.first.translations, {'xx': 'q\na'});
+    });
+  });
+
   test('joins finds of the same text that follow each other', () {
     final texts = joinSameText([
       _text(0, 3, 'Chapter one'),

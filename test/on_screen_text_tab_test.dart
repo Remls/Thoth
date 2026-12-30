@@ -74,6 +74,7 @@ void main() {
   late RecordingView view;
   late _Finder finder;
   late FakeMediaTools media;
+  late FakePlayback player;
 
   const sign = ScreenText(id: 'a', start: 3, end: 5, text: 'Harbour gate');
   const title = ScreenText(id: 'b', start: 20, end: 22, text: 'Part two');
@@ -95,7 +96,7 @@ void main() {
       media = FakeMediaTools()
         ..stills = (fps, width, height) =>
             Uint8List(fps == null ? width * height * 3 : 0),
-      player: FakePlayback(),
+      player: player = FakePlayback(),
       textFinder: () => finder,
       httpClient: () => MockClient(
         (_) async => http.Response(
@@ -205,6 +206,36 @@ void main() {
     expect(find.text('Found'), findsNothing);
     expect(find.text('red boat'), findsOneWidget);
     expect(readScreenTexts(library, video), isEmpty);
+  });
+
+  testWidgets('the sheet removes text that stays on screen', (tester) async {
+    writeScreenTexts(library, video, const [
+      sign,
+      ScreenText(id: 'c', start: 0, end: 70, text: 'Banner'),
+      ScreenText(id: 'd', start: 80, end: 140, text: 'Banner'),
+    ]);
+    transcribe();
+    await show(tester);
+    Future<void> open() async {
+      await tester.tap(find.byTooltip('On-screen text'));
+      await tester.pumpAndSettle();
+    }
+
+    const option = 'Remove text that stays on screen';
+    await open();
+    expect(find.text(option), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    player.duration = const Duration(seconds: 200);
+    await open();
+    await tester.tap(find.text(option));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await tester.pumpAndSettle();
+    expect(readScreenTexts(library, video).single.text, 'Harbour gate');
+    await open();
+    expect(find.text(option), findsNothing);
   });
 
   testWidgets('text the app cannot find in a frame can be typed', (

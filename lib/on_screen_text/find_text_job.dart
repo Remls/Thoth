@@ -17,7 +17,6 @@ import 'found_text.dart';
 import 'screen_text.dart';
 import 'text_finder.dart';
 import 'text_scan.dart';
-import 'text_tracker.dart';
 
 /// How many pictures one request has at most.
 const _picturesAtOnce = 20;
@@ -121,12 +120,8 @@ class FindTextJob extends Job {
       if (parts > 1) saved.save(part + 1, texts);
     }
     final transcript = library.sidecarFile(recording, Sidecar.transcriptSrt);
-    final joined = joinSameText(texts);
     found = withoutSpeech(
-      [
-        for (final text in joined)
-          if (parts == 1 || text.end - text.start <= total * mostOfVideo) text,
-      ],
+      withoutLasting(joinSameText(texts), total),
       transcript.existsSync()
           ? parseSrt(transcript.readAsStringSync())
           : const [],

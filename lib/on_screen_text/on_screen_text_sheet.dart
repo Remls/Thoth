@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,7 +31,10 @@ Future<void> showOnScreenTextSheet(
   final at = session.position.inMilliseconds / 1000;
   final choice = await showSheet<_Choice>(
     context,
-    builder: (_) => _OnScreenTextSheet(found: session.screenTexts.isNotEmpty),
+    builder: (_) => _OnScreenTextSheet(
+      found: session.screenTexts.isNotEmpty,
+      hasLasting: !listEquals(session.textsWithoutLasting, session.screenTexts),
+    ),
   );
   if (choice == null || !context.mounted) return;
   switch (choice) {
@@ -55,6 +59,19 @@ Future<void> showOnScreenTextSheet(
         navigator: Navigator.of(context),
         onSettings: onSettings,
       );
+    case .removeLasting:
+      final confirmed = await confirmAction(
+        context,
+        title: 'Remove text that stays on screen?',
+        body:
+            'Text shown for much of the video, such as a banner, is removed '
+            'with its translations. This cannot be undone.',
+        action: 'Remove',
+        destructive: true,
+      );
+      if (!confirmed) return;
+      if (blockedByJob(session.recordingBusy(recording.relPath))) return;
+      session.removeLastingTexts();
     case .deleteAll:
       final confirmed = await confirmAction(
         context,
@@ -118,13 +135,16 @@ void findOnScreenText(
   job.addListener(ended);
 }
 
-enum _Choice { find, findAgain, addFromFrame, deleteAll }
+enum _Choice { find, findAgain, addFromFrame, removeLasting, deleteAll }
 
 class _OnScreenTextSheet extends StatelessWidget {
-  const _OnScreenTextSheet({required this.found});
+  const _OnScreenTextSheet({required this.found, required this.hasLasting});
 
   /// Whether there is on-screen text already.
   final bool found;
+
+  /// Whether some of it shows for much of the video.
+  final bool hasLasting;
 
   @override
   Widget build(BuildContext context) {
@@ -159,6 +179,13 @@ class _OnScreenTextSheet extends StatelessWidget {
             title: 'Find again',
             onTap: () => choose(.findAgain),
           ),
+          if (hasLasting)
+            SheetOption(
+              leading: const Icon(Symbols.layers_clear),
+              title: 'Remove text that stays on screen',
+              destructive: true,
+              onTap: () => choose(.removeLasting),
+            ),
           SheetOption(
             leading: const Icon(Symbols.delete),
             title: 'Delete all',

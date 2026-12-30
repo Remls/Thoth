@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thoth/library/library.dart';
 import 'package:thoth/playback/fullscreen_video.dart';
@@ -25,6 +26,7 @@ class _FakeWindow extends Fake implements PipWindow {
 
 void main() {
   late FakePlayback player;
+  late List<SubtitleMode> chosen;
 
   Future<void> show(WidgetTester tester) async {
     final root = Directory.systemTemp.createTempSync('video_panel_test');
@@ -39,6 +41,14 @@ void main() {
       FakeMediaTools(),
       player: player,
     );
+    chosen = [];
+    final file = File(p.join(root.path, 'a.mp4'))..writeAsStringSync('video');
+    const srt = '1\n00:00:01,000 --> 00:00:02,000\nred boat\n';
+    session.library.sidecarFile(file, Sidecar.transcriptSrt)
+      ..createSync(recursive: true)
+      ..writeAsStringSync(srt);
+    session.library.translationFile(file, 'en').writeAsStringSync(srt);
+    await tester.runAsync(() => session.open(session.library.describe(file)));
     final controller = VideoPlayerController.file(File('a.mp4'));
     controller.value = controller.value.copyWith(
       isInitialized: true,
@@ -55,6 +65,7 @@ void main() {
                 pip: PipController(_FakeWindow()),
                 subtitles: () => SubtitleMode.transcript,
                 onSwipe: (_) {},
+                onSubtitles: chosen.add,
               ),
               const Expanded(child: SizedBox.expand()),
             ],
@@ -93,5 +104,17 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.byType(FullscreenFrame), findsNothing);
+  });
+
+  testWidgets('subtitles swiped to in fullscreen are passed on', (
+    tester,
+  ) async {
+    await show(tester);
+    await tester.tap(find.byTooltip('Fullscreen'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FullscreenVideo), findsOneWidget);
+    await tester.flingFrom(const Offset(400, 150), const Offset(-300, 0), 1000);
+    await tester.pump(const Duration(seconds: 2));
+    expect(chosen, [SubtitleMode.translation]);
   });
 }

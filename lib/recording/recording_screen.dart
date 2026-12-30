@@ -194,6 +194,16 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
     if (to >= 0 && to < controller.length) controller.animateTo(to);
   }
 
+  /// Shows the tab with the lines of [subtitles].
+  void _showSubtitles(SubtitleMode subtitles) {
+    final tab = switch (subtitles) {
+      .transcript => RecordingTab.transcript,
+      .translation => RecordingTab.translation,
+      .off => null,
+    };
+    if (tab != null) _tabController?.index = tab.index;
+  }
+
   /// Keeps the shown tab current for the tab controller of [key].
   void _rememberTabs(TabController controller, String key) {
     if (identical(controller, _tabController)) return;
@@ -377,6 +387,7 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
                       picture: picture,
                       pip: widget.pip,
                       onSwipe: _swipeTab,
+                      onSubtitles: _showSubtitles,
                       subtitles: () => firstSubtitles(
                         switch (_view.tab) {
                           RecordingTab.transcript => [SubtitleMode.transcript],

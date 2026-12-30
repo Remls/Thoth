@@ -204,6 +204,7 @@ class FullscreenVideo extends StatefulWidget {
     required this.session,
     required this.pip,
     required this.subtitles,
+    required this.onSubtitles,
   });
 
   final VideoPicture picture;
@@ -212,6 +213,9 @@ class FullscreenVideo extends StatefulWidget {
 
   /// The subtitles shown when the screen opens.
   final SubtitleMode subtitles;
+
+  /// Gets the subtitles chosen while the screen is open.
+  final ValueChanged<SubtitleMode> onSubtitles;
 
   @override
   State<FullscreenVideo> createState() => _FullscreenVideoState();
@@ -262,7 +266,6 @@ class _FullscreenVideoState extends State<FullscreenVideo>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.picture.fullscreen = true;
     _playingSub = _session.player.playingStream.listen((playing) {
       if (playing) {
         _scheduleHide();
@@ -447,6 +450,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
       _subtitleMode = mode;
       _swipedStep = step;
     });
+    widget.onSubtitles(mode);
   }
 
   void _swipeEnd(DragEndDetails details) {

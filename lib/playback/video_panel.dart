@@ -60,6 +60,7 @@ class VideoPanel extends StatefulWidget {
     required this.picture,
     required this.pip,
     required this.subtitles,
+    required this.onSubtitles,
     required this.onSwipe,
   });
 
@@ -68,6 +69,9 @@ class VideoPanel extends StatefulWidget {
   final PipController pip;
 
   final SubtitleMode Function() subtitles;
+
+  /// Gets the subtitles chosen in fullscreen.
+  final ValueChanged<SubtitleMode> onSubtitles;
 
   /// Gets 1 for the next tab and -1 for the one before.
   final ValueChanged<int> onSwipe;
@@ -105,6 +109,7 @@ class _VideoPanelState extends State<VideoPanel>
   double get _aspectRatio => widget.picture.controller.value.aspectRatio;
 
   void _openFullscreen({double from = 0}) {
+    widget.picture.fullscreen = true;
     Navigator.push(
       context,
       FullscreenRoute(
@@ -115,6 +120,7 @@ class _VideoPanelState extends State<VideoPanel>
           session: widget.session,
           pip: widget.pip,
           subtitles: widget.subtitles(),
+          onSubtitles: widget.onSubtitles,
         ),
       ),
     );

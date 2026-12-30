@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:thoth/job.dart';
 import 'package:thoth/local_models.dart';
 
 void main() {
@@ -162,6 +163,60 @@ void main() {
     expect(await result, isFalse);
     expect(models.isDownloading(model), isFalse);
     expect(files(), [finder.savedName]);
+  });
+
+  test('a download job follows the model and ends with it', () async {
+    final job = ModelDownloadJob(store(server), model);
+    final progress = <double?>[];
+    job.addListener(() => progress.add(job.progress));
+    await job.run();
+    expect(job.state, JobState.done);
+    expect(progress, contains(1));
+
+    final failed = ModelDownloadJob(
+      LocalModelStore(
+        dir: Directory('${dir.path}/other'),
+        client: () => MockClient((_) async => http.Response('', 503)),
+        models: [model],
+        finder: finder,
+      ),
+      model,
+    );
+    await failed.run();
+    expect(failed.state, JobState.failed);
+    expect(failed.error, 'HTTP 503');
+  });
+
+  test('a lost connection fails the job and keeps what came', () async {
+    Stream<List<int>> cut() async* {
+      yield modelGz.sublist(0, 100);
+      throw http.ClientException('lost');
+    }
+
+    final models = store(
+      () => MockClient.streaming(
+        (request, _) async => http.StreamedResponse(
+          request.url.path.contains('finder') ? Stream.value(finderGz) : cut(),
+          200,
+        ),
+      ),
+    );
+    final job = ModelDownloadJob(models, model);
+    await job.run();
+    expect(job.error, 'Network error. Check the internet connection.');
+    expect(models.received(model), 100);
+  });
+
+  test('cancelling the model cancels its job', () async {
+    final models = store(
+      () => MockClient((_) => Completer<http.Response>().future),
+    );
+    final job = ModelDownloadJob(models, model);
+    final ended = job.run();
+    models.cancel(model);
+    await ended;
+    expect(job.state, JobState.cancelled);
+    expect(models.isDownloading(model), isFalse);
   });
 
   test(

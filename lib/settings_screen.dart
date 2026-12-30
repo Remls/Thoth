@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
@@ -17,6 +18,8 @@ import 'dates.dart';
 import 'gemini.dart';
 import 'import_presets.dart';
 import 'import_presets_screen.dart';
+import 'job.dart';
+import 'job_keeper.dart';
 import 'job_panel.dart';
 import 'languages.dart';
 import 'languages_screen.dart';
@@ -204,13 +207,8 @@ class SettingsScreen extends StatelessWidget {
                       final models => models.map((m) => m.title).join(', '),
                     },
                     page: true,
-                    onTap: () => _push(
-                      context,
-                      LocalModelsScreen(
-                        store: session.localModels,
-                        languages: languages,
-                      ),
-                    ),
+                    onTap: () =>
+                        _push(context, LocalModelsScreen(session: session)),
                   ),
                 ),
                 _Choice<TextProvider>(
@@ -325,8 +323,7 @@ class SettingsScreen extends StatelessWidget {
                     title: 'About',
                     value: version.hasData ? 'Version ${version.data}' : null,
                     page: true,
-                    onTap: () =>
-                        _push(context, AboutScreen(settings: session.settings)),
+                    onTap: () => _push(context, AboutScreen(session: session)),
                   ),
                 ),
               ]),
@@ -686,9 +683,9 @@ class _ModelSheetState extends State<_ModelSheet> {
 /// The app's version, a check for a newer release, its licenses, and who
 /// made it.
 class AboutScreen extends StatefulWidget {
-  const AboutScreen({super.key, required this.settings});
+  const AboutScreen({super.key, required this.session});
 
-  final Settings settings;
+  final Session session;
 
   @override
   State<AboutScreen> createState() => _AboutScreenState();
@@ -734,7 +731,7 @@ class _AboutScreenState extends State<AboutScreen> {
           ? 'Version ${latest.version} is available'
           : latestVersionText;
     }
-    return lastChecked(widget.settings.updateChecked, DateTime.now());
+    return lastChecked(widget.session.settings.updateChecked, DateTime.now());
   }
 
   bool get _updateFound {
@@ -746,16 +743,18 @@ class _AboutScreenState extends State<AboutScreen> {
         isNewerVersion(latest.version, version);
   }
 
-  /// Shows [release]'s notes, then downloads the build for this phone and
-  /// hands it to the system installer.
+  /// Shows [release]'s notes, then downloads the build for this phone,
+  /// unless it is there already, and hands it to the system installer.
   Future<void> _update(AppRelease release) async {
     const installer = AndroidUpdateInstaller();
     final asset = apkFor(release, await installer.abis());
+    final cache = await getTemporaryDirectory();
     if (!mounted) return;
     if (asset == null) {
       showNotice('This release has no build for this phone');
       return;
     }
+    var apk = completeUpdate(cache, asset);
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -773,13 +772,15 @@ class _AboutScreenState extends State<AboutScreen> {
                     padding: EdgeInsets.zero,
                   ),
                 ),
-              const SizedBox(height: 8),
-              Text(
-                'Download size ${formatBytes(asset.size)}',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+              if (apk == null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Download size ${formatBytes(asset.size)}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -790,72 +791,66 @@ class _AboutScreenState extends State<AboutScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Download and install'),
+            child: Text(apk == null ? 'Download and install' : 'Install'),
           ),
         ],
       ),
     );
     if (go != true || !mounted) return;
-    final client = http.Client();
-    final progress = ValueNotifier<(int, int)>((0, asset.size));
-    var cancelled = false;
+    apk ??= await _downloadUpdate(release, asset, cache);
+    if (apk == null || !appOnScreen) return;
+    try {
+      await installer.install(apk);
+    } on PlatformException catch (e) {
+      showFailure('Could not open the installer', detail: e.message);
+    }
+  }
+
+  /// Downloads [asset] behind a dialog. Null when that fails or is
+  /// cancelled.
+  Future<File?> _downloadUpdate(
+    AppRelease release,
+    ReleaseAsset asset,
+    Directory cache,
+  ) async {
+    final job = UpdateDownloadJob(asset, cache);
     final navigator = Navigator.of(context);
-    unawaited(
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => PopScope(
-          canPop: false,
-          child: AlertDialog(
-            title: const Text('Downloading update'),
-            content: ValueListenableBuilder(
-              valueListenable: progress,
-              builder: (context, value, _) => Column(
-                mainAxisSize: .min,
-                crossAxisAlignment: .start,
-                children: [
-                  LinearProgressIndicator(
-                    value: value.$2 > 0 ? value.$1 / value.$2 : null,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(formatBytesOf(value.$1, value.$2)),
-                ],
-              ),
+    final dialog = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: const Text('Downloading update'),
+          content: ListenableBuilder(
+            listenable: job,
+            builder: (context, _) => Column(
+              mainAxisSize: .min,
+              crossAxisAlignment: .start,
+              children: [
+                LinearProgressIndicator(value: job.progress),
+                const SizedBox(height: 12),
+                Text(job.status),
+              ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  cancelled = true;
-                  client.close();
-                },
-                child: const Text('Cancel'),
-              ),
-            ],
           ),
+          actions: [
+            TextButton(onPressed: job.cancel, child: const Text('Cancel')),
+          ],
         ),
       ),
     );
-    try {
-      final throttle = Throttle();
-      final apk = await downloadUpdate(
-        client,
-        asset,
-        await getTemporaryDirectory(),
-        onProgress: (done, total) {
-          if (throttle.ready || done == total) progress.value = (done, total);
-        },
-      );
-      navigator.pop();
-      await installer.install(apk);
-    } catch (e) {
-      navigator.pop();
-      if (!cancelled) {
-        showFailure('Could not download the update', detail: '$e');
-      }
-    } finally {
-      client.close();
-      progress.dispose();
+    unawaited(navigator.push(dialog));
+    await widget.session.runDownload(
+      .appUpdate,
+      'Thoth ${release.version}',
+      job,
+    );
+    if (dialog.isActive) navigator.removeRoute(dialog);
+    if (job.state == JobState.failed) {
+      showFailure('Could not download the update', detail: job.error);
     }
+    return job.apk;
   }
 
   Future<void> _open(String url) async {

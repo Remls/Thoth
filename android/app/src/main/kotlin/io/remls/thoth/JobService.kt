@@ -147,15 +147,15 @@ class JobService : Service() {
                 .build()
         }
 
-        // Opens the recording at [recording], a path in the library, through
-        // a pending intent of its own numbered [id].
-        private fun openRecording(context: Context, id: Int, recording: String): PendingIntent =
+        // Opens [open], as Dart named it, through a pending intent of its own
+        // numbered [id].
+        private fun openAt(context: Context, id: Int, open: String): PendingIntent =
             PendingIntent.getActivity(
                 context,
                 id,
                 Intent(context, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    .putExtra(EXTRA_OPEN, "recording:$recording"),
+                    .putExtra(EXTRA_OPEN, open),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
 
@@ -164,7 +164,7 @@ class JobService : Service() {
             id: Int,
             title: String,
             text: String,
-            recording: String?,
+            open: String?,
         ): Notification =
             Notification.Builder(context, RESULT_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_thoth)
@@ -173,7 +173,7 @@ class JobService : Service() {
                 .setStyle(Notification.BigTextStyle().bigText(text))
                 .setAutoCancel(true)
                 .setContentIntent(
-                    if (recording == null) openApp(context) else openRecording(context, id, recording),
+                    if (open == null) openApp(context) else openAt(context, id, open),
                 )
                 .build()
     }

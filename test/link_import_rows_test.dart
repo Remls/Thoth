@@ -38,8 +38,8 @@ class _Keeper implements BackgroundKeeper {
   Future<void> release() async {}
 
   @override
-  Future<void> announce(String title, String text, {String? recording}) async =>
-      announced = (text, recording);
+  Future<void> announce(String title, String text, {String? open}) async =>
+      announced = (text, open);
 }
 
 void main() {
@@ -214,7 +214,7 @@ void main() {
     expect(notes, contains('Clip'));
     expect(run.relPath, 'Clip.mp4');
     expect(keeper.titles, contains('Downloading: Clip'));
-    expect(keeper.announced, ('Clip, 0:00', 'Clip.mp4'));
+    expect(keeper.announced, ('Clip, 0:00', 'recording:Clip.mp4'));
   });
 
   test('newNameProblem refuses a name in use or being imported', () async {

@@ -211,7 +211,7 @@ class MainActivity : AudioServiceActivity() {
                                 id,
                                 call.argument<String>("title")!!,
                                 call.argument<String>("text")!!,
-                                call.argument<String>("recording"),
+                                call.argument<String>("open"),
                             ),
                         )
                         result.success(null)

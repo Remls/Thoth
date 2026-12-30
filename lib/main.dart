@@ -103,8 +103,7 @@ Future<void> main() async {
   );
   JobKeeper(
     const AndroidBackgroundKeeper(),
-    isOnScreen: () =>
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    isOnScreen: () => appOnScreen,
     showMessage: (heading, detail, recording) => showNotice(
       heading,
       detail: detail,
@@ -126,7 +125,7 @@ Future<void> main() async {
     ThothApp(session: session, pip: PipController(const AndroidPipWindow())),
   );
   void openAbout() => appNavigator.currentState?.push(
-    MaterialPageRoute<void>(builder: (_) => AboutScreen(settings: settings)),
+    MaterialPageRoute<void>(builder: (_) => AboutScreen(session: session)),
   );
   Future<void> openTapped() async {
     final tapped = await takeNotificationTap();
@@ -134,6 +133,16 @@ Future<void> main() async {
       openAbout();
     } else if (tapped != null && tapped.startsWith(recordingTap)) {
       await openRecording?.call(tapped.substring(recordingTap.length));
+    } else if (tapped != null && tapped.startsWith(installTap)) {
+      final apk = downloadedUpdate(
+        await getTemporaryDirectory(),
+        tapped.substring(installTap.length),
+      );
+      if (apk == null) {
+        openAbout();
+      } else {
+        await updater.install(apk);
+      }
     }
   }
 

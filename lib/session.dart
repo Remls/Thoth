@@ -61,6 +61,8 @@ enum JobKind {
   video,
   linkImport,
   speakerNames,
+  localModel,
+  appUpdate,
 }
 
 JobKind folderJobKind(FolderSummaryMode mode) {
@@ -789,6 +791,13 @@ class Session extends ChangeNotifier {
     recording = library.describe(file);
     _loadSidecars();
     notifyListeners();
+  }
+
+  /// Runs [job], which downloads [name] and works on no recording.
+  Future<void> runDownload(JobKind kind, String name, Job job) async {
+    onJobStarted?.call(kind, name, job);
+    await job.run();
+    onJobFinished?.call(kind, name, job);
   }
 
   bool isRunning(JobKind kind, String target) =>

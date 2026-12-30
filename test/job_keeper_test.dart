@@ -1,7 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:thoth/job.dart';
 import 'package:thoth/job_keeper.dart';
 import 'package:thoth/session.dart';
+import 'package:thoth/updates.dart';
 
 class _FakeKeeper implements BackgroundKeeper {
   final calls = <String>[];
@@ -21,9 +26,9 @@ class _FakeKeeper implements BackgroundKeeper {
   final opens = <String?>[];
 
   @override
-  Future<void> announce(String title, String text, {String? recording}) async {
+  Future<void> announce(String title, String text, {String? open}) async {
     calls.add('announce: $title | $text');
-    opens.add(recording);
+    opens.add(open);
   }
 }
 
@@ -249,6 +254,62 @@ void main() {
     final failed = _FakeJob()..end(JobState.failed, 'boom');
     start(JobKind.combine, '/library/set', failed);
     finish(JobKind.combine, '/library/set', failed);
-    expect(keeper.opens, ['set/talk.mp3', null]);
+    expect(keeper.opens, ['recording:set/talk.mp3', null]);
+  });
+
+  test('a download for the app is announced only off screen', () async {
+    _FakeJob ended(JobState state, [String? error]) =>
+        _FakeJob()..end(state, error);
+    void run(String name, Job job) {
+      start(JobKind.localModel, name, job);
+      finish(JobKind.localModel, name, job);
+    }
+
+    run('Aa, Bb', ended(JobState.done));
+    run('Aa, Bb', ended(JobState.failed, 'boom'));
+    expect(messages, isEmpty);
+    expect(keeper.calls.where((c) => c.startsWith('announce')), isEmpty);
+    expect(keeper.calls.first, 'keep: Downloading model: Aa, Bb /  / null');
+
+    onScreen = false;
+    run('Aa, Bb', ended(JobState.done));
+    run('Aa, Bb', ended(JobState.failed, 'boom'));
+    run('Aa, Bb', ended(JobState.cancelled));
+    expect(keeper.calls.where((c) => c.startsWith('announce')), [
+      'announce: Model download finished | Aa, Bb',
+      'announce: Model download failed | Aa, Bb: boom',
+    ]);
+    expect(keeper.opens, [null, null]);
+  });
+
+  test('an update downloaded off screen installs when tapped', () async {
+    final cache = Directory.systemTemp.createTempSync('updates');
+    addTearDown(() => cache.deleteSync(recursive: true));
+    final job = UpdateDownloadJob(
+      (name: 'app-1.2.3.apk', url: 'https://example.test/a', size: 3),
+      cache,
+      clientFactory: () =>
+          MockClient((_) async => http.Response.bytes([1, 2, 3], 200)),
+    );
+    onScreen = false;
+    start(JobKind.appUpdate, 'Thoth 1.2.3', job);
+    await job.run();
+    finish(JobKind.appUpdate, 'Thoth 1.2.3', job);
+
+    expect(
+      keeper.calls,
+      contains('keep: Downloading: Thoth 1.2.3 / 3 of 3 B / null'),
+    );
+    expect(
+      keeper.calls.last,
+      'announce: Thoth 1.2.3 is ready | Tap to install',
+    );
+    expect(keeper.opens, ['install:app-1.2.3.apk']);
+    expect(downloadedUpdate(cache, 'app-1.2.3.apk')?.path, job.apk!.path);
+    expect(downloadedUpdate(cache, '../app-1.2.3.apk')?.path, job.apk!.path);
+    expect(downloadedUpdate(cache, 'other.apk'), isNull);
+    expect(completeUpdate(cache, job.asset)?.path, job.apk!.path);
+    job.apk!.writeAsBytesSync([1, 2]);
+    expect(completeUpdate(cache, job.asset), isNull);
   });
 }

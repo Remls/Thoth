@@ -9,6 +9,10 @@ const aboutTap = 'about';
 /// library.
 const recordingTap = 'recording:';
 
+/// What a tapped notification opens, before the file name of a downloaded
+/// update.
+const installTap = 'install:';
+
 /// What the last tapped notification opens, unless it was taken already.
 Future<String?> takeNotificationTap() => _channel.invokeMethod<String>('take');
 

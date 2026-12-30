@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
+import 'job.dart';
 import 'progress_text.dart';
 
 /// The revision of TinyASR's models that [localModels] lists.
@@ -461,17 +462,15 @@ class LocalModelStore extends ChangeNotifier {
       }
       final resumed = response.statusCode == 206;
       if (!resumed) done = 0;
-      final sink = part.openWrite(mode: resumed ? .append : .write);
+      final out = await part.open(mode: resumed ? .append : .write);
       try {
-        await sink.addStream(
-          response.stream.map((chunk) {
-            done += chunk.length;
-            onReceived?.call(done);
-            return chunk;
-          }),
-        );
+        await for (final chunk in response.stream) {
+          await out.writeFrom(chunk);
+          done += chunk.length;
+          onReceived?.call(done);
+        }
       } finally {
-        await sink.close();
+        await out.close();
       }
       if (done < file.bytes) {
         throw const LocalModelException('The download stopped early.');
@@ -496,6 +495,36 @@ class _Download {
   void stop() {
     if (!cancelled) _stopped.complete();
     client.close();
+  }
+}
+
+/// Downloads [model] into [store].
+class ModelDownloadJob extends Job {
+  ModelDownloadJob(this.store, this.model) {
+    onCancel = () => store.cancel(model);
+  }
+
+  final LocalModelStore store;
+  final LocalModel model;
+
+  void _update() {
+    final received = store.received(model);
+    setStatus(
+      formatBytesOf(received, model.bytes),
+      progress: received / model.bytes,
+    );
+  }
+
+  @override
+  Future<void> perform() async {
+    store.addListener(_update);
+    try {
+      if (await store.download(model)) return;
+      cancel();
+      throw const JobFailure('cancelled');
+    } finally {
+      store.removeListener(_update);
+    }
   }
 }
 

@@ -2,34 +2,32 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'confirm_dialog.dart';
+import 'job.dart';
 import 'languages.dart';
 import 'local_models.dart';
 import 'notice.dart';
 import 'progress_text.dart';
+import 'session.dart';
 import 'settings_group.dart';
 
 /// The TinyASR models, to download and delete: those for the listed
-/// [languages] first.
+/// languages first.
 class LocalModelsScreen extends StatelessWidget {
-  const LocalModelsScreen({
-    super.key,
-    required this.store,
-    required this.languages,
-  });
+  const LocalModelsScreen({super.key, required this.session});
 
-  final LocalModelStore store;
-  final LanguageList languages;
+  final Session session;
+
+  LocalModelStore get store => session.localModels;
 
   Future<void> _download(LocalModel model) async {
-    try {
-      await store.download(model);
-    } catch (e) {
-      showFailure(
-        'Could not download the model',
-        detail: '${model.title}: $e',
-        action: (label: 'Retry', onPressed: () => _download(model)),
-      );
-    }
+    final job = ModelDownloadJob(store, model);
+    await session.runDownload(.localModel, model.title, job);
+    if (job.state != JobState.failed) return;
+    showFailure(
+      'Could not download the model',
+      detail: '${model.title}: ${job.error}',
+      action: (label: 'Retry', onPressed: () => _download(model)),
+    );
   }
 
   Future<void> _delete(BuildContext context, LocalModel model) async {
@@ -89,6 +87,7 @@ class LocalModelsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final languages = session.languages;
     return Scaffold(
       appBar: AppBar(title: const Text('Local model (TinyASR)')),
       body: ListenableBuilder(

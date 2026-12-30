@@ -5,7 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path/path.dart' as p;
 
+import 'job.dart';
+import 'progress_text.dart';
 import 'settings.dart';
 
 const _latestRelease =
@@ -198,6 +201,50 @@ ReleaseAsset? apkFor(AppRelease release, List<String> abis) {
   return null;
 }
 
+/// The folder in [cache] that updates are downloaded into.
+Directory _updatesDir(Directory cache) => Directory('${cache.path}/updates');
+
+/// The downloaded update called [name], or null when it is gone.
+File? downloadedUpdate(Directory cache, String name) {
+  final file = File('${_updatesDir(cache).path}/${p.basename(name)}');
+  return file.existsSync() ? file : null;
+}
+
+/// The complete download of [asset] in [cache], or null when there is none.
+File? completeUpdate(Directory cache, ReleaseAsset asset) {
+  final file = downloadedUpdate(cache, asset.name);
+  return file?.lengthSync() == asset.size ? file : null;
+}
+
+/// Downloads [asset], a build of the app, into [cache].
+class UpdateDownloadJob extends Job {
+  UpdateDownloadJob(this.asset, this.cache, {super.clientFactory});
+
+  final ReleaseAsset asset;
+  final Directory cache;
+
+  /// The downloaded file, once the job is done.
+  File? apk;
+
+  @override
+  Future<void> perform() async {
+    final throttle = Throttle();
+    setStatus(formatBytesOf(0, asset.size), progress: 0);
+    apk = await downloadUpdate(
+      openClient(),
+      asset,
+      cache,
+      onProgress: (done, total) {
+        if (!throttle.ready && done != total) return;
+        setStatus(
+          formatBytesOf(done, total),
+          progress: total > 0 ? done / total : null,
+        );
+      },
+    );
+  }
+}
+
 /// Downloads [asset] into an `updates` folder in [cache], in place of
 /// earlier downloads, reporting the bytes received through [onProgress].
 Future<File> downloadUpdate(
@@ -206,7 +253,7 @@ Future<File> downloadUpdate(
   Directory cache, {
   void Function(int done, int total)? onProgress,
 }) async {
-  final dir = Directory('${cache.path}/updates');
+  final dir = _updatesDir(cache);
   if (dir.existsSync()) dir.deleteSync(recursive: true);
   dir.createSync(recursive: true);
   final file = File('${dir.path}/${asset.name}');

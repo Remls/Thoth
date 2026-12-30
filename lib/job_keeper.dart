@@ -1,13 +1,20 @@
-import 'package:flutter/widgets.dart' show StringCharacters;
+import 'package:flutter/widgets.dart'
+    show AppLifecycleState, StringCharacters, WidgetsBinding;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import 'job.dart';
 import 'link_import.dart';
+import 'notification_taps.dart';
 import 'progress_text.dart';
 import 'session.dart';
 import 'srt.dart';
+import 'updates.dart';
+
+/// Whether the app is on screen and in use.
+bool get appOnScreen =>
+    WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
 /// A running job as its notification shows it: what it does and to which
 /// recording, its status, what the model is thinking about, if anything,
@@ -27,9 +34,9 @@ abstract class BackgroundKeeper {
   /// Ends the ongoing notification.
   Future<void> release();
 
-  /// Posts a one-off notification that a job has ended, opening [recording]
-  /// when tapped if given.
-  Future<void> announce(String title, String text, {String? recording});
+  /// Posts a one-off notification that a job has ended. Tapping it opens
+  /// [open], a [recordingTap] or an [installTap], or else just the app.
+  Future<void> announce(String title, String text, {String? open});
 }
 
 class AndroidBackgroundKeeper implements BackgroundKeeper {
@@ -50,12 +57,8 @@ class AndroidBackgroundKeeper implements BackgroundKeeper {
   Future<void> release() => _channel.invokeMethod('release');
 
   @override
-  Future<void> announce(String title, String text, {String? recording}) =>
-      _channel.invokeMethod('announce', {
-        'title': title,
-        'text': text,
-        'recording': recording,
-      });
+  Future<void> announce(String title, String text, {String? open}) => _channel
+      .invokeMethod('announce', {'title': title, 'text': text, 'open': open});
 }
 
 const _labels = {
@@ -71,13 +74,19 @@ const _labels = {
   JobKind.video: 'Video',
   JobKind.linkImport: 'Link import',
   JobKind.speakerNames: 'Speaker names',
+  JobKind.localModel: 'Model download',
+  JobKind.appUpdate: 'Update download',
 };
 
 /// Whether a job of [kind] works on one recording, named by its target.
 bool _onRecording(JobKind kind) => switch (kind) {
   .folderFlat || .folderHierarchical || .combine => false,
-  _ => true,
+  _ => !_isDownload(kind),
 };
+
+/// Whether a job of [kind] downloads something for the app itself. Its
+/// target is the name of what it downloads.
+bool _isDownload(JobKind kind) => kind == .localModel || kind == .appUpdate;
 
 /// What a running job does, before its recording's name, given the language
 /// it works in.
@@ -93,6 +102,8 @@ String jobDoing(JobKind kind, String? language) => switch (kind) {
   JobKind.video => 'Making a video',
   JobKind.linkImport => 'Downloading',
   JobKind.speakerNames => 'Suggesting speaker names',
+  JobKind.localModel => 'Downloading model',
+  JobKind.appUpdate => 'Downloading',
 };
 
 /// What a finished model job did, in the [language] it worked in when
@@ -110,18 +121,20 @@ String? _did(JobKind kind, String? language) {
   return '$verb ${kind == .translate ? 'into' : 'in'} $language';
 }
 
-/// What [job]'s recording or folder at [target] is called.
-String _nameOf(String target, Job job) =>
-    p.basenameWithoutExtension(switch (job) {
-      LinkImportJob(:final result?) => result.path,
-      LinkImportJob(:final title?) => '$title.',
-      _ => target,
-    });
+/// What [job]'s recording, folder or download at [target] is called.
+String _nameOf(JobKind kind, String target, Job job) => _isDownload(kind)
+    ? target
+    : p.basenameWithoutExtension(switch (job) {
+        LinkImportJob(:final result?) => result.path,
+        LinkImportJob(:final title?) => '$title.',
+        _ => target,
+      });
 
 /// Holds the background service for as long as any job runs, mirrors each
 /// job's status into its notification, and announces jobs that end. A
 /// failure always gets a notification. A finished job gets one while the
-/// app is off screen, else a message through [_showMessage].
+/// app is off screen, else a message through [_showMessage]. Downloads for
+/// the app itself are announced only while it is off screen.
 class JobKeeper {
   JobKeeper(
     this._keeper, {
@@ -181,7 +194,7 @@ class JobKeeper {
   void _started(JobKind kind, String target, Job job, {String? language}) {
     final step = _stepOf?.call(target);
     _running[job] = () =>
-        '${jobDoing(kind, language)}: ${_nameOf(target, job)}'
+        '${jobDoing(kind, language)}: ${_nameOf(kind, target, job)}'
         '${step == null ? '' : ' (step $step)'}';
     _languages[job] = language;
     job.addListener(_refresh);
@@ -199,17 +212,27 @@ class JobKeeper {
       _refresh();
     }
     if (job.state == JobState.cancelled) return;
-    final name = _nameOf(target, job);
+    if (_isDownload(kind) && _isOnScreen()) return;
+    final name = _nameOf(kind, target, job);
     final recording = switch (job) {
       LinkImportJob(:final result?, :final library) =>
         p.split(p.relative(result.path, from: library.root.path)).join('/'),
       _ => _onRecording(kind) ? target : null,
     };
+    final open = recording == null ? null : '$recordingTap$recording';
     if (job.state != JobState.done) {
       _keeper.announce(
         '${_labels[kind]} failed',
         '$name: ${_capped(job.error ?? '')}',
-        recording: recording,
+        open: open,
+      );
+      return;
+    }
+    if (job case UpdateDownloadJob(:final apk?)) {
+      _keeper.announce(
+        '$name is ready',
+        'Tap to install',
+        open: '$installTap${p.basename(apk.path)}',
       );
       return;
     }
@@ -228,7 +251,7 @@ class JobKeeper {
     _keeper.announce(
       '${_labels[kind]} finished',
       verb != null && detail.isNotEmpty ? '$name, $detail' : name,
-      recording: recording,
+      open: open,
     );
   }
 }

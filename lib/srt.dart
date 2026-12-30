@@ -354,7 +354,7 @@ bool _inNumber(String text, int p) {
 }
 
 /// How many characters [text] has, not counting combining marks.
-int _length(String text) {
+int textLength(String text) {
   var length = 0;
   for (var i = 0; i < text.length; i++) {
     if (!_joins(text[i])) length++;
@@ -368,7 +368,7 @@ int _length(String text) {
 /// kept whole. Each piece gets a share of its cue's time in proportion to
 /// its length.
 List<Cue> splitLongCues(List<Cue> cues, {required int maxChars}) {
-  int widthOf(String text) => _length(stripRuby(text).trim());
+  int widthOf(String text) => textLength(stripRuby(text).trim());
   final out = <Cue>[];
   for (final cue in cues) {
     final width = cue.items.fold(0, (sum, i) => sum + widthOf(i.text));
@@ -378,7 +378,7 @@ List<Cue> splitLongCues(List<Cue> cues, {required int maxChars}) {
     }
     final pieces = [
       for (final item in cue.items)
-        for (final text in _splitText(item.text.trim(), maxChars))
+        for (final text in splitText(item.text.trim(), maxChars))
           CueItem(item.speaker, text),
     ];
     final widths = [for (final p in pieces) widthOf(p.text)];
@@ -404,10 +404,10 @@ List<Cue> splitLongCues(List<Cue> cues, {required int maxChars}) {
 /// A full stop, comma or other Latin mark counts only with a space after
 /// it. Never cuts through a reading's base, inside a number, between two
 /// kanji, or before a combining mark.
-List<String> _splitText(String text, int maxChars) {
+List<String> splitText(String text, int maxChars) {
   final segments = parseRuby(text);
   final plain = segments.map((s) => s.base).join();
-  if (_length(plain) <= maxChars) return [text];
+  if (textLength(plain) <= maxChars) return [text];
   final inBase = List.filled(plain.length + 1, false);
   var offset = 0;
   for (final s in segments) {
@@ -448,7 +448,7 @@ List<String> _splitText(String text, int maxChars) {
   final first = _rubyText(segments, 0, cut).trim();
   final rest = _rubyText(segments, cut, plain.length).trim();
   if (first.isEmpty || rest.isEmpty) return [text];
-  return [..._splitText(first, maxChars), ..._splitText(rest, maxChars)];
+  return [...splitText(first, maxChars), ...splitText(rest, maxChars)];
 }
 
 /// The part of [segments] from [from] to [to] in their plain text, in ruby

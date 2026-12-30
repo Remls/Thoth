@@ -154,6 +154,14 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
+## TinyASR
+
+The app bundles [TinyASR](https://github.com/dkaraush/tinyasr), changed to time Japanese by the character (`tool/tinyasr/character-times.patch`), and downloads its models. Both are licensed under the Apache License 2.0, in `assets/licenses/TinyASR.txt`.
+
+## Silero VAD
+
+The model that finds speech for TinyASR is [Silero VAD](https://github.com/snakers4/silero-vad), licensed under the MIT License, in `assets/licenses/Silero VAD.txt`.
+
 ## Provider logos
 
 The logos in `assets/logos/` mark each provider in Settings. The Gemini logo is a trademark of Google, the Claude logo of Anthropic, and the OpenAI logo of OpenAI. The Gemini and Claude files come from [Simple Icons](https://simpleicons.org), released under CC0 1.0. The OpenAI file comes from [Bootstrap Icons](https://icons.getbootstrap.com), licensed under the MIT License:

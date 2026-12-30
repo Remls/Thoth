@@ -1,0 +1,4 @@
+{
+  global: tinyasr_*;
+  local: *;
+};

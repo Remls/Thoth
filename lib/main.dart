@@ -38,6 +38,7 @@ import 'ytdlp_updates.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(_fontLicenses);
+  LicenseRegistry.addLicense(_speechLicenses);
   final handler = await AudioService.init(
     builder: PlaybackHandler.new,
     config: const AudioServiceConfig(
@@ -203,6 +204,15 @@ class ThothApp extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// The licenses of the speech recognition library and its models.
+Stream<LicenseEntry> _speechLicenses() async* {
+  for (final name in ['TinyASR', 'Silero VAD']) {
+    yield LicenseEntryWithLineBreaks([
+      name,
+    ], await rootBundle.loadString('assets/licenses/$name.txt'));
   }
 }
 

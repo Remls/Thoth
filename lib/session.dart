@@ -18,6 +18,7 @@ import 'language_lookup.dart';
 import 'languages.dart';
 import 'library.dart';
 import 'local_models.dart';
+import 'local_transcription.dart';
 import 'recording_meta.dart';
 import 'media_tools.dart';
 import 'share_video.dart';
@@ -556,16 +557,17 @@ class Session extends ChangeNotifier {
   /// [plan] as it would run now: with the default languages in Settings
   /// filled in, without languages that have left the list, and without
   /// transcription when that is not set up.
-  ImportPlan settledPlan(ImportPlan plan) => plan
-      .copyWith(
-        transcribe: plan.transcribe && transcriptionSetupProblem == null,
-      )
-      .settled(
-        transcribeLang: transcribeLang,
-        translateLang: settings.translateLang,
-        translateLangFor: _translateLangFrom,
-        listed: languages.contains,
-      );
+  ImportPlan settledPlan(ImportPlan plan) {
+    final settled = plan.settled(
+      transcribeLang: transcribeLang,
+      translateLang: settings.translateLang,
+      translateLangFor: _translateLangFrom,
+      listed: languages.contains,
+    );
+    return settled.copyWith(
+      transcribe: settled.transcribe && transcriberFor(settled.lang).$1 != null,
+    );
+  }
 
   /// Shows the translation in [lang], and the summary in [lang] too when
   /// there is one.
@@ -881,14 +883,29 @@ class Session extends ChangeNotifier {
     return languages.contains(code) ? code : defaultLang;
   }
 
-  /// The setting transcription still needs, as a message, or null when it
-  /// has what it needs.
-  String? get transcriptionSetupProblem {
-    if (settings.geminiKey.isEmpty) return 'Add a Gemini API key in Settings';
-    if (settings.geminiModel.isEmpty) {
-      return 'Choose a Gemini model in Settings';
+  /// The local model that transcribes [lang], or null when Gemini does.
+  LocalModel? localModelFor(String lang) =>
+      settings.transcriptionProvider == TranscriptionProvider.local
+      ? localModels.modelFor(lang)
+      : null;
+
+  /// What transcribes [lang], or a message naming the setting it still needs.
+  (Transcriber?, String?) transcriberFor(String lang) {
+    if (localModelFor(lang) case final model?) {
+      return (LocalTranscriber(localModels, model, media: media.fresh()), null);
     }
-    return null;
+    if (settings.geminiKey.isEmpty) return (null, noGeminiKey);
+    if (settings.geminiModel.isEmpty) {
+      return (null, 'Choose a Gemini model in Settings');
+    }
+    return (
+      GeminiTranscriber(
+        apiKey: settings.geminiKey,
+        model: settings.geminiModel,
+        media: media.fresh(),
+      ),
+      null,
+    );
   }
 
   /// Starts transcribing [r] in [lang], first saving [context] as the note
@@ -896,7 +913,8 @@ class Session extends ChangeNotifier {
   /// missing or a folder summary is working through [r]'s folder. Does
   /// nothing while [r] is being transcribed.
   String? startTranscription(Recording r, String lang, {String? context}) {
-    if (transcriptionSetupProblem case final problem?) return problem;
+    final (transcriber, problem) = transcriberFor(lang);
+    if (transcriber == null) return problem;
     if (isRunning(JobKind.transcribe, r.relPath)) return null;
     if (_folderSummaryOn(r.file.parent)) return busyMessage;
     if (context != null) library.writeContext(r.file, context);
@@ -907,9 +925,7 @@ class Session extends ChangeNotifier {
         library: library,
         recording: r,
         language: languages.resolve(lang),
-        apiKey: settings.geminiKey,
-        model: settings.geminiModel,
-        media: media.fresh(),
+        transcriber: transcriber,
       ),
       language: languages.resolve(lang).name,
     );
@@ -1170,9 +1186,7 @@ class Session extends ChangeNotifier {
         language: languages.resolve(lang),
         languages: languages,
         generator: generator,
-        geminiKey: settings.geminiKey,
-        geminiModel: settings.geminiModel,
-        media: media.fresh(),
+        transcriber: transcriberFor(lang).$1,
       ),
     );
     return null;

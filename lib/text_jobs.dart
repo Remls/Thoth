@@ -6,7 +6,6 @@ import 'job.dart';
 import 'languages.dart';
 import 'library.dart';
 import 'recording_meta.dart';
-import 'media_tools.dart';
 import 'notes.dart';
 import 'prompts.dart';
 import 'ruby.dart';
@@ -395,11 +394,8 @@ class FolderSummaryJob extends Job {
     required this.language,
     required this.languages,
     required this.generator,
-    required this.geminiKey,
-    required this.geminiModel,
-    this.media,
+    required this.transcriber,
     super.clientFactory,
-    this.pollInterval = const Duration(seconds: 2),
   });
 
   final Library library;
@@ -412,10 +408,9 @@ class FolderSummaryJob extends Job {
   /// The languages of recordings being translated.
   final LanguageList languages;
   final TextGenerator generator;
-  final String geminiKey;
-  final String geminiModel;
-  final MediaTools? media;
-  final Duration pollInterval;
+
+  /// Null when a setting it needs is missing.
+  final Transcriber? transcriber;
 
   @override
   Future<void> perform() async {
@@ -428,22 +423,19 @@ class FolderSummaryJob extends Job {
     setParts(0, _total);
     for (final (i, file) in sources.indexed) {
       if (_transcribed(file)) continue;
-      if (geminiKey.isEmpty || geminiModel.isEmpty) {
+      final transcriber = this.transcriber;
+      if (transcriber == null) {
         throw const JobFailure(
           'transcription needs a Gemini API key and model in Settings',
         );
       }
       try {
-        await transcribeRecording(
+        await transcriber.transcribe(
           this,
           library: library,
           recording: file,
           language: language,
-          apiKey: geminiKey,
-          model: geminiModel,
-          media: media,
           where: 'Recording ${i + 1} of $n',
-          pollInterval: pollInterval,
         );
       } on JobFailure catch (e) {
         throw JobFailure(

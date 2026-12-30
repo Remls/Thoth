@@ -41,7 +41,7 @@ const uploadAsIsBitrate = 32000;
 /// again while the recording is unchanged.
 Future<({File file, List<Silence>? silences})> _uploadAudio(
   Job job,
-  _Status status,
+  StatusReport status,
   Library library,
   File recording,
   MediaTools? media,
@@ -156,7 +156,7 @@ double _cutNear(double mark, List<Silence> silences) {
 /// here when not given, and that length when it is known.
 Future<({List<double> starts, double? total})> _partStarts(
   Job job,
-  _Status status,
+  StatusReport status,
   File audio,
   MediaTools? media,
   List<Silence>? silences,
@@ -244,11 +244,11 @@ bool _passing(Object error) =>
         (error.statusCode == 429 || (error.statusCode ?? 0) >= 500);
 
 /// Shows a status line, with how far along the job is when known.
-typedef _Status = void Function(String text, {double? progress});
+typedef StatusReport = void Function(String text, {double? progress});
 
 /// [text] after [labels], each followed by a colon, with its first letter
 /// lowered when there are labels.
-String _labelled(List<String> labels, String text) => labels.isEmpty
+String labelledStatus(List<String> labels, String text) => labels.isEmpty
     ? text
     : '${labels.join(': ')}: ${text[0].toLowerCase()}${text.substring(1)}';
 
@@ -272,160 +272,200 @@ Future<T> _withRetries<T>(
   }
 }
 
-/// Transcribes [recording] within [job]: upload, streamed generation, then
-/// the transcript, plain text and language sidecars. Long audio is cut into
-/// parts that are uploaded and transcribed one after another, each saved
-/// as it finishes so a failed run can carry on later. A part that fails
-/// in a way that may pass is tried again after each of [retryDelays].
-/// [where] names the recording within a larger job, ahead of each status.
-/// The parts are counted on [job] only without it.
-Future<void> transcribeRecording(
-  Job job, {
-  required Library library,
-  required File recording,
-  required Language language,
-  required String apiKey,
-  required String model,
-  MediaTools? media,
-  String? where,
-  Duration pollInterval = const Duration(seconds: 2),
-  List<Duration> retryDelays = const [
-    Duration(seconds: 3),
-    Duration(seconds: 10),
-  ],
-}) async {
-  final dir = library.sidecarDir(recording);
-  File? piece;
-  final gemini = GeminiClient(apiKey: apiKey, client: job.openClient());
-  _Status labelled(String? part) =>
-      (text, {progress}) =>
-          job.setStatus(_labelled([?where, ?part], text), progress: progress);
-  try {
-    final upload = await _uploadAudio(
-      job,
-      labelled(null),
-      library,
-      recording,
-      media,
-    );
-    final audio = upload.file;
-    final ext = p.extension(audio.path).toLowerCase();
-    final mimeType = _mimeTypes[ext]!;
-    final (:starts, :total) = await _partStarts(
-      job,
-      labelled(null),
-      audio,
-      media,
-      upload.silences,
-    );
-    String background(String prompt) => withBackground(
-      prompt,
-      title: p.basenameWithoutExtension(recording.path),
-      note: library.contextOf(recording),
-    );
-    final prompt = buildTranscriptionPrompt(language);
-    final saved = starts.length > 1
-        ? _SavedParts(
-            File(p.join(dir.path, transcriptPartsFile)),
-            recording,
-            language.code,
-            starts,
-          )
-        : null;
-    final parts = <String>[];
-    for (final part in saved?.load() ?? const <String>[]) {
-      parts.add(labelledPart(part, parts));
-    }
-    for (var i = parts.length; i < starts.length; i++) {
-      if (where == null) job.setParts(i, starts.length);
-      var file = audio;
-      if (starts.length > 1) {
-        dir.createSync(recursive: true);
-        piece = File(p.join(dir.path, '.upload.part.tmp$ext'));
-        job.onCancel = media!.cancel;
-        try {
-          await media.split(
-            audio,
-            piece,
-            start: starts[i],
-            length: i + 1 < starts.length ? starts[i + 1] - starts[i] : null,
-          );
-        } finally {
-          job.onCancel = null;
-        }
-        file = piece;
-      }
-      final part = starts.length == 1 ? null : (i + 1, starts.length);
-      final status = labelled(
-        part == null ? null : 'Part ${part.$1} of ${part.$2}',
-      );
-      parts.add(
-        await _withRetries(
-          job,
-          retryDelays,
-          status,
-          () => _transcribePart(
-            job,
-            status,
-            gemini,
-            apiKey: apiKey,
-            file: file,
-            mimeType: mimeType,
-            model: model,
-            language: language,
-            prompt: background(
-              starts.length == 1
-                  ? prompt
-                  : forPart(
-                      prompt,
-                      part: i + 1,
-                      parts: starts.length,
-                      previous: i == 0
-                          ? ''
-                          : _lastLines(stripRuby(parts.last), 10),
-                      speakers: speakerSamples([
-                        for (final part in parts) stripRuby(part),
-                      ]),
-                    ),
-            ),
-            part: part,
-            seconds: i + 1 < starts.length
-                ? starts[i + 1] - starts[i]
-                : (total ?? 0) - starts[i],
-            pollInterval: pollInterval,
-          ),
-        ),
-      );
-      if (starts.length > 1) {
-        parts.add(labelledPart(parts.removeLast(), parts));
-      }
-      saved?.save(parts);
-    }
+/// Turns recordings into transcripts.
+abstract interface class Transcriber {
+  /// Transcribes [recording] within [job] and writes the transcript, plain
+  /// text and language sidecars. [where] names the recording within a larger
+  /// job, ahead of each status.
+  Future<void> transcribe(
+    Job job, {
+    required Library library,
+    required File recording,
+    required Language language,
+    String? where,
+  });
+}
 
-    final joined = joinSrtParts(parts, starts);
-    final withReadings = starts.length > 1
-        ? withoutLoneSpeaker(joined)
-        : joined;
-    final srt = stripRuby(withReadings);
-    if (srt.isEmpty) throw const JobFailure('empty response from Gemini');
-    dir.createSync(recursive: true);
-    final furigana = library.sidecarFile(recording, Sidecar.furigana);
-    if (hasRuby(withReadings)) {
-      furigana.writeAsStringSync('$withReadings\n');
-    } else if (furigana.existsSync()) {
-      furigana.deleteSync();
+/// Saves [srt] as the transcript of [recording] in [language], with its
+/// readings when it has them.
+void writeTranscript(
+  Library library,
+  File recording,
+  Language language,
+  String srt,
+) {
+  library.sidecarDir(recording).createSync(recursive: true);
+  final furigana = library.sidecarFile(recording, Sidecar.furigana);
+  if (hasRuby(srt)) {
+    furigana.writeAsStringSync('$srt\n');
+  } else if (furigana.existsSync()) {
+    furigana.deleteSync();
+  }
+  final plain = stripRuby(srt);
+  library
+      .sidecarFile(recording, Sidecar.transcriptSrt)
+      .writeAsStringSync('$plain\n');
+  library
+      .sidecarFile(recording, Sidecar.transcriptTxt)
+      .writeAsStringSync(srtToPlaintext(plain));
+  updateMeta(library, recording, (m) => m.copyWith(lang: language.code));
+}
+
+/// Transcribes with a Gemini [model]: upload, then streamed generation. Long
+/// audio is cut into parts that are uploaded and transcribed one after
+/// another, each saved as it finishes so a failed run can carry on later.
+/// The parts are counted on the job only when it is not part of a larger
+/// one.
+class GeminiTranscriber implements Transcriber {
+  const GeminiTranscriber({
+    required this.apiKey,
+    required this.model,
+    this.media,
+    this.pollInterval = const Duration(seconds: 2),
+    this.retryDelays = const [Duration(seconds: 3), Duration(seconds: 10)],
+  });
+
+  final String apiKey;
+  final String model;
+  final MediaTools? media;
+  final Duration pollInterval;
+
+  /// How long to wait before each new try of a part that failed in a way
+  /// that may pass.
+  final List<Duration> retryDelays;
+
+  @override
+  Future<void> transcribe(
+    Job job, {
+    required Library library,
+    required File recording,
+    required Language language,
+    String? where,
+  }) async {
+    final media = this.media;
+    final dir = library.sidecarDir(recording);
+    File? piece;
+    final gemini = GeminiClient(apiKey: apiKey, client: job.openClient());
+    StatusReport labelled(String? part) =>
+        (text, {progress}) => job.setStatus(
+          labelledStatus([?where, ?part], text),
+          progress: progress,
+        );
+    try {
+      final upload = await _uploadAudio(
+        job,
+        labelled(null),
+        library,
+        recording,
+        media,
+      );
+      final audio = upload.file;
+      final ext = p.extension(audio.path).toLowerCase();
+      final mimeType = _mimeTypes[ext]!;
+      final (:starts, :total) = await _partStarts(
+        job,
+        labelled(null),
+        audio,
+        media,
+        upload.silences,
+      );
+      String background(String prompt) => withBackground(
+        prompt,
+        title: p.basenameWithoutExtension(recording.path),
+        note: library.contextOf(recording),
+      );
+      final prompt = buildTranscriptionPrompt(language);
+      final saved = starts.length > 1
+          ? _SavedParts(
+              File(p.join(dir.path, transcriptPartsFile)),
+              recording,
+              language.code,
+              starts,
+            )
+          : null;
+      final parts = <String>[];
+      for (final part in saved?.load() ?? const <String>[]) {
+        parts.add(labelledPart(part, parts));
+      }
+      for (var i = parts.length; i < starts.length; i++) {
+        if (where == null) job.setParts(i, starts.length);
+        var file = audio;
+        if (starts.length > 1) {
+          dir.createSync(recursive: true);
+          piece = File(p.join(dir.path, '.upload.part.tmp$ext'));
+          job.onCancel = media!.cancel;
+          try {
+            await media.split(
+              audio,
+              piece,
+              start: starts[i],
+              length: i + 1 < starts.length ? starts[i + 1] - starts[i] : null,
+            );
+          } finally {
+            job.onCancel = null;
+          }
+          file = piece;
+        }
+        final part = starts.length == 1 ? null : (i + 1, starts.length);
+        final status = labelled(
+          part == null ? null : 'Part ${part.$1} of ${part.$2}',
+        );
+        parts.add(
+          await _withRetries(
+            job,
+            retryDelays,
+            status,
+            () => _transcribePart(
+              job,
+              status,
+              gemini,
+              apiKey: apiKey,
+              file: file,
+              mimeType: mimeType,
+              model: model,
+              language: language,
+              prompt: background(
+                starts.length == 1
+                    ? prompt
+                    : forPart(
+                        prompt,
+                        part: i + 1,
+                        parts: starts.length,
+                        previous: i == 0
+                            ? ''
+                            : _lastLines(stripRuby(parts.last), 10),
+                        speakers: speakerSamples([
+                          for (final part in parts) stripRuby(part),
+                        ]),
+                      ),
+              ),
+              part: part,
+              seconds: i + 1 < starts.length
+                  ? starts[i + 1] - starts[i]
+                  : (total ?? 0) - starts[i],
+              pollInterval: pollInterval,
+            ),
+          ),
+        );
+        if (starts.length > 1) {
+          parts.add(labelledPart(parts.removeLast(), parts));
+        }
+        saved?.save(parts);
+      }
+
+      final joined = joinSrtParts(parts, starts);
+      final withReadings = starts.length > 1
+          ? withoutLoneSpeaker(joined)
+          : joined;
+      if (withReadings.isEmpty) {
+        throw const JobFailure('empty response from Gemini');
+      }
+      writeTranscript(library, recording, language, withReadings);
+      saved?.clear();
+    } finally {
+      if (piece != null && piece.existsSync()) piece.deleteSync();
+      if (dir.existsSync() && dir.listSync().isEmpty) dir.deleteSync();
     }
-    library
-        .sidecarFile(recording, Sidecar.transcriptSrt)
-        .writeAsStringSync('$srt\n');
-    library
-        .sidecarFile(recording, Sidecar.transcriptTxt)
-        .writeAsStringSync(srtToPlaintext(srt));
-    updateMeta(library, recording, (m) => m.copyWith(lang: language.code));
-    saved?.clear();
-  } finally {
-    if (piece != null && piece.existsSync()) piece.deleteSync();
-    if (dir.existsSync() && dir.listSync().isEmpty) dir.deleteSync();
   }
 }
 
@@ -435,7 +475,7 @@ Future<void> transcribeRecording(
 /// not above zero when that is not known.
 Future<String> _transcribePart(
   Job job,
-  _Status report,
+  StatusReport report,
   GeminiClient gemini, {
   required String apiKey,
   required File file,
@@ -503,41 +543,26 @@ Future<void> _deleteRemote(Job job, String apiKey, String name) async {
   }
 }
 
+/// Transcribes one recording with [transcriber].
 class TranscriptionJob extends Job {
   TranscriptionJob({
     required this.library,
     required this.recording,
     required this.language,
-    required this.apiKey,
-    required this.model,
-    this.media,
+    required this.transcriber,
     super.clientFactory,
-    this.pollInterval = const Duration(seconds: 2),
-    this.retryDelays = const [Duration(seconds: 3), Duration(seconds: 10)],
   });
 
   final Library library;
   final Recording recording;
   final Language language;
-  final String apiKey;
-  final String model;
-  final MediaTools? media;
-  final Duration pollInterval;
-
-  /// How long to wait before each new try of a part that failed in a way
-  /// that may pass.
-  final List<Duration> retryDelays;
+  final Transcriber transcriber;
 
   @override
-  Future<void> perform() => transcribeRecording(
+  Future<void> perform() => transcriber.transcribe(
     this,
     library: library,
     recording: recording.file,
     language: language,
-    apiKey: apiKey,
-    model: model,
-    media: media,
-    pollInterval: pollInterval,
-    retryDelays: retryDelays,
   );
 }

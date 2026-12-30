@@ -612,10 +612,12 @@ void main() {
       library: library,
       recording: library.describe(video),
       language: shipped('en'),
-      apiKey: 'key',
-      model: 'model-x',
-      media: media,
-      pollInterval: Duration.zero,
+      transcriber: GeminiTranscriber(
+        apiKey: 'key',
+        model: 'model-x',
+        media: media,
+        pollInterval: Duration.zero,
+      ),
       clientFactory: () => MockClient((req) async {
         if (req.url.path == '/upload/v1beta/files') {
           return http.Response(

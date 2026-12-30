@@ -211,13 +211,25 @@ class SettingsScreen extends StatelessWidget {
                         _push(context, LocalModelsScreen(session: session)),
                   ),
                 ),
-                _Choice<TextProvider>(
+                _Choice<TranscriptionProvider>(
                   icon: Symbols.graphic_eq,
                   title: 'Transcribe with',
-                  options: const [(TextProvider.gemini, 'Gemini')],
-                  icons: _providerLogos,
-                  value: TextProvider.gemini,
-                  note: 'Transcription only supported through Gemini.',
+                  options: const [
+                    (TranscriptionProvider.gemini, 'Gemini'),
+                    (TranscriptionProvider.local, 'Local model'),
+                  ],
+                  icons: {
+                    TranscriptionProvider.gemini:
+                        ?_providerLogos[TextProvider.gemini],
+                    TranscriptionProvider.local: const Icon(Symbols.smartphone),
+                  },
+                  value: _settings.transcriptionProvider,
+                  onChanged: _settings.setTranscriptionProvider,
+                  note:
+                      _settings.transcriptionProvider ==
+                          TranscriptionProvider.local
+                      ? 'Languages without a local model will fall back to Gemini.'
+                      : null,
                 ),
                 _Choice<TextProvider>(
                   icon: Symbols.summarize,

@@ -1,0 +1,12 @@
+--- a/src/text.rs
++++ b/src/text.rs
+@@ -57,7 +57,8 @@
+ /// word have `join` (no space before). Other words pass unchanged.
+ pub fn units(ws: Vec<W>, mode: Units) -> Vec<W> {
+     match mode {
+-        Units::Word => ws,
++        Units::Word if !ws.iter().any(|w| w.w.chars().any(wide)) => ws,
++        Units::Word => units(ws, Units::Char),
+         Units::Char => {
+             let mut out = Vec::with_capacity(ws.len());
+             for w in ws {

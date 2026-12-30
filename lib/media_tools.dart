@@ -283,6 +283,14 @@ abstract class MediaTools {
     void Function(double seconds)? onTime,
   });
 
+  /// Writes the first sound stream of [input] to [output] as raw 16-bit mono
+  /// at 16 kHz. [onTime] gets how many seconds of [input] are written.
+  Future<void> decodeForRecognition(
+    File input,
+    File output, {
+    void Function(double seconds)? onTime,
+  });
+
   /// Joins [inputs] end to end into [output] without re-encoding.
   Future<void> concat(List<File> inputs, File output);
 
@@ -496,6 +504,29 @@ class FfmpegMediaTools implements MediaTools {
     );
     return parseSilences(log);
   }
+
+  @override
+  Future<void> decodeForRecognition(
+    File input,
+    File output, {
+    void Function(double seconds)? onTime,
+  }) => _run(
+    [
+      '-i',
+      input.path,
+      '-map',
+      '0:a:0',
+      '-ac',
+      '1',
+      '-ar',
+      '16000',
+      '-f',
+      's16le',
+      output.path,
+    ],
+    'preparing the audio',
+    onTime: onTime,
+  );
 
   @override
   Future<MediaStreams?> streams(File file) async {

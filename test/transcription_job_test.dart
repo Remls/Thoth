@@ -73,11 +73,13 @@ void main() {
       library: library,
       recording: recording,
       language: shipped(lang),
-      apiKey: 'key',
-      model: 'model-x',
-      pollInterval: Duration.zero,
-      retryDelays: const [Duration.zero, Duration.zero],
-      media: media,
+      transcriber: GeminiTranscriber(
+        apiKey: 'key',
+        model: 'model-x',
+        media: media,
+        pollInterval: Duration.zero,
+        retryDelays: const [Duration.zero, Duration.zero],
+      ),
       clientFactory: () => MockClient((req) async {
         calls.add('${req.method} ${req.url.path}');
         if (req.url.path == '/upload/v1beta/files') {
@@ -789,17 +791,19 @@ void main() {
       ).clientFactory;
       final statuses = <String>[];
       final j = _Run(
-        (j) => transcribeRecording(
-          j,
-          library: library,
-          recording: recording.file,
-          language: shipped('ja'),
-          apiKey: 'key',
-          model: 'model-x',
-          media: media,
-          where: 'Recording 2 of 5',
-          pollInterval: Duration.zero,
-        ),
+        (j) =>
+            GeminiTranscriber(
+              apiKey: 'key',
+              model: 'model-x',
+              media: media,
+              pollInterval: Duration.zero,
+            ).transcribe(
+              j,
+              library: library,
+              recording: recording.file,
+              language: shipped('ja'),
+              where: 'Recording 2 of 5',
+            ),
         mock,
       );
       j.addListener(() => statuses.add(j.status));

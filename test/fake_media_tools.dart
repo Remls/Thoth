@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:thoth/media_tools.dart';
+import 'package:thoth/tiny_asr.dart';
 
 /// Media tools over text files: a file's length is its character count,
 /// joining concatenates text and splitting takes a substring.
@@ -87,6 +88,16 @@ class FakeMediaTools implements MediaTools {
     _record('prepare $name');
     output.writeAsStringSync('prepared ${input.readAsStringSync()}');
     return silencesByName[name] ?? const [];
+  }
+
+  @override
+  Future<void> decodeForRecognition(
+    File input,
+    File output, {
+    void Function(double seconds)? onTime,
+  }) async {
+    _record('decodeForRecognition ${p.basename(input.path)}');
+    output.writeAsBytesSync(Uint8List(speechSampleRate * 2 * 10));
   }
 
   @override

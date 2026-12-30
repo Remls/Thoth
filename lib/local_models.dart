@@ -351,10 +351,11 @@ class LocalModelStore extends ChangeNotifier {
   final _running = <LocalModel, _Download>{};
   Future<void>? _finderDownload;
 
-  File _file(ModelFile file) => File(p.join(dir!.path, file.savedName));
-  File _part(ModelFile file) => File('${_file(file).path}.part');
+  /// Where [file] is kept, unpacked.
+  File fileOf(ModelFile file) => File(p.join(dir!.path, file.savedName));
+  File _part(ModelFile file) => File('${fileOf(file).path}.part');
 
-  bool has(LocalModel model) => dir != null && _file(model).existsSync();
+  bool has(LocalModel model) => dir != null && fileOf(model).existsSync();
 
   List<LocalModel> get downloaded => models.where(has).toList();
 
@@ -376,11 +377,17 @@ class LocalModelStore extends ChangeNotifier {
     return able.where(has).firstOrNull ?? able.firstOrNull;
   }
 
-  /// Downloads [model], from where an earlier download stopped. Resolves to
-  /// whether it was downloaded, false when it was cancelled.
-  Future<bool> download(LocalModel model) async {
-    if (dir == null || has(model) || isDownloading(model)) return has(model);
+  /// Downloads [model], from where an earlier download stopped, or joins the
+  /// download that is running. Resolves to whether it was downloaded, false
+  /// when it was cancelled.
+  Future<bool> download(LocalModel model) {
+    if (_running[model] case final running?) return running.result;
+    if (dir == null || has(model)) return Future.value(has(model));
     final run = _running[model] = _Download(client(), received(model));
+    return run.result = _download(model, run);
+  }
+
+  Future<bool> _download(LocalModel model, _Download run) async {
     final throttle = Throttle();
     notifyListeners();
     try {
@@ -396,7 +403,7 @@ class LocalModelStore extends ChangeNotifier {
         isCancelled: () => run.cancelled,
       );
       if (run.cancelled) {
-        _delete(_file(model));
+        _delete(fileOf(model));
         return false;
       }
       return true;
@@ -430,7 +437,7 @@ class LocalModelStore extends ChangeNotifier {
 
   void delete(LocalModel model) {
     if (dir == null) return;
-    _delete(_file(model));
+    _delete(fileOf(model));
     notifyListeners();
   }
 
@@ -444,7 +451,7 @@ class LocalModelStore extends ChangeNotifier {
     void Function(int received)? onReceived,
     bool Function()? isCancelled,
   }) async {
-    final target = _file(file);
+    final target = fileOf(file);
     if (target.existsSync()) return;
     final part = _part(file);
     part.parent.createSync(recursive: true);
@@ -486,6 +493,7 @@ class _Download {
 
   final http.Client client;
   int received;
+  late final Future<bool> result;
   final _stopped = Completer<void>();
 
   /// Completes when the download is cancelled.

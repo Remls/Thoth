@@ -35,6 +35,10 @@ class KeystoreSecretStore implements SecretStore {
 /// The service that translates and summarizes.
 enum TextProvider { gemini, anthropic, openai }
 
+/// What transcribes recordings. Languages without a local model always use
+/// Gemini.
+enum TranscriptionProvider { gemini, local }
+
 const defaultGeminiModel = 'gemini-3.8-flash';
 const defaultVoiceModel = 'gemini-3.8-flash-lite-tts';
 
@@ -51,6 +55,7 @@ const _voiceLimitPref = 'voiceLimit.';
 const _anthropicModelNamePref = 'anthropicModelName';
 const _openaiModelNamePref = 'openaiModelName';
 const _textProviderPref = 'textProvider';
+const _transcriptionProviderPref = 'transcriptionProvider';
 const _themePref = 'theme';
 const _transcribeLangPref = 'transcribeLang';
 const _translateLangPref = 'translateLang';
@@ -171,6 +176,14 @@ class Settings extends ChangeNotifier {
     return chosen != TextProvider.gemini && !ready(chosen)
         ? TextProvider.gemini
         : chosen;
+  }
+
+  TranscriptionProvider get transcriptionProvider {
+    final name = _prefs.getString(_transcriptionProviderPref);
+    return TranscriptionProvider.values.firstWhere(
+      (p) => p.name == name,
+      orElse: () => TranscriptionProvider.gemini,
+    );
   }
 
   ThemeMode get themeMode {
@@ -342,6 +355,9 @@ class Settings extends ChangeNotifier {
 
   Future<void> setTextProvider(TextProvider value) =>
       _setPref(_textProviderPref, value.name);
+
+  Future<void> setTranscriptionProvider(TranscriptionProvider value) =>
+      _setPref(_transcriptionProviderPref, value.name);
 
   Future<void> setThemeMode(ThemeMode value) =>
       _setPref(_themePref, value.name);

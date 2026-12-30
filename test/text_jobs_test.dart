@@ -588,8 +588,7 @@ void main() {
         language: shipped('dv'),
         languages: LanguageList(root),
         generator: _gemini,
-        geminiKey: '',
-        geminiModel: '',
+        transcriber: null,
         clientFactory: () => MockClient((req) async {
           final (prompt, input) = _parts(req);
           prompts.add(prompt);
@@ -627,8 +626,7 @@ void main() {
         language: shipped('dv'),
         languages: LanguageList(root),
         generator: _gemini,
-        geminiKey: '',
-        geminiModel: '',
+        transcriber: null,
         clientFactory: () => MockClient((req) async {
           final (prompt, _) = _parts(req);
           if (!prompt.contains('You are translating')) {

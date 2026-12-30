@@ -52,7 +52,8 @@ class ImportOptions extends StatefulWidget {
 }
 
 class _ImportOptionsState extends State<ImportOptions> {
-  late final String? _transcription = _session.transcriptionSetupProblem;
+  /// What transcription in the plan's language still needs in Settings.
+  String? get _transcription => _session.transcriberFor(_settled.lang).$2;
   late final String? _text = TextGenerator.fromSettings(_session.settings).$2;
 
   Session get _session => widget.session;
@@ -474,11 +475,16 @@ class _ImportOptionsState extends State<ImportOptions> {
             icon: Symbols.subject,
             title: 'Transcribe',
             on: _plan.transcribe,
-            languages: _spokenName,
+            languages: _session.localModelFor(_settled.lang) == null
+                ? _spokenName
+                : '$_spokenName, with local model',
             note: _plan.context,
             lockedReason: _transcription,
             onChanged: (on) => _set(_plan.copyWith(transcribe: on)),
             onEdit: _editTranscribe,
+            onLockedTap: _session.settings.transcriptionProvider == .local
+                ? _editTranscribe
+                : null,
           ),
           _StepRow(
             icon: Symbols.translate,
@@ -557,6 +563,7 @@ class _StepRow extends StatelessWidget {
     required this.lockedReason,
     required this.onChanged,
     required this.onEdit,
+    this.onLockedTap,
   });
 
   final IconData icon;
@@ -567,6 +574,10 @@ class _StepRow extends StatelessWidget {
   final String? lockedReason;
   final ValueChanged<bool> onChanged;
   final VoidCallback onEdit;
+
+  /// Called for a tap while there is a [lockedReason]. Null disables the row
+  /// then.
+  final VoidCallback? onLockedTap;
 
   @override
   Widget build(BuildContext context) {
@@ -580,7 +591,7 @@ class _StepRow extends StatelessWidget {
             ? languages
             : '$languages, with a note');
     return ListTile(
-      enabled: reason == null,
+      enabled: reason == null || onLockedTap != null,
       leading: Icon(icon),
       title: Text(title),
       subtitle: subtitle == null
@@ -604,7 +615,11 @@ class _StepRow extends StatelessWidget {
           ),
         ],
       ),
-      onTap: active ? onEdit : () => onChanged(true),
+      onTap: reason != null
+          ? onLockedTap
+          : active
+          ? onEdit
+          : () => onChanged(true),
     );
   }
 }

@@ -29,7 +29,7 @@ Download the APK from the [latest release](https://github.com/Remls/Thoth/releas
   - Several languages per recording
   - Add new languages in Settings > Languages and fonts
 - Tappable times in summaries that play the recording from that point
-- On-screen text in videos found, translated and shown over the picture, in the app and in exported videos
+- On-screen text in videos detected, translated and shown over the picture, in the app and in exported videos
 - Voice-overs that read a translation aloud in time with the recording, with a voice for each speaker
 - Automatic splitting and combination of transcripts for long recordings
   - See [demo video](https://youtu.be/nphvimXPy2I) of 45+ minute documentary handled with no additional tweaking
@@ -42,7 +42,7 @@ Download the APK from the [latest release](https://github.com/Remls/Thoth/releas
 - Line editing, speaker renaming, trimming, splitting and combining recordings
 - Speaker names suggested from the transcript
 - Search within a recording or across your library
-- Import files, a video link or a [Craig](https://craig.chat) link, then transcribe, find on-screen text, translate, add voice-overs and summarize in one step
+- Import files, a video link or a [Craig](https://craig.chat) link, then transcribe, detect on-screen text, translate, add voice-overs and summarize in one step
 - Sharing, and backup to one zip
 - Shareable videos with the subtitles burned in
 - Gemini, Claude or ChatGPT, with your own API keys
@@ -107,7 +107,7 @@ To transcribe with Gemini, add a Gemini API key in Settings, under AI models.
 
 To transcribe on the phone, set "Transcribe with" to the local model. The model for a language is a download of 30 to 40 MB, made the first time it is needed or ahead of time under "Local model (TinyASR)". Languages without a local model, Dhivehi among them, are transcribed with Gemini and need its key. You can also choose for each transcription.
 
-Voice-overs always need a Gemini API key. Finding text in videos, translations and summaries use Gemini by default. To use Claude or ChatGPT, add an Anthropic or OpenAI API key and a model, then choose it under "Find text in videos with" or "Translate and summarize with".
+Voice-overs always need a Gemini API key. Reading on-screen text, translations and summaries use Gemini by default. To use Claude or ChatGPT, add an Anthropic or OpenAI API key and a model, then choose it under "Read on-screen text with" or "Translate and summarize with".
 
 ## Data
 
@@ -115,7 +115,7 @@ With the local model, recordings are transcribed on the phone and are not upload
 
 With Gemini, recordings are uploaded to Google's Gemini API for transcription, and the app deletes the upload when the job ends. Each recording's file name and context note go with it.
 
-Transcripts, translations and note photos go to Gemini, Claude or ChatGPT for translation and summaries, with the file name and context note, and transcripts go to them for speaker name suggestions. To find text in a video, pictures cut out around the text go to one of them. Translations go to Gemini for voice-overs. Looking up a language sends its name to Gemini. Language fonts and their previews download from Google Fonts.
+Transcripts, translations and note photos go to Gemini, Claude or ChatGPT for translation and summaries, with the file name and context note, and transcripts go to them for speaker name suggestions. To read on-screen text in a video, pictures cut out around the text go to one of them. Translations go to Gemini for voice-overs. Looking up a language sends its name to Gemini. Language fonts and their previews download from Google Fonts.
 
 The library lives in the app's private storage and is deleted on uninstall. Backup and restore in Settings saves it as one zip, and merges a zip into the library or replaces the library with it.
 

@@ -159,12 +159,12 @@ void findOnScreenText(
     if (job.state == JobState.running) return;
     job.removeListener(ended);
     if (job.state == JobState.failed) {
-      showFailure('Finding on-screen text failed', detail: job.error);
+      showFailure('Detecting on-screen text failed', detail: job.error);
     } else if (job.state == JobState.done && job.found.isEmpty) {
       showNotice(
         at == null
-            ? 'No on-screen text found'
-            : 'No new text found in this ${area == null ? 'frame' : 'box'}',
+            ? 'No on-screen text detected'
+            : 'No new text detected in this ${area == null ? 'frame' : 'box'}',
         action: at == null || navigator == null
             ? null
             : (
@@ -217,18 +217,14 @@ class _OnScreenTextSheet extends StatelessWidget {
     void choose(_Choice choice) => Navigator.pop(context, choice);
     return SheetBody(
       title: 'On-screen text',
-      header: found
-          ? null
-          : const Text(
-              'Finds text shown in the video and adds it to the transcript.',
-            ),
+      header: found ? null : const Text('Detects text shown in the video.'),
       children: [
         if (!found && !hasReadings) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
             child: FilledButton(
               onPressed: () => choose(.find),
-              child: const Text('Find text'),
+              child: const Text('Auto-detect'),
             ),
           ),
           const SizedBox(height: 6),
@@ -281,7 +277,7 @@ class _OnScreenTextSheet extends StatelessWidget {
   }
 }
 
-/// The choice to find on-screen text after transcribing.
+/// The choice to detect on-screen text after transcribing.
 class FindTextSwitch extends StatelessWidget {
   const FindTextSwitch({
     super.key,

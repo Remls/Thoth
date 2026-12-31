@@ -514,8 +514,8 @@ void main() {
     expect(
       seen.where((s) => s.$1.startsWith('Part 2')).map((s) => s.$1).take(6),
       [
-        'Part 2 of 4: looking for text (0:00 of 10:00)',
-        'Part 2 of 4: looking for text (0:01 of 10:00)',
+        'Part 2 of 4: detecting text (0:00 of 10:00)',
+        'Part 2 of 4: detecting text (0:01 of 10:00)',
         'Part 2 of 4: working out when text shows',
         'Part 2 of 4: cutting out text (0 of 2)',
         'Part 2 of 4: cutting out text (1 of 2)',

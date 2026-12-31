@@ -204,7 +204,7 @@ void main() {
   ) async {
     await show(tester);
     await tester.runAsync(() async {
-      await tester.tap(find.text('Find on-screen text'));
+      await tester.tap(find.text('Auto-detect on-screen text'));
     });
     await finish(tester);
     expect(find.text('Found'), findsOneWidget);
@@ -228,14 +228,14 @@ void main() {
     await tester.tap(find.byTooltip('On-screen text'));
     await tester.pumpAndSettle();
     expect(find.text('Rerun'), findsNothing);
-    await tester.tap(find.text('Find text'));
+    await tester.tap(find.text('Auto-detect'));
     await tester.pump(const Duration(seconds: 1));
     await finish(tester);
     expect(find.text('Found'), findsOneWidget);
 
     await tester.tap(find.byTooltip('On-screen text'));
     await tester.pumpAndSettle();
-    expect(find.text('Find text'), findsNothing);
+    expect(find.text('Auto-detect'), findsNothing);
     expect(find.text('Add from this frame'), findsOneWidget);
     await tester.tap(find.text('Delete all'));
     await tester.pumpAndSettle();
@@ -271,7 +271,7 @@ void main() {
     // An unfinished first run.
     readings.writeAsStringSync('{}');
     await open();
-    expect(find.text('Find text'), findsNothing);
+    expect(find.text('Auto-detect'), findsNothing);
     expect(find.text('Rerun'), findsOneWidget);
     await tester.tap(find.text('Find missing text'));
     await run(fromScratch: false);
@@ -476,7 +476,7 @@ void main() {
     });
     await finish(tester);
     final notice = appNotices.current!;
-    expect(notice.text, 'No new text found in this frame');
+    expect(notice.text, 'No new text detected in this frame');
     notice.action!.onPressed();
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Text'), 'Typed');

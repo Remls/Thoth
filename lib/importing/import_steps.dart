@@ -328,8 +328,8 @@ class ImportRuns extends ChangeNotifier {
           run,
           index,
           run.plan.transcribe
-              ? 'No speech or on-screen text found'
-              : 'No on-screen text found',
+              ? 'No speech or on-screen text detected'
+              : 'No on-screen text detected',
         );
       }
       _end(run, index, job.state == .done ? null : job.error ?? 'Failed');
@@ -372,9 +372,9 @@ String stepLabel(PlanStep step, StepStatus state, String language) =>
       (.transcribe, .done) => 'Transcribed in $language',
       (.transcribe, .running) => 'Transcribing in $language',
       (.transcribe, _) => 'Transcribe in $language',
-      (.screenText, .done) => 'Found on-screen text',
-      (.screenText, .running) => 'Finding on-screen text',
-      (.screenText, _) => 'Find on-screen text',
+      (.screenText, .done) => 'Detected on-screen text',
+      (.screenText, .running) => 'Detecting on-screen text',
+      (.screenText, _) => 'Auto-detect on-screen text',
       (.translate, .done) => 'Translated into $language',
       (.translate, .running) => 'Translating into $language',
       (.translate, _) => 'Translate into $language',

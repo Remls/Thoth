@@ -58,7 +58,7 @@ String formatCompact(int n) {
 /// How many of a job's parts are done. [of] is what one part is.
 typedef PartCount = ({int done, int total, String of});
 
-/// What a job is doing, as "Recording 2 of 5, part 3 of 13: looking for text
+/// What a job is doing, as "Recording 2 of 5, part 3 of 13: detecting text
 /// (4:08 of 10:01)". [where] is what it is on, the largest first, and [done] is
 /// how much of [text] is done. Leaves out what is null.
 String statusLine(String text, {List<String?> where = const [], String? done}) {

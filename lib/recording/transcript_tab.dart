@@ -60,7 +60,7 @@ class TranscriptTab extends StatelessWidget {
         options: _options(),
         secondary: recording.isVideo && !recording.hasTranscript
             ? (
-                'Find on-screen text',
+                'Auto-detect on-screen text',
                 () => findOnScreenText(
                   session,
                   recording,

@@ -37,7 +37,7 @@ String importButtonLabel(ImportPlan plan) {
   if (steps.length == 1) {
     return plan.transcribe
         ? 'Import and transcribe'
-        : 'Import and find on-screen text';
+        : 'Import and detect on-screen text';
   }
   return 'Import and run ${steps.length} steps';
 }

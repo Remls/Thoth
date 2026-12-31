@@ -125,7 +125,7 @@ class FindTextJob extends Job {
   Future<void> _find() async {
     final total = await media.duration(recording) ?? 0;
     if (at case final at?) {
-      setStatus('Looking for text');
+      setStatus('Detecting text');
       final scanned = await _scanWith(
         (scan) => scan.scanAt(
           recording,
@@ -251,7 +251,7 @@ class FindTextJob extends Job {
     String? part,
   ) async {
     void report(double seconds) => setStatus(
-      'Looking for text',
+      'Detecting text',
       where: [part],
       done: length > 0 ? clockOf(seconds, length) : formatClock(seconds),
       progress: length > 0 ? min(1, seconds / length) : null,

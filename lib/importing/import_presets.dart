@@ -94,7 +94,7 @@ String planSummary(ImportPlan plan) {
   if (!plan.makesText) return 'Import only';
   final steps = [
     if (plan.transcribe) 'transcribe',
-    if (plan.screenText) 'find on-screen text',
+    if (plan.screenText) 'detect on-screen text',
     if (plan.translate) 'translate',
     if (plan.transcribe && plan.translate && plan.voiceOver) 'voice-over',
     if (plan.summarize) 'summarize',

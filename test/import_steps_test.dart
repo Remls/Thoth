@@ -479,7 +479,7 @@ void main() {
       );
       await pumpEventQueue();
       await finish('v.mp4 screenText:en');
-      expect(run.error, 'No speech or on-screen text found');
+      expect(run.error, 'No speech or on-screen text detected');
       runs.skip(run);
       expect(runs.all, isEmpty);
       expect(run.states, everyElement(StepStatus.skipped));
@@ -497,7 +497,7 @@ void main() {
       final run = runs.of('v.mp4')!;
       final find = run.steps.first;
       await finish('v.mp4 $find');
-      expect(run.error, 'No on-screen text found');
+      expect(run.error, 'No on-screen text detected');
       runs.retry(run);
       texts();
       await finish('v.mp4 $find');

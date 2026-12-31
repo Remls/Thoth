@@ -124,7 +124,7 @@ String jobDoing(JobKind kind, String? language) => switch (kind) {
   JobKind.video => 'Making a video',
   JobKind.linkImport => 'Downloading',
   JobKind.speakerNames => 'Suggesting speaker names',
-  JobKind.screenText => 'Finding on-screen text',
+  JobKind.screenText => 'Detecting on-screen text',
   JobKind.localModel => 'Downloading model',
   JobKind.appUpdate => 'Downloading',
   JobKind.backup => 'Creating backup',
@@ -140,7 +140,7 @@ String? _did(JobKind kind, String? language) {
     .summary || .folderFlat || .folderHierarchical => 'Summarized',
     .voiceOver => 'Voiced over',
     .linkImport => 'Imported',
-    .screenText => 'Found on-screen text',
+    .screenText => 'Detected on-screen text',
     _ => null,
   };
   if (verb == null || language == null) return verb;

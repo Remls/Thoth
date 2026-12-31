@@ -265,10 +265,10 @@ void main() {
       lockedReason(settled, StepKind.voiceOver),
       'Turn on Transcribe first',
     );
-    expect(planSummary(plan), 'Find on-screen text, translate, summarize');
+    expect(planSummary(plan), 'Detect on-screen text, translate, summarize');
     expect(
       importButtonLabel(const ImportPlan(screenText: true)),
-      'Import and find on-screen text',
+      'Import and detect on-screen text',
     );
   });
 

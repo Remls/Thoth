@@ -115,14 +115,14 @@ void main() {
     final job = _FakeJob();
     start(JobKind.screenText, 'talk.mp4', job);
     job.setStatus(
-      'Looking for text',
+      'Detecting text',
       where: ['part 3 of 13'],
       done: '4:08 of 10:01',
     );
     expect(keeper.calls, [
-      'keep: Finding on-screen text: talk / Step 3 of 5 / null',
-      'keep: Finding on-screen text: talk / '
-          'Step 3 of 5, part 3 of 13: looking for text (4:08 of 10:01) / null',
+      'keep: Detecting on-screen text: talk / Step 3 of 5 / null',
+      'keep: Detecting on-screen text: talk / '
+          'Step 3 of 5, part 3 of 13: detecting text (4:08 of 10:01) / null',
     ]);
   });
 

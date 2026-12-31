@@ -10,7 +10,7 @@ void main() {
   });
 
   test('statusLine has the largest place first and what is done last', () {
-    expect(statusLine('Looking for text'), 'Looking for text');
+    expect(statusLine('Detecting text'), 'Detecting text');
     expect(
       statusLine(
         'Uploading',

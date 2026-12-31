@@ -504,7 +504,7 @@ class _ImportOptionsState extends State<ImportOptions> {
           ),
           _StepRow(
             icon: const OnScreenTextIcon(),
-            title: 'Find on-screen text',
+            title: 'Auto-detect on-screen text',
             on: _plan.screenText,
             languages: 'Videos only',
             lockedReason: lockedReason(settled, .screenText, text: _screenText),

@@ -3,8 +3,12 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../editing/trim.dart';
+import '../jobs/job.dart';
 import '../library/library.dart';
 import '../media/media_tools.dart';
+import '../ui/progress_text.dart';
+
+const addingVoiceOver = 'Adding the voice-over';
 
 /// A voice-over in [lang] as the sound, with the recording's own quietly under
 /// it when [underneath].
@@ -41,7 +45,6 @@ Future<SoundPart> voicedSound(
 }
 
 /// Writes [recording] with [voice] as its sound, cut to [trim], into [dir].
-/// [onProgress] runs from 0 to 1.
 Future<File> exportRecording(
   Library library,
   MediaTools media,
@@ -49,16 +52,29 @@ Future<File> exportRecording(
   Directory dir, {
   VoiceTrack? voice,
   TrimRange? trim,
-  void Function(double done)? onProgress,
+  TaskReport? report,
 }) async {
   final file = recording.file;
   final picture = recording.isVideo;
   final clip = trim?.clip;
   final seconds = clip?.length ?? await media.duration(file) ?? 0;
+
+  /// Reports that [done] of [doing] is done, a stage that takes the job from
+  /// [from] to [to].
+  void show(String doing, double done, {double from = 0, double to = 1}) {
+    if (seconds <= 0) return;
+    report?.call(
+      from + (to - from) * done,
+      doing,
+      clockOf(done * seconds, seconds),
+    );
+  }
+
   File output(String extension) =>
       File(p.join(dir.path, '${recording.name}$extension'));
   if (voice != null && picture && clip == null) {
     final out = output(pictureCopyExtension(file));
+    show(addingVoiceOver, 0);
     await media.addVoiceOver(
       file,
       library.voiceOverFile(file, voice.lang),
@@ -67,14 +83,16 @@ Future<File> exportRecording(
       underneath: voice.underneath,
       onTime: seconds <= 0
           ? null
-          : (at) => onProgress?.call((at / seconds).clamp(0.0, 1.0)),
+          : (at) => show(addingVoiceOver, (at / seconds).clamp(0.0, 1.0)),
     );
     return out;
   }
   final mixing = voice != null && voice.underneath;
-  final half = mixing && picture;
+  final mixed = mixing && picture ? 0.5 : 1.0;
+  final writeFrom = mixing && picture ? 0.5 : 0.0;
   final work = dir.createTempSync('sound');
   try {
+    if (mixing) show(addingVoiceOver, 0, to: mixed);
     final sound = await voicedSound(
       library,
       media,
@@ -83,7 +101,7 @@ Future<File> exportRecording(
       clip,
       work,
       seconds: seconds,
-      onProgress: (done) => onProgress?.call(half ? done / 2 : done),
+      onProgress: (done) => show(addingVoiceOver, done, to: mixed),
     );
     if (!picture && sound.clip == null) {
       return await sound.file.copy(output(p.extension(sound.file.path)).path);
@@ -91,14 +109,17 @@ Future<File> exportRecording(
     final out = output(
       trimmedExtension(picture ? file : sound.file, picture: picture),
     );
+    void showWritten(double done) =>
+        show('Writing the file', done, from: writeFrom);
+    showWritten(0);
     await media.trim(
       picture ? file : sound.file,
       out,
       clip: clip!,
       picture: picture,
       sound: picture && voice != null ? sound : null,
-      onProgress: (done) => onProgress?.call(half ? 0.5 + done / 2 : done),
-      onRetry: () => onProgress?.call(half ? 0.5 : 0),
+      onProgress: showWritten,
+      onRetry: () => showWritten(0),
     );
     return out;
   } finally {

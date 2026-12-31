@@ -20,7 +20,6 @@ import '../settings/settings_group.dart';
 import '../subtitles/furigana_icon.dart';
 import '../subtitles/subtitle_tracks.dart';
 import '../ui/notice.dart';
-import '../ui/progress_text.dart';
 import '../ui/sheet.dart';
 import '../ui/theme.dart';
 import '../voice_over/audio_sheet.dart';
@@ -173,7 +172,7 @@ Future<void> _shareCopy(
   try {
     out = await runWithProgressDialog(
       context,
-      voice == null ? 'Trimming' : 'Adding the voice-over',
+      voice == null ? 'Trimming' : addingVoiceOver,
       (report) => exportRecording(
         session.library,
         session.media.fresh(),
@@ -181,13 +180,7 @@ Future<void> _shareCopy(
         dir,
         voice: voice,
         trim: trim,
-        onProgress: (done) => report(
-          done,
-          'Writing the file',
-          voice == null && trim != null
-              ? clockOf(done * trim.clip.length, trim.clip.length)
-              : percentOf(done),
-        ),
+        report: report,
       ),
     );
   } on Exception catch (e) {

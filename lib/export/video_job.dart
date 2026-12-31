@@ -125,9 +125,14 @@ sealed class VideoJob extends Job {
   Future<SoundPart> _sound(double seconds) async {
     final voice = options.voice;
     var dir = video.parent;
+    void showAdded(double done) => setStatus(
+      addingVoiceOver,
+      done: clockOf(done * seconds, seconds),
+      progress: done,
+    );
     if (voice != null && voice.underneath) {
       dir = _mix = dir.createTempSync('sound');
-      setStatus('Adding the voice-over', progress: 0);
+      showAdded(0);
     }
     final sound = await voicedSound(
       library,
@@ -137,7 +142,7 @@ sealed class VideoJob extends Job {
       _clip,
       dir,
       seconds: seconds,
-      onProgress: (done) => setStatus('Adding the voice-over', progress: done),
+      onProgress: showAdded,
     );
     _stopIfCancelled();
     return sound;

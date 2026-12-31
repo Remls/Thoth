@@ -22,6 +22,7 @@ import 'package:thoth/on_screen_text/screen_text.dart';
 import 'package:thoth/subtitles/srt.dart';
 import 'package:thoth/subtitles/subtitle_painter.dart';
 import 'package:thoth/subtitles/subtitle_tracks.dart';
+import 'package:thoth/ui/progress_text.dart';
 import 'package:thoth/ui/theme.dart';
 
 import 'fake_media_tools.dart';
@@ -494,6 +495,39 @@ void main() {
       expect(out.listSync(), hasLength(1));
     });
 
+    test('each stage of a copy says how much of it is done', () async {
+      Future<List<Object>> reports({
+        required bool underneath,
+        TrimRange? trim,
+      }) async {
+        final all = <Object>[];
+        await exportRecording(
+          library,
+          media,
+          library.describe(rec),
+          out,
+          voice: (lang: 'ja', underneath: underneath),
+          trim: trim,
+          report: (fraction, text, done) =>
+              all.add(((fraction * 100).round(), statusLine(text, done: done))),
+        );
+        return all;
+      }
+
+      setUpRecording('a.mp4');
+      final four = TrimRange(1000, 5000, 10000);
+      expect(await reports(underneath: true, trim: four), [
+        (0, 'Adding the voice-over (0:00 of 0:04)'),
+        (25, 'Adding the voice-over (0:02 of 0:04)'),
+        (50, 'Writing the file (0:00 of 0:04)'),
+        (75, 'Writing the file (0:02 of 0:04)'),
+      ]);
+      expect(await reports(underneath: false, trim: four), [
+        (0, 'Writing the file (0:00 of 0:04)'),
+        (50, 'Writing the file (0:02 of 0:04)'),
+      ]);
+    });
+
     testWidgets('made videos use it as their sound', (tester) async {
       for (final (name, underneath, call) in [
         ('a.mp3', false, 'encode voiceover.ja.m4a'),
@@ -519,8 +553,19 @@ void main() {
             voice: voice,
           ),
         );
+        final statuses = <String>{};
+        job.addListener(() => statuses.add(job.status));
         await tester.runAsync(job.run);
         expect(job.state, JobState.done, reason: job.error);
+        expect(
+          statuses.where((s) => s.startsWith('Adding')),
+          underneath
+              ? [
+                  'Adding the voice-over (0:00 of 0:03)',
+                  'Adding the voice-over (0:02 of 0:03)',
+                ]
+              : isEmpty,
+        );
         expect(media.calls.last, contains(call));
         expect(out.listSync(), hasLength(1));
         if (!recording.isVideo) {

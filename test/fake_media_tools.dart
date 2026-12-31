@@ -180,6 +180,7 @@ class FakeMediaTools implements MediaTools {
       'trim ${p.basename(input.path)} ${clip.start} ${clip.length} '
       '${picture ? 'picture' : 'sound'}${_sound(sound)}',
     );
+    onProgress?.call(0.5);
     final text = input.readAsStringSync();
     final from = clip.start.toInt();
     output.writeAsStringSync(

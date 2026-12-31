@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'rgb_picture.dart';
+import 'screen_text.dart';
 import 'text_block.dart';
 import 'text_line.dart';
 import 'text_look.dart';
@@ -234,6 +235,82 @@ class TextTracker {
     return moments;
   }
 }
+
+/// Follows the text that [lines] of [frame] are part of, or what is in [box] of
+/// it as one text, through [stills], of which the first [before] come before
+/// it and the next one is the same picture.
+List<TextTrack> followFrom(
+  GrayPicture frame,
+  List<TextLine> lines,
+  Iterable<GrayPicture> stills, {
+  required int before,
+  ScreenBox? box,
+}) {
+  final List<TextBlock> texts, followed;
+  if (box == null) {
+    texts = followed = blocksOf(lines);
+  } else {
+    final whole = blockIn(box, frame.width, frame.height);
+    final inside = blocksOf([
+      for (final line in lines)
+        if ((line.x - whole.x).abs() <= whole.width / 2 &&
+            (line.y - whole.y).abs() <= whole.height / 2)
+          line,
+    ]);
+    texts = [whole];
+    followed = [if (inside.isEmpty) whole else boxAround(inside)];
+  }
+  if (texts.isEmpty) return const [];
+  final earlier = <GrayPicture>[];
+  final after = _Following(frame, followed);
+  for (final still in stills) {
+    earlier.length < before ? earlier.add(still) : after.add(still);
+  }
+  final back = _Following(frame, followed);
+  earlier.reversed.forEach(back.add);
+  final last = earlier.length;
+  return [
+    for (final (i, text) in texts.indexed)
+      TextTrack(
+        first: last - back.shownFor(i),
+        last: last + max(0, after.shownFor(i) - 1),
+        block: text,
+        moments: [last],
+      ),
+  ];
+}
+
+/// Text of one picture that is followed through the next ones.
+class _Following {
+  _Following(GrayPicture picture, List<TextBlock> blocks)
+    : _texts = [for (final block in blocks) _Live(picture, block, 0)];
+
+  final List<_Live> _texts;
+  final _ended = <_Live>{};
+  var _index = 0;
+
+  void add(GrayPicture picture) {
+    _index++;
+    (double, double)? shift;
+    for (final text in _texts) {
+      if (_ended.contains(text)) continue;
+      shift = text.follow(picture, _index, shift) ?? shift;
+      if (text.endedBefore(_index, _doubted) || _index - text.last > _lost) {
+        _ended.add(text);
+      }
+    }
+  }
+
+  /// How many pictures the text at [index] shows in.
+  int shownFor(int index) => _texts[index].last;
+}
+
+/// How many stills in a row miss text that is gone.
+const _lost = 5;
+
+/// A third of how many stills text can look like something else before it
+/// counts as that.
+const _doubted = 5;
 
 bool _never() => false;
 

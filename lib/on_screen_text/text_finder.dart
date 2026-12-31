@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../media/cores.dart';
 import 'rgb_picture.dart';
+import 'screen_text.dart';
 import 'text_block.dart';
 import 'text_line.dart';
 import 'text_tracker.dart';
@@ -26,6 +27,19 @@ abstract class TextFinder {
     bool keepLong = false,
     void Function(int done)? onStill,
     void Function()? onEnd,
+  });
+
+  /// Finds the text in the raw RGB picture [frame], or takes [box] of it as one
+  /// text, and follows it through [stills], of which the first [before] come
+  /// before it and the next one is the same picture. The tracks have [before] as their only moment.
+  Future<List<TextTrack>> findAt(
+    Uint8List frame,
+    File stills, {
+    required int before,
+    required int width,
+    required int height,
+    ScreenBox? box,
+    void Function(int done)? onStill,
   });
 
   void stop();
@@ -63,6 +77,40 @@ class NcnnTextFinder implements TextFinder {
     bool keepLong = false,
     void Function(int done)? onStill,
     void Function()? onEnd,
+  }) => _run(
+    stills,
+    width: width,
+    height: height,
+    keepLong: keepLong,
+    onStill: onStill,
+    onEnd: onEnd,
+  );
+
+  @override
+  Future<List<TextTrack>> findAt(
+    Uint8List frame,
+    File stills, {
+    required int before,
+    required int width,
+    required int height,
+    ScreenBox? box,
+    void Function(int done)? onStill,
+  }) => _run(
+    stills,
+    width: width,
+    height: height,
+    from: (frame: frame, before: before, box: box),
+    onStill: onStill,
+  );
+
+  Future<List<TextTrack>> _run(
+    File stills, {
+    required int width,
+    required int height,
+    bool keepLong = false,
+    _Frame? from,
+    void Function(int done)? onStill,
+    void Function()? onEnd,
   }) async {
     final stop = _stop = calloc<Uint8>();
     final done = ReceivePort();
@@ -78,6 +126,7 @@ class NcnnTextFinder implements TextFinder {
         width: width,
         height: height,
         keepLong: keepLong,
+        from: from,
         stop: stop.address,
         done: done.sendPort,
       ));
@@ -95,6 +144,10 @@ class NcnnTextFinder implements TextFinder {
   void stop() => _stop?.value = 1;
 }
 
+/// A picture whose text is followed, or only what is in [box] of it, and how
+/// many of the stills come [before] it.
+typedef _Frame = ({Uint8List frame, int before, ScreenBox? box});
+
 typedef _Request = ({
   String library,
   Uint8List layers,
@@ -103,6 +156,9 @@ typedef _Request = ({
   int width,
   int height,
   bool keepLong,
+
+  /// Null looks through all of the stills.
+  _Frame? from,
 
   /// The address of a byte that is not 0 once the work should stop.
   int stop,
@@ -150,22 +206,42 @@ List<TextTrack> _find(_Request request) {
     final input = File(request.stills).openSync();
     arena.onReleaseAll(input.closeSync);
     final still = RgbPicture(bytes, width, height);
+    List<TextLine> linesNow() {
+      if (finder.run(model, picture, width, height, map) != 0) {
+        throw const TextFinderException('could not look for text');
+      }
+      return [
+        for (final line in linesIn(likelihoods, width))
+          line.tinted(still.tintOf(line)),
+      ];
+    }
+
+    if (request.from case final from?) {
+      bytes.setAll(0, from.frame);
+      final lines = linesNow();
+      final frame = still.gray;
+      Iterable<GrayPicture> stills() sync* {
+        for (var done = 1; stop.value == 0 && _fill(input, bytes); done++) {
+          if (done % stillsPerSecond == 0) request.done.send(done);
+          yield still.gray;
+        }
+      }
+
+      return followFrom(
+        frame,
+        lines,
+        stills(),
+        before: from.before,
+        box: from.box,
+      );
+    }
     final tracker = TextTracker(every: stillsPerSecond);
     for (var index = 0; stop.value == 0 && _fill(input, bytes); index++) {
       if (!tracker.isDue) {
         tracker.add(still, const []);
         continue;
       }
-      if (finder.run(model, picture, width, height, map) != 0) {
-        throw const TextFinderException('could not look for text');
-      }
-      tracker.add(
-        still,
-        blocksOf([
-          for (final line in linesIn(likelihoods, width))
-            line.tinted(still.tintOf(line)),
-        ]),
-      );
+      tracker.add(still, blocksOf(linesNow()));
       request.done.send(index + 1);
     }
     request.done.send(null);

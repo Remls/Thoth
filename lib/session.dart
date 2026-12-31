@@ -1077,10 +1077,15 @@ class Session extends ChangeNotifier {
   }
 
   /// Finds and reads the text shown in the video [r], or only what shows at
-  /// second [at]. With [fromScratch], what earlier runs read is read again.
-  /// Returns a message when it cannot start. Does nothing while [r] is being
+  /// second [at], in all of the picture or in [area] of it. With
+  /// [fromScratch], what earlier runs read is read again. Returns a message when it cannot start. Does nothing while [r] is being
   /// looked through.
-  String? startFindText(Recording r, {double? at, bool fromScratch = false}) {
+  String? startFindText(
+    Recording r, {
+    double? at,
+    ScreenBox? area,
+    bool fromScratch = false,
+  }) {
     final (generator, problem) = TextGenerator.forScreenText(settings);
     if (generator == null) return problem;
     if (isRunning(JobKind.screenText, r.relPath)) return null;
@@ -1097,6 +1102,7 @@ class Session extends ChangeNotifier {
         translator: TextGenerator.fromSettings(settings).$1,
         languages: languages,
         at: at,
+        area: area,
         fromScratch: fromScratch,
         clientFactory: httpClient,
       ),

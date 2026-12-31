@@ -44,6 +44,11 @@ const _pictureSide = 1920;
 /// The space kept around the text, in line heights.
 const _margin = 0.25;
 
+/// Text of one picture that shows for less than this was lost, in seconds, and
+/// gets [_lostLength].
+const _lostWithin = 1.0;
+const _lostLength = 4.0;
+
 /// The size of stills of a video [width] by [height] pixels. Both sides are
 /// multiples of [textFinderStep].
 ({int width, int height}) stillSize(int width, int height) {
@@ -64,15 +69,13 @@ class TextScan {
   /// Looks through [length] seconds of [video] from second [from], or all of
   /// it. [onProgress] gets the seconds done, [onTiming] is called when the times
   /// are being worked out, and [onCut] gets how many pictures are cut out of
-  /// how many. Keeps the text that shows at
-  /// second [at], or all of it. With [isPart], text that shows for most of the
+  /// how many. With [isPart], text that shows for most of the
   /// time is kept, and the picture can have ended before. Empty when [video]
   /// has no picture. Fails as cancelled after [stop].
   Future<List<ScannedText>> scan(
     File video, {
     double from = 0,
     double? length,
-    double? at,
     bool isPart = false,
     void Function(double seconds)? onProgress,
     void Function()? onTiming,
@@ -115,8 +118,7 @@ class TextScan {
               from + track.first / stillsPerSecond,
               from + (track.last + 1) / stillsPerSecond,
             )
-            case (final start, final end)
-            when at == null || at >= start && at <= end)
+            case (final start, final end))
           (track, start, end),
     ];
     final total = shown.fold(0, (sum, text) => sum + text.$1.moments.length);
@@ -152,6 +154,82 @@ class TextScan {
     return out;
   }
 
+  /// Finds the text in the picture of [video] at second [at], or takes [box] of
+  /// it as one text, and looks for how long it shows through [around] seconds
+  /// before and after. [onProgress] gets the seconds looked through and how many there are.
+  Future<List<ScannedText>> scanAt(
+    File video,
+    double at, {
+    required double around,
+    ScreenBox? box,
+    void Function(double seconds, double total)? onProgress,
+  }) async {
+    final size = await _media.videoSize(video);
+    if (size == null) return const [];
+    final still = stillSize(size.width, size.height);
+    final frame = await _media.readStills(
+      video,
+      width: still.width,
+      height: still.height,
+      at: at,
+      read: (pipe) => pipe.readAsBytes(),
+    );
+    if (frame.length < still.width * still.height * 3) {
+      throw const MediaException('reading the video failed');
+    }
+    _throwIfStopped();
+    final before = min(at, around);
+    final total = before + around;
+    final tracks = await _media.readStills(
+      video,
+      width: still.width,
+      height: still.height,
+      fps: stillsPerSecond,
+      at: at - before,
+      length: total,
+      read: (pipe) async {
+        _throwIfStopped();
+        return _finder.findAt(
+          frame,
+          pipe,
+          before: (before * stillsPerSecond).floor(),
+          width: still.width,
+          height: still.height,
+          box: box,
+          onStill: (done) =>
+              onProgress?.call(min(total, done / stillsPerSecond), total),
+        );
+      },
+    );
+    _throwIfStopped();
+    if (tracks.isEmpty) return const [];
+    final picture = await _pictureAt(_media, video, size, at);
+    final out = <ScannedText>[];
+    for (final track in tracks) {
+      _throwIfStopped();
+      final cut = await _cutFrom(
+        picture,
+        still,
+        track.block,
+        exact: box != null,
+      );
+      final moment = track.moments.single;
+      final start = max(0.0, at - (moment - track.first) / stillsPerSecond);
+      final end = at + (track.last + 1 - moment) / stillsPerSecond;
+      out.add(
+        ScannedText(
+          start: start,
+          end: end - start < _lostWithin ? at + _lostLength : end,
+          box: track.block.boundsIn(still.width, still.height),
+          pictures: [cut.png],
+          patches: [cut.patch],
+        ),
+      );
+    }
+    _throwIfStopped();
+    return out;
+  }
+
   void _throwIfStopped() {
     if (_stopped) throw const MediaException('cancelled');
   }
@@ -173,25 +251,9 @@ Future<Uint8List?> pictureIn(
 ) async {
   final size = await media.videoSize(video);
   if (size == null) return null;
-  final (:width, :height) = size;
-  final cut = await _cutOut(
-    media,
-    video,
-    size,
-    size,
-    TextBlock(
-      x: (box.left + box.width / 2) * width,
-      y: (box.top + box.height / 2) * height,
-      width: box.width * width,
-      height: box.height * height,
-      angle: 0,
-      rows: 1,
-      lineHeight: 0,
-      score: 1,
-    ),
-    at,
-  );
-  return cut.png;
+  final picture = await _pictureAt(media, video, size, at);
+  final block = blockIn(box, size.width, size.height);
+  return (await _cutFrom(picture, size, block, exact: true)).png;
 }
 
 /// The [block] of stills sized [still] in [video] at second [at].
@@ -201,6 +263,14 @@ Future<({Uint8List png, TextPatch patch})> _cutOut(
   ({int width, int height}) size,
   ({int width, int height}) still,
   TextBlock block,
+  double at,
+) async => _cutFrom(await _pictureAt(media, video, size, at), still, block);
+
+/// The picture of [video], [size] big, at second [at].
+Future<RgbPicture> _pictureAt(
+  MediaTools media,
+  File video,
+  ({int width, int height}) size,
   double at,
 ) async {
   final scale = min(1, _pictureSide / max(size.width, size.height));
@@ -216,7 +286,18 @@ Future<({Uint8List png, TextPatch patch})> _cutOut(
   if (bytes.length < width * height * 3) {
     throw const MediaException('reading the video failed');
   }
-  final picture = RgbPicture(bytes, width, height);
+  return RgbPicture(bytes, width, height);
+}
+
+/// The [block] of stills sized [still] in [picture]. Without [exact], with some
+/// space around it.
+Future<({Uint8List png, TextPatch patch})> _cutFrom(
+  RgbPicture picture,
+  ({int width, int height}) still,
+  TextBlock block, {
+  bool exact = false,
+}) async {
+  final RgbPicture(:width, :height) = picture;
   final box = block.boundsIn(still.width, still.height);
   final patch = TextPatch.of(
     picture,
@@ -229,7 +310,7 @@ Future<({Uint8List png, TextPatch patch})> _cutOut(
     block.lineHeight * height / still.height,
   );
   final text = picture.upright(
-    block.level.grownBy(block.lineHeight * _margin),
+    exact ? block : block.level.grownBy(block.lineHeight * _margin),
     scaleX: width / still.width,
     scaleY: height / still.height,
   );

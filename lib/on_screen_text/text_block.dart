@@ -360,6 +360,18 @@ TextBlock _blockOf(List<TextLine> lines) {
   );
 }
 
+/// What is in [box] of a picture [width] by [height] pixels, as one line.
+TextBlock blockIn(ScreenBox box, int width, int height) => TextBlock(
+  x: (box.left + box.width / 2) * width,
+  y: (box.top + box.height / 2) * height,
+  width: box.width * width,
+  height: box.height * height,
+  angle: 0,
+  rows: 1,
+  lineHeight: box.height * height,
+  score: 1,
+);
+
 /// The box around [blocks], tilted like the widest one.
 TextBlock boxAround(List<TextBlock> blocks) {
   final widest = blocks.reduce((a, b) => a.width >= b.width ? a : b);

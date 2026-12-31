@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thoth/on_screen_text/rgb_picture.dart';
+import 'package:thoth/on_screen_text/screen_text.dart';
 import 'package:thoth/on_screen_text/text_block.dart';
 import 'package:thoth/on_screen_text/text_line.dart';
 import 'package:thoth/on_screen_text/text_tracker.dart';
@@ -75,6 +76,51 @@ void main() {
     final track = _track(40, (i) => [if (i >= 7 && i <= 23) text]).single;
     expect((track.first, track.last), (7, 23));
     expect(track.moments, hasLength(1));
+  });
+
+  group('from one picture', () {
+    TextLine line(_Text text) => TextLine(
+      x: text.x,
+      y: text.y,
+      width: _textWidth.toDouble(),
+      height: _textHeight.toDouble(),
+      angle: 0,
+      score: 0.7,
+    );
+    List<(int, int)> follow(
+      List<_Text> Function(int index) shown, {
+      ScreenBox? box,
+      List<TextLine>? lines,
+    }) => [
+      for (final track in followFrom(
+        _still(20, shown(20)).gray,
+        lines ?? [for (final text in shown(20)) line(text)],
+        [for (var i = 0; i < 40; i++) _still(i, shown(i)).gray],
+        before: 20,
+        box: box,
+      ))
+        (track.first, track.last),
+    ];
+
+    test('follows its text both ways', () {
+      const other = (seed: 2, x: 160.0, y: 30.0);
+      final found = follow(
+        (i) => [if (i >= 12 && i <= 31) text, if (i >= 18 && i <= 22) other],
+      );
+      expect(found.toSet(), {(12, 31), (18, 22)});
+    });
+
+    test('keeps text that shows in that picture only', () {
+      final found = follow((i) => [if (i == 20) text]);
+      expect(found.single, (20, 20));
+    });
+
+    test('follows the text in a box, or the box without any', () {
+      const box = (left: 0.2, top: 0.4, width: 0.6, height: 0.2);
+      List<_Text> shown(int i) => [if (i >= 12 && i <= 31) text];
+      expect(follow(shown, box: box).single, (12, 31));
+      expect(follow(shown, box: box, lines: const []), hasLength(1));
+    });
   });
 
   test('ends early once stopped', () {

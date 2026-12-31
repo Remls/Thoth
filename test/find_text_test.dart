@@ -76,6 +76,38 @@ class _Finder implements TextFinder {
   }
 
   @override
+  Future<List<TextTrack>> findAt(
+    Uint8List frame,
+    File stills, {
+    required int before,
+    required int width,
+    required int height,
+    ScreenBox? box,
+    void Function(int done)? onStill,
+  }) async {
+    return [
+      for (var i = 0; i < count; i++)
+        TextTrack(
+          first: before - 2,
+          last: before + 7,
+          block: box == null
+              ? TextBlock(
+                  x: width / 2,
+                  y: height / 2,
+                  width: width / 2,
+                  height: 20,
+                  angle: 0,
+                  rows: 1,
+                  lineHeight: 20,
+                  score: 0.5,
+                )
+              : blockIn(box, width, height),
+          moments: [before],
+        ),
+    ];
+  }
+
+  @override
   void stop() {}
 }
 
@@ -137,6 +169,7 @@ void main() {
     String model = 'gemini-3-flash',
     FakeMediaTools? tools,
     double? at,
+    ScreenBox? area,
     bool fromScratch = false,
   }) => FindTextJob(
     library: library,
@@ -151,6 +184,7 @@ void main() {
     ),
     languages: LanguageList(root),
     at: at,
+    area: area,
     fromScratch: fromScratch,
     retryDelays: const [Duration.zero],
     clientFactory: () => MockClient(on),
@@ -705,7 +739,7 @@ void main() {
     final stored = [_text(0, 0.5, 'Before'), _text(100, 101, 'Title')];
     writeScreenTexts(library, video, stored);
     Future<FindTextJob> add(double at) async {
-      final adding = job(3, at: at, (request) async {
+      final adding = job(1, at: at, (request) async {
         expect(_picturesIn(request), 1);
         return _reply(_pictures({1: 'Title'}));
       });
@@ -714,12 +748,28 @@ void main() {
       return adding;
     }
 
-    expect((await add(4.5)).found.single.start, 4);
+    final found = (await add(4.5)).found.single;
+    expect((found.start, found.end), (4.1, 6.1));
     expect((await add(4.5)).found, isEmpty);
     expect(
       [for (final t in readScreenTexts(library, video)) (t.start, t.text)],
-      [(0, 'Before'), (4, 'Title'), (100, 'Title')],
+      [(0, 'Before'), (4.1, 'Title'), (100, 'Title')],
     );
+  });
+
+  testWidgets('reads a box of the picture as one text', (tester) async {
+    const area = (left: 0.5, top: 0.25, width: 0.25, height: 0.1);
+    final reading = job(1, at: 4.5, area: area, (request) async {
+      expect(_picturesIn(request), 1);
+      return _reply(_pictures({1: 'Sign'}));
+    });
+    await tester.runAsync(reading.run);
+    expect(reading.state, JobState.done, reason: reading.error);
+    final box = reading.found.single.box!;
+    expect(box.left, closeTo(0.5, 0.001));
+    expect(box.top, closeTo(0.25, 0.001));
+    expect(box.width, closeTo(0.25, 0.001));
+    expect(box.height, closeTo(0.1, 0.001));
   });
 
   testWidgets('a full run keeps the text the user added', (tester) async {
@@ -728,7 +778,7 @@ void main() {
       _text(100, 101, 'Typed').copyWith(id: 'typed', added: true),
     ]);
     final adding = job(
-      3,
+      1,
       at: 4.5,
       (_) async => _reply(_pictures({1: 'Title'})),
     );

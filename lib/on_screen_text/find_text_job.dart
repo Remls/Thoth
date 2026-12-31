@@ -27,7 +27,7 @@ const _picturesAtOnce = 20;
 /// The most pixels of a picture that is sent at the lower resolution.
 const _smallPicture = 512 * 512;
 
-/// How far around a frame its text is followed, in seconds.
+/// How far before and after a frame its text is followed, in seconds.
 const _aroundFrame = 25.0;
 
 /// The longest video that is looked through in one go, in seconds.
@@ -40,7 +40,8 @@ const _partLength = 10 * 60;
 /// place of what was found before. Text the user added stays. A long video is done in parts, each saved
 /// as it finishes so a failed run can carry on. What the model read is kept, so
 /// another run sends only what is new. With [at], finds only the text
-/// shown at that second, and adds what is not stored yet. New text is then
+/// in the picture at that second, or in [area] of it, and adds what is not
+/// stored yet. New text is then
 /// translated into the languages the recording is translated into.
 class FindTextJob extends Job {
   FindTextJob({
@@ -52,6 +53,7 @@ class FindTextJob extends Job {
     required this.translator,
     required this.languages,
     this.at,
+    this.area,
     this.fromScratch = false,
     this.retryDelays = const [Duration(seconds: 3), Duration(seconds: 10)],
     super.clientFactory,
@@ -71,6 +73,9 @@ class FindTextJob extends Job {
 
   /// In seconds.
   final double? at;
+
+  /// The part of the picture at second [at] that is read as one text.
+  final ScreenBox? area;
 
   /// Whether what earlier runs read is deleted first.
   final bool fromScratch;
@@ -118,12 +123,27 @@ class FindTextJob extends Job {
   Future<void> _find() async {
     final total = await media.duration(recording) ?? 0;
     if (at case final at?) {
-      final from = max(0.0, at - _aroundFrame);
-      final end = at + _aroundFrame;
-      final texts = await _textsIn(
-        from,
-        (total > 0 ? min(total, end) : end) - from,
+      setStatus('Looking for text');
+      final scanned = await _scanWith(
+        (scan) => scan.scanAt(
+          recording,
+          at,
+          around: _aroundFrame,
+          box: area,
+          onProgress: (seconds, total) => setStatus(
+            'Working out when text shows',
+            done: clockOf(seconds, total),
+            progress: seconds / total,
+          ),
+        ),
       );
+      final texts = [
+        for (final text in await _textsOf(scanned, ReadTexts(), null))
+          if (total > text.start && total < text.end)
+            text.copyWith(end: total)
+          else
+            text,
+      ];
       final stored = readScreenTexts(library, recording);
       found = [
         for (final text in withoutStored(joinSameText(texts), stored))
@@ -189,13 +209,21 @@ class FindTextJob extends Job {
   Future<List<ScreenText>> _textsIn(
     double from,
     double length, {
-    ReadTexts? known,
-    int part = 1,
-    int parts = 1,
+    required ReadTexts known,
+    required int part,
+    required int parts,
   }) async {
     final name = placeOf('part', part, parts);
-    final scanned = await _scan(from, length, name);
-    final read = await _read(scanned, known ?? ReadTexts(), name);
+    return _textsOf(await _scan(from, length, name), known, name);
+  }
+
+  /// What [scanned] says, read by the model unless it is in [known].
+  Future<List<ScreenText>> _textsOf(
+    List<ScannedText> scanned,
+    ReadTexts known,
+    String? part,
+  ) async {
+    final read = await _read(scanned, known, part);
     _throwIfCancelled();
     final stamp = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
     return [
@@ -225,15 +253,11 @@ class FindTextJob extends Job {
 
     final isPart = part != null;
     report(0);
-    final scan = TextScan(media, finder);
-    onCancel = scan.stop;
-    try {
-      _throwIfCancelled();
-      final scanned = await scan.scan(
+    return _scanWith(
+      (scan) => scan.scan(
         recording,
         from: from,
-        length: at == null && !isPart ? null : length,
-        at: at,
+        length: isPart ? length : null,
         isPart: isPart,
         onProgress: report,
         onTiming: () => setStatus('Working out when text shows', where: [part]),
@@ -243,8 +267,18 @@ class FindTextJob extends Job {
           done: countOf(cut, total),
           progress: cut / total,
         ),
-      );
-      return scanned..sort((a, b) => a.start.compareTo(b.start));
+      ),
+    );
+  }
+
+  Future<List<ScannedText>> _scanWith(
+    Future<List<ScannedText>> Function(TextScan scan) look,
+  ) async {
+    final scan = TextScan(media, finder);
+    onCancel = scan.stop;
+    try {
+      _throwIfCancelled();
+      return [...await look(scan)]..sort((a, b) => a.start.compareTo(b.start));
     } finally {
       onCancel = null;
     }

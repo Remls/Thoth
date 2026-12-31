@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thoth/media/media_tools.dart';
+import 'package:thoth/on_screen_text/screen_text.dart';
 import 'package:thoth/on_screen_text/text_block.dart';
 import 'package:thoth/on_screen_text/text_finder.dart';
 import 'package:thoth/on_screen_text/text_scan.dart';
@@ -29,6 +30,23 @@ class _Finder implements TextFinder {
   }) async {
     if (seen > 0) onStill?.call(seen);
     onFind?.call();
+    return tracks;
+  }
+
+  int? before;
+
+  @override
+  Future<List<TextTrack>> findAt(
+    Uint8List frame,
+    File stills, {
+    required int before,
+    required int width,
+    required int height,
+    ScreenBox? box,
+    void Function(int done)? onStill,
+  }) async {
+    this.before = before;
+    onStill?.call(seen);
     return tracks;
   }
 
@@ -104,26 +122,30 @@ void main() {
     expect(header.getUint32(20), closeTo(79, 1));
   });
 
-  testWidgets('looks through a part for what shows at one second', (
-    tester,
-  ) async {
+  testWidgets('reads the text of one picture', (tester) async {
     final media = _Video((width: 1280, height: 720))
       ..stills = (fps, width, height) =>
           Uint8List(fps == null ? width * height * 3 : 0);
-    Future<List<ScannedText>> at(double second) async => (await tester.runAsync(
-      () => TextScan(
-        media,
-        _Finder([_track]),
-      ).scan(video, from: 100, length: 50, at: second),
+    TextTrack shown(int first, int last) => TextTrack(
+      first: first,
+      last: last,
+      block: _track.block,
+      moments: const [125],
+    );
+    final finder = _Finder([shown(115, 134), shown(125, 126)]);
+    final found = (await tester.runAsync(
+      () => TextScan(media, finder).scanAt(video, 103, around: 25),
     ))!;
-    final found = (await at(103)).single;
-    expect((found.start, found.end), (102, 105));
+    expect(finder.before, 125);
+    expect(
+      [for (final text in found) (text.start, text.end)],
+      [(101, 105), (103, 107)],
+    );
     expect(media.calls, [
-      'stills a.mp4 960x544 fps 5 for 50.0 from 100.0',
+      'stills a.mp4 960x544 at 103.0',
+      'stills a.mp4 960x544 fps 5 for 50.0 from 78.0',
       'stills a.mp4 1280x720 at 103.0',
-      'stills a.mp4 1280x720 at 104.0',
     ]);
-    expect(await at(106), isEmpty);
   });
 
   testWidgets('cuts a stored place out of the picture', (tester) async {

@@ -11,7 +11,9 @@ import '../ui/notice.dart';
 import '../ui/offer_bar.dart';
 import '../ui/sheet.dart';
 import 'find_text_job.dart';
+import 'frame_screen.dart';
 import 'on_screen_text_icon.dart';
+import 'screen_text.dart';
 import 'screen_text_editor.dart';
 
 /// The running job that finds text in [recording], or null.
@@ -22,7 +24,8 @@ FindTextJob? runningFindText(Session session, Recording recording) =>
     };
 
 const _replaced =
-    'Your edits and the translations are replaced when it finishes.';
+    'Text you added stays. Other edits and translations are replaced when it '
+    'finishes.';
 
 /// What can be done with the text shown in the open video.
 Future<void> showOnScreenTextSheet(
@@ -73,11 +76,16 @@ Future<void> showOnScreenTextSheet(
         onSettings: onSettings,
       );
     case .addFromFrame:
+      final navigator = Navigator.of(context);
+      if (session.player.playing) await session.player.pause();
+      final chosen = await chooseFrameArea(navigator, session, recording, at);
+      if (chosen == null || !context.mounted) return;
       findOnScreenText(
         session,
         recording,
         at: at,
-        navigator: Navigator.of(context),
+        area: chosen.area,
+        navigator: navigator,
         onSettings: onSettings,
       );
     case .removeLasting:
@@ -107,14 +115,16 @@ Future<void> showOnScreenTextSheet(
   }
 }
 
-/// Finds the text shown in [recording], or only what shows at second [at], and
-/// says how it ended when there is nothing new to see. With [fromScratch], what
+/// Finds the text shown in [recording], or only what shows at second [at], in
+/// all of the picture or in [area] of it, and says how it ended when there is
+/// nothing new to see. With [fromScratch], what
 /// earlier runs read is read again. With a [navigator], text that is not found
 /// can be typed.
 void findOnScreenText(
   Session session,
   Recording recording, {
   double? at,
+  ScreenBox? area,
   bool fromScratch = false,
   NavigatorState? navigator,
   required VoidCallback onSettings,
@@ -122,6 +132,7 @@ void findOnScreenText(
   final problem = session.startFindText(
     recording,
     at: at,
+    area: area,
     fromScratch: fromScratch,
   );
   if (problem != null) {
@@ -144,7 +155,7 @@ void findOnScreenText(
       showNotice(
         at == null
             ? 'No on-screen text found'
-            : 'No new text found in this frame',
+            : 'No new text found in this ${area == null ? 'frame' : 'box'}',
         action: at == null || navigator == null
             ? null
             : (

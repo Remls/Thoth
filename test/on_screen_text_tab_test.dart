@@ -13,6 +13,7 @@ import 'package:thoth/library/library.dart';
 import 'package:thoth/library/library_search.dart';
 import 'package:thoth/library/recording_meta.dart';
 import 'package:thoth/on_screen_text/read_texts.dart';
+import 'package:thoth/on_screen_text/area_picker.dart';
 import 'package:thoth/on_screen_text/find_text_job.dart';
 import 'package:thoth/on_screen_text/on_screen_text_icon.dart';
 import 'package:thoth/on_screen_text/on_screen_text_sheet.dart';
@@ -61,6 +62,38 @@ class _Finder implements TextFinder {
             score: 0.99,
           ),
           moments: const [0],
+        ),
+    ];
+  }
+
+  @override
+  Future<List<TextTrack>> findAt(
+    Uint8List frame,
+    File stills, {
+    required int before,
+    required int width,
+    required int height,
+    ScreenBox? box,
+    void Function(int done)? onStill,
+  }) async {
+    return [
+      for (var i = 0; i < (any ? 1 : 0); i++)
+        TextTrack(
+          first: before - 2,
+          last: before + 7,
+          block: box == null
+              ? TextBlock(
+                  x: width / 2,
+                  y: height / 2,
+                  width: width / 2,
+                  height: 20,
+                  angle: 0,
+                  rows: 1,
+                  lineHeight: 20,
+                  score: 0.5,
+                )
+              : blockIn(box, width, height),
+          moments: [before],
         ),
     ];
   }
@@ -230,7 +263,8 @@ void main() {
     }
 
     const replaced =
-        'Your edits and the translations are replaced when it finishes.';
+        'Text you added stays. Other edits and translations are replaced when '
+        'it finishes.';
 
     // An unfinished first run.
     readings.writeAsStringSync('{}');
@@ -294,6 +328,54 @@ void main() {
     expect(readScreenTexts(library, video).single.text, 'Harbour gate');
     await open();
     expect(find.text(option), findsNothing);
+  });
+
+  testWidgets('adds the frame shown, or a box drawn on it', (tester) async {
+    transcribe();
+    await show(tester);
+    media.stills = (fps, width, height) => Uint8List(width * height * 3);
+    await tester.runAsync(() => player.seek(const Duration(seconds: 7)));
+    Future<void> open() async {
+      await tester.tap(find.byTooltip('On-screen text'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add from this frame'));
+      await tester.pump();
+      for (var i = 0; i < 40; i++) {
+        await tester.runAsync(pumpEventQueue);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.byType(AreaPicker), findsOneWidget);
+      expect(find.text('0:07'), findsOneWidget);
+    }
+
+    Future<FindTextJob> read(String button) async {
+      await tester.tap(find.text(button));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final job = session.jobFor(JobKind.screenText, 'a.mp4')! as FindTextJob;
+      expect(job.at, 7);
+      await finish(tester);
+      return job;
+    }
+
+    await open();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(session.jobFor(JobKind.screenText, 'a.mp4'), isNull);
+
+    await open();
+    expect((await read('Read whole frame')).area, isNull);
+    expect(readScreenTexts(library, video).single.added, isTrue);
+
+    await open();
+    await tester.drag(find.byType(AreaPicker), const Offset(60, 40));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove box'));
+    await tester.pumpAndSettle();
+    expect(find.text('Read whole frame'), findsOneWidget);
+    await tester.drag(find.byType(AreaPicker), const Offset(60, 40));
+    await tester.pumpAndSettle();
+    expect((await read('Read box')).area, isNotNull);
   });
 
   testWidgets('text the app cannot find in a frame can be typed', (

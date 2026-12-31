@@ -58,6 +58,7 @@ class OpenAIClient extends AiClient {
     required String prompt,
     required String input,
     List<PromptImage> images = const [],
+    bool smallImages = false,
     void Function(String heading)? onThought,
     void Function(int tokens)? onTokens,
   }) async* {

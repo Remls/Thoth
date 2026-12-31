@@ -66,6 +66,8 @@ abstract class AiClient {
   Future<List<ModelInfo>> listModels();
 
   /// The streamed response to [input] under the instructions in [prompt].
+  /// [smallImages] has a model that can take [images] in at a lower resolution,
+  /// for fewer tokens.
   /// [onThought] gets the heading of each summary of the model's thinking, and
   /// [onTokens] the tokens used, once the response ends.
   Stream<String> generateStream({
@@ -73,6 +75,7 @@ abstract class AiClient {
     required String prompt,
     required String input,
     List<PromptImage> images = const [],
+    bool smallImages = false,
     void Function(String heading)? onThought,
     void Function(int tokens)? onTokens,
   });

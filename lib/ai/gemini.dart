@@ -47,6 +47,9 @@ const _specialGeminiWords = [
   'learnlm',
 ];
 
+/// The Gemini models before version 3, which have other picture sizes.
+final _oldGemini = RegExp(r'^gemini-[12]\b');
+
 final _geminiLine = RegExp(r'^gemini-(\d+(?:\.\d+)?)-(pro|flash-lite|flash)\b');
 
 /// Whether [id] is a Gemini Pro, Flash or Flash-Lite model for general use.
@@ -210,9 +213,14 @@ class GeminiClient extends AiClient {
     String? input,
     GeminiFile? file,
     List<PromptImage> images = const [],
+    bool smallImages = false,
     void Function(String heading)? onThought,
     void Function(int tokens)? onTokens,
   }) async* {
+    final config = {
+      if (smallImages && images.isNotEmpty && !_oldGemini.hasMatch(model))
+        'mediaResolution': 'MEDIA_RESOLUTION_LOW',
+    };
     final reply = events(
       '/v1beta/models/$model:streamGenerateContent?alt=sse',
       {
@@ -241,11 +249,13 @@ class GeminiClient extends AiClient {
             ],
           },
         ],
+        if (config.isNotEmpty) 'generationConfig': config,
       },
       thoughts: onThought == null
           ? null
           : {
               'generationConfig': {
+                ...config,
                 'thinkingConfig': {'includeThoughts': true},
               },
             },

@@ -439,6 +439,58 @@ void main() {
     },
   );
 
+  test(
+    'generateStream asks for small images, except from old models',
+    () async {
+      final bodies = <Map<String, dynamic>>[];
+      final gemini = _client((req) async {
+        bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
+        if (bodies.length == 1) {
+          return _jsonResponse({
+            'error': {'message': 'Thinking is not supported by this model.'},
+          }, 400);
+        }
+        return http.Response(
+          _sse([
+            _textEvent([
+              {'text': 'text'},
+            ]),
+          ]),
+          200,
+        );
+      });
+      Future<void> send(String model, {bool small = true}) => gemini
+          .generateStream(
+            model: model,
+            prompt: 'p',
+            images: const [
+              PromptImage(label: 'Text 1:', bytes: [1], mimeType: 'image/png'),
+            ],
+            smallImages: small,
+            onThought: (_) {},
+          )
+          .drain<void>();
+
+      await send('gemini-3-flash');
+      await send('gemini-2.5-flash');
+      await send('gemini-3-flash', small: false);
+
+      const small = {'mediaResolution': 'MEDIA_RESOLUTION_LOW'};
+      const thinking = {
+        'thinkingConfig': {'includeThoughts': true},
+      };
+      expect(
+        [for (final body in bodies) body['generationConfig']],
+        [
+          {...small, ...thinking},
+          small,
+          thinking,
+          thinking,
+        ],
+      );
+    },
+  );
+
   test('thoughtHeading takes the bold opening of a summary', () {
     expect(
       thoughtHeading('**Checking speakers**\n\nMore'),

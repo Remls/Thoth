@@ -16,6 +16,7 @@ class ScannedText {
   const ScannedText({
     required this.start,
     required this.end,
+    required this.at,
     required this.box,
     required this.pictures,
     required this.patches,
@@ -23,6 +24,9 @@ class ScannedText {
 
   final double start;
   final double end;
+
+  /// The moment of the first of [pictures], in seconds.
+  final double at;
 
   /// Where the text is when it shows best.
   final ScreenBox box;
@@ -147,6 +151,7 @@ class TextScan {
         ScannedText(
           start: start,
           end: end,
+          at: from + track.moments.first / stillsPerSecond,
           box: track.block.boundsIn(still.width, still.height),
           pictures: [for (final cut in cuts) cut.png],
           patches: [for (final cut in cuts) cut.patch],
@@ -224,6 +229,7 @@ class TextScan {
         ScannedText(
           start: start,
           end: end - start < _lostWithin ? at + _lostLength : end,
+          at: at,
           box: track.block.boundsIn(still.width, still.height),
           pictures: [cut.png],
           patches: [cut.patch],

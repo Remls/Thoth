@@ -8,13 +8,33 @@ import 'package:thoth/importing/import_steps.dart';
 import 'package:thoth/importing/link_import.dart';
 import 'package:thoth/jobs/job.dart';
 import 'package:thoth/library/library.dart';
-import 'package:thoth/on_screen_text/screen_text.dart';
+import 'package:thoth/on_screen_text/detect_text_job.dart';
+import 'package:thoth/on_screen_text/text_finder.dart';
 
-class _StepJob extends Job {
+import 'fake_media_tools.dart';
+
+mixin _EndsWhenTold on Job {
   final finish = Completer<void>();
 
   @override
   Future<void> perform() => finish.future;
+}
+
+class _StepJob extends Job with _EndsWhenTold {}
+
+class _DetectJob extends DetectTextJob with _EndsWhenTold {
+  _DetectJob(Library library, File recording)
+    : super(
+        library: library,
+        recording: recording,
+        media: FakeMediaTools(),
+        finder: _NoFinder(),
+      );
+}
+
+class _NoFinder implements TextFinder {
+  @override
+  Object? noSuchMethod(Invocation invocation) => null;
 }
 
 /// A download that ends when told, writing [name] into its folder.
@@ -61,7 +81,7 @@ const _plan = ImportPlan(
 void main() {
   late Directory root;
   late Library library;
-  late Map<String, _StepJob> jobs;
+  late Map<String, _EndsWhenTold> jobs;
   late List<String> started;
   late List<String> failures;
   late ImportRuns runs;
@@ -90,7 +110,9 @@ void main() {
         if (refuse != null) return refuse;
         final key = '${r.relPath} $step';
         started.add(key);
-        jobs[key] = _StepJob()..run();
+        jobs[key] = step.kind == StepKind.screenText
+            ? (_DetectJob(library, r.file)..run())
+            : (_StepJob()..run());
         return null;
       },
       jobOf: (r, step) => jobs['${r.relPath} $step'],
@@ -427,13 +449,15 @@ void main() {
       voiceOverIn: ['dv'],
     );
 
-    void texts() => writeScreenTexts(library, File('${root.path}/v.mp4'), [
-      const ScreenText(id: 'a', start: 0, end: 1, text: 'Sign'),
-    ]);
+    /// Ends the detecting step with [count] texts.
+    Future<void> detected(int count) async {
+      (jobs['v.mp4 screenText:en']! as DetectTextJob).count = count;
+      await finish('v.mp4 screenText:en');
+    }
 
     setUp(() => File('${root.path}/v.mp4').writeAsStringSync('v'));
 
-    test('is found after transcribing, and only in videos', () async {
+    test('is detected after transcribing, and only in videos', () async {
       runs.add('a.mp3', plan);
       expect(
         runs.of('a.mp3')!.steps.map((step) => step.kind),
@@ -449,7 +473,7 @@ void main() {
       ]);
     });
 
-    test('is still found and translated in a video without speech', () async {
+    test('is still detected in a video without speech', () async {
       runs.add('v.mp4', plan);
       final run = runs.of('v.mp4')!;
       jobs['v.mp4 transcribe:en']!.finish.completeError(
@@ -458,15 +482,12 @@ void main() {
       await pumpEventQueue();
       expect(failures, isEmpty);
       expect(started.last, 'v.mp4 screenText:en');
-      texts();
-      await finish('v.mp4 screenText:en');
-      expect(started.last, 'v.mp4 translate:dv');
-      await finish('v.mp4 translate:dv');
+      await detected(2);
       expect(runs.all, isEmpty);
       expect(run.states, [
         StepStatus.skipped,
         StepStatus.done,
-        StepStatus.done,
+        StepStatus.skipped,
         StepStatus.skipped,
       ]);
     });
@@ -478,7 +499,7 @@ void main() {
         const NoSpeechFailure('no speech found'),
       );
       await pumpEventQueue();
-      await finish('v.mp4 screenText:en');
+      await detected(0);
       expect(run.error, 'No speech or on-screen text detected');
       runs.skip(run);
       expect(runs.all, isEmpty);
@@ -486,22 +507,16 @@ void main() {
     });
 
     test('needs no transcript, and does nothing for a sound file', () async {
-      const alone = ImportPlan(
-        screenText: true,
-        translate: true,
-        translateInto: ['dv'],
-      );
+      const alone = ImportPlan(screenText: true, lang: 'en');
       runs.add('a.mp3', alone);
       expect(runs.all, isEmpty);
       runs.add('v.mp4', alone);
       final run = runs.of('v.mp4')!;
-      final find = run.steps.first;
-      await finish('v.mp4 $find');
+      await detected(0);
       expect(run.error, 'No on-screen text detected');
       runs.retry(run);
-      texts();
-      await finish('v.mp4 $find');
-      expect(started.last, 'v.mp4 translate:dv');
+      await detected(1);
+      expect(runs.all, isEmpty);
     });
 
     test('that fails leaves the steps from the transcript', () async {

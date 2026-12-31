@@ -49,7 +49,7 @@ class TranslationTab extends StatelessWidget {
       return PanelWithMenu(view, recording, _tab, _panel(job));
     }
     final voiceOver = runningVoiceOver(view.session, recording);
-    final finding = runningFindText(view.session, recording) != null;
+    final finding = runningTextJob(view.session, recording) != null;
     final untranslated = view.untranslatedTexts;
     return Column(
       children: [

@@ -14,7 +14,8 @@ import 'package:thoth/library/library_search.dart';
 import 'package:thoth/library/recording_meta.dart';
 import 'package:thoth/on_screen_text/read_texts.dart';
 import 'package:thoth/on_screen_text/area_picker.dart';
-import 'package:thoth/on_screen_text/find_text_job.dart';
+import 'package:thoth/on_screen_text/detected_texts.dart';
+import 'package:thoth/on_screen_text/read_text_job.dart';
 import 'package:thoth/on_screen_text/on_screen_text_icon.dart';
 import 'package:thoth/on_screen_text/on_screen_text_sheet.dart';
 import 'package:thoth/on_screen_text/ignored_area.dart';
@@ -185,7 +186,7 @@ void main() {
 
   Future<void> finish(
     WidgetTester tester, [
-    JobKind kind = JobKind.screenText,
+    JobKind kind = JobKind.readText,
     String? lang,
   ]) async {
     final job = session.jobFor(kind, 'a.mp4', lang: lang)!;
@@ -199,14 +200,29 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a video without a transcript offers to find its text', (
+  /// Reads all of the detected texts on the open screen for choosing.
+  Future<void> readAll(WidgetTester tester) async {
+    await tester.pumpAndSettle();
+    expect(find.text('Text to read'), findsOneWidget);
+    await tester.runAsync(
+      () async => tester.tap(find.widgetWithText(FilledButton, 'Read 1 of 1')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await finish(tester);
+  }
+
+  testWidgets('a video without a transcript offers to detect its text', (
     tester,
   ) async {
     await show(tester);
     await tester.runAsync(() async {
       await tester.tap(find.text('Auto-detect on-screen text'));
     });
-    await finish(tester);
+    await finish(tester, JobKind.screenText);
+    expect(readScreenTexts(library, video), isEmpty);
+    await tester.tap(find.text('Choose text to read'));
+    await readAll(tester);
     expect(find.text('Found'), findsOneWidget);
     expect(find.text('On screen at 0:00'), findsOneWidget);
     expect(find.text('No transcript yet'), findsOneWidget);
@@ -222,21 +238,41 @@ void main() {
     expect(find.byType(OnScreenTextIcon), findsNothing);
   });
 
-  testWidgets('the sheet finds, and then adds and deletes', (tester) async {
+  testWidgets('the sheet detects, reads what is chosen, reruns and deletes', (
+    tester,
+  ) async {
     transcribe();
     await show(tester);
-    await tester.tap(find.byTooltip('On-screen text'));
-    await tester.pumpAndSettle();
+    Future<void> open() async {
+      await tester.tap(find.byTooltip('On-screen text'));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
     expect(find.text('Rerun'), findsNothing);
+    expect(find.text('Choose text to read'), findsNothing);
     await tester.tap(find.text('Auto-detect'));
     await tester.pump(const Duration(seconds: 1));
-    await finish(tester);
-    expect(find.text('Found'), findsOneWidget);
+    await finish(tester, JobKind.screenText);
+    expect(find.text('Found'), findsNothing);
 
-    await tester.tap(find.byTooltip('On-screen text'));
-    await tester.pumpAndSettle();
+    await open();
     expect(find.text('Auto-detect'), findsNothing);
     expect(find.text('Add from this frame'), findsOneWidget);
+    await tester.tap(find.text('Choose text to read'));
+    await readAll(tester);
+    expect(find.text('Found'), findsOneWidget);
+
+    await open();
+    await tester.tap(find.text('Rerun'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Text you added stays.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Rerun'));
+    await tester.pump(const Duration(seconds: 1));
+    await finish(tester, JobKind.screenText);
+    expect(find.text('Found'), findsOneWidget);
+
+    await open();
     await tester.tap(find.text('Delete all'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
@@ -244,62 +280,8 @@ void main() {
     expect(find.text('Found'), findsNothing);
     expect(find.text('red boat'), findsOneWidget);
     expect(readScreenTexts(library, video), isEmpty);
-  });
-
-  testWidgets('the sheet finds missing text or all of it again', (
-    tester,
-  ) async {
-    transcribe();
-    await show(tester);
-    final readings = readingsFile(library, video);
-    Future<void> open() async {
-      await tester.tap(find.byTooltip('On-screen text'));
-      await tester.pumpAndSettle();
-    }
-
-    Future<void> run({required bool fromScratch}) async {
-      await tester.pump(const Duration(seconds: 1));
-      final job = session.jobFor(JobKind.screenText, 'a.mp4')! as FindTextJob;
-      expect(job.fromScratch, fromScratch);
-      await finish(tester);
-    }
-
-    const replaced =
-        'Text you added stays. Other edits and translations are replaced when '
-        'it finishes.';
-
-    // An unfinished first run.
-    readings.writeAsStringSync('{}');
-    await open();
-    expect(find.text('Auto-detect'), findsNothing);
-    expect(find.text('Rerun'), findsOneWidget);
-    await tester.tap(find.text('Find missing text'));
-    await run(fromScratch: false);
-
-    readings.writeAsStringSync('{}');
-    await open();
-    await tester.tap(find.text('Find missing text'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining(replaced), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Find'));
-    await run(fromScratch: false);
-
-    if (readings.existsSync()) readings.deleteSync();
-    await open();
-    expect(find.text('Find missing text'), findsNothing);
-    await tester.tap(find.text('Rerun'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining(replaced), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Rerun'));
-    await run(fromScratch: true);
-
-    readings.writeAsStringSync('{}');
-    await open();
-    await tester.tap(find.text('Delete all'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-    await tester.pumpAndSettle();
-    expect(readings.existsSync(), isFalse);
+    expect(readingsFile(library, video).existsSync(), isFalse);
+    expect(detectedFolder(library, video).existsSync(), isFalse);
   });
 
   testWidgets('the sheet removes text that stays on screen', (tester) async {
@@ -350,11 +332,11 @@ void main() {
       expect(find.text('0:07'), findsOneWidget);
     }
 
-    Future<FindTextJob> read(String button) async {
+    Future<ReadTextJob> read(String button) async {
       await tester.tap(find.text(button));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      final job = session.jobFor(JobKind.screenText, 'a.mp4')! as FindTextJob;
+      final job = session.jobFor(JobKind.readText, 'a.mp4')! as ReadTextJob;
       expect(job.at, 7);
       await finish(tester);
       return job;
@@ -363,7 +345,7 @@ void main() {
     await open();
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(session.jobFor(JobKind.screenText, 'a.mp4'), isNull);
+    expect(session.jobFor(JobKind.readText, 'a.mp4'), isNull);
 
     await open();
     expect((await read('Read whole frame')).area, isNull);
@@ -466,7 +448,7 @@ void main() {
     transcribe();
     await show(tester);
     await tester.runAsync(() async {
-      findOnScreenText(
+      readOnScreenText(
         session,
         session.recording!,
         at: 7,
@@ -658,7 +640,7 @@ void main() {
     expect(view.search.current(1), 0);
   });
 
-  testWidgets('one tap also finds the text of a video without sound', (
+  testWidgets('one tap also detects the text of a video without sound', (
     tester,
   ) async {
     media.streamsByName['a.mp4'] = (format: 'mov', audio: null, video: 'h264');
@@ -670,13 +652,13 @@ void main() {
     await tester.runAsync(
       () async => tester.tap(find.widgetWithText(FilledButton, 'Transcribe')),
     );
-    for (var i = 0; i < 200 && readScreenTexts(library, video).isEmpty; i++) {
+    for (var i = 0; i < 200 && !hasDetected(library, video); i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 5)),
       );
       await tester.pump();
     }
-    expect(readScreenTexts(library, video).single.text, 'Found');
+    expect(hasDetected(library, video), isTrue);
     await tester.pumpAndSettle();
   });
 }

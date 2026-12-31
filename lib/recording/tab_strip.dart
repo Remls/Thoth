@@ -106,7 +106,7 @@ class TabStrip extends StatelessWidget {
 
   Widget _onScreenTextButton(BuildContext context) {
     final session = view.session;
-    final running = runningFindText(session, recording) != null;
+    final running = runningTextJob(session, recording) != null;
     return IconButton(
       tooltip: 'On-screen text',
       color: !running && session.screenTexts.isNotEmpty

@@ -236,7 +236,7 @@ void main() {
     );
   });
 
-  test('on-screen text alone is translated and summarized', () {
+  test('on-screen text alone is only detected', () {
     const plan = ImportPlan(
       lang: 'en',
       screenText: true,
@@ -247,25 +247,19 @@ void main() {
       summarize: true,
       summarizeIn: [settingsLang],
     );
-    final settled = plan.settled(
-      transcribeLang: 'dv',
-      translateLang: 'ko',
-      translateLangFor: (_) => 'ja',
-      listed: (_) => true,
-    );
-    expect(steps(settled), [
-      'screenText:en',
-      'translate:ko',
-      'translate:en',
-      'summarize:ko',
-    ]);
-    expect(lockedReason(settled, StepKind.translate), isNull);
-    expect(lockedReason(settled, StepKind.summarize), isNull);
+    expect(steps(plan), ['screenText:en']);
     expect(
-      lockedReason(settled, StepKind.voiceOver),
-      'Turn on Transcribe first',
+      planSummary(const ImportPlan(screenText: true)),
+      'Detect on-screen text',
     );
-    expect(planSummary(plan), 'Detect on-screen text, translate, summarize');
+    for (final kind in [
+      StepKind.translate,
+      StepKind.voiceOver,
+      StepKind.summarize,
+    ]) {
+      expect(lockedReason(plan, kind), 'Turn on Transcribe first');
+    }
+    expect(lockedReason(plan, StepKind.screenText, text: 'No key'), isNull);
     expect(
       importButtonLabel(const ImportPlan(screenText: true)),
       'Import and detect on-screen text',

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../library/library.dart';
+import 'detected_texts.dart';
 import 'text_patch.dart';
 
 /// The texts of a video read so far, by what they look like.
@@ -91,6 +92,8 @@ class SavedReadings {
   }
 }
 
-/// Whether each of [patches] shows the same as one of [others].
-bool showSameText(List<TextPatch> patches, List<TextPatch> others) =>
-    patches.isNotEmpty && patches.every((patch) => others.any(patch.isSameAs));
+/// Deletes what was read in [recording].
+void deleteReadings(Library library, File recording) {
+  final file = readingsFile(library, recording);
+  if (file.existsSync()) file.deleteSync();
+}

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:thoth/jobs/job.dart';
 import 'package:thoth/jobs/job_keeper.dart';
 import 'package:thoth/jobs/job_progress_dialog.dart';
+import 'package:thoth/on_screen_text/detect_text_job.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings/updates.dart';
 
@@ -43,6 +44,14 @@ class _FakeJob extends Job {
     state = result;
     error = message;
   }
+}
+
+class _DetectJob extends _FakeJob implements DetectTextJob {
+  @override
+  int count = 0;
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => null;
 }
 
 void main() {
@@ -283,7 +292,7 @@ void main() {
     final folder = done();
     start(JobKind.folderFlat, '/library/set', folder, language: 'English');
     finish(JobKind.folderFlat, '/library/set', folder);
-    expect(viewed, ['set/talk.mp3', null]);
+    expect(viewed, ['recording:set/talk.mp3', null]);
 
     onScreen = false;
     final away = done();
@@ -293,6 +302,27 @@ void main() {
     start(JobKind.combine, '/library/set', failed);
     finish(JobKind.combine, '/library/set', failed);
     expect(keeper.opens, ['recording:set/talk.mp3', null]);
+  });
+
+  test('detected text is announced with what opens the choice', () async {
+    void detect(int count) {
+      final job = _DetectJob()..count = count;
+      start(JobKind.screenText, 'set/talk.mp4', job);
+      job.end(JobState.done);
+      finish(JobKind.screenText, 'set/talk.mp4', job);
+    }
+
+    detect(14);
+    expect(messages, [('14 texts detected', 'talk')]);
+    expect(viewed, ['detected:set/talk.mp4']);
+    onScreen = false;
+    detect(1);
+    detect(0);
+    expect(keeper.calls.where((c) => c.startsWith('announce')), [
+      'announce: 1 text detected | talk: tap to choose which to read',
+      'announce: No on-screen text detected | talk',
+    ]);
+    expect(keeper.opens, ['detected:set/talk.mp4', 'recording:set/talk.mp4']);
   });
 
   test('a download for the app is announced only off screen', () async {

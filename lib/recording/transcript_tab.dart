@@ -6,6 +6,7 @@ import '../languages/language_editor.dart';
 import '../languages/language_picker.dart';
 import '../languages/languages.dart';
 import '../library/library.dart';
+import '../on_screen_text/detected_texts.dart';
 import '../on_screen_text/on_screen_text_sheet.dart';
 import '../session.dart';
 import '../speakers/name_suggestions.dart';
@@ -34,7 +35,7 @@ class TranscriptTab extends StatelessWidget {
     final session = view.session;
     final job = view.jobOn(recording, _tab);
     final language = session.languages.resolve(recording.lang);
-    final finding = runningFindText(session, recording);
+    final finding = runningTextJob(session, recording);
     final texts = session.screenTexts;
     if (job?.state != JobState.running &&
         !recording.hasTranscript &&
@@ -59,14 +60,20 @@ class TranscriptTab extends StatelessWidget {
         showOutput: stripRuby,
         options: _options(),
         secondary: recording.isVideo && !recording.hasTranscript
-            ? (
-                'Auto-detect on-screen text',
-                () => findOnScreenText(
-                  session,
-                  recording,
-                  onSettings: view.onOpenSettings,
-                ),
-              )
+            ? hasDetected(session.library, recording.file)
+                  ? (
+                      'Choose text to read',
+                      () => chooseText(
+                        context,
+                        session,
+                        recording,
+                        onSettings: view.onOpenSettings,
+                      ),
+                    )
+                  : (
+                      'Auto-detect on-screen text',
+                      () => detectOnScreenText(session, recording),
+                    )
             : null,
         onStart: () => view.start(
           recording,
@@ -146,8 +153,7 @@ class TranscriptTab extends StatelessWidget {
         ),
         if (recording.isVideo) ...[
           const SizedBox(height: 8),
-          FindTextSwitch(
-            session: session,
+          DetectTextSwitch(
             value: draft.findText,
             onChanged: (on) =>
                 view.editDraft(recording, (draft) => draft.findText = on),

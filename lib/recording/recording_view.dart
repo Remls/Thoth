@@ -406,7 +406,7 @@ class RecordingView extends ChangeNotifier {
       if (job.state == JobState.running) return;
       job.removeListener(onChange);
       if (findText && (job.state == JobState.done || job.hasNoSpeech)) {
-        findOnScreenText(session, recording, onSettings: onOpenSettings);
+        detectOnScreenText(session, recording);
       }
       if (_disposed) return;
       notifyListeners();

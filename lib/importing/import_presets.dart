@@ -91,7 +91,7 @@ const builtInPreset = ImportPreset(
 );
 
 String planSummary(ImportPlan plan) {
-  if (!plan.makesText) return 'Import only';
+  if (!plan.transcribe && !plan.screenText) return 'Import only';
   final steps = [
     if (plan.transcribe) 'transcribe',
     if (plan.screenText) 'detect on-screen text',

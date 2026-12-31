@@ -115,8 +115,7 @@ Future<void> regenerate(
             ),
             if (recording.isVideo && !recording.hasScreenText) ...[
               const SizedBox(height: 8),
-              FindTextSwitch(
-                session: session,
+              DetectTextSwitch(
                 value: findText,
                 onChanged: (on) => setDialogState(() => findText = on),
               ),

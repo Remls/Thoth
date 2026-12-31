@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 
 import '../jobs/job.dart';
 import '../library/library.dart';
+import '../on_screen_text/detect_text_job.dart';
 import '../ui/progress_text.dart';
 import 'import_plan.dart';
 import 'link_import.dart';
@@ -57,22 +58,8 @@ class ImportRun {
 
   /// Skips what cannot run without step [index].
   void _skipAfter(int index) {
-    final kind = steps[index].kind;
-    final withoutText =
-        kind == .screenText &&
-        [
-          for (final (i, step) in steps.indexed)
-            if (step.kind == .transcribe) states[i],
-        ].every((state) => state != .done);
-    final screenText = steps.any((step) => step.kind == .screenText);
     for (var i = index + 1; i < steps.length; i++) {
-      final fromScreenText =
-          kind == .transcribe &&
-          screenText &&
-          (steps[i].kind == .translate || steps[i].kind == .summarize);
-      if (withoutText || dependsOn(steps[i], steps[index]) && !fromScreenText) {
-        states[i] = .skipped;
-      }
+      if (dependsOn(steps[i], steps[index])) states[i] = .skipped;
     }
   }
 
@@ -321,9 +308,8 @@ class ImportRuns extends ChangeNotifier {
           run.steps.any((step) => step.kind == .screenText)) {
         return _pass(run, index);
       }
-      if (step.kind == .screenText &&
-          job.state == .done &&
-          _recordingAt(run.relPath)?.hasText == false) {
+      if (job case DetectTextJob(state: .done, count: 0)
+          when _recordingAt(run.relPath)?.hasText == false) {
         return _end(
           run,
           index,

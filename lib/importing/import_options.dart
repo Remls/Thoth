@@ -54,9 +54,6 @@ class _ImportOptionsState extends State<ImportOptions> {
   String? get _transcription =>
       _session.transcriberFor(_settled.lang, _plan.transcribeWith).$2;
   late final String? _text = TextGenerator.fromSettings(_session.settings).$2;
-  late final String? _screenText = TextGenerator.forScreenText(
-    _session.settings,
-  ).$2;
 
   Session get _session => widget.session;
   LanguageList get _languages => _session.languages;
@@ -507,7 +504,7 @@ class _ImportOptionsState extends State<ImportOptions> {
             title: 'Auto-detect on-screen text',
             on: _plan.screenText,
             languages: 'Videos only',
-            lockedReason: lockedReason(settled, .screenText, text: _screenText),
+            lockedReason: null,
             onChanged: _setScreenText,
           ),
           _StepRow(

@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../ai/text_generator.dart';
 import '../jobs/job.dart';
 import '../library/library.dart';
 import '../session.dart';
@@ -10,23 +9,23 @@ import '../ui/confirm_dialog.dart';
 import '../ui/notice.dart';
 import '../ui/offer_bar.dart';
 import '../ui/sheet.dart';
-import 'find_text_job.dart';
+import 'choose_text_screen.dart';
+import 'detected_texts.dart';
 import 'frame_screen.dart';
 import 'ignored_areas_screen.dart';
 import 'on_screen_text_icon.dart';
+import 'read_text_job.dart';
 import 'screen_text.dart';
 import 'screen_text_editor.dart';
 
-/// The running job that finds text in [recording], or null.
-FindTextJob? runningFindText(Session session, Recording recording) =>
-    switch (session.jobFor(JobKind.screenText, recording.relPath)) {
-      final FindTextJob job when job.state == JobState.running => job,
-      _ => null,
-    };
-
-const _replaced =
-    'Text you added stays. Other edits and translations are replaced when it '
-    'finishes.';
+/// The running job that detects or reads text in [recording], or null.
+Job? runningTextJob(Session session, Recording recording) {
+  for (final kind in [JobKind.screenText, JobKind.readText]) {
+    final job = session.jobFor(kind, recording.relPath);
+    if (job?.state == JobState.running) return job;
+  }
+  return null;
+}
 
 /// What can be done with the text shown in the open video.
 Future<void> showOnScreenTextSheet(
@@ -43,52 +42,37 @@ Future<void> showOnScreenTextSheet(
     builder: (_) => _OnScreenTextSheet(
       found: found,
       ignored: ignored,
-      hasReadings: hasReadings(session.library, recording.file),
+      detected: hasDetected(session.library, recording.file),
       hasLasting: !listEquals(session.textsWithoutLasting, session.screenTexts),
     ),
   );
   if (choice == null || !context.mounted) return;
   switch (choice) {
-    case .find:
-      findOnScreenText(session, recording, onSettings: onSettings);
-    case .findMissing:
-      if (found) {
-        final confirmed = await confirmAction(
-          context,
-          title: 'Find missing text?',
-          body:
-              '${ignored > 0 ? 'Only text outside the ignored areas' : 'Only text'} '
-              "that hasn't been read yet is sent to the AI model. $_replaced",
-          action: 'Find',
-        );
-        if (!confirmed || !context.mounted) return;
-      }
-      findOnScreenText(session, recording, onSettings: onSettings);
+    case .detect:
+      detectOnScreenText(session, recording);
+    case .choose:
+      await chooseText(context, session, recording, onSettings: onSettings);
     case .rerun:
       final confirmed = await confirmAction(
         context,
         title: 'Rerun on-screen text?',
         body: [
           ignored > 0
-              ? 'All text outside the ignored areas is read again.'
-              : 'All text is read again.',
-          if (found) _replaced,
+              ? 'Text outside the ignored areas is detected again.'
+              : 'Text is detected again.',
+          if (found)
+            'Text you added stays. The rest is replaced when you read what '
+                'was detected.',
         ].join(' '),
         action: 'Rerun',
       );
-      if (!confirmed || !context.mounted) return;
-      findOnScreenText(
-        session,
-        recording,
-        fromScratch: true,
-        onSettings: onSettings,
-      );
+      if (confirmed) detectOnScreenText(session, recording);
     case .addFromFrame:
       final navigator = Navigator.of(context);
       if (session.player.playing) await session.player.pause();
       final chosen = await chooseFrameArea(navigator, session, recording, at);
       if (chosen == null || !context.mounted) return;
-      findOnScreenText(
+      readOnScreenText(
         session,
         recording,
         at: at,
@@ -125,24 +109,58 @@ Future<void> showOnScreenTextSheet(
   }
 }
 
-/// Finds the text shown in [recording], or only what shows at second [at], in
-/// all of the picture or in [area] of it, and says how it ended when there is
-/// nothing new to see. With [fromScratch], what earlier runs read is read
-/// again. With a [navigator], text that is not found can be typed.
-void findOnScreenText(
+/// Detects the text shown in [recording].
+void detectOnScreenText(Session session, Recording recording) {
+  final problem = session.startDetectText(recording);
+  if (problem != null) return showNotice(problem);
+  final job = session.jobFor(JobKind.screenText, recording.relPath)!;
+  void ended() {
+    if (job.state == JobState.running) return;
+    job.removeListener(ended);
+    if (job.state == JobState.failed) {
+      showFailure('Detecting on-screen text failed', detail: job.error);
+    }
+  }
+
+  job.addListener(ended);
+}
+
+/// Lets the user choose which of the texts detected in [recording] to read,
+/// and reads them.
+Future<void> chooseText(
+  BuildContext context,
   Session session,
   Recording recording, {
+  required VoidCallback onSettings,
+}) async {
+  final texts = DetectedTexts.load(session.library, recording.file);
+  if (texts == null) {
+    return showNotice('The detected text is gone. Detect it again.');
+  }
+  if (texts.texts.isEmpty) return showNotice('No on-screen text detected');
+  final chosen = await showTextChoice(context, session, recording, texts);
+  if (chosen == null) return;
+  readOnScreenText(session, recording, chosen: chosen, onSettings: onSettings);
+}
+
+/// Reads the detected texts of [recording] in [chosen], or what shows at second
+/// [at], in all of the picture or in [area] of it, and says how it ended when
+/// there is nothing new to see. With a [navigator], text that is not found can
+/// be typed.
+void readOnScreenText(
+  Session session,
+  Recording recording, {
+  Set<String> chosen = const {},
   double? at,
   ScreenBox? area,
-  bool fromScratch = false,
   NavigatorState? navigator,
   required VoidCallback onSettings,
 }) {
-  final problem = session.startFindText(
+  final problem = session.startReadText(
     recording,
+    chosen: chosen,
     at: at,
     area: area,
-    fromScratch: fromScratch,
   );
   if (problem != null) {
     showNotice(
@@ -154,16 +172,16 @@ void findOnScreenText(
     return;
   }
   final job =
-      session.jobFor(JobKind.screenText, recording.relPath)! as FindTextJob;
+      session.jobFor(JobKind.readText, recording.relPath)! as ReadTextJob;
   void ended() {
     if (job.state == JobState.running) return;
     job.removeListener(ended);
     if (job.state == JobState.failed) {
-      showFailure('Detecting on-screen text failed', detail: job.error);
+      showFailure('Reading on-screen text failed', detail: job.error);
     } else if (job.state == JobState.done && job.found.isEmpty) {
       showNotice(
         at == null
-            ? 'No on-screen text detected'
+            ? 'No new text in what you chose'
             : 'No new text detected in this ${area == null ? 'frame' : 'box'}',
         action: at == null || navigator == null
             ? null
@@ -183,8 +201,8 @@ void findOnScreenText(
 }
 
 enum _Choice {
-  find,
-  findMissing,
+  detect,
+  choose,
   rerun,
   addFromFrame,
   ignoredAreas,
@@ -196,7 +214,7 @@ class _OnScreenTextSheet extends StatelessWidget {
   const _OnScreenTextSheet({
     required this.found,
     required this.ignored,
-    required this.hasReadings,
+    required this.detected,
     required this.hasLasting,
   });
 
@@ -206,8 +224,8 @@ class _OnScreenTextSheet extends StatelessWidget {
   /// How many ignored areas there are.
   final int ignored;
 
-  /// Whether what the model read is saved.
-  final bool hasReadings;
+  /// Whether there is detected text to choose from.
+  final bool detected;
 
   /// Whether some of it shows for much of the video.
   final bool hasLasting;
@@ -217,13 +235,15 @@ class _OnScreenTextSheet extends StatelessWidget {
     void choose(_Choice choice) => Navigator.pop(context, choice);
     return SheetBody(
       title: 'On-screen text',
-      header: found ? null : const Text('Detects text shown in the video.'),
+      header: found || detected
+          ? null
+          : const Text('Detects text shown in the video.'),
       children: [
-        if (!found && !hasReadings) ...[
+        if (!found && !detected) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
             child: FilledButton(
-              onPressed: () => choose(.find),
+              onPressed: () => choose(.detect),
               child: const Text('Auto-detect'),
             ),
           ),
@@ -235,13 +255,13 @@ class _OnScreenTextSheet extends StatelessWidget {
           title: 'Add from this frame',
           onTap: () => choose(.addFromFrame),
         ),
-        if (hasReadings)
+        if (detected)
           SheetOption(
             leading: const OnScreenTextIcon(),
-            title: 'Find missing text',
-            onTap: () => choose(.findMissing),
+            title: 'Choose text to read',
+            onTap: () => choose(.choose),
           ),
-        if (found || hasReadings)
+        if (found || detected)
           SheetOption(
             leading: const Icon(Symbols.refresh),
             title: 'Rerun',
@@ -278,37 +298,31 @@ class _OnScreenTextSheet extends StatelessWidget {
 }
 
 /// The choice to detect on-screen text after transcribing.
-class FindTextSwitch extends StatelessWidget {
-  const FindTextSwitch({
+class DetectTextSwitch extends StatelessWidget {
+  const DetectTextSwitch({
     super.key,
-    required this.session,
     required this.value,
     required this.onChanged,
   });
 
-  final Session session;
   final bool value;
   final ValueChanged<bool> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final problem = TextGenerator.forScreenText(session.settings).$2;
-    return SwitchListTile(
-      value: value && problem == null,
-      onChanged: problem == null ? onChanged : null,
-      secondary: const OnScreenTextIcon(),
-      title: const Text('On-screen text'),
-      subtitle: problem == null ? null : Text(problem),
-      contentPadding: EdgeInsets.zero,
-    );
-  }
+  Widget build(BuildContext context) => SwitchListTile(
+    value: value,
+    onChanged: onChanged,
+    secondary: const OnScreenTextIcon(),
+    title: const Text('On-screen text'),
+    contentPadding: EdgeInsets.zero,
+  );
 }
 
 /// How far [job] is, with a button to cancel it.
 class OnScreenTextBar extends StatelessWidget {
   const OnScreenTextBar(this.job, {super.key});
 
-  final FindTextJob job;
+  final Job job;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(

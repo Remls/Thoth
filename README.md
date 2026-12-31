@@ -115,7 +115,7 @@ With the local model, recordings are transcribed on the phone and are not upload
 
 With Gemini, recordings are uploaded to Google's Gemini API for transcription, and the app deletes the upload when the job ends. Each recording's file name and context note go with it.
 
-Transcripts, translations and note photos go to Gemini, Claude or ChatGPT for translation and summaries, with the file name and context note, and transcripts go to them for speaker name suggestions. To read on-screen text in a video, pictures cut out around the text go to one of them. Translations go to Gemini for voice-overs. Looking up a language sends its name to Gemini. Language fonts and their previews download from Google Fonts.
+Transcripts, translations and note photos go to Gemini, Claude or ChatGPT for translation and summaries, with the file name and context note, and transcripts go to them for speaker name suggestions. On-screen text in videos is detected on the phone, and pictures of the text you choose go to one of them to be read. Translations go to Gemini for voice-overs. Looking up a language sends its name to Gemini. Language fonts and their previews download from Google Fonts.
 
 The library lives in the app's private storage and is deleted on uninstall. Backup and restore in Settings saves it as one zip, and merges a zip into the library or replaces the library with it.
 

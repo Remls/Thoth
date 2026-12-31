@@ -30,7 +30,10 @@ import 'library/library.dart';
 import 'library/notes.dart';
 import 'library/recording_meta.dart';
 import 'media/media_tools.dart';
-import 'on_screen_text/find_text_job.dart';
+import 'on_screen_text/detect_text_job.dart';
+import 'on_screen_text/detected_texts.dart';
+import 'on_screen_text/read_text_job.dart';
+import 'on_screen_text/read_texts.dart';
 import 'on_screen_text/found_text.dart';
 import 'on_screen_text/ignored_area.dart';
 import 'on_screen_text/screen_text.dart';
@@ -76,6 +79,7 @@ enum JobKind {
   linkImport,
   speakerNames,
   screenText,
+  readText,
   localModel,
   appUpdate,
   backup,
@@ -710,7 +714,10 @@ class Session extends ChangeNotifier {
       }
       audio.deleteOldCopies(file);
     }
-    if (kind == JobKind.screenText) deleteReadings(library, file);
+    if (kind == JobKind.screenText) {
+      deleteReadings(library, file);
+      deleteDetected(library, file);
+    }
     if (kind == JobKind.transcribe) {
       updateMeta(
         library,
@@ -1015,7 +1022,7 @@ class Session extends ChangeNotifier {
         provider: run.plan.transcribeWith,
         context: run.plan.context.trim().isEmpty ? null : run.plan.context,
       ),
-      StepKind.screenText => startFindText(r),
+      StepKind.screenText => startDetectText(r),
       StepKind.translate => startTranslation(
         r,
         step.lang,
@@ -1084,24 +1091,43 @@ class Session extends ChangeNotifier {
     return null;
   }
 
-  /// Finds and reads the text shown in the video [r], or only what shows at
-  /// second [at], in all of the picture or in [area] of it. With [fromScratch],
-  /// what earlier runs read is read again. Returns a message when it cannot
-  /// start. Does nothing while [r] is being looked through.
-  String? startFindText(
-    Recording r, {
-    double? at,
-    ScreenBox? area,
-    bool fromScratch = false,
-  }) {
-    final (generator, problem) = TextGenerator.forScreenText(settings);
-    if (generator == null) return problem;
+  /// Detects the text shown in the video [r], without reading it. Returns a
+  /// message when it cannot start. Does nothing while [r] is being looked
+  /// through.
+  String? startDetectText(Recording r) {
     if (isRunning(JobKind.screenText, r.relPath)) return null;
-    if (_folderSummaryOn(r.file.parent)) return busyMessage;
+    if (_textBusy(r)) return busyMessage;
     _start(
       JobKind.screenText,
       r.relPath,
-      FindTextJob(
+      DetectTextJob(
+        library: library,
+        recording: r.file,
+        media: media.fresh(),
+        finder: textFinder(),
+      ),
+    );
+    return null;
+  }
+
+  /// Reads the detected texts of [r] with the ids in [chosen], or what shows at
+  /// second [at], in all of the picture or in [area] of it. Returns a message
+  /// when it cannot start.
+  String? startReadText(
+    Recording r, {
+    Set<String> chosen = const {},
+    double? at,
+    ScreenBox? area,
+  }) {
+    final (generator, problem) = TextGenerator.forScreenText(settings);
+    if (generator == null) return problem;
+    if (isRunning(JobKind.screenText, r.relPath) || _textBusy(r)) {
+      return busyMessage;
+    }
+    _start(
+      JobKind.readText,
+      r.relPath,
+      ReadTextJob(
         library: library,
         recording: r.file,
         media: media.fresh(),
@@ -1109,14 +1135,18 @@ class Session extends ChangeNotifier {
         generator: generator,
         translator: TextGenerator.fromSettings(settings).$1,
         languages: languages,
+        chosen: chosen,
         at: at,
         area: area,
-        fromScratch: fromScratch,
         clientFactory: httpClient,
       ),
     );
     return null;
   }
+
+  /// Whether the on-screen text of [r] is being read or summarized.
+  bool _textBusy(Recording r) =>
+      isRunning(JobKind.readText, r.relPath) || _folderSummaryOn(r.file.parent);
 
   /// Names the speakers in [names] and drops every suggestion.
   void useNameSuggestions(Map<String, String> names) {

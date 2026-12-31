@@ -8,6 +8,10 @@ const aboutTap = 'about';
 /// Followed by the recording's path in the library.
 const recordingTap = 'recording:';
 
+/// Followed by the recording's path in the library, to choose which of its
+/// detected texts to read.
+const detectedTap = 'detected:';
+
 /// Followed by the update's file name.
 const installTap = 'install:';
 

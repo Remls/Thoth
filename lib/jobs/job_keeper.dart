@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart'
 import 'package:path/path.dart' as p;
 
 import '../importing/link_import.dart';
+import '../on_screen_text/detect_text_job.dart';
 import '../session.dart';
 import '../settings/updates.dart';
 import '../subtitles/srt.dart';
@@ -52,8 +53,8 @@ abstract class BackgroundKeeper {
   /// Ends the ongoing notification.
   Future<void> release();
 
-  /// Posts a one-off notification. Tapping it opens [open], a [recordingTap] or
-  /// an [installTap], or just the app.
+  /// Posts a one-off notification. Tapping it opens [open], a [recordingTap],
+  /// a [detectedTap] or an [installTap], or just the app.
   Future<void> announce(String title, String text, {String? open});
 }
 
@@ -93,6 +94,7 @@ const _labels = {
   JobKind.linkImport: 'Link import',
   JobKind.speakerNames: 'Speaker names',
   JobKind.screenText: 'On-screen text',
+  JobKind.readText: 'On-screen text',
   JobKind.localModel: 'Model download',
   JobKind.appUpdate: 'Update download',
   JobKind.backup: 'Backup',
@@ -125,6 +127,7 @@ String jobDoing(JobKind kind, String? language) => switch (kind) {
   JobKind.linkImport => 'Downloading',
   JobKind.speakerNames => 'Suggesting speaker names',
   JobKind.screenText => 'Detecting on-screen text',
+  JobKind.readText => 'Reading on-screen text',
   JobKind.localModel => 'Downloading model',
   JobKind.appUpdate => 'Downloading',
   JobKind.backup => 'Creating backup',
@@ -140,7 +143,7 @@ String? _did(JobKind kind, String? language) {
     .summary || .folderFlat || .folderHierarchical => 'Summarized',
     .voiceOver => 'Voiced over',
     .linkImport => 'Imported',
-    .screenText => 'Detected on-screen text',
+    .readText => 'Read on-screen text',
     _ => null,
   };
   if (verb == null || language == null) return verb;
@@ -170,7 +173,7 @@ class JobKeeper {
   final BackgroundKeeper _keeper;
   final bool Function() _isOnScreen;
 
-  final void Function(String heading, String detail, String? recording)?
+  final void Function(String heading, String detail, String? open)?
   _showMessage;
 
   /// The import step a job is, as "step 2 of 4", or null when it is not one.
@@ -266,6 +269,24 @@ class JobKeeper {
       _keeper.announce('Backup is ready', 'Tap to save $name');
       return;
     }
+    if (job case DetectTextJob(:final count)) {
+      final heading = switch (count) {
+        0 => 'No on-screen text detected',
+        1 => '1 text detected',
+        _ => '$count texts detected',
+      };
+      final choose = count == 0 ? open : '$detectedTap$target';
+      if (_isOnScreen()) {
+        _showMessage?.call(heading, name, choose);
+      } else {
+        _keeper.announce(
+          heading,
+          count == 0 ? name : '$name: tap to choose which to read',
+          open: choose,
+        );
+      }
+      return;
+    }
     final verb = _did(kind, language);
     final took = job.took;
     final detail = [
@@ -274,7 +295,7 @@ class JobKeeper {
     ].join(', ');
     if (_isOnScreen()) {
       if (verb != null && detail.isNotEmpty) {
-        _showMessage?.call(verb, '$name, $detail', recording);
+        _showMessage?.call(verb, '$name, $detail', open);
       }
       return;
     }

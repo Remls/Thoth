@@ -30,7 +30,7 @@ Map<int, String>? parseScreenTexts(String reply, int count) {
 
 /// The longest gap between two finds of the same text that are one text, in
 /// seconds.
-const _joinGap = 2.0;
+const joinGap = 2.0;
 
 /// [texts], ordered by start, with finds of the same text joined when they
 /// follow each other closely. The place is that of the longest find.
@@ -42,7 +42,7 @@ List<ScreenText> joinSameText(List<ScreenText> texts) {
     final letters = _letters(text.text);
     final same = out.lastIndexWhere(
       (o) =>
-          text.start - o.end <= _joinGap &&
+          text.start - o.end <= joinGap &&
           (o.text == text.text ||
               letters.isNotEmpty && _letters(o.text) == letters),
     );
@@ -98,7 +98,6 @@ const _enoughOfLine = 4;
 /// seconds, such as a banner, going by all the times they show. A text whose
 /// translations have other lines than it stays whole unless all of it goes.
 List<ScreenText> withoutLasting(List<ScreenText> texts, double length) {
-  if (length <= _longEnough) return texts;
   final shown = <String, List<(double, double)>>{};
   final covered = <(List<String>, (double, double))>[];
   for (final text in texts) {
@@ -120,11 +119,8 @@ List<ScreenText> withoutLasting(List<ScreenText> texts, double length) {
             for (final (parts, time) in covered)
               if (_isMostOf(parts, line)) time,
           ]
-          case final all)
-        if (_lengthOf(all) / length case final share
-            when share > mostOfVideo ||
-                all.length >= _returns && share > _returnShare)
-          line,
+          case final all when isLasting(all, length))
+        line,
   };
   if (lasting.isEmpty) return texts;
   return [for (final text in texts) ?_without(lasting, text)];
@@ -189,6 +185,15 @@ bool _isMostOf(List<String> parts, String line) {
     from = at + part.length;
   }
   return parts.join().length >= line.length * _uncovered;
+}
+
+/// Whether text that shows at [times] shows for much of a video of [length]
+/// seconds.
+bool isLasting(List<(double, double)> times, double length) {
+  if (length <= _longEnough) return false;
+  final share = _lengthOf([...times]) / length;
+  return share > mostOfVideo ||
+      times.length >= _returns && share > _returnShare;
 }
 
 /// How long [times] are together, in seconds, where they overlap only once.

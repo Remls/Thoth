@@ -16,6 +16,8 @@ import 'importing/import_steps.dart';
 import 'importing/ytdlp_updates.dart';
 import 'jobs/job_keeper.dart';
 import 'jobs/notification_taps.dart';
+import 'on_screen_text/on_screen_text_sheet.dart';
+import 'settings/settings_screen.dart';
 import 'languages/font_store.dart';
 import 'library/library.dart';
 import 'library/library_screen.dart';
@@ -101,15 +103,41 @@ Future<void> main() async {
       "Tap to see what's new",
     ),
   );
+  Future<void> chooseDetected(String relPath) async {
+    await openRecording?.call(relPath);
+    final open = session.recording;
+    final context = appNavigator.currentContext;
+    if (open?.relPath != relPath || context == null || !context.mounted) return;
+    await chooseText(
+      context,
+      session,
+      open!,
+      onSettings: () => appNavigator.currentState?.push(
+        MaterialPageRoute<void>(
+          builder: (_) => SettingsScreen(session: session),
+        ),
+      ),
+    );
+  }
+
   JobKeeper(
     const AndroidBackgroundKeeper(),
     isOnScreen: () => appOnScreen,
-    showMessage: (heading, detail, recording) => showNotice(
+    showMessage: (heading, detail, open) => showNotice(
       heading,
       detail: detail,
-      action: recording == null
-          ? null
-          : (label: 'View', onPressed: () => openRecording?.call(recording)),
+      action: switch (open) {
+        null => null,
+        _ when open.startsWith(detectedTap) => (
+          label: 'Choose',
+          onPressed: () => chooseDetected(open.substring(detectedTap.length)),
+        ),
+        _ => (
+          label: 'View',
+          onPressed: () =>
+              openRecording?.call(open.substring(recordingTap.length)),
+        ),
+      },
     ),
     stepOf: (target) {
       final run = session.imports.of(target);
@@ -136,6 +164,8 @@ Future<void> main() async {
       openAbout();
     } else if (tapped != null && tapped.startsWith(recordingTap)) {
       await openRecording?.call(tapped.substring(recordingTap.length));
+    } else if (tapped != null && tapped.startsWith(detectedTap)) {
+      await chooseDetected(tapped.substring(detectedTap.length));
     } else if (tapped != null && tapped.startsWith(installTap)) {
       final apk = downloadedUpdate(
         await getTemporaryDirectory(),

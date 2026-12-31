@@ -19,16 +19,18 @@ bool _isTmpName(String name) => name.startsWith('.') && name.contains('.tmp');
 
 /// Whether [name] is that of the saved parts of an unfinished job.
 bool _isPartsName(String name) =>
-    name.startsWith('.') && name.contains('.parts.tmp.');
+    name.startsWith('.') && name.contains('.parts.tmp');
 
 /// Whether [path] is a temporary file in a sidecar folder, or a copy that is
 /// made again when needed.
 bool isWorkingFile(String path) {
   final name = p.basename(path);
-  return p.basename(p.dirname(path)).startsWith('.') &&
+  final folder = p.basename(p.dirname(path));
+  return folder.startsWith('.') &&
       (_keptCopies.contains(name) ||
           name.startsWith('.partial-') ||
-          _isTmpName(name));
+          _isTmpName(name) ||
+          _isTmpName(folder));
 }
 
 /// Whether [entity] can be deleted to free space. The saved parts of
@@ -36,6 +38,7 @@ bool isWorkingFile(String path) {
 bool _isTemporary(FileSystemEntity entity) {
   final name = p.basename(entity.path);
   if (_isPartsName(name)) return false;
+  if (_isPartsName(p.basename(p.dirname(entity.path)))) return false;
   return entity is Directory
       ? _isTmpName(name)
       : isWorkingFile(entity.path) || _isTmpName(name);

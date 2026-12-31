@@ -14,9 +14,12 @@ import 'package:thoth/jobs/job.dart';
 import 'package:thoth/languages/languages.dart';
 import 'package:thoth/library/library.dart';
 import 'package:thoth/library/recording_meta.dart';
-import 'package:thoth/on_screen_text/find_text_job.dart';
+import 'package:thoth/on_screen_text/detect_text_job.dart';
+import 'package:thoth/on_screen_text/detected_texts.dart';
 import 'package:thoth/on_screen_text/found_text.dart';
 import 'package:thoth/on_screen_text/ignored_area.dart';
+import 'package:thoth/on_screen_text/read_text_job.dart';
+import 'package:thoth/on_screen_text/read_texts.dart';
 import 'package:thoth/on_screen_text/screen_text.dart';
 import 'package:thoth/on_screen_text/text_block.dart';
 import 'package:thoth/on_screen_text/text_finder.dart';
@@ -165,22 +168,32 @@ void main() {
         ..stills = (fps, width, height) =>
             Uint8List(fps == null ? width * height * 3 : 0);
 
-  FindTextJob job(
-    int count,
-    Future<http.Response> Function(http.Request) on, {
+  DetectTextJob detecting(
+    int count, {
     int moments = 1,
     int stills = 5,
     Set<int> tall = const {},
-    String model = 'gemini-3-flash',
     FakeMediaTools? tools,
-    double? at,
-    ScreenBox? area,
-    bool fromScratch = false,
-  }) => FindTextJob(
+  }) => DetectTextJob(
     library: library,
     recording: video,
     media: tools ?? media(),
     finder: _Finder(count, moments: moments, shownFor: stills, tall: tall),
+  );
+
+  /// Reads what was detected, or only [chosen].
+  ReadTextJob reading(
+    Future<http.Response> Function(http.Request) on, {
+    Set<String>? chosen,
+    String model = 'gemini-3-flash',
+    FakeMediaTools? tools,
+    double? at,
+    ScreenBox? area,
+  }) => ReadTextJob(
+    library: library,
+    recording: video,
+    media: tools ?? media(),
+    finder: _Finder(1),
     generator: TextGenerator(provider: .gemini, apiKey: 'key', model: model),
     translator: const TextGenerator(
       provider: .gemini,
@@ -188,12 +201,36 @@ void main() {
       model: 'translator-x',
     ),
     languages: LanguageList(root),
+    chosen: chosen ?? DetectedTexts.load(library, video)?.chosen ?? const {},
     at: at,
     area: area,
-    fromScratch: fromScratch,
     retryDelays: const [Duration.zero],
     clientFactory: () => MockClient(on),
   );
+
+  /// Gives each picture letters of its own, by [seed] of its second.
+  FakeMediaTools lettered([int Function(double at)? seed]) {
+    final tools = media();
+    tools.stills = (fps, width, height) {
+      if (fps != null) return Uint8List(0);
+      final at = double.parse(tools.calls.last.split(' at ').last);
+      final letters = Random(seed == null ? at.round() : seed(at));
+      final columns = [
+        for (var x = 0; x <= width ~/ 4; x++) letters.nextInt(200),
+      ];
+      return Uint8List.fromList([
+        for (var i = 0; i < width * height * 3; i++)
+          columns[i ~/ 3 % width ~/ 4],
+      ]);
+    };
+    return tools;
+  }
+
+  Future<DetectedTexts> detect(DetectTextJob job) async {
+    await job.run();
+    expect(job.state, JobState.done, reason: job.error);
+    return DetectedTexts.load(library, video)!;
+  }
 
   test('the prompt matches its fixture', () {
     expect(
@@ -233,7 +270,8 @@ void main() {
       ..writeAsStringSync('');
     final prompts = <String>[];
     final models = <String>[];
-    final j = job(1, (req) async {
+    await detect(detecting(1));
+    final j = reading((req) async {
       prompts.add(req.body);
       models.add(req.url.pathSegments.last.split(':').first);
       return prompts.length == 1
@@ -251,8 +289,8 @@ void main() {
       ..createSync(recursive: true)
       ..writeAsStringSync('');
     var asked = 0;
-    final j = job(
-      1,
+    await detect(detecting(1));
+    final j = reading(
       (_) async => asked++ == 0
           ? _reply('{"texts": [{"number": 1, "text": "Tor"}]}')
           : http.Response('no', 400),
@@ -412,19 +450,23 @@ void main() {
     tester,
   ) async {
     final sizes = <int>[];
-    final done = job(23, (request) async {
-      final count = _picturesIn(request);
-      sizes.add(count);
-      return _reply(
-        _pictures({
-          for (var i = 1; i <= count; i++)
-            if (count > 1 && i != count) i: i == 2 ? '' : 'Batch $count no $i',
-          if (count == 1) 1: 'Asked again ${sizes.length}',
-        }),
-      );
+    await tester.runAsync(() async {
+      await detect(detecting(23, tools: lettered()));
+      final done = reading((request) async {
+        final count = _picturesIn(request);
+        sizes.add(count);
+        return _reply(
+          _pictures({
+            for (var i = 1; i <= count; i++)
+              if (count > 1 && i != count)
+                i: i == 2 ? '' : 'Batch $count no $i',
+            if (count == 1) 1: 'Asked again ${sizes.length}',
+          }),
+        );
+      });
+      await done.run();
+      expect(done.state, JobState.done, reason: done.error);
     });
-    await tester.runAsync(done.run);
-    expect(done.state, JobState.done, reason: done.error);
     expect(sizes, [20, 1, 3, 1]);
     final texts = readScreenTexts(library, video);
     expect(texts, hasLength(21));
@@ -439,11 +481,10 @@ void main() {
     tester,
   ) async {
     final asked = <(int, bool)>[];
-    final done = job(
-      4,
-      tall: {1},
-      tools: media()..size = (width: 1920, height: 1080),
-      (request) async {
+    await tester.runAsync(() async {
+      final tools = media()..size = (width: 1920, height: 1080);
+      await detect(detecting(4, tall: {1}, tools: tools));
+      final done = reading((request) async {
         final count = _picturesIn(request);
         final small = request.body.contains('MEDIA_RESOLUTION_LOW');
         asked.add((count, small));
@@ -452,53 +493,60 @@ void main() {
             for (var i = 1; i <= count; i++) i: small ? 'Small $i' : 'Large',
           }),
         );
-      },
-    );
-    await tester.runAsync(done.run);
-    expect(done.state, JobState.done, reason: done.error);
-    expect(asked, [(3, true), (1, false)]);
-    expect(
-      [for (final text in done.found) text.text],
-      ['Small 1', 'Large', 'Small 2', 'Small 3'],
-    );
+      });
+      await done.run();
+      expect(done.state, JobState.done, reason: done.error);
+      expect(asked, [(3, true), (1, false)]);
+      expect(
+        [for (final text in done.found) text.text],
+        ['Small 1', 'Large', 'Small 2', 'Small 3'],
+      );
+    });
   });
 
   testWidgets('sends the moments of a text together', (tester) async {
     final sizes = <int>[];
-    final done = job(8, moments: 3, (request) async {
-      sizes.add(_picturesIn(request));
-      if (sizes.length == 1) {
-        expect(request.body, contains('Text 6, picture 3 of 3:'));
-      }
-      return _reply(
-        _pictures({
-          for (var i = 1; i <= sizes.last ~/ 3; i++)
-            i: 'Text ${sizes.length} $i',
-        }),
-      );
+    await tester.runAsync(() async {
+      await detect(detecting(8, moments: 3));
+      final done = reading((request) async {
+        sizes.add(_picturesIn(request));
+        if (sizes.length == 1) {
+          expect(request.body, contains('Text 6, picture 3 of 3:'));
+        }
+        return _reply(
+          _pictures({
+            for (var i = 1; i <= sizes.last ~/ 3; i++)
+              i: 'Text ${sizes.length} $i',
+          }),
+        );
+      });
+      await done.run();
+      expect(done.state, JobState.done, reason: done.error);
+      expect(sizes, [18, 6]);
+      expect(done.found, hasLength(8));
     });
-    await tester.runAsync(done.run);
-    expect(done.state, JobState.done, reason: done.error);
-    expect(sizes, [18, 6]);
-    expect(done.found, hasLength(8));
   });
 
   testWidgets('tries again when the API is busy, but not when it refuses', (
     tester,
   ) async {
     var calls = 0;
-    final busy = job(1, (_) async {
-      if (++calls == 1) return http.Response('{}', 503);
-      return _reply(_pictures({1: 'Title'}));
-    });
-    await tester.runAsync(busy.run);
-    expect(busy.state, JobState.done, reason: busy.error);
-    expect(calls, 2);
+    await tester.runAsync(() async {
+      await detect(detecting(1));
+      final refused = reading((_) async => _reply('I would rather not.'));
+      await refused.run();
+      expect(refused.state, JobState.failed);
+      expect(refused.error, contains('I would rather not.'));
+      expect(DetectedTexts.load(library, video)!.chosen, hasLength(1));
 
-    final refused = job(1, (_) async => _reply('I would rather not.'));
-    await tester.runAsync(refused.run);
-    expect(refused.state, JobState.failed);
-    expect(refused.error, contains('I would rather not.'));
+      final busy = reading((_) async {
+        if (++calls == 1) return http.Response('{}', 503);
+        return _reply(_pictures({1: 'Title'}));
+      });
+      await busy.run();
+      expect(busy.state, JobState.done, reason: busy.error);
+    });
+    expect(calls, 2);
     expect(readScreenTexts(library, video).single.text, 'Title');
   });
 
@@ -506,22 +554,17 @@ void main() {
     tester,
   ) async {
     video.writeAsStringSync('x' * 2400);
-    final long = job(1, moments: 2, (_) async => _reply(_pictures({1: 'A'})));
+    final long = detecting(1, moments: 2);
     final seen = <(String, int?)>{};
     long.addListener(() => seen.add((long.status, long.partCount?.done)));
-    await tester.runAsync(long.run);
-    expect(long.state, JobState.done, reason: long.error);
-    expect(
-      seen.where((s) => s.$1.startsWith('Part 2')).map((s) => s.$1).take(6),
-      [
-        'Part 2 of 4: detecting text (0:00 of 10:00)',
-        'Part 2 of 4: detecting text (0:01 of 10:00)',
-        'Part 2 of 4: working out when text shows',
-        'Part 2 of 4: cutting out text (0 of 2)',
-        'Part 2 of 4: cutting out text (1 of 2)',
-        'Part 2 of 4: reading text with gemini-3-flash (0 of 2)',
-      ],
-    );
+    await tester.runAsync(() => detect(long));
+    expect(seen.where((s) => s.$1.startsWith('Part 2')).map((s) => s.$1), [
+      'Part 2 of 4: detecting text (0:00 of 10:00)',
+      'Part 2 of 4: detecting text (0:01 of 10:00)',
+      'Part 2 of 4: working out when text shows',
+      'Part 2 of 4: cutting out text (0 of 2)',
+      'Part 2 of 4: cutting out text (1 of 2)',
+    ]);
     expect(
       {
         for (final (status, done) in seen)
@@ -531,246 +574,199 @@ void main() {
     );
   });
 
-  testWidgets('a long video carries on after the parts that are done', (
-    tester,
-  ) async {
-    video.writeAsStringSync('x' * 2400);
-    final saved = File(p.join(root.path, '.a', '.onscreen.parts.tmp.json'));
-    var asked = 0;
-    final failed = job(
-      1,
-      (_) async => ++asked == 3
-          ? http.Response('no', 400)
-          : _reply(_pictures({1: 'Title $asked'})),
-    );
-    await tester.runAsync(failed.run);
-    expect(failed.state, JobState.failed);
-    expect(saved.existsSync(), isTrue);
-    expect(readScreenTexts(library, video), isEmpty);
+  group('an unfinished run of a long video', () {
+    late FakeMediaTools tools;
 
-    final tools = media();
-    final carriedOn = job(
-      1,
-      tools: tools,
-      (_) async => _reply(_pictures({1: 'Title ${++asked}'})),
-    );
-    await tester.runAsync(carriedOn.run);
-    expect(carriedOn.state, JobState.done, reason: carriedOn.error);
-    expect(
-      [
-        for (final call in tools.calls)
-          if (call.contains('fps')) call.split(' for ').last,
-      ],
-      ['600.0 from 1200.0', '600.0 from 1800.0'],
-    );
-    expect(
-      [for (final t in readScreenTexts(library, video)) (t.start, t.text)],
-      [(0, 'Title 1'), (600, 'Title 2'), (1200, 'Title 4'), (1800, 'Title 5')],
-    );
-    expect(saved.existsSync(), isFalse);
+    /// Detects until the part that starts at [until].
+    Future<void> stopAt(int until) async {
+      tools = lettered();
+      final inner = tools.stills!;
+      tools.stills = (fps, width, height) {
+        if (tools.calls.last.contains('$until.0')) {
+          throw StateError('stopped');
+        }
+        return inner(fps, width, height);
+      };
+      final failed = detecting(1, tools: tools);
+      await failed.run();
+      expect(failed.state, JobState.failed);
+      expect(hasDetected(library, video), isFalse);
+      tools = lettered();
+    }
+
+    Iterable<String> scanned() => [
+      for (final call in tools.calls)
+        if (call.contains('fps')) call.split(' for ').last,
+    ];
+
+    setUp(() => video.writeAsStringSync('x' * 2400));
+
+    testWidgets('carries on after the parts that are done', (tester) async {
+      await tester.runAsync(() async {
+        await stopAt(1200);
+        final texts = await detect(detecting(1, tools: tools));
+        expect(scanned(), ['600.0 from 1200.0', '600.0 from 1800.0']);
+        expect(
+          [for (final text in texts.texts) text.times.single.$1],
+          [0, 600, 1200, 1800],
+        );
+        expect({for (final text in texts.texts) text.id}, hasLength(4));
+        expect(unfinishedFolder(library, video).existsSync(), isFalse);
+      });
+    });
+
+    testWidgets('starts over for other ignored areas or another video', (
+      tester,
+    ) async {
+      const corner = (left: 0.0, top: 0.9, width: 0.2, height: 0.1);
+      await tester.runAsync(() async {
+        await stopAt(1200);
+        updateMeta(
+          library,
+          video,
+          (m) => m.copyWith(
+            ignoredAreas: [
+              const IgnoredArea(box: corner, span: (start: 1900, end: 2000)),
+            ],
+          ),
+        );
+        final job = detecting(1, tools: tools);
+        await detect(job);
+        expect(scanned(), hasLength(4));
+        expect((job.finder as _Finder).ignored.single.span, (
+          start: 100,
+          end: 200,
+        ));
+
+        deleteDetected(library, video);
+        await stopAt(1200);
+        video.writeAsStringSync('x' * 2401);
+        await detect(detecting(1, tools: tools));
+        expect(scanned(), hasLength(4));
+      });
+    });
   });
 
-  testWidgets('ignored areas go to each part, and a change starts over', (
+  testWidgets('text that comes back shows once, with all its times', (
     tester,
   ) async {
     video.writeAsStringSync('x' * 2400);
-    const corner = (left: 0.0, top: 0.9, width: 0.2, height: 0.1);
-    void ignore(List<IgnoredArea> areas) =>
-        updateMeta(library, video, (m) => m.copyWith(ignoredAreas: areas));
-    ignore([const IgnoredArea(box: corner, span: (start: 700, end: 1300))]);
-    var asked = 0;
-    final failed = job(
-      1,
-      (_) async => ++asked == 3
-          ? http.Response('no', 400)
-          : _reply(_pictures({1: 'Title $asked'})),
-    );
-    await tester.runAsync(failed.run);
-    expect(failed.state, JobState.failed);
-    expect((failed.finder as _Finder).ignored.single.span, (
-      start: 0,
-      end: 100,
-    ));
-
-    ignore([const IgnoredArea(box: corner)]);
-    final tools = media();
-    final again = job(
-      1,
-      tools: tools,
-      (_) async => _reply(_pictures({1: 'Title ${++asked}'})),
-    );
-    await tester.runAsync(again.run);
-    expect(again.state, JobState.done, reason: again.error);
-    expect(tools.calls.where((call) => call.contains('fps')), hasLength(4));
-    expect((again.finder as _Finder).ignored.single.span, isNull);
-  });
-
-  testWidgets('sends text that comes back only once, also after a failure', (
-    tester,
-  ) async {
-    video.writeAsStringSync('x' * 2400);
-    final tools = media();
-    // The first text of each part is a banner, and the second one differs.
-    tools.stills = (fps, width, height) {
-      if (fps != null) return Uint8List(0);
-      final at = double.parse(tools.calls.last.split(' at ').last);
-      final letters = Random(at % 600 == 0 ? 0 : at.round());
-      final columns = [
-        for (var x = 0; x <= width ~/ 4; x++) letters.nextInt(200),
-      ];
-      return Uint8List.fromList([
-        for (var i = 0; i < width * height * 3; i++)
-          columns[i ~/ 3 % width ~/ 4],
-      ]);
-    };
     final sent = <int>[];
-    FindTextJob run({int? failAt}) => job(2, tools: tools, (request) async {
-      sent.add(_picturesIn(request));
-      if (sent.length == failAt) return http.Response('no', 400);
-      return _reply(
-        _pictures(
-          sent.length == 1
-              ? {1: 'Banner', 2: 'Title 1'}
-              : {1: 'Title ${sent.length}'},
-        ),
+    await tester.runAsync(() async {
+      // The first text of each part is a banner, and the second one differs.
+      final tools = lettered((at) => at % 600 == 0 ? 0 : at.round());
+      final texts = await detect(detecting(2, tools: tools));
+      expect(
+        [for (final text in texts.texts) text.times.length],
+        [4, 1, 1, 1, 1],
+      );
+      final done = reading((request) async {
+        sent.add(_picturesIn(request));
+        return _reply(
+          _pictures({1: 'Banner', for (var i = 2; i <= 5; i++) i: 'Title $i'}),
+        );
+      });
+      await done.run();
+      expect(sent, [5]);
+      expect(
+        [for (final t in done.found) (t.start, t.text)],
+        [
+          for (var part = 0; part < 4; part++) ...[
+            (part * 600, 'Banner'),
+            (part * 600 + 4, 'Title ${part + 2}'),
+          ],
+        ],
       );
     });
-    final failed = run(failAt: 3);
-    await tester.runAsync(failed.run);
-    expect(failed.state, JobState.failed);
-    final done = run();
-    await tester.runAsync(done.run);
-    expect(done.state, JobState.done, reason: done.error);
-    expect(sent, [2, 1, 1, 1, 1]);
-    expect(
-      [for (final t in done.found) t.text],
-      [
-        for (final title in [1, 2, 4, 5]) ...['Banner', 'Title $title'],
-      ],
-    );
   });
 
-  testWidgets('another run sends only what was not read before', (
+  testWidgets('reads only what is chosen, and adds what is chosen later', (
     tester,
   ) async {
-    final tools = media();
-    // Each text has letters of its own.
-    tools.stills = (fps, width, height) {
-      if (fps != null) return Uint8List(0);
-      final at = double.parse(tools.calls.last.split(' at ').last);
-      final letters = Random(at.round());
-      final columns = [
-        for (var x = 0; x <= width ~/ 4; x++) letters.nextInt(200),
-      ];
-      return Uint8List.fromList([
-        for (var i = 0; i < width * height * 3; i++)
-          columns[i ~/ 3 % width ~/ 4],
-      ]);
-    };
+    writeScreenTexts(library, video, [_text(50, 51, 'Before')]);
+    await tester.runAsync(() async {
+      final texts = await detect(detecting(3, tools: lettered()));
+      final [a, b, c] = [for (final text in texts.texts) text.id];
+      var asked = 0;
+      Future<List<String>> read(Set<String> chosen) async {
+        final done = reading(
+          chosen: chosen,
+          (_) async => _reply(_pictures({1: 'Read ${++asked}'})),
+        );
+        await done.run();
+        expect(done.state, JobState.done, reason: done.error);
+        return [for (final t in readScreenTexts(library, video)) t.text];
+      }
+
+      expect(await read({b}), ['Read 1']);
+      var choice = DetectedTexts.load(library, video)!;
+      expect(choice.read, {b});
+      expect(choice.chosen, {a, c});
+      choice.choose({});
+      expect(DetectedTexts.load(library, video)!.chosen, isEmpty);
+
+      expect(await read({a, b}), ['Read 2', 'Read 1']);
+      expect(asked, 2);
+      writeScreenTexts(library, video, const []);
+      expect(await read({a, b}), ['Read 2', 'Read 1']);
+      expect(asked, 2);
+
+      // Another run starts a new choice and sends only what looks new.
+      choice = await detect(detecting(3, tools: lettered()));
+      expect(choice.chosen, hasLength(3));
+      expect(await read(choice.chosen), ['Read 2', 'Read 1', 'Read 3']);
+      expect(asked, 3);
+    });
+  });
+
+  testWidgets('what was read before a failure is not sent again', (
+    tester,
+  ) async {
     final sent = <int>[];
-    Future<FindTextJob> run(
-      int count, {
-      bool fails = false,
-      String model = 'gemini-3-flash',
-      double? at,
-      bool fromScratch = false,
-    }) async {
-      sent.clear();
-      final run = job(
-        count,
-        tools: tools,
-        model: model,
-        at: at,
-        fromScratch: fromScratch,
-        (request) async {
+    await tester.runAsync(() async {
+      await detect(detecting(23, tools: lettered()));
+      Future<ReadTextJob> read({bool fails = false, String? model}) async {
+        sent.clear();
+        final job = reading(model: model ?? 'gemini-3-flash', (request) async {
           sent.add(_picturesIn(request));
           if (fails && sent.length == 2) return http.Response('no', 400);
           return _reply(
-            _pictures({for (var i = 1; i <= sent.last; i++) i: '$model $i'}),
+            _pictures({for (var i = 1; i <= sent.last; i++) i: 'Text $i'}),
           );
-        },
-      );
-      await tester.runAsync(run.run);
-      expect(run.state, fails ? JobState.failed : JobState.done);
-      return run;
-    }
+        });
+        await job.run();
+        return job;
+      }
 
-    await run(23, fails: true);
-    expect(sent, [20, 3]);
-    final finished = await run(23);
-    expect(sent, [3]);
-    final again = await run(23);
-    expect(sent, isEmpty);
-    expect(
-      [for (final t in again.found) (t.start, t.text)],
-      [for (final t in finished.found) (t.start, t.text)],
-    );
-    await run(24);
-    expect(sent, [1]);
-
-    await run(24, fromScratch: true, fails: true);
-    expect(sent, [20, 4]);
-    await run(24);
-    expect(sent, [4]);
-    await run(24, fromScratch: true);
-    expect(sent, [20, 4]);
-
-    await run(3, at: 0.5);
-    expect(sent, [1]);
-    await run(3, model: 'gemini-3-pro');
-    expect(sent, [3]);
-    video.writeAsStringSync('x' * 201);
-    await run(3, model: 'gemini-3-pro');
-    expect(sent, [3]);
+      expect((await read(fails: true)).state, JobState.failed);
+      expect(sent, [20, 3]);
+      expect(readScreenTexts(library, video), isEmpty);
+      expect((await read()).state, JobState.done);
+      expect(sent, [3]);
+      await detect(detecting(23, tools: lettered()));
+      await read(model: 'gemini-3-pro');
+      expect(sent, [20, 3]);
+      deleteReadings(library, video);
+      expect(readingsFile(library, video).existsSync(), isFalse);
+    });
   });
 
-  testWidgets('a long video that changed starts over', (tester) async {
+  testWidgets('text shown for much of the video is not chosen', (tester) async {
     video.writeAsStringSync('x' * 2400);
-    var asked = 0;
-    await tester.runAsync(
-      job(
-        1,
-        (_) async => ++asked == 2
-            ? http.Response('no', 400)
-            : _reply(_pictures({1: 'Old'})),
-      ).run,
-    );
-    video.writeAsStringSync('x' * 2401);
-    asked = 0;
-    final again = job(1, (_) async => _reply(_pictures({1: 'New ${++asked}'})));
-    await tester.runAsync(again.run);
-    expect(again.state, JobState.done, reason: again.error);
-    expect(asked, 4);
-    expect(again.found.first.text, 'New 1');
+    await tester.runAsync(() async {
+      final tools = lettered((at) => at % 600 == 0 ? 0 : at.round());
+      final texts = await detect(detecting(2, stills: 2000, tools: tools));
+      expect(texts.texts, hasLength(5));
+      expect(texts.left, {texts.texts.first.id});
+    });
   });
 
-  testWidgets('drops text shown for most of a long video', (tester) async {
-    video.writeAsStringSync('x' * 2400);
-    Future<FindTextJob> run(String Function(int part) read) async {
-      var asked = 0;
-      final done = job(
-        1,
-        stills: 3000,
-        (_) async => _reply(_pictures({1: read(++asked)})),
-      );
-      await tester.runAsync(done.run);
-      expect(done.state, JobState.done, reason: done.error);
-      return done;
-    }
-
-    expect((await run((_) => 'Logo')).found, isEmpty);
-    final halves = await run((part) => part < 3 ? 'First' : 'Second');
-    expect(
-      [for (final t in halves.found) (t.start, t.end, t.text)],
-      [(0, 1200, 'First'), (1200, 2400, 'Second')],
-    );
-  });
-
-  testWidgets('sends nothing when the video has no text', (tester) async {
-    final empty = job(0, (_) async => fail('asked the model'));
-    await tester.runAsync(empty.run);
-    expect(empty.state, JobState.done, reason: empty.error);
-    expect(empty.found, isEmpty);
+  testWidgets('a video without text has nothing to choose', (tester) async {
+    await tester.runAsync(() async {
+      final job = detecting(0);
+      expect((await detect(job)).texts, isEmpty);
+      expect(job.count, 0);
+    });
   });
 
   testWidgets('adds the text shown at one second to what is stored', (
@@ -778,8 +774,8 @@ void main() {
   ) async {
     final stored = [_text(0, 0.5, 'Before'), _text(100, 101, 'Title')];
     writeScreenTexts(library, video, stored);
-    Future<FindTextJob> add(double at) async {
-      final adding = job(1, at: at, (request) async {
+    Future<ReadTextJob> add(double at) async {
+      final adding = reading(at: at, (request) async {
         expect(_picturesIn(request), 1);
         return _reply(_pictures({1: 'Title'}));
       });
@@ -799,13 +795,13 @@ void main() {
 
   testWidgets('reads a box of the picture as one text', (tester) async {
     const area = (left: 0.5, top: 0.25, width: 0.25, height: 0.1);
-    final reading = job(1, at: 4.5, area: area, (request) async {
+    final job = reading(at: 4.5, area: area, (request) async {
       expect(_picturesIn(request), 1);
       return _reply(_pictures({1: 'Sign'}));
     });
-    await tester.runAsync(reading.run);
-    expect(reading.state, JobState.done, reason: reading.error);
-    final box = reading.found.single.box!;
+    await tester.runAsync(job.run);
+    expect(job.state, JobState.done, reason: job.error);
+    final box = job.found.single.box!;
     expect(box.left, closeTo(0.5, 0.001));
     expect(box.top, closeTo(0.25, 0.001));
     expect(box.width, closeTo(0.25, 0.001));
@@ -817,15 +813,15 @@ void main() {
       _text(0, 1, 'Before'),
       _text(100, 101, 'Typed').copyWith(id: 'typed', added: true),
     ]);
-    final adding = job(
-      1,
+    final adding = reading(
       at: 4.5,
       (_) async => _reply(_pictures({1: 'Title'})),
     );
     await tester.runAsync(adding.run);
     expect(adding.found.single.added, isTrue);
 
-    final all = job(1, (_) async => _reply(_pictures({1: 'After'})));
+    await tester.runAsync(() => detect(detecting(1)));
+    final all = reading((_) async => _reply(_pictures({1: 'After'})));
     await tester.runAsync(all.run);
     expect(all.state, JobState.done, reason: all.error);
     expect(
@@ -836,8 +832,9 @@ void main() {
 
   testWidgets('cancelling keeps what was stored', (tester) async {
     writeScreenTexts(library, video, [_text(0, 1, 'Before')]);
-    late final FindTextJob stopped;
-    stopped = job(1, (_) async {
+    await tester.runAsync(() => detect(detecting(1)));
+    late final ReadTextJob stopped;
+    stopped = reading((_) async {
       stopped.cancel();
       return _reply(_pictures({1: 'After'}));
     });
@@ -863,24 +860,32 @@ void main() {
           MockClient((_) async => _reply(_pictures({1: 'Title'}))),
     );
     final recording = library.describe(video);
-    expect(session.startFindText(recording), isNotNull);
-    await settings.setKey(.gemini, 'key');
-    await settings.setModel(.gemini, 'model-x');
-    await settings.setKey(.anthropic, 'key');
-    await settings.setModel(.anthropic, 'claude-x');
-    await settings.setScreenTextProvider(.gemini);
-    await settings.setTextProvider(.anthropic);
-    late final FindTextJob running;
-    await tester.runAsync(() async {
-      expect(session.startFindText(recording), isNull);
-      running = session.jobFor(JobKind.screenText, 'a.mp4')! as FindTextJob;
-      while (running.state == JobState.running) {
+    Future<Job> finished(JobKind kind) async {
+      final job = session.jobFor(kind, 'a.mp4')!;
+      while (job.state == JobState.running) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
+      expect(job.state, JobState.done, reason: job.error);
+      return job;
+    }
+
+    await tester.runAsync(() async {
+      expect(session.startDetectText(recording), isNull);
+      await finished(JobKind.screenText);
+      final chosen = DetectedTexts.load(library, video)!.chosen;
+      expect(session.startReadText(recording, chosen: chosen), isNotNull);
+      await settings.setKey(.gemini, 'key');
+      await settings.setModel(.gemini, 'model-x');
+      await settings.setKey(.anthropic, 'key');
+      await settings.setModel(.anthropic, 'claude-x');
+      await settings.setScreenTextProvider(.gemini);
+      await settings.setTextProvider(.anthropic);
+      expect(session.startReadText(recording, chosen: chosen), isNull);
+      expect(session.startDetectText(recording), Session.busyMessage);
+      final job = await finished(JobKind.readText) as ReadTextJob;
+      expect(job.generator.model, 'model-x');
+      expect(job.translator!.model, 'claude-x');
     });
-    expect(running.state, JobState.done, reason: running.error);
-    expect(running.generator.model, 'model-x');
-    expect(running.translator!.model, 'claude-x');
     expect(readScreenTexts(library, video).single.text, 'Title');
   });
 }

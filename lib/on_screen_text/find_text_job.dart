@@ -364,7 +364,6 @@ class FindTextJob extends Job {
             ),
       ],
       smallImages: small,
-      thinkLess: true,
       onThought: setThought,
       onTokens: addTokens,
     )) {

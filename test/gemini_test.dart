@@ -491,52 +491,6 @@ void main() {
     },
   );
 
-  test('generateStream asks to think less where that is less', () async {
-    final configs = <Object?>[];
-    var refuse = false;
-    final gemini = _client((req) async {
-      final body = jsonDecode(req.body) as Map<String, dynamic>;
-      configs.add((body['generationConfig'] as Map?)?['thinkingConfig']);
-      if (refuse && configs.length == 1) {
-        return _jsonResponse({
-          'error': {'message': 'Thinking level LOW is not supported.'},
-        }, 400);
-      }
-      return http.Response(
-        _sse([
-          _textEvent([
-            {'text': 'text'},
-          ]),
-        ]),
-        200,
-      );
-    });
-    Future<List<String>> send(String model, {bool thoughts = true}) => gemini
-        .generateStream(
-          model: model,
-          prompt: 'p',
-          thinkLess: true,
-          onThought: thoughts ? (_) {} : null,
-        )
-        .toList();
-
-    await send('gemini-4-hydrogen');
-    await send('gemini-4-hydrogen', thoughts: false);
-    await send('gemini-3.5-flash-lite');
-    await send('gemini-2.5-flash');
-    expect(configs, [
-      {'includeThoughts': true, 'thinkingLevel': 'low'},
-      {'thinkingLevel': 'low'},
-      {'includeThoughts': true},
-      {'includeThoughts': true},
-    ]);
-
-    configs.clear();
-    refuse = true;
-    expect(await send('gemini-4-hydrogen'), ['text']);
-    expect(configs.last, isNull);
-  });
-
   test('thoughtHeading takes the bold opening of a summary', () {
     expect(
       thoughtHeading('**Checking speakers**\n\nMore'),

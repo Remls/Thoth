@@ -67,7 +67,7 @@ abstract class AiClient {
 
   /// The streamed response to [input] under the instructions in [prompt].
   /// [smallImages] has a model that can take [images] in at a lower resolution,
-  /// for fewer tokens. [thinkLess] has a model that can think less do so.
+  /// for fewer tokens.
   /// [onThought] gets the heading of each summary of the model's thinking, and
   /// [onTokens] the tokens used, once the response ends.
   Stream<String> generateStream({
@@ -76,7 +76,6 @@ abstract class AiClient {
     required String input,
     List<PromptImage> images = const [],
     bool smallImages = false,
-    bool thinkLess = false,
     void Function(String heading)? onThought,
     void Function(int tokens)? onTokens,
   });
@@ -87,8 +86,8 @@ abstract class AiClient {
     return jsonOf(res);
   }
 
-  /// The events of the streamed reply to [body]. [thoughts] has the settings of
-  /// the model's thinking. It is left out when the API turns it down with a
+  /// The events of the streamed reply to [body]. [thoughts] asks for summaries
+  /// of the model's thinking. It is left out when the API turns it down with a
   /// message that has [thoughtWord].
   Stream<Map<String, dynamic>> events(
     String path,

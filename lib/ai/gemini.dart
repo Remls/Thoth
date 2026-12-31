@@ -47,8 +47,7 @@ const _specialGeminiWords = [
   'learnlm',
 ];
 
-/// The Gemini models before version 3, which have other picture sizes and no
-/// thinking levels.
+/// The Gemini models before version 3, which have other picture sizes.
 final _oldGemini = RegExp(r'^gemini-[12]\b');
 
 final _geminiLine = RegExp(r'^gemini-(\d+(?:\.\d+)?)-(pro|flash-lite|flash)\b');
@@ -215,21 +214,12 @@ class GeminiClient extends AiClient {
     GeminiFile? file,
     List<PromptImage> images = const [],
     bool smallImages = false,
-    bool thinkLess = false,
     void Function(String heading)? onThought,
     void Function(int tokens)? onTokens,
   }) async* {
     final config = {
       if (smallImages && images.isNotEmpty && !_oldGemini.hasMatch(model))
         'mediaResolution': 'MEDIA_RESOLUTION_LOW',
-    };
-    final thinking = {
-      if (onThought != null) 'includeThoughts': true,
-      // Flash-Lite models think less than this by default.
-      if (thinkLess &&
-          !_oldGemini.hasMatch(model) &&
-          !model.contains('flash-lite'))
-        'thinkingLevel': 'low',
     };
     final reply = events(
       '/v1beta/models/$model:streamGenerateContent?alt=sse',
@@ -261,10 +251,13 @@ class GeminiClient extends AiClient {
         ],
         if (config.isNotEmpty) 'generationConfig': config,
       },
-      thoughts: thinking.isEmpty
+      thoughts: onThought == null
           ? null
           : {
-              'generationConfig': {...config, 'thinkingConfig': thinking},
+              'generationConfig': {
+                ...config,
+                'thinkingConfig': {'includeThoughts': true},
+              },
             },
       thoughtWord: 'think',
     );

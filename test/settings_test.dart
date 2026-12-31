@@ -112,6 +112,29 @@ void main() {
     expect(secrets.values, isEmpty);
   });
 
+  test('text in videos goes with translations until it has a choice', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final secrets = MemorySecretStore();
+    final settings = await Settings.load(prefs, secrets);
+    for (final provider in [TextProvider.anthropic, TextProvider.openai]) {
+      await settings.setKey(provider, 'key');
+      await settings.setModel(provider, 'model');
+    }
+
+    expect(settings.screenTextProvider, TextProvider.gemini);
+    await settings.setTextProvider(.anthropic);
+    expect(settings.screenTextProvider, TextProvider.anthropic);
+    await settings.setScreenTextProvider(.openai);
+    expect(settings.textProvider, TextProvider.anthropic);
+    await settings.setTextProvider(.gemini);
+
+    final reloaded = await Settings.load(prefs, secrets);
+    expect(reloaded.screenTextProvider, TextProvider.openai);
+    await reloaded.setKey(.openai, '');
+    expect(reloaded.screenTextProvider, TextProvider.gemini);
+  });
+
   test('ChatGPT is chosen only once it has a key and a model', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

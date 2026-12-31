@@ -53,6 +53,7 @@ const _voiceModelPref = 'voiceModel';
 const _voiceModelNamePref = 'voiceModelName';
 const _voiceLimitPref = 'voiceLimit.';
 const _textProviderPref = 'textProvider';
+const _screenTextProviderPref = 'screenTextProvider';
 const _transcriptionProviderPref = 'transcriptionProvider';
 const _themePref = 'theme';
 const _transcribeLangPref = 'transcribeLang';
@@ -144,8 +145,17 @@ class Settings extends ChangeNotifier {
 
   /// The provider for translations and summaries. Gemini when the chosen one is
   /// not [ready].
-  TextProvider get textProvider {
-    final name = _prefs.getString(_textProviderPref);
+  TextProvider get textProvider => _readyProvider(_textProviderPref);
+
+  /// The provider that reads the text shown in videos. [textProvider] until one
+  /// is chosen, and Gemini when the chosen one is not [ready].
+  TextProvider get screenTextProvider =>
+      _prefs.containsKey(_screenTextProviderPref)
+      ? _readyProvider(_screenTextProviderPref)
+      : textProvider;
+
+  TextProvider _readyProvider(String pref) {
+    final name = _prefs.getString(pref);
     final chosen = TextProvider.values.firstWhere(
       (p) => p.name == name,
       orElse: () => TextProvider.gemini,
@@ -312,6 +322,9 @@ class Settings extends ChangeNotifier {
 
   Future<void> setTextProvider(TextProvider value) =>
       _setPref(_textProviderPref, value.name);
+
+  Future<void> setScreenTextProvider(TextProvider value) =>
+      _setPref(_screenTextProviderPref, value.name);
 
   Future<void> setTranscriptionProvider(TranscriptionProvider value) =>
       _setPref(_transcriptionProviderPref, value.name);

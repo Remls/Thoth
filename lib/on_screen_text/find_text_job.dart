@@ -49,6 +49,7 @@ class FindTextJob extends Job {
     required this.media,
     required this.finder,
     required this.generator,
+    required this.translator,
     required this.languages,
     this.at,
     this.retryDelays = const [Duration(seconds: 3), Duration(seconds: 10)],
@@ -59,7 +60,12 @@ class FindTextJob extends Job {
   final File recording;
   final MediaTools media;
   final TextFinder finder;
+
+  /// Reads the text.
   final TextGenerator generator;
+
+  /// Translates the text. Null leaves it untranslated.
+  final TextGenerator? translator;
   final LanguageList languages;
 
   /// In seconds.
@@ -81,6 +87,8 @@ class FindTextJob extends Job {
   /// Translates the new text into each of [langs]. Text that fails stays
   /// untranslated.
   Future<void> _translate(List<String> langs) async {
+    final translator = this.translator;
+    if (translator == null) return;
     for (final (done, lang) in langs.indexed) {
       setParts(done, langs.length, of: 'language');
       setStatus(
@@ -92,7 +100,7 @@ class FindTextJob extends Job {
           this,
           library,
           recording,
-          generator,
+          translator,
           languages,
           to: lang,
           missing: true,

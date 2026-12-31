@@ -213,7 +213,7 @@ class FindTextSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final problem = TextGenerator.fromSettings(session.settings).$2;
+    final problem = TextGenerator.forScreenText(session.settings).$2;
     return SwitchListTile(
       value: value && problem == null,
       onChanged: problem == null ? onChanged : null,

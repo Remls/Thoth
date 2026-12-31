@@ -1070,7 +1070,7 @@ class Session extends ChangeNotifier {
   /// second [at]. Returns a message when it cannot start. Does nothing while
   /// [r] is being looked through.
   String? startFindText(Recording r, {double? at}) {
-    final (generator, problem) = TextGenerator.fromSettings(settings);
+    final (generator, problem) = TextGenerator.forScreenText(settings);
     if (generator == null) return problem;
     if (isRunning(JobKind.screenText, r.relPath)) return null;
     if (_folderSummaryOn(r.file.parent)) return busyMessage;
@@ -1083,6 +1083,7 @@ class Session extends ChangeNotifier {
         media: media.fresh(),
         finder: textFinder(),
         generator: generator,
+        translator: TextGenerator.fromSettings(settings).$1,
         languages: languages,
         at: at,
         clientFactory: httpClient,

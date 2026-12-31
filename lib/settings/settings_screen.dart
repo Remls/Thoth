@@ -18,6 +18,7 @@ import '../languages/languages_screen.dart';
 import '../library/backup_section.dart';
 import '../library/temporary_files.dart';
 import '../library/trash_screen.dart';
+import '../on_screen_text/on_screen_text_icon.dart';
 import '../session.dart';
 import '../transcription/transcriber_choice.dart';
 import '../ui/confirm_dialog.dart';
@@ -55,6 +56,26 @@ class SettingsScreen extends StatelessWidget {
 
   void _push(BuildContext context, Widget screen) =>
       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
+
+  /// Asks for one of the providers, of which only Gemini can be chosen before it
+  /// is ready.
+  Widget _providerChoice({
+    required Widget icon,
+    required String title,
+    required TextProvider value,
+    required ValueChanged<TextProvider> onChanged,
+  }) => _Choice<TextProvider>(
+    icon: icon,
+    title: title,
+    options: [for (final p in TextProvider.values) (p, p.assistant)],
+    icons: _providerLogos,
+    disabled: {
+      for (final p in TextProvider.values)
+        if (p != .gemini && !_settings.ready(p)) p,
+    },
+    value: value,
+    onChanged: onChanged,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +187,7 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                 _Choice<TranscriptionProvider>(
-                  icon: Symbols.graphic_eq,
+                  icon: const Icon(Symbols.graphic_eq),
                   title: 'Transcribe with',
                   options: [
                     for (final provider in TranscriptionProvider.values)
@@ -183,22 +204,20 @@ class SettingsScreen extends StatelessWidget {
                             : 'Languages without a local model will fall back to Gemini.'
                       : null,
                 ),
-                _Choice<TextProvider>(
-                  icon: Symbols.summarize,
+                _providerChoice(
+                  icon: const OnScreenTextIcon(),
+                  title: 'Find text in videos with',
+                  value: _settings.screenTextProvider,
+                  onChanged: _settings.setScreenTextProvider,
+                ),
+                _providerChoice(
+                  icon: const Icon(Symbols.summarize),
                   title: 'Translate and summarize with',
-                  options: [
-                    for (final p in TextProvider.values) (p, p.assistant),
-                  ],
-                  icons: _providerLogos,
-                  disabled: {
-                    for (final p in TextProvider.values)
-                      if (p != .gemini && !_settings.ready(p)) p,
-                  },
                   value: _settings.textProvider,
                   onChanged: _settings.setTextProvider,
                 ),
                 _Choice<TextProvider>(
-                  icon: Symbols.text_to_speech,
+                  icon: const Icon(Symbols.text_to_speech),
                   title: 'Voice over with',
                   options: const [(TextProvider.gemini, 'Gemini')],
                   icons: _providerLogos,
@@ -241,7 +260,7 @@ class SettingsScreen extends StatelessWidget {
               const SettingsHeading('Appearance'),
               SettingsGroup([
                 _Choice<ThemeMode>(
-                  icon: Symbols.contrast,
+                  icon: const Icon(Symbols.contrast),
                   title: 'Theme',
                   icons: const {
                     ThemeMode.system: Icon(Symbols.brightness_auto),
@@ -427,7 +446,7 @@ class _Choice<T> extends StatelessWidget {
     this.note,
   });
 
-  final IconData icon;
+  final Widget icon;
   final String title;
   final List<(T, String)> options;
   final T value;
@@ -448,7 +467,10 @@ class _Choice<T> extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+              IconTheme.merge(
+                data: IconThemeData(color: theme.colorScheme.onSurfaceVariant),
+                child: icon,
+              ),
               const SizedBox(width: 16),
               Expanded(child: Text(title, style: theme.textTheme.bodyLarge)),
             ],

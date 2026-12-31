@@ -107,7 +107,7 @@ To transcribe with Gemini, add a Gemini API key in Settings, under AI models.
 
 To transcribe on the phone, set "Transcribe with" to the local model. The model for a language is a download of 30 to 40 MB, made the first time it is needed or ahead of time under "Local model (TinyASR)". Languages without a local model, Dhivehi among them, are transcribed with Gemini and need its key. You can also choose for each transcription.
 
-Voice-overs always need a Gemini API key. Translations and summaries use Gemini by default. To translate and summarize with Claude or ChatGPT, add an Anthropic or OpenAI API key and a model, then choose it under "Translate and summarize with".
+Voice-overs always need a Gemini API key. Finding text in videos, translations and summaries use Gemini by default. To use Claude or ChatGPT, add an Anthropic or OpenAI API key and a model, then choose it under "Find text in videos with" or "Translate and summarize with".
 
 ## Data
 
@@ -115,7 +115,7 @@ With the local model, recordings are transcribed on the phone and are not upload
 
 With Gemini, recordings are uploaded to Google's Gemini API for transcription, and the app deletes the upload when the job ends. Each recording's file name and context note go with it.
 
-Transcripts, translations and note photos go to Gemini, Claude or ChatGPT for translation and summaries, with the file name and context note, and transcripts go to them for speaker name suggestions. Translations go to Gemini for voice-overs. Looking up a language sends its name to Gemini. Language fonts and their previews download from Google Fonts.
+Transcripts, translations and note photos go to Gemini, Claude or ChatGPT for translation and summaries, with the file name and context note, and transcripts go to them for speaker name suggestions. To find text in a video, pictures cut out around the text go to one of them. Translations go to Gemini for voice-overs. Looking up a language sends its name to Gemini. Language fonts and their previews download from Google Fonts.
 
 The library lives in the app's private storage and is deleted on uninstall. Backup and restore in Settings saves it as one zip, and merges a zip into the library or replaces the library with it.
 

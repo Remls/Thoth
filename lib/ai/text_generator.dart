@@ -21,10 +21,20 @@ class TextGenerator {
     required this.model,
   });
 
-  /// The generator for the current settings, or a message naming the missing
-  /// setting.
-  static (TextGenerator?, String?) fromSettings(Settings settings) {
-    final provider = settings.textProvider;
+  /// The generator for translations and summaries in the current settings, or a
+  /// message naming the missing setting.
+  static (TextGenerator?, String?) fromSettings(Settings settings) =>
+      _of(settings, settings.textProvider);
+
+  /// The generator that reads the text shown in videos, or a message naming the
+  /// missing setting.
+  static (TextGenerator?, String?) forScreenText(Settings settings) =>
+      _of(settings, settings.screenTextProvider);
+
+  static (TextGenerator?, String?) _of(
+    Settings settings,
+    TextProvider provider,
+  ) {
     final apiKey = settings.key(provider);
     final model = settings.model(provider);
     if (apiKey.isEmpty) return (null, provider.noKey);

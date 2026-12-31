@@ -143,6 +143,11 @@ void main() {
     media: tools ?? media(),
     finder: _Finder(count, moments: moments, shownFor: stills, tall: tall),
     generator: TextGenerator(provider: .gemini, apiKey: 'key', model: model),
+    translator: const TextGenerator(
+      provider: .gemini,
+      apiKey: 'key',
+      model: 'translator-x',
+    ),
     languages: LanguageList(root),
     at: at,
     retryDelays: const [Duration.zero],
@@ -186,15 +191,17 @@ void main() {
       ..createSync(recursive: true)
       ..writeAsStringSync('');
     final prompts = <String>[];
+    final models = <String>[];
     final j = job(1, (req) async {
       prompts.add(req.body);
+      models.add(req.url.pathSegments.last.split(':').first);
       return prompts.length == 1
           ? _reply('{"texts": [{"number": 1, "text": "Tor"}]}')
           : _reply('{"texts": [{"number": 1, "text": "Gate"}]}');
     });
     await j.run();
     expect(j.state, JobState.done, reason: j.error);
-    expect(prompts, hasLength(2));
+    expect(models, ['gemini-3-flash', 'translator-x']);
     expect(readScreenTexts(library, video).single.translations, {'en': 'Gate'});
   });
 
@@ -712,7 +719,7 @@ void main() {
     expect(stopped.state, JobState.cancelled);
   });
 
-  testWidgets('the session starts it with the text model in Settings', (
+  testWidgets('the session starts it with the model for it in Settings', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -732,15 +739,21 @@ void main() {
     expect(session.startFindText(recording), isNotNull);
     await settings.setKey(.gemini, 'key');
     await settings.setModel(.gemini, 'model-x');
-    late final Job running;
+    await settings.setKey(.anthropic, 'key');
+    await settings.setModel(.anthropic, 'claude-x');
+    await settings.setScreenTextProvider(.gemini);
+    await settings.setTextProvider(.anthropic);
+    late final FindTextJob running;
     await tester.runAsync(() async {
       expect(session.startFindText(recording), isNull);
-      running = session.jobFor(JobKind.screenText, 'a.mp4')!;
+      running = session.jobFor(JobKind.screenText, 'a.mp4')! as FindTextJob;
       while (running.state == JobState.running) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
     });
     expect(running.state, JobState.done, reason: running.error);
+    expect(running.generator.model, 'model-x');
+    expect(running.translator!.model, 'claude-x');
     expect(readScreenTexts(library, video).single.text, 'Title');
   });
 }

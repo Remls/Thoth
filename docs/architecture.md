@@ -44,7 +44,7 @@ State is plain `ChangeNotifier` objects. Logic stays out of widgets so it can be
 
 ## AI providers
 
-`TextProvider` lists the providers with their names, links and logos. `Settings` keeps a key and a model for each. `AiClient` is what `GeminiClient`, `AnthropicClient` and `OpenAIClient` share: requests, errors (`AiException`) and streamed replies.
+`TextProvider` lists the providers with their names, links and logos. `Settings` keeps a key and a model for each. `Settings.screenTextProvider` reads the text shown in videos, and `Settings.textProvider` does the other text jobs. `AiClient` is what `GeminiClient`, `AnthropicClient` and `OpenAIClient` share: requests, errors (`AiException`) and streamed replies.
 
 Prompts in `ai/prompts.dart` match fixtures in `test/fixtures/`. A prompt change updates its fixture.
 
@@ -77,7 +77,7 @@ Three guards repair SRT timestamps at different points, and all three are needed
 
 ## On-screen text
 
-`FindTextJob` looks a video through with `TextScan`, reads what it finds with the text model, and stores it in `onscreen.json` in place of what was there. Given a second of the video, it looks through the 25 seconds either side, keeps the text shown at that second, and adds what is not stored yet. It then translates the new text into each language the recording is translated into. A language that fails is skipped, and the Translation tab offers it.
+`FindTextJob` looks a video through with `TextScan`, reads what it finds with the model of `Settings.screenTextProvider`, and stores it in `onscreen.json` in place of what was there. Given a second of the video, it looks through the 25 seconds either side, keeps the text shown at that second, and adds what is not stored yet. It then translates the new text into each language the recording is translated into, with the model for translations. A language that fails is skipped, and the Translation tab offers it.
 
 `TextScan` finds the text and when it shows, in any language, without reading it. Each result has its times, its place and PNGs of the text, turned upright.
 

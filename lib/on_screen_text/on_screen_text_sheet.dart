@@ -127,9 +127,8 @@ Future<void> showOnScreenTextSheet(
 
 /// Finds the text shown in [recording], or only what shows at second [at], in
 /// all of the picture or in [area] of it, and says how it ended when there is
-/// nothing new to see. With [fromScratch], what
-/// earlier runs read is read again. With a [navigator], text that is not found
-/// can be typed.
+/// nothing new to see. With [fromScratch], what earlier runs read is read
+/// again. With a [navigator], text that is not found can be typed.
 void findOnScreenText(
   Session session,
   Recording recording, {

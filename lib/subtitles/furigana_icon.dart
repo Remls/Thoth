@@ -1,10 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-/// ふ in a circle, crossed out when [off]. Sized and colored by the [IconTheme].
+/// ふ in a circle. Sized and colored by the [IconTheme].
 class FuriganaIcon extends StatelessWidget {
-  const FuriganaIcon({super.key, required this.off});
-
-  final bool off;
+  const FuriganaIcon({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -12,7 +10,7 @@ class FuriganaIcon extends StatelessWidget {
     final size = theme.size ?? 24;
     return SizedBox.square(
       dimension: size,
-      child: CustomPaint(painter: _FuriganaPainter(theme.color!, off: off)),
+      child: CustomPaint(painter: _FuriganaPainter(theme.color!)),
     );
   }
 }
@@ -55,10 +53,9 @@ final _fu = Path()
   ..close();
 
 class _FuriganaPainter extends CustomPainter {
-  _FuriganaPainter(this.color, {required this.off});
+  _FuriganaPainter(this.color);
 
   final Color color;
-  final bool off;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -72,9 +69,6 @@ class _FuriganaPainter extends CustomPainter {
       ..color = color
       ..style = .stroke
       ..strokeWidth = 1.5;
-    const slashFrom = Offset(1.55, 2.6);
-    const slashTo = Offset(21.35, 22.4);
-    canvas.saveLayer(Offset.zero & const Size(24, 24), Paint());
     canvas.drawCircle(center, 9.25, stroke);
     canvas.save();
     canvas.translate(center.dx, center.dy);
@@ -88,22 +82,9 @@ class _FuriganaPainter extends CustomPainter {
         ..strokeWidth = 0.2 / 12,
     );
     canvas.restore();
-    if (off) {
-      const gap = Offset(1.06, -1.06);
-      canvas.drawLine(
-        slashFrom + gap,
-        slashTo + gap,
-        Paint()
-          ..blendMode = .clear
-          ..strokeWidth = 1.5,
-      );
-    }
-    canvas.restore();
-    if (off) canvas.drawLine(slashFrom, slashTo, stroke);
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_FuriganaPainter old) =>
-      old.color != color || old.off != off;
+  bool shouldRepaint(_FuriganaPainter old) => old.color != color;
 }

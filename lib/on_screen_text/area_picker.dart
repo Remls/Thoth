@@ -17,8 +17,9 @@ const _mostZoom = 6.0;
 /// The space around the picture, in logical pixels.
 const _margin = 24.0;
 
-/// A [picture] in the middle of the space there is, to draw a box on. One finger draws the box, moves it or drags its
-/// sides and corners, and two fingers zoom.
+/// A [picture] in the middle of the space there is, to draw a box on. One
+/// finger draws the box, moves it or drags its sides and corners, and two
+/// fingers zoom.
 class AreaPicker extends StatefulWidget {
   const AreaPicker({
     super.key,

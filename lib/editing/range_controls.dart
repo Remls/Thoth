@@ -429,8 +429,8 @@ class RangeController extends ChangeNotifier {
   }
 }
 
-/// The start and end of the range as times and on a timeline, with a button that
-/// plays it.
+/// The start and end of the range as times and on a timeline, with a button
+/// that plays it.
 class RangeControls extends StatelessWidget {
   const RangeControls(this.controller, {super.key});
 

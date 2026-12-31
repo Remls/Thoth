@@ -57,8 +57,8 @@ const _lastAudioKey = 'lastAudio';
 const _lastPositionKey = 'lastPositionMs';
 const _speedKey = 'playbackSpeed';
 
-/// How far playback moves between two of its positions at most, in seconds,
-/// and how far back one can be from the one before it.
+/// How far playback moves between two of its positions at most, in seconds, and
+/// how far back one can be from the one before it.
 const _longestStep = 1.5;
 const _mostBack = 0.3;
 
@@ -1085,9 +1085,9 @@ class Session extends ChangeNotifier {
   }
 
   /// Finds and reads the text shown in the video [r], or only what shows at
-  /// second [at], in all of the picture or in [area] of it. With
-  /// [fromScratch], what earlier runs read is read again. Returns a message when it cannot start. Does nothing while [r] is being
-  /// looked through.
+  /// second [at], in all of the picture or in [area] of it. With [fromScratch],
+  /// what earlier runs read is read again. Returns a message when it cannot
+  /// start. Does nothing while [r] is being looked through.
   String? startFindText(
     Recording r, {
     double? at,

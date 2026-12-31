@@ -187,17 +187,24 @@ void main() {
     expect(shown, findsNothing);
     await tester.tap(find.byTooltip('Subtitles'));
     await tester.pumpAndSettle();
-    expect(find.text('On-screen text'), findsNothing);
+    expect(find.byTooltip('Hide on-screen text'), findsNothing);
     await tester.tap(find.widgetWithText(ChoiceChip, 'English'));
     await tester.pumpAndSettle();
     expect(shown, findsOneWidget);
     await tester.tap(find.byTooltip('Subtitles'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('On-screen text'));
+    await tester.tap(find.byTooltip('Hide on-screen text'));
     await tester.pumpAndSettle();
     expect(session.settings.screenTranslations, isFalse);
-    expect(tester.widget<Switch>(find.byType(Switch).last).value, isFalse);
+    expect(find.byTooltip('Show on-screen text'), findsOneWidget);
     expect(shown, findsNothing);
+
+    await tester.tap(find.byTooltip('Keep long lines whole'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Split long lines'), findsOneWidget);
+    await tester.tap(find.byTooltip('Split long lines'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Keep long lines whole'), findsOneWidget);
   });
 
   testWidgets('only a wide video turns the screen', (tester) async {
@@ -222,13 +229,15 @@ void main() {
     }
   });
 
-  testWidgets('without translated text there is no switch', (tester) async {
+  testWidgets('without translated text there is no button for it', (
+    tester,
+  ) async {
     await show(tester, texts: [sign.copyWith(translations: {})]);
     await tester.tap(find.byTooltip('Fullscreen'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Subtitles'));
     await tester.pumpAndSettle();
     expect(find.text('Off'), findsOneWidget);
-    expect(find.text('On-screen text'), findsNothing);
+    expect(find.byTooltip('Hide on-screen text'), findsNothing);
   });
 }

@@ -39,12 +39,12 @@ const _longestWhole = 15 * 60;
 const _partLength = 10 * 60;
 
 /// Finds the text shown in a video, reads it with a model and stores it in
-/// place of what was found before. Text the user added stays. A long video is done in parts, each saved
-/// as it finishes so a failed run can carry on. What the model read is kept, so
-/// another run sends only what is new. With [at], finds only the text
-/// in the picture at that second, or in [area] of it, and adds what is not
-/// stored yet. New text is then
-/// translated into the languages the recording is translated into.
+/// place of what was found before. Text the user added stays. A long video is
+/// done in parts, each saved as it finishes so a failed run can carry on. What
+/// the model read is kept, so another run sends only what is new. With [at],
+/// finds only the text in the picture at that second, or in [area] of it, and
+/// adds what is not stored yet. New text is then translated into the languages
+/// the recording is translated into.
 class FindTextJob extends Job {
   FindTextJob({
     required this.library,
@@ -208,8 +208,8 @@ class FindTextJob extends Job {
   }
 
   /// The text shown in [length] seconds from second [from], read by the model
-  /// unless it is in [known], which gets what is new.
-  /// They are the [part] of the video, from 1, out of [parts].
+  /// unless it is in [known], which gets what is new. They are the [part] of
+  /// the video, from 1, out of [parts].
   Future<List<ScreenText>> _textsIn(
     double from,
     double length, {
@@ -291,8 +291,8 @@ class FindTextJob extends Job {
     }
   }
 
-  /// What each of [scanned] says, by its index. The model gets one of those that
-  /// look the same, and none that are in [known].
+  /// What each of [scanned] says, by its index. The model gets one of those
+  /// that look the same, and none that are in [known].
   Future<Map<int, String>> _read(
     List<ScannedText> scanned,
     ReadTexts known,
@@ -461,8 +461,8 @@ void deleteReadings(Library library, File recording) {
 }
 
 /// The text found in the finished ones of a video's [parts], saved in the
-/// sidecar folder. It counts only for the same video cut the same way,
-/// with the same ignored areas.
+/// sidecar folder. It counts only for the same video cut the same way, with the
+/// same ignored areas.
 class _SavedTexts {
   _SavedTexts(
     Library library,

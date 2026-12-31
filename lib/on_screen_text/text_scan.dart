@@ -68,12 +68,11 @@ class TextScan {
   var _stopped = false;
 
   /// Looks through [length] seconds of [video] from second [from], or all of
-  /// it. [onProgress] gets the seconds done, [onTiming] is called when the times
-  /// are being worked out, and [onCut] gets how many pictures are cut out of
-  /// how many. With [isPart], text that shows for most of the
-  /// time is kept, and the picture can have ended before. Text in
-  /// [ignored] is left out. Empty when [video]
-  /// has no picture. Fails as cancelled after [stop].
+  /// it. [onProgress] gets the seconds done, [onTiming] is called when the
+  /// times are being worked out, and [onCut] gets how many pictures are cut out
+  /// of how many. With [isPart], text that shows for most of the time is kept,
+  /// and the picture can have ended before. Text in [ignored] is left out.
+  /// Empty when [video] has no picture. Fails as cancelled after [stop].
   Future<List<ScannedText>> scan(
     File video, {
     double from = 0,
@@ -160,7 +159,8 @@ class TextScan {
 
   /// Finds the text in the picture of [video] at second [at], or takes [box] of
   /// it as one text, and looks for how long it shows through [around] seconds
-  /// before and after. [onProgress] gets the seconds looked through and how many there are.
+  /// before and after. [onProgress] gets the seconds looked through and how
+  /// many there are.
   Future<List<ScannedText>> scanAt(
     File video,
     double at, {

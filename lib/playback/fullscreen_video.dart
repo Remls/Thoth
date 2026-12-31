@@ -9,6 +9,7 @@ import 'package:video_player/video_player.dart';
 
 import '../languages/font_runs.dart';
 import '../languages/languages.dart';
+import '../on_screen_text/on_screen_text_icon.dart';
 import '../on_screen_text/translation_layer.dart';
 import '../session.dart';
 import '../subtitles/ruby.dart';
@@ -16,6 +17,7 @@ import '../subtitles/ruby_text.dart';
 import '../subtitles/srt.dart';
 import '../subtitles/subtitle_painter.dart';
 import '../subtitles/subtitle_tracks.dart';
+import '../ui/crossed_icon.dart';
 import '../ui/progress_text.dart';
 import '../ui/sheet.dart';
 import '../ui/swipe.dart';
@@ -534,54 +536,71 @@ class _FullscreenVideoState extends State<FullscreenVideo>
     final choice = await showSheet<SubtitleChoice>(
       context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setSheetState) => SheetBody(
-          title: 'Subtitles',
-          switches: [
-            if (choices.isNotEmpty && _subtitleMode != .off)
-              SheetSwitch(
-                label: 'Split long lines',
-                value: _session.subtitleSplitAt(shownLanguage) != null,
-                onChanged: (split) =>
-                    setSheetState(() => _setSplit(shownLanguage, split)),
-              ),
-            if (_overlayLang != null)
-              SheetSwitch(
-                label: 'On-screen text',
-                value: _session.settings.screenTranslations,
-                onChanged: (on) => setSheetState(() => _showTexts(on)),
-              ),
-          ],
-          header: choices.isEmpty
-              ? Text(
-                  'Transcribe this recording to show subtitles.',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                )
-              : null,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  for (final choice in choices)
-                    ChoiceChip(
-                      avatar: switch (choice.$1) {
-                        _ when choice == shown => null,
-                        .off => const Icon(Symbols.closed_caption_disabled),
-                        .transcript => const Icon(Symbols.subject),
-                        .translation => null,
-                      },
-                      label: Text(_choiceName(choice)),
-                      selected: choice == shown,
-                      onSelected: (_) => Navigator.pop(context, choice),
+        builder: (context, setSheetState) {
+          final split = _session.subtitleSplitAt(shownLanguage) != null;
+          final texts = _session.settings.screenTranslations;
+          return SheetBody(
+            title: 'Subtitles',
+            trailing: Row(
+              mainAxisSize: .min,
+              children: [
+                if (choices.isNotEmpty && _subtitleMode != .off)
+                  IconButton(
+                    tooltip: split
+                        ? 'Keep long lines whole'
+                        : 'Split long lines',
+                    onPressed: () =>
+                        setSheetState(() => _setSplit(shownLanguage, !split)),
+                    icon: CrossedIcon(
+                      off: !split,
+                      icon: const Icon(Symbols.wrap_text),
                     ),
-                ],
-              ),
+                  ),
+                if (_overlayLang != null)
+                  IconButton(
+                    tooltip: texts
+                        ? 'Hide on-screen text'
+                        : 'Show on-screen text',
+                    onPressed: () => setSheetState(() => _showTexts(!texts)),
+                    icon: CrossedIcon(
+                      off: !texts,
+                      icon: const OnScreenTextIcon(),
+                    ),
+                  ),
+              ],
             ),
-          ],
-        ),
+            header: choices.isEmpty
+                ? Text(
+                    'Transcribe this recording to show subtitles.',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  )
+                : null,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final choice in choices)
+                      ChoiceChip(
+                        avatar: switch (choice.$1) {
+                          _ when choice == shown => null,
+                          .off => const Icon(Symbols.closed_caption_disabled),
+                          .transcript => const Icon(Symbols.subject),
+                          .translation => null,
+                        },
+                        label: Text(_choiceName(choice)),
+                        selected: choice == shown,
+                        onSelected: (_) => Navigator.pop(context, choice),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
     if (choice != null && mounted) _showChoice(choice);

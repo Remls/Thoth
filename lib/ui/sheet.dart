@@ -6,9 +6,6 @@ import 'package:material_ui/material_ui.dart';
 /// The most a sheet is wide.
 const _sheetWidth = 640.0;
 
-/// The narrowest sheet that has its title and a few switches in one row.
-const _oneRow = 500.0;
-
 /// A bottom sheet with a drag handle, sized to its content up to most of the
 /// screen's height.
 Future<T?> showSheet<T>(
@@ -43,15 +40,14 @@ EdgeInsets _sideInsets(BuildContext context) {
 }
 
 /// A sheet's layout: [title] with a back arrow when [onBack] is set and
-/// [trailing] at its end, [switches] beside or below it, an optional [header],
-/// then [children] in a scrolling list.
+/// [trailing] at its end, an optional [header], then [children] in a scrolling
+/// list.
 class SheetBody extends StatelessWidget {
   const SheetBody({
     super.key,
     this.title,
     this.onBack,
     this.trailing,
-    this.switches = const [],
     this.header,
     required this.children,
   });
@@ -59,22 +55,11 @@ class SheetBody extends StatelessWidget {
   final String? title;
   final VoidCallback? onBack;
   final Widget? trailing;
-  final List<SheetSwitch> switches;
   final Widget? header;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) => _layout(
-      context,
-      switchesBelow:
-          switches.length > 1 &&
-          constraints.maxWidth <
-              MediaQuery.textScalerOf(context).scale(_oneRow),
-    ),
-  );
-
-  Widget _layout(BuildContext context, {required bool switchesBelow}) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Column(
       mainAxisSize: .min,
@@ -107,14 +92,8 @@ class SheetBody extends StatelessWidget {
                   ),
                 ),
                 ?trailing,
-                if (!switchesBelow) ...switches,
               ],
             ),
-          ),
-        if (switchesBelow)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: Wrap(alignment: .spaceBetween, children: switches),
           ),
         if (header != null)
           Padding(

@@ -16,10 +16,6 @@ void main() {
               context,
               builder: (_) => SheetBody(
                 title: 'Title',
-                switches: [
-                  for (final label in ['One switch', 'Another'])
-                    SheetSwitch(label: label, value: true, onChanged: (_) {}),
-                ],
                 children: const [SizedBox(height: 40)],
               ),
             ),
@@ -45,16 +41,5 @@ void main() {
   ) async {
     await show(tester, const Size(700, 400), left: 50);
     expect(tester.getRect(find.byType(SheetBody)).left, 50);
-  });
-
-  testWidgets('switches go below the title on a narrow sheet', (tester) async {
-    double below() =>
-        tester.getCenter(find.text('Another')).dy -
-        tester.getCenter(find.text('Title')).dy;
-    await show(tester, const Size(900, 400));
-    expect(below().abs(), lessThan(4));
-    await tester.pumpWidget(const SizedBox());
-    await show(tester, const Size(400, 900));
-    expect(below(), greaterThan(20));
   });
 }

@@ -9,6 +9,7 @@ import '../on_screen_text/on_screen_text_sheet.dart';
 import '../speakers/speakers.dart';
 import '../speakers/speakers_sheet.dart';
 import '../subtitles/furigana_icon.dart';
+import '../ui/crossed_icon.dart';
 import '../subtitles/srt.dart';
 import '../ui/action_strip.dart';
 import '../ui/copy_text.dart';
@@ -64,7 +65,7 @@ class TabStrip extends StatelessWidget {
           IconButton(
             tooltip: furigana ? 'Hide furigana' : 'Show furigana',
             onPressed: () => session.settings.setReadings(!furigana),
-            icon: FuriganaIcon(off: !furigana),
+            icon: CrossedIcon(off: !furigana, icon: const FuriganaIcon()),
           ),
         if (made && tab == RecordingTab.transcript)
           IconButton(

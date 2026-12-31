@@ -34,7 +34,8 @@ abstract class TextFinder {
 
   /// Finds the text in the raw RGB picture [frame], or takes [box] of it as one
   /// text, and follows it through [stills], of which the first [before] come
-  /// before it and the next one is the same picture. The tracks have [before] as their only moment.
+  /// before it and the next one is the same picture. The tracks have [before]
+  /// as their only moment.
   Future<List<TextTrack>> findAt(
     Uint8List frame,
     File stills, {

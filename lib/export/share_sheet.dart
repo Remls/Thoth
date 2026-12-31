@@ -706,7 +706,7 @@ class _ShareSheetState extends State<_ShareSheet> {
               SwitchListTile(
                 value: readings,
                 onChanged: (value) => setState(() => _readings = value),
-                secondary: const FuriganaIcon(off: false),
+                secondary: const FuriganaIcon(),
                 title: const Text('Furigana'),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
               ),

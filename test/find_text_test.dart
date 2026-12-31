@@ -27,15 +27,22 @@ import 'fake_media_tools.dart';
 import 'fake_playback.dart';
 import 'settings_test.dart' show MemorySecretStore;
 
-/// Finds [count] texts, each shown for a second, 4 seconds apart.
+/// Finds [count] texts, each shown for a second, 4 seconds apart. Those in
+/// [tall] take up much of the picture's height.
 class _Finder implements TextFinder {
-  _Finder(this.count, {this.moments = 1, this.shownFor = 5});
+  _Finder(
+    this.count, {
+    this.moments = 1,
+    this.shownFor = 5,
+    this.tall = const {},
+  });
 
   final int count;
 
   /// How many stills each text is shown for.
   final int shownFor;
   final int moments;
+  final Set<int> tall;
 
   @override
   Future<List<TextTrack>> find(
@@ -57,7 +64,7 @@ class _Finder implements TextFinder {
             x: width / 2,
             y: height / 2,
             width: width / 2,
-            height: 20,
+            height: tall.contains(i) ? height * 0.6 : 20,
             angle: 0,
             rows: 1,
             lineHeight: 20,
@@ -126,17 +133,18 @@ void main() {
     Future<http.Response> Function(http.Request) on, {
     int moments = 1,
     int stills = 5,
+    Set<int> tall = const {},
     FakeMediaTools? tools,
     double? at,
   }) => FindTextJob(
     library: library,
     recording: video,
     media: tools ?? media(),
-    finder: _Finder(count, moments: moments, shownFor: stills),
+    finder: _Finder(count, moments: moments, shownFor: stills, tall: tall),
     generator: const TextGenerator(
       provider: .gemini,
       apiKey: 'key',
-      model: 'model-x',
+      model: 'gemini-3-flash',
     ),
     languages: LanguageList(root),
     at: at,
@@ -382,6 +390,34 @@ void main() {
     expect({for (final t in texts) t.id}, hasLength(21));
   });
 
+  testWidgets('asks for the lower resolution, except for large pictures', (
+    tester,
+  ) async {
+    final asked = <(int, bool)>[];
+    final done = job(
+      4,
+      tall: {1},
+      tools: media()..size = (width: 1920, height: 1080),
+      (request) async {
+        final count = _picturesIn(request);
+        final small = request.body.contains('MEDIA_RESOLUTION_LOW');
+        asked.add((count, small));
+        return _reply(
+          _pictures({
+            for (var i = 1; i <= count; i++) i: small ? 'Small $i' : 'Large',
+          }),
+        );
+      },
+    );
+    await tester.runAsync(done.run);
+    expect(done.state, JobState.done, reason: done.error);
+    expect(asked, [(3, true), (1, false)]);
+    expect(
+      [for (final text in done.found) text.text],
+      ['Small 1', 'Large', 'Small 2', 'Small 3'],
+    );
+  });
+
   testWidgets('sends the moments of a text together', (tester) async {
     final sizes = <int>[];
     final done = job(8, moments: 3, (request) async {
@@ -438,7 +474,7 @@ void main() {
         'Part 2 of 4: working out when text shows',
         'Part 2 of 4: cutting out text (0 of 2)',
         'Part 2 of 4: cutting out text (1 of 2)',
-        'Part 2 of 4: reading text with model-x (0 of 2)',
+        'Part 2 of 4: reading text with gemini-3-flash (0 of 2)',
       ],
     );
     expect(

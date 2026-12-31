@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
@@ -22,6 +23,9 @@ import 'text_scan.dart';
 
 /// How many pictures one request has at most.
 const _picturesAtOnce = 20;
+
+/// The most pixels of a picture that is sent at the lower resolution.
+const _smallPicture = 512 * 512;
 
 /// How far around a frame its text is followed, in seconds.
 const _aroundFrame = 25.0;
@@ -230,12 +234,21 @@ class FindTextJob extends Job {
           .firstOrNull;
       first == null ? fresh.add(i) : repeats[i] = first;
     }
-    final batches = _batchesOf(scanned, fresh);
+    bool isSmall(int i) =>
+        scanned[i].pictures.every((png) => _pixelsIn(png) <= _smallPicture);
+    final batches = [
+      for (final small in [true, false])
+        for (final batch in _batchesOf(scanned, [
+          for (final i in fresh)
+            if (isSmall(i) == small) i,
+        ]))
+          (batch, small),
+    ];
     int picturesOf(List<int> texts) =>
         texts.fold(0, (sum, i) => sum + scanned[i].pictures.length);
     final pictures = picturesOf(fresh);
     var done = 0;
-    for (final batch in batches) {
+    for (final (batch, small) in batches) {
       setStatus(
         'Reading text with ${generator.model}',
         where: [part],
@@ -244,7 +257,9 @@ class FindTextJob extends Job {
       );
       var left = batch;
       for (var ask = 0; ask < 2 && left.isNotEmpty; ask++) {
-        final texts = await _ask([for (final i in left) scanned[i]]);
+        final texts = await _ask([
+          for (final i in left) scanned[i],
+        ], small: small);
         for (final MapEntry(:key, :value) in texts.entries) {
           read[left[key - 1]] = value;
         }
@@ -283,22 +298,34 @@ class FindTextJob extends Job {
     return batches;
   }
 
+  /// How many pixels [png] has.
+  static int _pixelsIn(Uint8List png) {
+    final header = ByteData.sublistView(png);
+    return header.getUint32(16) * header.getUint32(20);
+  }
+
   /// What each of [scanned] says, by its number from 1. Those the model left
-  /// out are missing.
-  Future<Map<int, String>> _ask(List<ScannedText> scanned) async {
+  /// out are missing. [small] sends the pictures at the lower resolution.
+  Future<Map<int, String>> _ask(
+    List<ScannedText> scanned, {
+    required bool small,
+  }) async {
     for (final delay in retryDelays) {
       try {
-        return await _askOnce(scanned);
+        return await _askOnce(scanned, small: small);
       } on Object catch (e) {
         if (isCancelled || !isPassing(e)) rethrow;
       }
       await Future<void>.delayed(delay);
       _throwIfCancelled();
     }
-    return _askOnce(scanned);
+    return _askOnce(scanned, small: small);
   }
 
-  Future<Map<int, String>> _askOnce(List<ScannedText> scanned) async {
+  Future<Map<int, String>> _askOnce(
+    List<ScannedText> scanned, {
+    required bool small,
+  }) async {
     final reply = StringBuffer();
     await for (final chunk in generator.generate(
       openClient(),
@@ -315,6 +342,7 @@ class FindTextJob extends Job {
               mimeType: 'image/png',
             ),
       ],
+      smallImages: small,
       onThought: setThought,
       onTokens: addTokens,
     )) {

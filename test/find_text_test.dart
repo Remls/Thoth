@@ -137,6 +137,7 @@ void main() {
     String model = 'gemini-3-flash',
     FakeMediaTools? tools,
     double? at,
+    bool fromScratch = false,
   }) => FindTextJob(
     library: library,
     recording: video,
@@ -150,6 +151,7 @@ void main() {
     ),
     languages: LanguageList(root),
     at: at,
+    fromScratch: fromScratch,
     retryDelays: const [Duration.zero],
     clientFactory: () => MockClient(on),
   );
@@ -597,17 +599,23 @@ void main() {
       bool fails = false,
       String model = 'gemini-3-flash',
       double? at,
+      bool fromScratch = false,
     }) async {
       sent.clear();
-      final run = job(count, tools: tools, model: model, at: at, (
-        request,
-      ) async {
-        sent.add(_picturesIn(request));
-        if (fails && sent.length == 2) return http.Response('no', 400);
-        return _reply(
-          _pictures({for (var i = 1; i <= sent.last; i++) i: '$model $i'}),
-        );
-      });
+      final run = job(
+        count,
+        tools: tools,
+        model: model,
+        at: at,
+        fromScratch: fromScratch,
+        (request) async {
+          sent.add(_picturesIn(request));
+          if (fails && sent.length == 2) return http.Response('no', 400);
+          return _reply(
+            _pictures({for (var i = 1; i <= sent.last; i++) i: '$model $i'}),
+          );
+        },
+      );
       await tester.runAsync(run.run);
       expect(run.state, fails ? JobState.failed : JobState.done);
       return run;
@@ -625,6 +633,13 @@ void main() {
     );
     await run(24);
     expect(sent, [1]);
+
+    await run(24, fromScratch: true, fails: true);
+    expect(sent, [20, 4]);
+    await run(24);
+    expect(sent, [4]);
+    await run(24, fromScratch: true);
+    expect(sent, [20, 4]);
 
     await run(3, at: 0.5);
     expect(sent, [1]);

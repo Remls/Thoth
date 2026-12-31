@@ -52,6 +52,7 @@ class FindTextJob extends Job {
     required this.translator,
     required this.languages,
     this.at,
+    this.fromScratch = false,
     this.retryDelays = const [Duration(seconds: 3), Duration(seconds: 10)],
     super.clientFactory,
   });
@@ -70,6 +71,9 @@ class FindTextJob extends Job {
 
   /// In seconds.
   final double? at;
+
+  /// Whether what earlier runs read is deleted first.
+  final bool fromScratch;
 
   /// The waits before trying a request again.
   final List<Duration> retryDelays;
@@ -127,6 +131,7 @@ class FindTextJob extends Job {
       }
       return;
     }
+    if (fromScratch) deleteReadings(library, recording);
     final parts = total > _longestWhole ? (total / _partLength).round() : 1;
     final length = total / parts;
     final saved = _SavedTexts(library, recording, parts);
@@ -383,13 +388,32 @@ class FindTextJob extends Job {
   }
 }
 
+File _partsFile(Library library, File recording) => File(
+  p.join(library.sidecarDir(recording).path, '.onscreen.parts.tmp.json'),
+);
+
+List<File> _readingFiles(Library library, File recording) => [
+  readingsFile(library, recording),
+  _partsFile(library, recording),
+];
+
+/// Whether there is something for [deleteReadings] to delete.
+bool hasReadings(Library library, File recording) =>
+    _readingFiles(library, recording).any((file) => file.existsSync());
+
+/// Deletes what was read in [recording], with the saved parts of an unfinished
+/// run.
+void deleteReadings(Library library, File recording) {
+  for (final file in _readingFiles(library, recording)) {
+    if (file.existsSync()) file.deleteSync();
+  }
+}
+
 /// The text found in the finished ones of a video's [parts], saved in the
 /// sidecar folder. It counts only for the same video cut the same way.
 class _SavedTexts {
   _SavedTexts(Library library, this.recording, this.parts)
-    : _file = File(
-        p.join(library.sidecarDir(recording).path, '.onscreen.parts.tmp.json'),
-      );
+    : _file = _partsFile(library, recording);
 
   final File recording;
   final int parts;

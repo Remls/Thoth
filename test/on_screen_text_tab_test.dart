@@ -12,6 +12,8 @@ import 'package:thoth/jobs/job.dart';
 import 'package:thoth/library/library.dart';
 import 'package:thoth/library/library_search.dart';
 import 'package:thoth/library/recording_meta.dart';
+import 'package:thoth/on_screen_text/read_texts.dart';
+import 'package:thoth/on_screen_text/find_text_job.dart';
 import 'package:thoth/on_screen_text/on_screen_text_icon.dart';
 import 'package:thoth/on_screen_text/on_screen_text_sheet.dart';
 import 'package:thoth/on_screen_text/screen_text.dart';
@@ -190,7 +192,7 @@ void main() {
     await show(tester);
     await tester.tap(find.byTooltip('On-screen text'));
     await tester.pumpAndSettle();
-    expect(find.text('Find again'), findsNothing);
+    expect(find.text('Rerun'), findsNothing);
     await tester.tap(find.text('Find text'));
     await tester.pump(const Duration(seconds: 1));
     await finish(tester);
@@ -207,6 +209,61 @@ void main() {
     expect(find.text('Found'), findsNothing);
     expect(find.text('red boat'), findsOneWidget);
     expect(readScreenTexts(library, video), isEmpty);
+  });
+
+  testWidgets('the sheet finds missing text or all of it again', (
+    tester,
+  ) async {
+    transcribe();
+    await show(tester);
+    final readings = readingsFile(library, video);
+    Future<void> open() async {
+      await tester.tap(find.byTooltip('On-screen text'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> run({required bool fromScratch}) async {
+      await tester.pump(const Duration(seconds: 1));
+      final job = session.jobFor(JobKind.screenText, 'a.mp4')! as FindTextJob;
+      expect(job.fromScratch, fromScratch);
+      await finish(tester);
+    }
+
+    const replaced =
+        'Your edits and the translations are replaced when it finishes.';
+
+    // An unfinished first run.
+    readings.writeAsStringSync('{}');
+    await open();
+    expect(find.text('Find text'), findsNothing);
+    expect(find.text('Rerun'), findsOneWidget);
+    await tester.tap(find.text('Find missing text'));
+    await run(fromScratch: false);
+
+    readings.writeAsStringSync('{}');
+    await open();
+    await tester.tap(find.text('Find missing text'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(replaced), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Find'));
+    await run(fromScratch: false);
+
+    if (readings.existsSync()) readings.deleteSync();
+    await open();
+    expect(find.text('Find missing text'), findsNothing);
+    await tester.tap(find.text('Rerun'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(replaced), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Rerun'));
+    await run(fromScratch: true);
+
+    readings.writeAsStringSync('{}');
+    await open();
+    await tester.tap(find.text('Delete all'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(readings.existsSync(), isFalse);
   });
 
   testWidgets('the sheet removes text that stays on screen', (tester) async {

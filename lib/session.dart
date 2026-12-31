@@ -657,7 +657,8 @@ class Session extends ChangeNotifier {
   };
 
   /// Deletes what [kind] made for the open recording. A transcript takes its
-  /// readings and speaker fixes with it, and a translation its voice-over.
+  /// readings and speaker fixes with it, a translation its voice-over, and
+  /// on-screen text what the model read.
   void deleteOutput(JobKind kind, {String? lang}) {
     final open = recording;
     if (open == null) return;
@@ -693,6 +694,7 @@ class Session extends ChangeNotifier {
       }
       audio.deleteOldCopies(file);
     }
+    if (kind == JobKind.screenText) deleteReadings(library, file);
     if (kind == JobKind.transcribe) {
       updateMeta(
         library,
@@ -1067,9 +1069,10 @@ class Session extends ChangeNotifier {
   }
 
   /// Finds and reads the text shown in the video [r], or only what shows at
-  /// second [at]. Returns a message when it cannot start. Does nothing while
-  /// [r] is being looked through.
-  String? startFindText(Recording r, {double? at}) {
+  /// second [at]. With [fromScratch], what earlier runs read is read again.
+  /// Returns a message when it cannot start. Does nothing while [r] is being
+  /// looked through.
+  String? startFindText(Recording r, {double? at, bool fromScratch = false}) {
     final (generator, problem) = TextGenerator.forScreenText(settings);
     if (generator == null) return problem;
     if (isRunning(JobKind.screenText, r.relPath)) return null;
@@ -1086,6 +1089,7 @@ class Session extends ChangeNotifier {
         translator: TextGenerator.fromSettings(settings).$1,
         languages: languages,
         at: at,
+        fromScratch: fromScratch,
         clientFactory: httpClient,
       ),
     );

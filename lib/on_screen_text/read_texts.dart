@@ -44,6 +44,10 @@ class ReadTexts {
   ];
 }
 
+/// Where [SavedReadings] are kept for [recording].
+File readingsFile(Library library, File recording) =>
+    File(p.join(library.sidecarDir(recording).path, '.onscreen.read.tmp.json'));
+
 /// The texts read in a video, saved in its sidecar folder. They count only for
 /// the same video, [model] and [prompt].
 class SavedReadings {
@@ -52,9 +56,7 @@ class SavedReadings {
     this.recording, {
     required this.model,
     required this.prompt,
-  }) : _file = File(
-         p.join(library.sidecarDir(recording).path, '.onscreen.read.tmp.json'),
-       );
+  }) : _file = readingsFile(library, recording);
 
   final File recording;
   final String model;

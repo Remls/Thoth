@@ -21,6 +21,9 @@ FindTextJob? runningFindText(Session session, Recording recording) =>
       _ => null,
     };
 
+const _replaced =
+    'Your edits and the translations are replaced when it finishes.';
+
 /// What can be done with the text shown in the open video.
 Future<void> showOnScreenTextSheet(
   BuildContext context,
@@ -29,10 +32,12 @@ Future<void> showOnScreenTextSheet(
 }) async {
   final recording = session.recording!;
   final at = session.position.inMilliseconds / 1000;
+  final found = session.screenTexts.isNotEmpty;
   final choice = await showSheet<_Choice>(
     context,
     builder: (_) => _OnScreenTextSheet(
-      found: session.screenTexts.isNotEmpty,
+      found: found,
+      hasReadings: hasReadings(session.library, recording.file),
       hasLasting: !listEquals(session.textsWithoutLasting, session.screenTexts),
     ),
   );
@@ -40,17 +45,33 @@ Future<void> showOnScreenTextSheet(
   switch (choice) {
     case .find:
       findOnScreenText(session, recording, onSettings: onSettings);
-    case .findAgain:
+    case .findMissing:
+      if (found) {
+        final confirmed = await confirmAction(
+          context,
+          title: 'Find missing text?',
+          body:
+              "Only text that hasn't been read yet is sent to the AI model. "
+              '$_replaced',
+          action: 'Find',
+        );
+        if (!confirmed || !context.mounted) return;
+      }
+      findOnScreenText(session, recording, onSettings: onSettings);
+    case .rerun:
       final confirmed = await confirmAction(
         context,
-        title: 'Find on-screen text again?',
-        body:
-            'The current on-screen text, its translations and your edits are '
-            'replaced when this finishes.',
-        action: 'Find again',
+        title: 'Rerun on-screen text?',
+        body: ['All text is read again.', if (found) _replaced].join(' '),
+        action: 'Rerun',
       );
       if (!confirmed || !context.mounted) return;
-      findOnScreenText(session, recording, onSettings: onSettings);
+      findOnScreenText(
+        session,
+        recording,
+        fromScratch: true,
+        onSettings: onSettings,
+      );
     case .addFromFrame:
       findOnScreenText(
         session,
@@ -87,16 +108,22 @@ Future<void> showOnScreenTextSheet(
 }
 
 /// Finds the text shown in [recording], or only what shows at second [at], and
-/// says how it ended when there is nothing new to see. With a [navigator], text
-/// that is not found can be typed.
+/// says how it ended when there is nothing new to see. With [fromScratch], what
+/// earlier runs read is read again. With a [navigator], text that is not found
+/// can be typed.
 void findOnScreenText(
   Session session,
   Recording recording, {
   double? at,
+  bool fromScratch = false,
   NavigatorState? navigator,
   required VoidCallback onSettings,
 }) {
-  final problem = session.startFindText(recording, at: at);
+  final problem = session.startFindText(
+    recording,
+    at: at,
+    fromScratch: fromScratch,
+  );
   if (problem != null) {
     showNotice(
       problem,
@@ -135,13 +162,27 @@ void findOnScreenText(
   job.addListener(ended);
 }
 
-enum _Choice { find, findAgain, addFromFrame, removeLasting, deleteAll }
+enum _Choice {
+  find,
+  findMissing,
+  rerun,
+  addFromFrame,
+  removeLasting,
+  deleteAll,
+}
 
 class _OnScreenTextSheet extends StatelessWidget {
-  const _OnScreenTextSheet({required this.found, required this.hasLasting});
+  const _OnScreenTextSheet({
+    required this.found,
+    required this.hasReadings,
+    required this.hasLasting,
+  });
 
   /// Whether there is on-screen text already.
   final bool found;
+
+  /// Whether what the model read is saved.
+  final bool hasReadings;
 
   /// Whether some of it shows for much of the video.
   final bool hasLasting;
@@ -157,7 +198,7 @@ class _OnScreenTextSheet extends StatelessWidget {
               'Finds text shown in the video and adds it to the transcript.',
             ),
       children: [
-        if (!found) ...[
+        if (!found && !hasReadings) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
             child: FilledButton(
@@ -173,12 +214,19 @@ class _OnScreenTextSheet extends StatelessWidget {
           title: 'Add from this frame',
           onTap: () => choose(.addFromFrame),
         ),
-        if (found) ...[
+        if (hasReadings)
+          SheetOption(
+            leading: const OnScreenTextIcon(),
+            title: 'Find missing text',
+            onTap: () => choose(.findMissing),
+          ),
+        if (found || hasReadings)
           SheetOption(
             leading: const Icon(Symbols.refresh),
-            title: 'Find again',
-            onTap: () => choose(.findAgain),
+            title: 'Rerun',
+            onTap: () => choose(.rerun),
           ),
+        if (found) ...[
           if (hasLasting)
             SheetOption(
               leading: const Icon(Symbols.layers_clear),

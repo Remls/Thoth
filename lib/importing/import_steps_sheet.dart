@@ -89,7 +89,8 @@ class _StepsSheetState extends State<_StepsSheet> {
                         session.languages.resolve(step.lang).name,
                       ),
                       state: run.states[i],
-                      error: run.states[i] == .failed ? run.error : null,
+                      error: run.errorAt(i),
+                      waiting: waitingFor(_imports, run, i),
                       job: run.states[i] == .running
                           ? _imports.jobOf(run, i)
                           : null,
@@ -118,10 +119,15 @@ class _StepsSheetState extends State<_StepsSheet> {
                         ),
                       ]
                     : [
-                        TextButton(
-                          onPressed: () => _imports.stop(run),
-                          child: const Text('Stop after this step'),
-                        ),
+                        if (run.nextAt != null)
+                          TextButton(
+                            onPressed: () => _imports.stop(run),
+                            child: Text(switch (run.runningCount) {
+                              0 => 'Stop here',
+                              1 => 'Stop after this step',
+                              _ => 'Stop after these steps',
+                            }),
+                          ),
                         FilledButton(
                           onPressed: () => Navigator.pop(context),
                           child: const Text('Hide'),
@@ -136,18 +142,21 @@ class _StepsSheetState extends State<_StepsSheet> {
   }
 }
 
-/// One step with its mark, and its [error] or the status of its [job].
+/// One step with its mark, and its [error], what it is [waiting] for or the
+/// status of its [job].
 class _StepRow extends StatelessWidget {
   const _StepRow({
     required this.label,
     required this.state,
     this.error,
+    this.waiting,
     this.job,
   });
 
   final String label;
   final StepStatus state;
   final String? error;
+  final String? waiting;
   final Job? job;
 
   @override
@@ -158,14 +167,16 @@ class _StepRow extends StatelessWidget {
       .done => Icon(Symbols.check, color: scheme.primary),
       .failed => Icon(Symbols.error, color: scheme.error),
       .skipped => const Icon(Symbols.block),
-      .waiting => const Icon(Symbols.radio_button_unchecked),
+      .waiting => Icon(
+        waiting == null ? Symbols.radio_button_unchecked : Symbols.schedule,
+      ),
       .running => JobRing(running, size: 20),
     };
     if (running == null) {
       return SheetOption(
         leading: mark,
         title: label,
-        subtitle: state == .skipped ? 'Skipped' : error,
+        subtitle: state == .skipped ? 'Skipped' : error ?? waiting,
         destructive: state == .failed,
       );
     }

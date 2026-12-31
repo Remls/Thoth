@@ -40,11 +40,31 @@ class ImportRun {
   /// Until the recording is downloaded.
   Directory? madeFolder;
 
-  String? error;
+  final _errors = <int, String>{};
 
-  int? _first(StepStatus state) {
-    final i = states.indexOf(state);
-    return i < 0 ? null : i;
+  /// Whether no speech was found.
+  bool _silent = false;
+
+  /// Whether no on-screen text was detected.
+  bool _textless = false;
+
+  /// Why the step at [index] failed.
+  String? errorAt(int index) => _errors[index];
+
+  /// Why the step at [failedAt] failed.
+  String? get error => _errors[failedAt];
+
+  bool _detects(int index) => steps[index].kind == .screenText;
+
+  /// The first step in [state], where the one that detects comes last.
+  int? _first(StepStatus state) =>
+      _firstOf(state, detecting: false) ?? _firstOf(state, detecting: true);
+
+  int? _firstOf(StepStatus state, {required bool detecting}) {
+    final i = states.indexed
+        .where((s) => s.$2 == state && _detects(s.$1) == detecting)
+        .firstOrNull;
+    return i?.$1;
   }
 
   int? get failedAt => _first(.failed);
@@ -52,6 +72,12 @@ class ImportRun {
   int? get runningAt => _first(.running);
 
   int? get nextAt => _first(.waiting);
+
+  /// The running step that detects on-screen text, or the other one.
+  int? runningOf({required bool detecting}) =>
+      _firstOf(.running, detecting: detecting);
+
+  int get runningCount => states.where((state) => state == .running).length;
 
   /// Whether nothing is left to run or decide.
   bool get ended => failedAt == null && runningAt == null && nextAt == null;
@@ -64,21 +90,22 @@ class ImportRun {
   }
 
   bool get downloading => download != null && states.first != .done;
-
-  bool get _downloadRunning => downloading && states.first == .running;
 }
 
 /// The step that downloads a recording.
 const downloadStep = PlanStep(.download, '');
 
-/// Runs import steps, one at a time across all recordings. Downloads start at
-/// once. A failed step holds its run until it is retried, skipped or stopped.
+/// Runs import steps, one at a time across all recordings. One recording's
+/// on-screen text is detected beside them, except while another step transcribes
+/// on the device. Downloads start at once. A failed step holds the steps after
+/// it until it is retried, skipped or stopped.
 class ImportRuns extends ChangeNotifier {
   ImportRuns({
     required this._recordingAt,
     required this._startStep,
     required this._jobOf,
     required this._startDownload,
+    required this._isLocal,
     this._onFailed,
   });
 
@@ -93,6 +120,9 @@ class ImportRuns extends ChangeNotifier {
 
   /// Starts downloading a run's recording to its path.
   final LinkImportJob Function(ImportRun run) _startDownload;
+
+  /// Whether a step works the device as hard as detecting does.
+  final bool Function(ImportRun run, PlanStep step) _isLocal;
 
   /// Called when a step of a run fails.
   final void Function(ImportRun run, int index)? _onFailed;
@@ -174,12 +204,13 @@ class ImportRuns extends ChangeNotifier {
     _pump();
   }
 
-  /// Runs [run]'s failed step again.
-  void retry(ImportRun run) {
-    final failed = run.failedAt;
+  /// Runs the failed step of [run] again, or the one at [index].
+  void retry(ImportRun run, [int? index]) {
+    final failed = index ?? run.failedAt;
     if (failed == null || !_runs.contains(run)) return;
+    if (run.states[failed] != .failed) return;
     run.states[failed] = .waiting;
-    run.error = null;
+    run._errors.remove(failed);
     notifyListeners();
     _pump();
   }
@@ -189,7 +220,7 @@ class ImportRuns extends ChangeNotifier {
     final failed = run.failedAt;
     if (failed == null || !_runs.contains(run)) return;
     run.states[failed] = .skipped;
-    run.error = null;
+    run._errors.remove(failed);
     run._skipAfter(failed);
     if (run.ended) _drop(run);
     notifyListeners();
@@ -211,41 +242,68 @@ class ImportRuns extends ChangeNotifier {
     if (made.existsSync() && made.listSync().isEmpty) made.deleteSync();
   }
 
-  /// Drops the remaining steps. A running step or download is left to end.
+  /// Drops the remaining steps. Running steps are left to end.
   void stop(ImportRun run) {
     if (!_runs.contains(run)) return;
-    if (run._downloadRunning) {
-      for (var i = 1; i < run.steps.length; i++) {
-        run.states[i] = .skipped;
-      }
-    } else {
-      _drop(run);
+    run._errors.clear();
+    for (final (i, state) in run.states.indexed) {
+      if (state == .waiting || state == .failed) run.states[i] = .skipped;
     }
+    if (run.ended) _drop(run);
     notifyListeners();
     _pump();
   }
 
-  /// Starts every waiting download, and the next waiting step when none is
-  /// running.
+  /// The run whose on-screen text is being detected, or the one with another
+  /// step running.
+  ImportRun? _busy({required bool detecting}) => _runs
+      .where(
+        (run) => switch (run.runningOf(detecting: detecting)) {
+          final at? => run.steps[at].kind != .download,
+          null => false,
+        },
+      )
+      .firstOrNull;
+
+  /// The step of [run] that could run now if no other run were in the way.
+  int? _ready(ImportRun run, {required bool detecting}) {
+    if (run.downloading) return null;
+    if (run._firstOf(.failed, detecting: detecting) != null) return null;
+    if (run._firstOf(.running, detecting: detecting) != null) return null;
+    return run._firstOf(.waiting, detecting: detecting);
+  }
+
+  /// The run that the step of [run] at [index] waits for, which can be [run]
+  /// itself. Null when it is not its turn yet.
+  ImportRun? blockerOf(ImportRun run, int index) {
+    final detecting = run._detects(index);
+    if (_ready(run, detecting: detecting) != index) return null;
+    if (_busy(detecting: detecting) case final busy?) return busy;
+    final other = _busy(detecting: !detecting);
+    if (other == null) return null;
+    final local = detecting
+        ? _isLocal(other, other.steps[other.runningOf(detecting: false)!])
+        : _isLocal(run, run.steps[index]);
+    return local ? other : null;
+  }
+
+  /// Starts every waiting download, and what can run of the other steps.
   void _pump() {
     for (final run in [..._runs]) {
       if (run.downloading && run.states.first == .waiting) _download(run);
     }
-    if (_runs.any((run) => run.runningAt != null && !run._downloadRunning)) {
-      return;
-    }
-    for (final run in _runs) {
-      if (run.failedAt != null || run.runningAt != null) continue;
-      final next = run.nextAt;
-      if (next == null) continue;
-      _begin(run, next);
-      return;
+    for (final detecting in [false, true]) {
+      for (final run in _runs) {
+        final next = _ready(run, detecting: detecting);
+        if (next == null || blockerOf(run, next) != null) continue;
+        _begin(run, next);
+        break;
+      }
     }
   }
 
   void _download(ImportRun run) {
     run.states.first = .running;
-    run.error = null;
     final job = _startDownload(run);
     _downloads[run] = job;
     notifyListeners();
@@ -302,21 +360,26 @@ class ImportRuns extends ChangeNotifier {
     void ended() {
       if (job.state == .running) return;
       job.removeListener(ended);
-      if (job.state == .cancelled) return stop(run);
-      if (job.hasNoSpeech &&
-          step.kind == .transcribe &&
-          run.steps.any((step) => step.kind == .screenText)) {
+      if (job.state == .cancelled) {
+        if (step.kind != .screenText) {
+          run.states[index] = .skipped;
+          return stop(run);
+        }
         return _pass(run, index);
       }
-      if (job case DetectTextJob(state: .done, count: 0)
-          when _recordingAt(run.relPath)?.hasText == false) {
-        return _end(
-          run,
-          index,
-          run.plan.transcribe
-              ? 'No speech or on-screen text detected'
-              : 'No on-screen text detected',
-        );
+      if (step.kind == .transcribe) run._silent = job.hasNoSpeech;
+      if (job case DetectTextJob(state: .done, :final count)) {
+        run._textless =
+            count == 0 && _recordingAt(run.relPath)?.hasText == false;
+      }
+      if (run._silent && run._textless) {
+        return _end(run, index, 'No speech or on-screen text detected');
+      }
+      if (run._textless && !run.plan.transcribe) {
+        return _end(run, index, 'No on-screen text detected');
+      }
+      if (run._silent && step.kind == .transcribe && run.plan.screenText) {
+        return _pass(run, index);
       }
       _end(run, index, job.state == .done ? null : job.error ?? 'Failed');
     }
@@ -340,7 +403,7 @@ class ImportRuns extends ChangeNotifier {
   void _end(ImportRun run, int index, String? error) {
     if (_runs.contains(run)) {
       run.states[index] = error == null ? .done : .failed;
-      run.error = error;
+      if (error != null) run._errors[index] = error;
       if (run.ended) _runs.remove(run);
       notifyListeners();
       if (error != null) _onFailed?.call(run, index);
@@ -372,11 +435,21 @@ String stepLabel(PlanStep step, StepStatus state, String language) =>
       (.summarize, _) => 'Summarize in $language',
     };
 
-/// The step it is on, as "2 of 4".
+/// The step it is on, as "2 of 4", or "Waiting" while other runs are in the
+/// way.
 String runPosition(ImportRun run) {
-  final total = run.steps.length;
-  final at = run.failedAt ?? run.runningAt ?? run.nextAt ?? total - 1;
-  return '${at + 1} of $total';
+  final at = run.failedAt ?? run.runningAt;
+  return at == null ? 'Waiting' : '${at + 1} of ${run.steps.length}';
+}
+
+/// What the step of [run] at [index] waits for, when it is its turn.
+String? waitingFor(ImportRuns runs, ImportRun run, int index) {
+  final blocker = runs.blockerOf(run, index);
+  if (blocker == null) return null;
+  if (blocker != run) return 'Waiting for ${blocker.name}';
+  return run.steps[index].kind == .screenText
+      ? 'Waiting for the transcript'
+      : 'Waiting for on-screen text';
 }
 
 /// The step at [index] in [run], as "step 2 of 4", or null when it is the only

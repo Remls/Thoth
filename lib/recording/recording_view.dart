@@ -43,7 +43,7 @@ class PanelDraft {
   /// Null for the default in Settings.
   TranscriptionProvider? transcribeWith;
 
-  /// Whether on-screen text is found after transcribing.
+  /// Whether transcribing also detects on-screen text.
   bool findText = false;
 
   /// For the next translation.
@@ -402,10 +402,15 @@ class RecordingView extends ChangeNotifier {
     }
     if (tab != RecordingTab.transcript) show(tab, target);
     final job = jobOn(recording, tab)!;
+    final detectsAfter =
+        findText &&
+        session.localModelFor(lang ?? transcribeLang(recording), provider) !=
+            null;
+    if (findText && !detectsAfter) detectOnScreenText(session, recording);
     void onChange() {
       if (job.state == JobState.running) return;
       job.removeListener(onChange);
-      if (findText && (job.state == JobState.done || job.hasNoSpeech)) {
+      if (detectsAfter && (job.state == JobState.done || job.hasNoSpeech)) {
         detectOnScreenText(session, recording);
       }
       if (_disposed) return;

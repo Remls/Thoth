@@ -87,6 +87,7 @@ void main() {
   late ImportRuns runs;
   late List<_DownloadJob> downloads;
   String? refuse;
+  late bool local;
 
   Recording? recordingAt(String relPath) {
     final file = library.recordingAt(relPath);
@@ -104,6 +105,7 @@ void main() {
     failures = [];
     downloads = [];
     refuse = null;
+    local = false;
     runs = ImportRuns(
       recordingAt: recordingAt,
       startStep: (r, run, step) {
@@ -121,6 +123,7 @@ void main() {
         downloads.add(job);
         return job;
       },
+      isLocal: (_, step) => local && step.kind == StepKind.transcribe,
       onFailed: (run, index) => failures.add('${run.relPath} $index'),
     );
   });
@@ -215,8 +218,9 @@ void main() {
     runs.add('a.mp3', _plan);
     final run = runs.of('a.mp3')!;
     runs.stop(run);
-    expect(runs.all, isEmpty);
+    expect(run.states.skip(1), everyElement(StepStatus.skipped));
     await finish('a.mp3 transcribe:ja');
+    expect(runs.all, isEmpty);
     expect(started, ['a.mp3 transcribe:ja']);
   });
 
@@ -457,53 +461,118 @@ void main() {
 
     setUp(() => File('${root.path}/v.mp4').writeAsStringSync('v'));
 
-    test('is detected after transcribing, and only in videos', () async {
+    StepStatus stateOf(ImportRun run, StepKind kind) =>
+        run.states[run.steps.indexWhere((step) => step.kind == kind)];
+
+    Future<void> noSpeech(String key) async {
+      jobs[key]!.finish.completeError(const NoSpeechFailure('no speech found'));
+      await pumpEventQueue();
+    }
+
+    test('is detected beside the other steps, and only in videos', () async {
       runs.add('a.mp3', plan);
       expect(
         runs.of('a.mp3')!.steps.map((step) => step.kind),
         isNot(contains(StepKind.screenText)),
       );
-      runs.stop(runs.of('a.mp3')!);
       runs.add('v.mp4', plan);
-      expect(runs.of('v.mp4')!.steps.map((step) => step.kind), [
-        StepKind.transcribe,
+      final run = runs.of('v.mp4')!;
+      expect(run.steps.map((step) => step.kind), [
         StepKind.screenText,
+        StepKind.transcribe,
         StepKind.translate,
         StepKind.voiceOver,
       ]);
+      expect(started, ['a.mp3 transcribe:en', 'v.mp4 screenText:en']);
+      expect(runPosition(run), '1 of 4');
+      expect(waitingFor(runs, run, 1), 'Waiting for a');
+      expect(waitingFor(runs, run, 2), isNull);
+
+      await finish('a.mp3 transcribe:en');
+      await finish('a.mp3 translate:dv');
+      await finish('a.mp3 voiceOver:dv');
+      expect(started.last, 'v.mp4 transcribe:en');
+      expect(run.runningCount, 2);
+      expect(runPosition(run), '2 of 4');
+      expect(run.runningOf(detecting: true), 0);
+      expect(run.runningOf(detecting: false), 1);
+      await detected(3);
+      expect(run.runningCount, 1);
+      await finish('v.mp4 transcribe:en');
+      expect(started.last, 'v.mp4 translate:dv');
     });
+
+    test('is detected in one video at a time', () async {
+      File('${root.path}/w.mp4').writeAsStringSync('w');
+      runs
+        ..add('v.mp4', plan)
+        ..add('w.mp4', plan);
+      final second = runs.of('w.mp4')!;
+      expect(started, ['v.mp4 transcribe:en', 'v.mp4 screenText:en']);
+      expect(runPosition(second), 'Waiting');
+      expect(waitingFor(runs, second, 0), 'Waiting for v');
+      expect(waitingFor(runs, second, 1), 'Waiting for v');
+      await detected(1);
+      expect(started.last, 'w.mp4 screenText:en');
+      expect(waitingFor(runs, second, 0), isNull);
+      expect(waitingFor(runs, second, 1), 'Waiting for v');
+    });
+
+    test(
+      'waits for a transcript made on the device, and it for that',
+      () async {
+        local = true;
+        File('${root.path}/w.mp4').writeAsStringSync('w');
+        runs.add('v.mp4', plan);
+        final run = runs.of('v.mp4')!;
+        expect(started, ['v.mp4 transcribe:en']);
+        expect(waitingFor(runs, run, 0), 'Waiting for the transcript');
+        runs.add('w.mp4', plan);
+        expect(waitingFor(runs, runs.of('w.mp4')!, 0), 'Waiting for v');
+
+        await finish('v.mp4 transcribe:en');
+        expect(started.skip(1), ['v.mp4 translate:dv', 'v.mp4 screenText:en']);
+        await finish('v.mp4 translate:dv');
+        await finish('v.mp4 voiceOver:dv');
+        expect(started.last, 'v.mp4 voiceOver:dv');
+        expect(waitingFor(runs, runs.of('w.mp4')!, 1), 'Waiting for v');
+        await detected(1);
+        expect(started.last, 'w.mp4 transcribe:en');
+      },
+    );
 
     test('is still detected in a video without speech', () async {
       runs.add('v.mp4', plan);
       final run = runs.of('v.mp4')!;
-      jobs['v.mp4 transcribe:en']!.finish.completeError(
-        const NoSpeechFailure('no speech found'),
-      );
-      await pumpEventQueue();
+      await noSpeech('v.mp4 transcribe:en');
       expect(failures, isEmpty);
-      expect(started.last, 'v.mp4 screenText:en');
+      expect(run.runningAt, 0);
       await detected(2);
       expect(runs.all, isEmpty);
       expect(run.states, [
-        StepStatus.skipped,
         StepStatus.done,
+        StepStatus.skipped,
         StepStatus.skipped,
         StepStatus.skipped,
       ]);
     });
 
-    test('missing as well as speech ends the run when skipped', () async {
+    test('missing as well as speech fails, whichever ends first', () async {
       runs.add('v.mp4', plan);
       final run = runs.of('v.mp4')!;
-      jobs['v.mp4 transcribe:en']!.finish.completeError(
-        const NoSpeechFailure('no speech found'),
-      );
-      await pumpEventQueue();
+      await noSpeech('v.mp4 transcribe:en');
       await detected(0);
       expect(run.error, 'No speech or on-screen text detected');
       runs.skip(run);
       expect(runs.all, isEmpty);
       expect(run.states, everyElement(StepStatus.skipped));
+
+      runs.add('v.mp4', plan);
+      final other = runs.of('v.mp4')!;
+      await detected(0);
+      expect(failures, hasLength(1));
+      await noSpeech('v.mp4 transcribe:en');
+      expect(other.error, 'No speech or on-screen text detected');
     });
 
     test('needs no transcript, and does nothing for a sound file', () async {
@@ -519,12 +588,45 @@ void main() {
       expect(runs.all, isEmpty);
     });
 
-    test('that fails leaves the steps from the transcript', () async {
+    test('that fails waits while the other steps carry on', () async {
       runs.add('v.mp4', plan);
-      await finish('v.mp4 transcribe:en');
+      final run = runs.of('v.mp4')!;
       await fail('v.mp4 screenText:en', 'offline');
-      runs.skip(runs.of('v.mp4')!);
+      await finish('v.mp4 transcribe:en');
       expect(started.last, 'v.mp4 translate:dv');
+      await fail('v.mp4 translate:dv', 'busy');
+      expect((run.errorAt(0), run.errorAt(2)), ('offline', 'busy'));
+      runs.retry(run, 0);
+      expect(started.last, 'v.mp4 screenText:en');
+      expect((run.errorAt(0), run.error), (null, 'busy'));
+      runs.skip(run);
+      await detected(1);
+      expect(runs.all, isEmpty);
+    });
+
+    test('that is cancelled is the only step skipped', () async {
+      runs.add('v.mp4', plan);
+      final run = runs.of('v.mp4')!;
+      jobs['v.mp4 screenText:en']!.cancel();
+      await fail('v.mp4 screenText:en', 'cancelled');
+      expect(stateOf(run, .screenText), StepStatus.skipped);
+      expect(stateOf(run, .transcribe), StepStatus.running);
+      expect(stateOf(run, .translate), StepStatus.waiting);
+    });
+
+    test('goes on when another step is cancelled', () async {
+      runs.add('v.mp4', plan);
+      final run = runs.of('v.mp4')!;
+      jobs['v.mp4 transcribe:en']!.cancel();
+      await fail('v.mp4 transcribe:en', 'cancelled');
+      expect(run.states, [
+        StepStatus.running,
+        StepStatus.skipped,
+        StepStatus.skipped,
+        StepStatus.skipped,
+      ]);
+      await detected(1);
+      expect(runs.all, isEmpty);
     });
   });
 }

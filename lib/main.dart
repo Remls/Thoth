@@ -139,9 +139,9 @@ Future<void> main() async {
         ),
       },
     ),
-    stepOf: (target) {
+    stepOf: (kind, target) {
       final run = session.imports.of(target);
-      return switch (run?.runningAt) {
+      return switch (run?.runningOf(detecting: kind == .screenText)) {
         final at? => stepName(run!, at),
         null => null,
       };
@@ -149,8 +149,11 @@ Future<void> main() async {
   ).attach(session);
   session.onImportStepFailed = (run, index) => showFailure(
     stepFailed(run, index),
-    detail: '${run.name}: ${run.error}',
-    action: (label: 'Retry', onPressed: () => session.imports.retry(run)),
+    detail: '${run.name}: ${run.errorAt(index)}',
+    action: (
+      label: 'Retry',
+      onPressed: () => session.imports.retry(run, index),
+    ),
   );
   runApp(
     ThothApp(session: session, pip: PipController(const AndroidPipWindow())),

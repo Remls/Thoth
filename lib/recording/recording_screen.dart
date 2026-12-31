@@ -451,10 +451,13 @@ class _RecordingScreenState extends State<RecordingScreen> with RouteAware {
           ),
           icon: run.failedAt != null
               ? const Icon(Symbols.error, size: 18)
-              : JobRing(switch (run.runningAt) {
-                  final at? => _session.imports.jobOf(run, at),
-                  null => null,
-                }, size: 16),
+              : switch (run.runningAt) {
+                  final at? => JobRing(
+                    _session.imports.jobOf(run, at),
+                    size: 16,
+                  ),
+                  null => const Icon(Symbols.schedule, size: 18),
+                },
           label: Text(runPosition(run)),
         ),
       if (recording.isVideo && !_session.pictureUnavailable)

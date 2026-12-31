@@ -217,7 +217,7 @@ void main() {
     });
   });
 
-  test('on-screen text comes after the transcript, and is stored', () {
+  test('on-screen text comes before the transcript, and is stored', () {
     const plan = ImportPlan(
       transcribe: true,
       lang: 'ja',
@@ -225,8 +225,8 @@ void main() {
       translate: true,
     );
     expect(plan.steps.map((step) => step.kind), [
-      StepKind.transcribe,
       StepKind.screenText,
+      StepKind.transcribe,
       StepKind.translate,
     ]);
     expect(ImportPlan.fromJson(plan.toJson()), plan);

@@ -177,7 +177,7 @@ class JobKeeper {
   _showMessage;
 
   /// The import step a job is, as "step 2 of 4", or null when it is not one.
-  final String? Function(String target)? _stepOf;
+  final String? Function(JobKind kind, String target)? _stepOf;
   final _running = <Job, String Function()>{};
   final _languages = <Job, String?>{};
   final _steps = <Job, String?>{};
@@ -221,7 +221,7 @@ class JobKeeper {
   }
 
   void _started(JobKind kind, String target, Job job, {String? language}) {
-    _steps[job] = _stepOf?.call(target);
+    _steps[job] = _stepOf?.call(kind, target);
     _running[job] = () =>
         '${jobDoing(kind, language)}: ${_nameOf(kind, target, job)}';
     _languages[job] = language;

@@ -119,7 +119,7 @@ void main() {
     jobs = JobKeeper(
       keeper,
       isOnScreen: () => true,
-      stepOf: (_) => 'step 3 of 5',
+      stepOf: (_, _) => 'step 3 of 5',
     );
     final job = _FakeJob();
     start(JobKind.screenText, 'talk.mp4', job);

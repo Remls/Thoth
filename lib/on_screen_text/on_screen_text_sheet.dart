@@ -297,7 +297,7 @@ class _OnScreenTextSheet extends StatelessWidget {
   }
 }
 
-/// The choice to detect on-screen text after transcribing.
+/// The choice to detect on-screen text along with transcribing.
 class DetectTextSwitch extends StatelessWidget {
   const DetectTextSwitch({
     super.key,

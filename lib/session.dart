@@ -1051,6 +1051,9 @@ class Session extends ChangeNotifier {
       ),
       StepKind.summarize => jobFor(JobKind.summary, r.relPath, lang: step.lang),
     },
+    isLocal: (run, step) =>
+        step.kind == StepKind.transcribe &&
+        localModelFor(step.lang, run.plan.transcribeWith) != null,
     startDownload: (run) {
       final job = linkImports.jobFor(run);
       _start(JobKind.linkImport, run.relPath, job);

@@ -103,11 +103,12 @@ class ImportPlan {
   List<String> get summaryChoices =>
       transcribe ? [lang, ...translations] : const [];
 
-  /// The steps in order. Steps without the transcript are left out.
+  /// The steps in order, where detecting on-screen text runs beside the others.
+  /// Steps without the transcript are left out.
   List<PlanStep> get steps {
     return [
-      if (transcribe) PlanStep(.transcribe, lang),
       if (screenText) PlanStep(.screenText, lang),
+      if (transcribe) PlanStep(.transcribe, lang),
       for (final code in translations) PlanStep(.translate, code),
       if (voiceOver)
         for (final code in voiceOvers) PlanStep(.voiceOver, code),

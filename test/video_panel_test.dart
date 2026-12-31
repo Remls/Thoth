@@ -58,7 +58,6 @@ void main() {
     session.library.translationFile(file, 'en').writeAsStringSync(srt);
     writeScreenTexts(session.library, file, texts);
     await tester.runAsync(() => session.open(session.library.describe(file)));
-    session.shownTexts.value = {for (final text in texts) text.id};
     final controller = VideoPlayerController.file(File('a.mp4'));
     controller.value = controller.value.copyWith(
       isInitialized: true,
@@ -154,7 +153,18 @@ void main() {
     expect(place.top, greaterThan(video.top + video.height * 0.2));
     expect(place.bottom, lessThan(video.bottom));
     expect(find.text('Exit'), findsNothing);
-    session.shownTexts.value = {};
+    session.seconds.value = 3.9;
+    await tester.pump();
+    expect(find.text('Harbour gate'), findsOneWidget);
+    session.seconds.value = 4;
+    await tester.pump();
+    expect(find.text('Harbour gate'), findsNothing);
+    session
+      ..landedAt = 6
+      ..seconds.value = 6;
+    await tester.pump();
+    expect(find.text('Harbour gate'), findsOneWidget);
+    session.seconds.value = 9;
     await tester.pump();
     expect(find.text('Harbour gate'), findsNothing);
   });

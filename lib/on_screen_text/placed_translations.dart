@@ -29,6 +29,35 @@ int mostTranslationLines(
   return max(_leastLines, room ~/ (line * style.height!));
 }
 
+/// How long a translation shows at least and at most, in seconds, while its
+/// text does.
+const _leastShown = 4.0;
+const _mostShown = 10.0;
+
+/// The time to notice a translation, in seconds.
+const _toNotice = 2.0;
+
+/// How many letters are read in a second.
+const _lettersRead = 12;
+
+/// Whether the translation of [text] into [lang] shows at [seconds]: from the
+/// start of the text, or from second [from] in the middle of it, for as long as
+/// it takes to read, and never past the end of the text.
+bool translationShows(
+  ScreenText text,
+  String lang,
+  double seconds, {
+  double from = 0,
+}) {
+  final letters = text.translations[lang]?.length ?? 0;
+  final shown = (_toNotice + letters / _lettersRead).clamp(
+    _leastShown,
+    _mostShown,
+  );
+  final end = min(text.end, max(text.start, from) + shown);
+  return text.start <= seconds && seconds < end;
+}
+
 /// The size of a translation, as a share of that of subtitles.
 const _ofSubtitles = 0.8;
 
@@ -106,8 +135,7 @@ class PlacedTranslations {
   /// The translations shown at [seconds].
   List<ScreenText> at(double seconds) => [
     for (final text in texts)
-      if (text.start <= seconds &&
-          seconds < text.end &&
+      if (translationShows(text, language.code, seconds) &&
           places.containsKey(text.id))
         text,
   ];

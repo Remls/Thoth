@@ -56,6 +56,11 @@ const _lastAudioKey = 'lastAudio';
 const _lastPositionKey = 'lastPositionMs';
 const _speedKey = 'playbackSpeed';
 
+/// How far playback moves between two of its positions at most, in seconds,
+/// and how far back one can be from the one before it.
+const _longestStep = 1.5;
+const _mostBack = 0.3;
+
 enum JobKind {
   transcribe,
   translate,
@@ -202,6 +207,9 @@ class Session extends ChangeNotifier {
     if (!withTranscript) return translationLang;
     return open.textTranslations.contains(open.lang) ? open.lang : null;
   }
+
+  /// Where playback last jumped to, in seconds.
+  double landedAt = 0;
 
   /// The ids of the [screenTexts] shown at the playback position.
   final shownTexts = ValueNotifier<Set<String>>(const {});
@@ -1278,6 +1286,8 @@ class Session extends ChangeNotifier {
 
   void _updateActive(Duration position) {
     final seconds = position.inMilliseconds / 1000;
+    final moved = seconds - this.seconds.value;
+    if (moved < -_mostBack || moved > _longestStep) landedAt = seconds;
     this.seconds.value = seconds;
     activeIndex.value = activeCueIndex(cues, seconds);
     translationActiveIndex.value = activeCueIndex(translatedCues, seconds);

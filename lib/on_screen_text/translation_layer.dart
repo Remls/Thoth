@@ -73,7 +73,7 @@ class _TranslationLayerState extends State<TranslationLayer> {
           listenable: Listenable.merge([
             session,
             session.settings,
-            session.shownTexts,
+            session.seconds,
           ]),
           builder: (context, _) {
             if (!session.settings.screenTranslations) {
@@ -92,7 +92,12 @@ class _TranslationLayerState extends State<TranslationLayer> {
             final places = _place(size, language, style);
             final now = [
               for (final text in session.screenTexts)
-                if (session.shownTexts.value.contains(text.id))
+                if (translationShows(
+                  text,
+                  language.code,
+                  session.seconds.value,
+                  from: session.landedAt,
+                ))
                   if (places[text.id] case final place?)
                     (text, text.translations[language.code]!, place),
             ];

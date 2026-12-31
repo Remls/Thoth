@@ -87,6 +87,21 @@ void main() {
     expect(after(10), const Duration(seconds: 15));
   });
 
+  test('knows where playback last jumped to', () async {
+    await session.open(recording('a.mp3'));
+    Future<double> landedAfter(int ms) async {
+      playback.seek(Duration(milliseconds: ms));
+      await pumpEventQueue();
+      return session.landedAt;
+    }
+
+    expect(await landedAfter(5000), 5);
+    expect(await landedAfter(5600), 5);
+    expect(await landedAfter(5500), 5);
+    expect(await landedAfter(9000), 9);
+    expect(await landedAfter(8000), 8);
+  });
+
   test('a recording left before it fails to load reports nothing', () async {
     final hold = playback.loadHold = Completer<void>();
     playback.failFor = 'a.mp3';

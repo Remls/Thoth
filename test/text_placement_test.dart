@@ -40,6 +40,31 @@ void main() {
     expect(_place([_text('a', 0, 4, low), _text('b', 4, 9, top)])['a']!.top, 4);
   });
 
+  test('a translation shows for as long as it takes to read', () {
+    double shownFor(String translation, {double end = 60, double from = 0}) {
+      final text = ScreenText(
+        id: 'a',
+        start: 1,
+        end: end,
+        text: 'a',
+        translations: {'en': translation},
+      );
+      final start = from > 1 ? from : 1.0;
+      var at = start;
+      while (translationShows(text, 'en', at, from: from)) {
+        at += 0.5;
+      }
+      return at - start;
+    }
+
+    expect(shownFor('Exit'), 4);
+    expect(shownFor('a' * 48), 6);
+    expect(shownFor('a' * 500), 10);
+    expect(shownFor('Exit', end: 3), 2);
+    expect(shownFor('Exit', from: 30), 4);
+    expect(shownFor('Exit', from: 58), 2);
+  });
+
   test('a translation has more lines when its text is high', () {
     final language = LanguageList(Directory.systemTemp).resolve('en');
     double heightOf(double share, int words) {

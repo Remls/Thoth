@@ -2,7 +2,7 @@ name: thoth
 description: "Transcribe, translate and summarize recordings"
 publish_to: 'none'
 
-version: 2.14.5+57
+version: 2.15.0+59
 
 environment:
   sdk: ^3.14.0

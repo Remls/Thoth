@@ -4,27 +4,21 @@ import 'package:thoth/export/video_part.dart';
 void main() {
   const hour = Duration(hours: 1);
 
-  test('parseClock reads seconds, minutes and hours', () {
-    expect(parseClock('90'), const Duration(seconds: 90));
-    expect(parseClock(' 1:30 '), const Duration(seconds: 90));
-    expect(parseClock('1:02:03'), const Duration(seconds: 3723));
-    for (final junk in ['', 'abc', '1:60', '1:60:00', '1:2:3:4', '-5', '1.5']) {
-      expect(parseClock(junk), isNull, reason: junk);
-    }
-  });
-
   test('readPart reads the two times, each empty for that end', () {
     expect(readPart('', '', hour), (part: null, problem: null));
-    expect(readPart('0:00', '1:00:00', hour), (part: null, problem: null));
-    expect(readPart('12:30', '25:00', hour).part, (
-      start: const Duration(minutes: 12, seconds: 30),
+    expect(readPart('0:00.000', '1:00:00.000', hour), (
+      part: null,
+      problem: null,
+    ));
+    expect(readPart('12:30.500', '25:00.000', hour).part, (
+      start: const Duration(minutes: 12, seconds: 30, milliseconds: 500),
       end: const Duration(minutes: 25),
     ));
-    expect(readPart('50:00', '', hour).part, (
+    expect(readPart('50:00.000', '', hour).part, (
       start: const Duration(minutes: 50),
       end: null,
     ));
-    expect(readPart('', '5:00', hour).part, (
+    expect(readPart('', '5:00.000', hour).part, (
       start: null,
       end: const Duration(minutes: 5),
     ));
@@ -32,13 +26,15 @@ void main() {
 
   test('readPart says why times cannot be used', () {
     expect(
-      readPart('soon', '', hour).problem,
-      'Write a time like 1:30 or 1:02:30',
+      readPart('1:00:00.000', '', hour).problem,
+      'The video is 1:00:00 long',
     );
-    expect(readPart('1:00:00', '', hour).problem, 'The video is 1:00:00 long');
-    expect(readPart('', '1:00:01', hour).problem, 'The video is 1:00:00 long');
     expect(
-      readPart('10:00', '10:00', hour).problem,
+      readPart('', '1:00:01.000', hour).problem,
+      'The video is 1:00:00 long',
+    );
+    expect(
+      readPart('10:00.000', '10:00.000', hour).problem,
       'The end must come after the start',
     );
   });
@@ -57,7 +53,7 @@ void main() {
       'Roughly 50:00 to 1:00:00',
     );
     expect(partFieldText(null), '');
-    expect(partFieldText(const Duration(seconds: 3723)), '1:02:03');
+    expect(partFieldText(const Duration(seconds: 3723)), '1:02:03.000');
   });
 
   test('downloadSection writes a part for yt-dlp', () {
@@ -66,15 +62,15 @@ void main() {
         start: const Duration(minutes: 1),
         end: const Duration(minutes: 2),
       )),
-      '*60-120',
+      '*60.0-120.0',
     );
     expect(
       downloadSection((start: null, end: const Duration(seconds: 5))),
-      '*0-5',
+      '*0.0-5.0',
     );
     expect(
-      downloadSection((start: const Duration(seconds: 5), end: null)),
-      '*5-inf',
+      downloadSection((start: const Duration(milliseconds: 5250), end: null)),
+      '*5.25-inf',
     );
   });
 

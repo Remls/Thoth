@@ -385,7 +385,7 @@ void main() {
       await job.run();
 
       expect(job.state, JobState.done);
-      expect(downloader.calls, ['download https://example.com/v *60-inf']);
+      expect(downloader.calls, ['download https://example.com/v *60.0-inf']);
     });
 
     test('shows how much of a part is downloaded', () async {

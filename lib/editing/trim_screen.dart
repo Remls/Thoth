@@ -14,6 +14,7 @@ import '../playback/playback.dart';
 import '../subtitles/srt.dart';
 import '../ui/sheet.dart';
 import '../ui/theme.dart';
+import 'time_field.dart';
 import 'trim.dart';
 
 /// How far either side of a moved marker its preview plays, in ms.
@@ -546,7 +547,7 @@ class _TrimScreenState extends State<TrimScreen> {
               crossAxisAlignment: .start,
               children: [
                 Expanded(
-                  child: _TimeField(
+                  child: TimeField(
                     label: 'Start',
                     controller: _startField,
                     focus: _startFocus,
@@ -561,7 +562,7 @@ class _TrimScreenState extends State<TrimScreen> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: _TimeField(
+                  child: TimeField(
                     label: 'End',
                     controller: _endField,
                     focus: _endFocus,
@@ -714,78 +715,6 @@ class _TrimScreenState extends State<TrimScreen> {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-/// How far digits sit above the middle of their line, as a share of the
-/// text size.
-const _digitRise = 0.156;
-
-class _TimeField extends StatelessWidget {
-  const _TimeField({
-    required this.label,
-    required this.controller,
-    required this.focus,
-    required this.error,
-    required this.onChanged,
-    required this.onNudge,
-  });
-
-  final String label;
-  final TextEditingController controller;
-  final FocusNode focus;
-
-  final String? error;
-  final VoidCallback onChanged;
-  final ValueChanged<int> onNudge;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final textSize = MediaQuery.textScalerOf(context)
-        .scale(theme.textTheme.bodyLarge?.fontSize ?? 16);
-    final lift = 2 * _digitRise * textSize;
-    final color = error == null
-        ? scheme.onSurfaceVariant
-        : scheme.onSurface.withValues(alpha: 0.38);
-    return TextField(
-      controller: controller,
-      focusNode: focus,
-      onChanged: (_) => onChanged(),
-      onSubmitted: (_) => focus.unfocus(),
-      onTap: () => controller.selection = TextSelection(
-        baseOffset: 0,
-        extentOffset: controller.text.length,
-      ),
-      keyboardType: TextInputType.number,
-      inputFormatters: [TimeDigitsFormatter()],
-      textAlign: .center,
-      style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: formatTimeExact(0),
-        errorText: error,
-        border: const OutlineInputBorder(),
-        contentPadding: const EdgeInsets.symmetric(vertical: 16),
-        prefixIcon: IconButton(
-          tooltip: '$label back a tenth',
-          onPressed: error == null ? () => onNudge(-1) : null,
-          icon: Padding(
-            padding: EdgeInsets.only(bottom: lift),
-            child: Icon(Symbols.remove, color: color),
-          ),
-        ),
-        suffixIcon: IconButton(
-          tooltip: '$label forward a tenth',
-          onPressed: error == null ? () => onNudge(1) : null,
-          icon: Padding(
-            padding: EdgeInsets.only(bottom: lift),
-            child: Icon(Symbols.add, color: color),
-          ),
-        ),
       ),
     );
   }

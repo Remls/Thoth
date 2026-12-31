@@ -5,10 +5,11 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../editing/time_field.dart';
+import '../editing/trim.dart';
 import '../export/video_part.dart';
 import '../library/library_actions.dart';
 import '../session.dart';
-import '../subtitles/srt.dart';
 import '../ui/confirm_dialog.dart';
 import '../ui/notice.dart';
 import '../ui/sheet.dart';
@@ -442,6 +443,7 @@ class _PartDialogState extends State<_PartDialog> {
   }
 
   void _save() {
+    if (_errorIn(_from) != null || _errorIn(_to) != null) return;
     final read = readPart(_from.text, _to.text, widget.length);
     if (read.problem != null) {
       setState(() => _problem = read.problem);
@@ -450,19 +452,18 @@ class _PartDialogState extends State<_PartDialog> {
     Navigator.pop(context, (part: read.part));
   }
 
-  Widget _field(TextEditingController controller, String label, String hint) =>
+  static String? _errorIn(TextEditingController field) =>
+      field.text.isEmpty ? null : timeError(field.text);
+
+  Widget _field(TextEditingController controller, String label, int hint) =>
       Expanded(
-        child: TextField(
+        child: TimeField(
+          label: label,
           controller: controller,
-          keyboardType: .datetime,
-          decoration: InputDecoration(
-            labelText: label,
-            hintText: hint,
-            floatingLabelBehavior: .always,
-            border: const OutlineInputBorder(),
-          ),
-          onChanged: (_) => setState(() => _problem = null),
-          onSubmitted: (_) => _save(),
+          hint: hint,
+          error: _errorIn(controller),
+          onChanged: () => setState(() => _problem = null),
+          onSubmitted: _save,
         ),
       );
 
@@ -477,15 +478,13 @@ class _PartDialogState extends State<_PartDialog> {
           mainAxisSize: .min,
           crossAxisAlignment: .start,
           children: [
+            const SizedBox(height: 8),
             Row(
+              crossAxisAlignment: .start,
               children: [
-                _field(_from, 'From', '0:00'),
+                _field(_from, 'Start', 0),
                 const SizedBox(width: 12),
-                _field(
-                  _to,
-                  'To',
-                  formatClock(widget.length.inMilliseconds / 1000),
-                ),
+                _field(_to, 'End', widget.length.inMilliseconds),
               ],
             ),
             if (_problem case final problem?)

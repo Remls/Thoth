@@ -213,6 +213,65 @@ void main() {
       expect(find.text('about 5.0 MB'), findsOneWidget);
     });
 
+    testWidgets('the part of a video is typed as in the trim screen', (
+      tester,
+    ) async {
+      (session.downloader as FakeVideoDownloader).details = (
+        title: 'Clip',
+        description: null,
+        duration: const Duration(hours: 2),
+        ext: 'mp4',
+        site: null,
+        formats: const [],
+        saved: null,
+      );
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      ImportChoice? choice;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => choice = await showImportSheet(
+                context,
+                session,
+                title: 'Import link',
+                askLink: true,
+                linkText: 'https://example.com/v',
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Part'));
+      await tester.pumpAndSettle();
+      final start = find.widgetWithText(TextField, 'Start');
+      final end = find.widgetWithText(TextField, 'End');
+      expect(find.text('2:00:00.000'), findsOneWidget);
+      await tester.enterText(start, '14200000');
+      await tester.enterText(end, '17500000');
+      await tester.pump();
+      expect(find.text('1:42:00.000'), findsOneWidget);
+      expect(find.text('Minutes over 59'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(end, findsOneWidget);
+      await tester.enterText(end, '14600000');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Roughly 1:42:00 to 1:46:00'), findsOneWidget);
+      await tester.tap(find.text('Import only'));
+      await tester.pumpAndSettle();
+      expect((choice?.link as VideoLink).part, (
+        start: const Duration(hours: 1, minutes: 42),
+        end: const Duration(hours: 1, minutes: 46),
+      ));
+    });
+
     testWidgets('a link starts at the download quality in Settings', (
       tester,
     ) async {

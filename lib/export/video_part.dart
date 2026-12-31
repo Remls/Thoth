@@ -1,37 +1,23 @@
 import 'dart:math';
 
+import '../editing/trim.dart';
 import '../subtitles/srt.dart';
 import '../ui/progress_text.dart';
 
 /// Null for the beginning or end of the video.
 typedef VideoPart = ({Duration? start, Duration? end});
 
-final _clock = RegExp(r'^(?:(?:(\d+):)?(\d+):)?(\d+)$');
-
-/// The time in [text], as s, m:ss or h:mm:ss, or null.
-Duration? parseClock(String text) {
-  final match = _clock.firstMatch(text.trim());
-  if (match == null) return null;
-  final hours = int.parse(match.group(1) ?? '0');
-  final minutes = int.parse(match.group(2) ?? '0');
-  final seconds = int.parse(match.group(3)!);
-  if (match.group(2) != null && seconds > 59) return null;
-  if (match.group(1) != null && minutes > 59) return null;
-  return Duration(hours: hours, minutes: minutes, seconds: seconds);
-}
-
-/// The part from [from] to [to], each empty for that end of the video. The part
-/// is null for the whole video. With a [problem], the times cannot be used.
+/// The part from [from] to [to], written as [formatTimeExact] does and each
+/// empty for that end of the video. The part is null for the whole video. With
+/// a [problem], the times cannot be used.
 ({VideoPart? part, String? problem}) readPart(
   String from,
   String to,
   Duration length,
 ) {
-  final start = from.trim().isEmpty ? Duration.zero : parseClock(from);
-  final end = to.trim().isEmpty ? length : parseClock(to);
-  if (start == null || end == null) {
-    return (part: null, problem: 'Write a time like 1:30 or 1:02:30');
-  }
+  Duration read(String text) => Duration(milliseconds: msFromTime(text));
+  final start = from.isEmpty ? Duration.zero : read(from);
+  final end = to.isEmpty ? length : read(to);
   if (start >= length || end > length) {
     final whole = formatClock(length.inMilliseconds / 1000);
     return (part: null, problem: 'The video is $whole long');
@@ -54,7 +40,8 @@ Duration? parseClock(String text) {
 String _clockOf(Duration time) => formatClock(time.inMilliseconds / 1000);
 
 /// [time] as the part fields take it.
-String partFieldText(Duration? time) => time == null ? '' : _clockOf(time);
+String partFieldText(Duration? time) =>
+    time == null ? '' : formatTimeExact(time.inMilliseconds);
 
 /// [part] of a video [length] long, in words.
 String partLabel(VideoPart? part, Duration length) {
@@ -66,8 +53,10 @@ String partLabel(VideoPart? part, Duration length) {
 
 /// [part] as yt-dlp's `--download-sections` option takes it.
 String downloadSection(VideoPart part) {
-  final start = (part.start ?? Duration.zero).inSeconds;
-  return '*$start-${part.end?.inSeconds ?? 'inf'}';
+  String seconds(Duration time) => '${time.inMilliseconds / 1000}';
+  final end = part.end;
+  return '*${seconds(part.start ?? Duration.zero)}-'
+      '${end == null ? 'inf' : seconds(end)}';
 }
 
 /// About how many bytes [part] of a video [length] long is, when all of it

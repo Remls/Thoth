@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:path/path.dart' as p;
 
 import '../languages/languages.dart';
+import '../on_screen_text/ignored_area.dart';
 import 'library.dart';
 import 'notes.dart';
 
@@ -27,6 +28,7 @@ class RecordingMeta {
     this.nameHintHidden = false,
     this.trackNamesHidden = false,
     this.voices = const {},
+    this.ignoredAreas = const [],
     this.importedAt,
     this.importedFrom,
     this.originalTitle,
@@ -42,6 +44,7 @@ class RecordingMeta {
     final notes = json['notes'];
     final tracks = json['tracks'];
     final suggestions = json['nameSuggestions'];
+    final ignoredAreas = json['ignoredAreas'];
     final importedAt = json['importedAt'];
     final importedFrom = json['importedFrom'];
     final originalTitle = json['originalTitle'];
@@ -68,6 +71,10 @@ class RecordingMeta {
       nameHintHidden: json['nameHintHidden'] == true,
       trackNamesHidden: json['trackNamesHidden'] == true,
       voices: _stringMap(json['voices']),
+      ignoredAreas: [
+        if (ignoredAreas is List)
+          for (final entry in ignoredAreas) ?IgnoredArea.tryParse(entry),
+      ],
       importedAt: importedAt is String
           ? DateTime.tryParse(importedAt)?.toUtc()
           : null,
@@ -95,6 +102,7 @@ class RecordingMeta {
     'nameHintHidden',
     'trackNamesHidden',
     'voices',
+    'ignoredAreas',
     'importedAt',
     'importedFrom',
     'originalTitle',
@@ -112,6 +120,7 @@ class RecordingMeta {
   final bool nameHintHidden;
   final bool trackNamesHidden;
   final Map<String, String> voices;
+  final List<IgnoredArea> ignoredAreas;
   final DateTime? importedAt;
   final String? importedFrom;
 
@@ -135,6 +144,7 @@ class RecordingMeta {
       !nameHintHidden &&
       !trackNamesHidden &&
       voices.isEmpty &&
+      ignoredAreas.isEmpty &&
       importedAt == null &&
       importedFrom == null &&
       originalTitle == null &&
@@ -153,6 +163,7 @@ class RecordingMeta {
     bool? nameHintHidden,
     bool? trackNamesHidden,
     Map<String, String>? voices,
+    List<IgnoredArea>? ignoredAreas,
     DateTime? importedAt,
     String? importedFrom,
     String? originalTitle,
@@ -169,6 +180,7 @@ class RecordingMeta {
     nameHintHidden: nameHintHidden ?? this.nameHintHidden,
     trackNamesHidden: trackNamesHidden ?? this.trackNamesHidden,
     voices: voices ?? this.voices,
+    ignoredAreas: ignoredAreas ?? this.ignoredAreas,
     importedAt: importedAt ?? this.importedAt,
     importedFrom: importedFrom ?? this.importedFrom,
     originalTitle: originalTitle == null
@@ -196,6 +208,8 @@ class RecordingMeta {
     if (nameHintHidden) 'nameHintHidden': true,
     if (trackNamesHidden) 'trackNamesHidden': true,
     if (voices.isNotEmpty) 'voices': voices,
+    if (ignoredAreas.isNotEmpty)
+      'ignoredAreas': [for (final area in ignoredAreas) area.toJson()],
     if (importedAt case final at?) 'importedAt': isoSeconds(at),
     'importedFrom': ?importedFrom,
     'originalTitle': ?originalTitle,

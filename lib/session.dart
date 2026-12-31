@@ -32,6 +32,7 @@ import 'library/recording_meta.dart';
 import 'media/media_tools.dart';
 import 'on_screen_text/find_text_job.dart';
 import 'on_screen_text/found_text.dart';
+import 'on_screen_text/ignored_area.dart';
 import 'on_screen_text/screen_text.dart';
 import 'on_screen_text/text_finder.dart';
 import 'playback/playback.dart';
@@ -233,6 +234,9 @@ class Session extends ChangeNotifier {
 
   /// Whether the track names bar is closed.
   bool trackNamesHidden = false;
+
+  /// The places in the open video whose text is not looked for.
+  List<IgnoredArea> ignoredAreas = const [];
   String? loadError;
 
   bool preparing = false;
@@ -496,6 +500,7 @@ class Session extends ChangeNotifier {
     };
     nameHintHidden = meta.nameHintHidden;
     trackNamesHidden = meta.trackNamesHidden;
+    ignoredAreas = meta.ignoredAreas;
     _updateActive(position);
   }
 
@@ -598,6 +603,9 @@ class Session extends ChangeNotifier {
     screenTexts,
     (player.duration ?? Duration.zero).inMilliseconds / 1000,
   );
+
+  void setIgnoredAreas(List<IgnoredArea> areas) =>
+      _updateOpenMeta((m) => m.copyWith(ignoredAreas: areas));
 
   void removeLastingTexts() => _writeScreenTexts(textsWithoutLasting);
 

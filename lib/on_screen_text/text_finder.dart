@@ -7,6 +7,7 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
 
 import '../media/cores.dart';
+import 'ignored_area.dart';
 import 'rgb_picture.dart';
 import 'screen_text.dart';
 import 'text_block.dart';
@@ -18,13 +19,15 @@ abstract class TextFinder {
   /// Looks through [stills], a file or pipe of raw RGB pictures one after
   /// another, [stillsPerSecond] of them a second. [width] and [height] are
   /// multiples of [textFinderStep]. [keepLong] keeps text that shows for most
-  /// of them. [onStill] gets how many are done, and [onEnd] is called after the
+  /// of them. Lines mostly in [ignored], timed from the first still, are left
+  /// out. [onStill] gets how many are done, and [onEnd] is called after the
   /// last, before the times are worked out. Ends early once [stop] is called.
   Future<List<TextTrack>> find(
     File stills, {
     required int width,
     required int height,
     bool keepLong = false,
+    List<IgnoredArea> ignored = const [],
     void Function(int done)? onStill,
     void Function()? onEnd,
   });
@@ -75,6 +78,7 @@ class NcnnTextFinder implements TextFinder {
     required int width,
     required int height,
     bool keepLong = false,
+    List<IgnoredArea> ignored = const [],
     void Function(int done)? onStill,
     void Function()? onEnd,
   }) => _run(
@@ -82,6 +86,7 @@ class NcnnTextFinder implements TextFinder {
     width: width,
     height: height,
     keepLong: keepLong,
+    ignored: ignored,
     onStill: onStill,
     onEnd: onEnd,
   );
@@ -108,6 +113,7 @@ class NcnnTextFinder implements TextFinder {
     required int width,
     required int height,
     bool keepLong = false,
+    List<IgnoredArea> ignored = const [],
     _Frame? from,
     void Function(int done)? onStill,
     void Function()? onEnd,
@@ -126,6 +132,7 @@ class NcnnTextFinder implements TextFinder {
         width: width,
         height: height,
         keepLong: keepLong,
+        ignored: ignored,
         from: from,
         stop: stop.address,
         done: done.sendPort,
@@ -156,6 +163,7 @@ typedef _Request = ({
   int width,
   int height,
   bool keepLong,
+  List<IgnoredArea> ignored,
 
   /// Null looks through all of the stills.
   _Frame? from,
@@ -241,7 +249,18 @@ List<TextTrack> _find(_Request request) {
         tracker.add(still, const []);
         continue;
       }
-      tracker.add(still, blocksOf(linesNow()));
+      tracker.add(
+        still,
+        blocksOf(
+          linesOutside(
+            request.ignored,
+            index / stillsPerSecond,
+            linesNow(),
+            width,
+            height,
+          ),
+        ),
+      );
       request.done.send(index + 1);
     }
     request.done.send(null);

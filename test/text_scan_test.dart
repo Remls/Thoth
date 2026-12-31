@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thoth/media/media_tools.dart';
+import 'package:thoth/on_screen_text/ignored_area.dart';
 import 'package:thoth/on_screen_text/screen_text.dart';
 import 'package:thoth/on_screen_text/text_block.dart';
 import 'package:thoth/on_screen_text/text_finder.dart';
@@ -25,6 +26,7 @@ class _Finder implements TextFinder {
     required int width,
     required int height,
     bool keepLong = false,
+    List<IgnoredArea> ignored = const [],
     void Function(int done)? onStill,
     void Function()? onEnd,
   }) async {

@@ -12,10 +12,12 @@ import '../ai/text_jobs.dart';
 import '../jobs/job.dart';
 import '../languages/languages.dart';
 import '../library/library.dart';
+import '../library/recording_meta.dart';
 import '../media/media_tools.dart';
 import '../subtitles/srt.dart';
 import '../ui/progress_text.dart';
 import 'found_text.dart';
+import 'ignored_area.dart';
 import 'read_texts.dart';
 import 'screen_text.dart';
 import 'text_finder.dart';
@@ -155,9 +157,10 @@ class FindTextJob extends Job {
       return;
     }
     if (fromScratch) deleteReadings(library, recording);
+    final ignored = readMeta(library, recording).ignoredAreas;
     final parts = total > _longestWhole ? (total / _partLength).round() : 1;
     final length = total / parts;
-    final saved = _SavedTexts(library, recording, parts);
+    final saved = _SavedTexts(library, recording, parts, ignored);
     final readings = SavedReadings(
       library,
       recording,
@@ -175,6 +178,7 @@ class FindTextJob extends Job {
             part * length,
             length,
             known: known,
+            ignored: ignored,
             part: part + 1,
             parts: parts,
           ),
@@ -210,11 +214,12 @@ class FindTextJob extends Job {
     double from,
     double length, {
     required ReadTexts known,
+    required List<IgnoredArea> ignored,
     required int part,
     required int parts,
   }) async {
     final name = placeOf('part', part, parts);
-    return _textsOf(await _scan(from, length, name), known, name);
+    return _textsOf(await _scan(from, length, ignored, name), known, name);
   }
 
   /// What [scanned] says, read by the model unless it is in [known].
@@ -242,6 +247,7 @@ class FindTextJob extends Job {
   Future<List<ScannedText>> _scan(
     double from,
     double length,
+    List<IgnoredArea> ignored,
     String? part,
   ) async {
     void report(double seconds) => setStatus(
@@ -259,6 +265,7 @@ class FindTextJob extends Job {
         from: from,
         length: isPart ? length : null,
         isPart: isPart,
+        ignored: ignored,
         onProgress: report,
         onTiming: () => setStatus('Working out when text shows', where: [part]),
         onCut: (cut, total) => setStatus(
@@ -454,13 +461,20 @@ void deleteReadings(Library library, File recording) {
 }
 
 /// The text found in the finished ones of a video's [parts], saved in the
-/// sidecar folder. It counts only for the same video cut the same way.
+/// sidecar folder. It counts only for the same video cut the same way,
+/// with the same ignored areas.
 class _SavedTexts {
-  _SavedTexts(Library library, this.recording, this.parts)
-    : _file = _partsFile(library, recording);
+  _SavedTexts(
+    Library library,
+    this.recording,
+    this.parts,
+    List<IgnoredArea> ignored,
+  ) : _ignored = jsonEncode([for (final area in ignored) area.toJson()]),
+      _file = _partsFile(library, recording);
 
   final File recording;
   final int parts;
+  final String _ignored;
   final File _file;
 
   /// `known` is what 2.14.5 and earlier saved with the parts.
@@ -468,7 +482,8 @@ class _SavedTexts {
     try {
       final saved = jsonDecode(_file.readAsStringSync()) as Map;
       if (saved['source'] == sourceStamp(recording) &&
-          saved['parts'] == parts) {
+          saved['parts'] == parts &&
+          jsonEncode(saved['ignored'] ?? const []) == _ignored) {
         return (
           done: saved['done'] as int,
           texts: [
@@ -490,6 +505,7 @@ class _SavedTexts {
       jsonEncode({
         'source': sourceStamp(recording),
         'parts': parts,
+        'ignored': jsonDecode(_ignored),
         'done': done,
         'texts': [for (final text in texts) text.toJson()],
       }),

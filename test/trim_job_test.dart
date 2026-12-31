@@ -10,6 +10,7 @@ import 'package:thoth/editing/trim_job.dart';
 import 'package:thoth/jobs/job.dart';
 import 'package:thoth/library/library.dart';
 import 'package:thoth/library/recording_meta.dart';
+import 'package:thoth/on_screen_text/ignored_area.dart';
 import 'package:thoth/on_screen_text/screen_text.dart';
 import 'package:thoth/session.dart';
 import 'package:thoth/settings/settings.dart';
@@ -291,5 +292,31 @@ void main() {
     ]);
     expect(texts.first.translations, {'en': 'cut in English'});
     expect(texts.first.box, isNotNull);
+  });
+
+  test('ignored areas are cut and moved', () async {
+    final recording = talk(name: 'talk.mp4');
+    const right = (left: 0.75, top: 0.0, width: 0.25, height: 1.0);
+    const corner = (left: 0.0, top: 0.9, width: 0.2, height: 0.1);
+    updateMeta(
+      library,
+      recording.file,
+      (m) => m.copyWith(
+        ignoredAreas: const [
+          IgnoredArea(box: right),
+          IgnoredArea(box: corner, span: (start: 3, end: 7)),
+        ],
+      ),
+    );
+    final j = job(recording, 'part');
+    await j.run();
+    expect(j.state, JobState.done, reason: j.error);
+    expect(
+      [
+        for (final area in readMeta(library, j.result!).ignoredAreas)
+          (area.box, area.span),
+      ],
+      [(right, null), (corner, (start: 0, end: 2))],
+    );
   });
 }

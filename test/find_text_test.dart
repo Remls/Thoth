@@ -13,8 +13,10 @@ import 'package:thoth/ai/text_generator.dart';
 import 'package:thoth/jobs/job.dart';
 import 'package:thoth/languages/languages.dart';
 import 'package:thoth/library/library.dart';
+import 'package:thoth/library/recording_meta.dart';
 import 'package:thoth/on_screen_text/find_text_job.dart';
 import 'package:thoth/on_screen_text/found_text.dart';
+import 'package:thoth/on_screen_text/ignored_area.dart';
 import 'package:thoth/on_screen_text/screen_text.dart';
 import 'package:thoth/on_screen_text/text_block.dart';
 import 'package:thoth/on_screen_text/text_finder.dart';
@@ -43,6 +45,7 @@ class _Finder implements TextFinder {
   final int shownFor;
   final int moments;
   final Set<int> tall;
+  List<IgnoredArea> ignored = const [];
 
   @override
   Future<List<TextTrack>> find(
@@ -50,9 +53,11 @@ class _Finder implements TextFinder {
     required int width,
     required int height,
     bool keepLong = false,
+    List<IgnoredArea> ignored = const [],
     void Function(int done)? onStill,
     void Function()? onEnd,
   }) async {
+    this.ignored = ignored;
     onStill?.call(6);
     onEnd?.call();
     return [
@@ -563,6 +568,41 @@ void main() {
       [(0, 'Title 1'), (600, 'Title 2'), (1200, 'Title 4'), (1800, 'Title 5')],
     );
     expect(saved.existsSync(), isFalse);
+  });
+
+  testWidgets('ignored areas go to each part, and a change starts over', (
+    tester,
+  ) async {
+    video.writeAsStringSync('x' * 2400);
+    const corner = (left: 0.0, top: 0.9, width: 0.2, height: 0.1);
+    void ignore(List<IgnoredArea> areas) =>
+        updateMeta(library, video, (m) => m.copyWith(ignoredAreas: areas));
+    ignore([const IgnoredArea(box: corner, span: (start: 700, end: 1300))]);
+    var asked = 0;
+    final failed = job(
+      1,
+      (_) async => ++asked == 3
+          ? http.Response('no', 400)
+          : _reply(_pictures({1: 'Title $asked'})),
+    );
+    await tester.runAsync(failed.run);
+    expect(failed.state, JobState.failed);
+    expect((failed.finder as _Finder).ignored.single.span, (
+      start: 0,
+      end: 100,
+    ));
+
+    ignore([const IgnoredArea(box: corner)]);
+    final tools = media();
+    final again = job(
+      1,
+      tools: tools,
+      (_) async => _reply(_pictures({1: 'Title ${++asked}'})),
+    );
+    await tester.runAsync(again.run);
+    expect(again.state, JobState.done, reason: again.error);
+    expect(tools.calls.where((call) => call.contains('fps')), hasLength(4));
+    expect((again.finder as _Finder).ignored.single.span, isNull);
   });
 
   testWidgets('sends text that comes back only once, also after a failure', (

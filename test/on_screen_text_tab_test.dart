@@ -17,6 +17,7 @@ import 'package:thoth/on_screen_text/area_picker.dart';
 import 'package:thoth/on_screen_text/find_text_job.dart';
 import 'package:thoth/on_screen_text/on_screen_text_icon.dart';
 import 'package:thoth/on_screen_text/on_screen_text_sheet.dart';
+import 'package:thoth/on_screen_text/ignored_area.dart';
 import 'package:thoth/on_screen_text/screen_text.dart';
 import 'package:thoth/on_screen_text/text_block.dart';
 import 'package:thoth/on_screen_text/text_finder.dart';
@@ -42,6 +43,7 @@ class _Finder implements TextFinder {
     required int width,
     required int height,
     bool keepLong = false,
+    List<IgnoredArea> ignored = const [],
     void Function(int done)? onStill,
     void Function()? onEnd,
   }) async {
@@ -376,6 +378,85 @@ void main() {
     await tester.drag(find.byType(AreaPicker), const Offset(60, 40));
     await tester.pumpAndSettle();
     expect((await read('Read box')).area, isNotNull);
+  });
+
+  testWidgets('ignored areas can be added, changed and removed', (
+    tester,
+  ) async {
+    transcribe();
+    await show(tester);
+    player.duration = const Duration(seconds: 90);
+    media.stills = (fps, width, height) => Uint8List(width * height * 3);
+    await tester.runAsync(() => player.seek(const Duration(seconds: 7)));
+    Future<void> settle() async {
+      for (var i = 0; i < 40; i++) {
+        await tester.runAsync(pumpEventQueue);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    List<IgnoredArea> stored() => readMeta(library, video).ignoredAreas;
+
+    await tester.tap(find.byTooltip('On-screen text'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ignored areas'));
+    await settle();
+    await tester.tap(find.text('Add area'));
+    await settle();
+    expect(find.text('Area 1'), findsOneWidget);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AreaPicker), findsOneWidget);
+    await tester.drag(find.byType(AreaPicker), const Offset(60, 40));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Whole video'), findsOneWidget);
+    expect(stored().single.span, isNull);
+
+    await tester.tap(find.text('Area 1'));
+    await settle();
+    expect(player.position, const Duration(seconds: 7));
+    Finder field(String name) => find.widgetWithText(TextField, name);
+    await tester.enterText(field('Start'), '9000');
+    await tester.enterText(field('End'), '30000');
+    await tester.tap(find.text('Save'));
+    await settle();
+    expect(find.text('0:09 to 0:30'), findsOneWidget);
+    expect(stored().single.span, (start: 9, end: 30));
+    expect(player.playing, isFalse);
+    expect(player.position, const Duration(seconds: 7));
+
+    await tester.tap(find.text('Area 1'));
+    await settle();
+    await tester.tap(find.byTooltip('Whole video'));
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await settle();
+    expect(find.text('Whole video'), findsOneWidget);
+    expect(stored().single.span, isNull);
+
+    await tester.tap(find.text('Area 1'));
+    await settle();
+    await tester.enterText(field('Start'), '7000');
+    await tester.enterText(field('End'), '30000');
+    await tester.tap(find.text('Save'));
+    await settle();
+    expect(find.text('0:07 to 0:30'), findsOneWidget);
+    expect(stored().single.span, (start: 7, end: 30));
+
+    await tester.tap(find.byTooltip('Remove'));
+    await tester.pump();
+    expect(stored(), isEmpty);
+    appNotices.current!.action!.onPressed();
+    await tester.pumpAndSettle();
+    expect(stored(), hasLength(1));
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('On-screen text'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 area'), findsOneWidget);
   });
 
   testWidgets('text the app cannot find in a frame can be typed', (

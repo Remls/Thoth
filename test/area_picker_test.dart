@@ -1,13 +1,9 @@
-import 'dart:typed_data';
-import 'dart:ui' as ui;
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thoth/on_screen_text/area_picker.dart';
 import 'package:thoth/on_screen_text/screen_text.dart';
 
 void main() {
-  late Uint8List png;
   ScreenBox? area;
 
   Future<void> show(
@@ -16,13 +12,6 @@ void main() {
     double height = 248,
   }) async {
     area = from;
-    png = (await tester.runAsync(() async {
-      final recorder = ui.PictureRecorder();
-      Canvas(recorder).drawColor(Colors.teal, .src);
-      final image = await recorder.endRecording().toImage(40, 20);
-      final data = await image.toByteData(format: .png);
-      return data!.buffer.asUint8List();
-    }))!;
     await tester.pumpWidget(
       MaterialApp(
         home: Center(
@@ -31,7 +20,8 @@ void main() {
             height: height,
             child: StatefulBuilder(
               builder: (context, setState) => AreaPicker(
-                png: png,
+                picture: const ColoredBox(color: Colors.teal),
+                aspect: 2,
                 area: area,
                 onChanged: (box) => setState(() => area = box),
               ),

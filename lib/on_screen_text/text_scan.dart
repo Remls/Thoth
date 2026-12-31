@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import '../media/media_tools.dart';
+import 'ignored_area.dart';
 import 'rgb_picture.dart';
 import 'screen_text.dart';
 import 'text_block.dart';
@@ -70,13 +71,15 @@ class TextScan {
   /// it. [onProgress] gets the seconds done, [onTiming] is called when the times
   /// are being worked out, and [onCut] gets how many pictures are cut out of
   /// how many. With [isPart], text that shows for most of the
-  /// time is kept, and the picture can have ended before. Empty when [video]
+  /// time is kept, and the picture can have ended before. Text in
+  /// [ignored] is left out. Empty when [video]
   /// has no picture. Fails as cancelled after [stop].
   Future<List<ScannedText>> scan(
     File video, {
     double from = 0,
     double? length,
     bool isPart = false,
+    List<IgnoredArea> ignored = const [],
     void Function(double seconds)? onProgress,
     void Function()? onTiming,
     void Function(int done, int total)? onCut,
@@ -99,6 +102,7 @@ class TextScan {
           width: still.width,
           height: still.height,
           keepLong: isPart,
+          ignored: areasBetween(ignored, from, null),
           onStill: (done) {
             seen = true;
             onProgress?.call(done / stillsPerSecond);

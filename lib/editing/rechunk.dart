@@ -9,6 +9,7 @@ import '../library/notes.dart';
 import '../library/recording_meta.dart';
 import '../library/trash.dart';
 import '../media/media_tools.dart';
+import '../on_screen_text/ignored_area.dart';
 import '../on_screen_text/screen_text.dart';
 import '../subtitles/srt.dart';
 import '../subtitles/transcript_edits.dart';
@@ -86,6 +87,7 @@ class SplitCarry {
     required this.notes,
     required this.tracks,
     required this.screenTexts,
+    required this.ignoredAreas,
     required this.names,
     required this.lang,
     required this.summaries,
@@ -122,6 +124,7 @@ class SplitCarry {
       notes: mergeNotes(parts),
       tracks: mergeTracks(parts),
       screenTexts: mergeScreenTexts(parts),
+      ignoredAreas: mergeIgnoredAreas(parts),
       names: transcribed ? combinedSpeakerNames(parts, mapping) : const {},
       lang: parts.first.lang,
       summaries: parts.where((part) => part.hasSummary).length,
@@ -157,6 +160,7 @@ class SplitCarry {
   final List<Note> notes;
   final List<Track> tracks;
   final List<ScreenText> screenTexts;
+  final List<IgnoredArea> ignoredAreas;
   final Map<String, String> names;
   final String lang;
 
@@ -485,6 +489,7 @@ void writeCarried(
       voices: transcript.isEmpty ? null : carry.voices,
       notes: notes,
       tracks: tracksBetween(carry.tracks, start, end),
+      ignoredAreas: areasBetween(carry.ignoredAreas, start, end),
     ),
   );
   claimNoteImages(library, recording, notes, pictures);

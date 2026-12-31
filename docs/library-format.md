@@ -39,6 +39,7 @@ Folders are one level deep. English stays in `translation.srt`, `summary.md` and
   "nameHintHidden": true,
   "trackNamesHidden": true,
   "voices": {"1": "Kore"},
+  "ignoredAreas": [{"box": [0.75, 0, 0.25, 1]}, {"box": [0, 0.9, 0.2, 0.1], "start": 60, "end": 90.5}],
   "importedAt": "2025-03-01T05:00:00Z",
   "importedFrom": "https://example.com/watch?v=abc",
   "originalTitle": "The title on its site",
@@ -57,11 +58,12 @@ Folders are one level deep. English stays in `translation.srt`, `summary.md` and
 - `nameHintHidden` is set when the user turns down the offer to suggest names for the recording, asks for names, or dismisses them.
 - `trackNamesHidden` is set when the user closes the track names bar.
 - `voices` maps a speaker number to the voice the user chose for it in voice-overs. The empty key is for lines without a speaker. Speakers not in it get a voice by number (`voicesFor()`).
+- `ignoredAreas` are the places in a video whose text a full run leaves out. `box` is left, top, width and height as fractions of the picture. `start` and `end` are in seconds, and are left out for the whole video.
 - `importedAt` is when the recording came into the library, in UTC to the second. Imports and link imports set it to the time of import, trim keeps the original's date, split gives every piece the earliest date among the originals, and combine gives the result the earliest date among its parts. `migrateSidecars()` gives each recording without it the file's last-modified time, and restore sets each file's last-modified time from its zip entry first. The "Date imported" sort reads it.
 - `importedFrom` is the web link a link import downloaded the recording from, as the user entered it (Craig links as `https://craig.horse/rec/<id>?key=<key>`). Trim keeps it, split keeps it on every piece, and combine keeps it when every part has the same one. A value that is not an http or https link is dropped. The recording menu's Open link opens it, and Export and share can send it as text.
 - `originalTitle` and `description` are the title and description the site gave a downloaded video, in full. Trim and split keep both. Combine keeps the title when every part has the same one, and joins the different descriptions with an empty line between them. They are sent with the same prompts as `context`, as text the uploader wrote: the title when it differs from the file name, and up to 5,000 characters of the description. A local model does not get them. The recording menu's Description shows them, and can delete both.
 
-Every key is optional and empty values are left out. The file is deleted when nothing is left. Reads never throw: a missing or unparseable file, or a key of the wrong type, reads as the default, and bad map entries, bad notes, bad tracks and speech pairs, and invalid language codes are dropped. Unknown keys are kept through writes. Writes go to `.metadata.tmp.json` and are renamed into place.
+Every key is optional and empty values are left out. The file is deleted when nothing is left. Reads never throw: a missing or unparseable file, or a key of the wrong type, reads as the default, and bad map entries, bad notes, bad tracks and speech pairs, bad ignored areas, and invalid language codes are dropped. Unknown keys are kept through writes. Writes go to `.metadata.tmp.json` and are renamed into place.
 
 ## onscreen.json
 

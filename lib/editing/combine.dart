@@ -10,6 +10,7 @@ import '../library/notes.dart';
 import '../library/recording_meta.dart';
 import '../library/trash.dart';
 import '../media/media_tools.dart';
+import '../on_screen_text/ignored_area.dart';
 import '../on_screen_text/screen_text.dart';
 import '../recording/line_selection.dart';
 import '../speakers/speakers.dart';
@@ -38,6 +39,7 @@ class CombinePart {
     this.notes = const [],
     this.tracks = const [],
     this.screenTexts = const [],
+    this.ignoredAreas = const [],
     this.context = '',
   });
 
@@ -84,6 +86,7 @@ class CombinePart {
       notes: meta.notes,
       tracks: meta.tracks,
       screenTexts: readScreenTexts(library, file),
+      ignoredAreas: meta.ignoredAreas,
       context: meta.context,
     );
   }
@@ -117,6 +120,7 @@ class CombinePart {
   final List<Track> tracks;
 
   final List<ScreenText> screenTexts;
+  final List<IgnoredArea> ignoredAreas;
 
   final String context;
 
@@ -447,6 +451,11 @@ List<ScreenText> mergeScreenTexts(List<CombinePart> parts) {
   }
   return merged.values.toList();
 }
+
+/// The parts' ignored areas, moved to their times in the combined recording.
+List<IgnoredArea> mergeIgnoredAreas(List<CombinePart> parts) => joinAreas([
+  for (final part in parts) (areas: part.ignoredAreas, duration: part.duration),
+]);
 
 /// The parts' tracks, moved to their part's start. Tracks with the same name
 /// are joined.
@@ -840,6 +849,7 @@ class CombineJob extends Job {
           voices: transcripts ? combinedVoices(parts, mapping) : null,
           notes: notes,
           tracks: tracks,
+          ignoredAreas: mixing ? null : mergeIgnoredAreas(parts),
         ),
       );
       voiceOvers.place(0, target);

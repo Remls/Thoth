@@ -12,6 +12,7 @@ import '../ui/offer_bar.dart';
 import '../ui/sheet.dart';
 import 'find_text_job.dart';
 import 'frame_screen.dart';
+import 'ignored_areas_screen.dart';
 import 'on_screen_text_icon.dart';
 import 'screen_text.dart';
 import 'screen_text_editor.dart';
@@ -36,10 +37,12 @@ Future<void> showOnScreenTextSheet(
   final recording = session.recording!;
   final at = session.position.inMilliseconds / 1000;
   final found = session.screenTexts.isNotEmpty;
+  final ignored = session.ignoredAreas.length;
   final choice = await showSheet<_Choice>(
     context,
     builder: (_) => _OnScreenTextSheet(
       found: found,
+      ignored: ignored,
       hasReadings: hasReadings(session.library, recording.file),
       hasLasting: !listEquals(session.textsWithoutLasting, session.screenTexts),
     ),
@@ -54,8 +57,8 @@ Future<void> showOnScreenTextSheet(
           context,
           title: 'Find missing text?',
           body:
-              "Only text that hasn't been read yet is sent to the AI model. "
-              '$_replaced',
+              '${ignored > 0 ? 'Only text outside the ignored areas' : 'Only text'} '
+              "that hasn't been read yet is sent to the AI model. $_replaced",
           action: 'Find',
         );
         if (!confirmed || !context.mounted) return;
@@ -65,7 +68,12 @@ Future<void> showOnScreenTextSheet(
       final confirmed = await confirmAction(
         context,
         title: 'Rerun on-screen text?',
-        body: ['All text is read again.', if (found) _replaced].join(' '),
+        body: [
+          ignored > 0
+              ? 'All text outside the ignored areas is read again.'
+              : 'All text is read again.',
+          if (found) _replaced,
+        ].join(' '),
         action: 'Rerun',
       );
       if (!confirmed || !context.mounted) return;
@@ -88,6 +96,8 @@ Future<void> showOnScreenTextSheet(
         navigator: navigator,
         onSettings: onSettings,
       );
+    case .ignoredAreas:
+      await showIgnoredAreas(context, session, at: at);
     case .removeLasting:
       final confirmed = await confirmAction(
         context,
@@ -178,6 +188,7 @@ enum _Choice {
   findMissing,
   rerun,
   addFromFrame,
+  ignoredAreas,
   removeLasting,
   deleteAll,
 }
@@ -185,12 +196,16 @@ enum _Choice {
 class _OnScreenTextSheet extends StatelessWidget {
   const _OnScreenTextSheet({
     required this.found,
+    required this.ignored,
     required this.hasReadings,
     required this.hasLasting,
   });
 
   /// Whether there is on-screen text already.
   final bool found;
+
+  /// How many ignored areas there are.
+  final int ignored;
 
   /// Whether what the model read is saved.
   final bool hasReadings;
@@ -237,6 +252,16 @@ class _OnScreenTextSheet extends StatelessWidget {
             title: 'Rerun',
             onTap: () => choose(.rerun),
           ),
+        SheetOption(
+          leading: const Icon(Symbols.hide_image),
+          title: 'Ignored areas',
+          subtitle: switch (ignored) {
+            0 => null,
+            1 => '1 area',
+            _ => '$ignored areas',
+          },
+          onTap: () => choose(.ignoredAreas),
+        ),
         if (found) ...[
           if (hasLasting)
             SheetOption(

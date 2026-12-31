@@ -209,6 +209,36 @@ void main() {
     expect(tracks[2].speech, isEmpty);
   });
 
+  test('reads and writes ignored areas, dropping bad ones', () {
+    final stored = [
+      {
+        'box': [0.75, 0, 0.25, 1],
+      },
+      {
+        'box': [0, 0.9, 0.2, 0.1],
+        'start': 60,
+        'end': 90.5,
+      },
+    ];
+    final meta = RecordingMeta.fromJson({
+      'ignoredAreas': [
+        ...stored,
+        {
+          'box': [0, 0, 1],
+        },
+        {
+          'box': [0, 0, 1, 1],
+          'start': 9,
+          'end': 3,
+        },
+        'x',
+      ],
+    });
+    expect(meta.isEmpty, isFalse);
+    expect(meta.unknown, isEmpty);
+    expect(jsonDecode(jsonEncode(meta.toJson()))['ignoredAreas'], stored);
+  });
+
   test('writes tracks to the hundredth and leaves out empty speech', () {
     updateMeta(
       library,

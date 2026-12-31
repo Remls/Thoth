@@ -9,6 +9,7 @@ import 'package:thoth/library/library.dart';
 import 'package:thoth/library/notes.dart';
 import 'package:thoth/library/recording_meta.dart';
 import 'package:thoth/library/trash.dart';
+import 'package:thoth/on_screen_text/ignored_area.dart';
 import 'package:thoth/on_screen_text/screen_text.dart';
 
 import 'fake_media_tools.dart';
@@ -668,6 +669,25 @@ void main() {
         ]);
       },
     );
+
+    test('ignored areas move to their part', () async {
+      const right = (left: 0.75, top: 0.0, width: 0.25, height: 1.0);
+      final a = part('a.mp4', 3);
+      final b = part('b.mp4', 2);
+      updateMeta(
+        library,
+        b.file,
+        (m) => m.copyWith(ignoredAreas: const [IgnoredArea(box: right)]),
+      );
+      final j = job([
+        CombinePart.load(library, a.file, 3),
+        CombinePart.load(library, b.file, 2),
+      ], 'ab');
+      await j.run();
+      expect(j.state, JobState.done, reason: j.error);
+      final area = readMeta(library, j.result!).ignoredAreas.single;
+      expect((area.box, area.span), (right, (start: 3, end: 5)));
+    });
 
     test('joins recordings that have no transcripts', () async {
       final j = job([part('a.mp3', 3), part('b.mp3', 2)], 'ab');

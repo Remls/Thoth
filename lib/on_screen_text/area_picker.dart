@@ -17,19 +17,31 @@ const _mostZoom = 6.0;
 /// The space around the picture, in logical pixels.
 const _margin = 24.0;
 
-/// A picture in the middle of the space there is, to draw a box on. One finger draws the box, moves it or drags its
+/// A [picture] in the middle of the space there is, to draw a box on. One finger draws the box, moves it or drags its
 /// sides and corners, and two fingers zoom.
 class AreaPicker extends StatefulWidget {
   const AreaPicker({
     super.key,
-    required this.png,
+    required this.picture,
+    required this.aspect,
     required this.area,
     required this.onChanged,
+    this.ignored = const [],
+    this.number,
   });
 
-  final Uint8List png;
+  final Widget picture;
+
+  /// How wide [picture] is for its height.
+  final double aspect;
   final ScreenBox? area;
   final ValueChanged<ScreenBox> onChanged;
+
+  /// Ignored areas to show, with their numbers.
+  final List<(int, ScreenBox)> ignored;
+
+  /// Shows [area] as the ignored area with this number.
+  final int? number;
 
   @override
   State<AreaPicker> createState() => _AreaPickerState();
@@ -68,19 +80,9 @@ class _AreaPickerState extends State<AreaPicker> {
   var _zoomFrom = 1.0;
   var _pictureFrom = Rect.zero;
 
-  double get _aspect {
-    final header = ByteData.sublistView(widget.png);
-    return header.getUint32(16) / header.getUint32(20);
-  }
-
   /// The box in shares of the picture.
   Rect? get _box => switch (widget.area) {
-    (:final left, :final top, :final width, :final height) => Rect.fromLTWH(
-      left,
-      top,
-      width,
-      height,
-    ),
+    final area? => _rectOf(area),
     null => null,
   };
 
@@ -90,8 +92,8 @@ class _AreaPickerState extends State<AreaPicker> {
       max(0, size.width - 2 * _margin),
       max(0, size.height - 2 * _margin),
     );
-    final width = min(room.width, room.height * _aspect) * _zoom;
-    final height = width / _aspect;
+    final width = min(room.width, room.height * widget.aspect) * _zoom;
+    final height = width / widget.aspect;
     final x = max(0.0, (width - room.width) / 2);
     final y = max(0.0, (height - room.height) / 2);
     return Rect.fromCenter(
@@ -201,14 +203,16 @@ class _AreaPickerState extends State<AreaPicker> {
             foregroundPainter: _BoxPainter(
               box: _box,
               picture: picture,
-              color: Theme.of(context).colorScheme.primaryFixedDim,
+              color: widget.number == null
+                  ? Theme.of(context).colorScheme.primaryFixedDim
+                  : _ignoredColor,
+              ignored: widget.ignored,
+              number: widget.number,
+              style: _numberStyle(context),
             ),
             child: Stack(
               children: [
-                Positioned.fromRect(
-                  rect: picture,
-                  child: Image.memory(widget.png, fit: .fill),
-                ),
+                Positioned.fromRect(rect: picture, child: widget.picture),
               ],
             ),
           ),
@@ -218,6 +222,15 @@ class _AreaPickerState extends State<AreaPicker> {
   );
 }
 
+/// How wide [png] is for its height.
+double aspectOf(Uint8List png) {
+  final header = ByteData.sublistView(png);
+  return header.getUint32(16) / header.getUint32(20);
+}
+
+Rect _rectOf(ScreenBox box) =>
+    Rect.fromLTWH(box.left, box.top, box.width, box.height);
+
 /// Where [box] is when the picture is at [picture].
 Rect _shownRect(Rect box, Rect picture) => Rect.fromLTRB(
   picture.left + box.left * picture.width,
@@ -226,37 +239,136 @@ Rect _shownRect(Rect box, Rect picture) => Rect.fromLTRB(
   picture.top + box.bottom * picture.height,
 );
 
-/// Darkens what is outside the box, and draws its sides and handles.
+const _ignoredColor = Color(0xFFFFB4AB);
+
+TextStyle _numberStyle(BuildContext context) =>
+    Theme.of(context).textTheme.labelMedium!
+        .copyWith(color: Colors.white, fontWeight: .bold);
+
+/// Marks [area], an ignored area, with its number.
+void _paintIgnored(Canvas canvas, Rect area, int number, TextStyle style) {
+  canvas
+    ..save()
+    ..clipRect(area)
+    ..drawRect(area, Paint()..color = const Color(0x99410002));
+  final stripe = Paint()
+    ..color = const Color(0xB393000A)
+    ..strokeWidth = 7;
+  for (var x = area.left - area.height; x < area.right; x += 20) {
+    canvas.drawLine(
+      Offset(x, area.top),
+      Offset(x + area.height, area.bottom),
+      stripe,
+    );
+  }
+  canvas
+    ..restore()
+    ..drawRect(
+      area,
+      Paint()
+        ..style = .stroke
+        ..strokeWidth = 2
+        ..color = _ignoredColor,
+    )
+    ..drawCircle(area.center, 11, Paint()..color = const Color(0xFF410002));
+  final label = TextPainter(
+    text: TextSpan(text: '$number', style: style),
+    textDirection: .ltr,
+  )..layout();
+  label.paint(canvas, area.center - label.size.center(.zero));
+  label.dispose();
+}
+
+/// A picture with [ignored] areas marked on it, by number.
+class IgnoredAreasPicture extends StatelessWidget {
+  const IgnoredAreasPicture({
+    super.key,
+    required this.png,
+    required this.ignored,
+  });
+
+  final Uint8List png;
+  final List<(int, ScreenBox)> ignored;
+
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+    aspectRatio: aspectOf(png),
+    child: CustomPaint(
+      foregroundPainter: _IgnoredPainter(ignored, _numberStyle(context)),
+      child: Image.memory(png, fit: .fill, gaplessPlayback: true),
+    ),
+  );
+}
+
+class _IgnoredPainter extends CustomPainter {
+  const _IgnoredPainter(this.ignored, this.style);
+
+  final List<(int, ScreenBox)> ignored;
+  final TextStyle style;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final (number, box) in ignored) {
+      _paintIgnored(
+        canvas,
+        _shownRect(_rectOf(box), Offset.zero & size),
+        number,
+        style,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_IgnoredPainter old) =>
+      old.ignored != ignored || old.style != style;
+}
+
+/// Draws the box with its handles. What is outside it is darkened, unless it is
+/// an ignored area.
 class _BoxPainter extends CustomPainter {
   const _BoxPainter({
     required this.box,
     required this.picture,
     required this.color,
+    required this.ignored,
+    required this.number,
+    required this.style,
   });
 
   final Rect? box;
   final Rect picture;
   final Color color;
+  final List<(int, ScreenBox)> ignored;
+  final int? number;
+  final TextStyle style;
 
   @override
   void paint(Canvas canvas, Size size) {
+    for (final (number, box) in ignored) {
+      _paintIgnored(canvas, _shownRect(_rectOf(box), picture), number, style);
+    }
     final box = this.box;
     if (box == null) return;
     final shown = _shownRect(box, picture);
-    canvas.drawPath(
-      Path()
-        ..fillType = .evenOdd
-        ..addRect(picture)
-        ..addRect(shown),
-      Paint()..color = Colors.black.withValues(alpha: 0.6),
-    );
-    canvas.drawRect(
-      shown,
-      Paint()
-        ..style = .stroke
-        ..strokeWidth = 2
-        ..color = color,
-    );
+    if (number case final number?) {
+      _paintIgnored(canvas, shown, number, style);
+    } else {
+      canvas
+        ..drawPath(
+          Path()
+            ..fillType = .evenOdd
+            ..addRect(picture)
+            ..addRect(shown),
+          Paint()..color = Colors.black.withValues(alpha: 0.6),
+        )
+        ..drawRect(
+          shown,
+          Paint()
+            ..style = .stroke
+            ..strokeWidth = 2
+            ..color = color,
+        );
+    }
     final handle = Paint()..color = color;
     for (final point in [
       shown.topLeft,
@@ -285,5 +397,10 @@ class _BoxPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BoxPainter old) =>
-      old.box != box || old.picture != picture || old.color != color;
+      old.box != box ||
+      old.picture != picture ||
+      old.color != color ||
+      old.ignored != ignored ||
+      old.number != number ||
+      old.style != style;
 }

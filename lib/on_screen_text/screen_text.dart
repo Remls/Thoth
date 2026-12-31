@@ -92,20 +92,21 @@ class ScreenText {
 
   Map<String, Object?> toJson() => {
     'id': id,
-    'start': _rounded(start, 100),
-    'end': _rounded(end, 100),
+    'start': rounded(start, 100),
+    'end': rounded(end, 100),
     'text': text,
     if (box case final b?)
       'box': [
         for (final side in [b.left, b.top, b.width, b.height])
-          _rounded(side, 1000),
+          rounded(side, 1000),
       ],
     if (translations.isNotEmpty) 'translations': translations,
     if (added) 'added': true,
   };
 }
 
-num _rounded(double value, int parts) {
+/// [value] to the nearest of [parts] steps in one.
+num rounded(double value, int parts) {
   final r = (value * parts).round() / parts;
   return r == r.roundToDouble() ? r.round() : r;
 }

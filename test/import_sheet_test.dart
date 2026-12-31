@@ -305,7 +305,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Highest'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Reset to default'));
+      await tester.tap(find.text('Reset'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Import only'));
       await tester.pumpAndSettle();
@@ -399,6 +399,16 @@ void main() {
         expect(find.text('Import and run 3 steps'), findsOneWidget);
       });
 
+      testWidgets('the sheet fits above a keyboard in landscape', (
+        tester,
+      ) async {
+        await open(tester)();
+        tester.view.physicalSize = const Size(871, 396);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('the import button stays in view on a small screen', (
         tester,
       ) async {
@@ -406,7 +416,12 @@ void main() {
         tester.view.physicalSize = const Size(400, 420);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(find.byType(FilledButton).hitTestable(), findsOneWidget);
+        expect(
+          find
+              .widgetWithText(FilledButton, 'Import and transcribe')
+              .hitTestable(),
+          findsOneWidget,
+        );
       });
     });
 
@@ -438,7 +453,7 @@ void main() {
         await tap(tester, find.text('Podcasts'));
         expect(find.text('Podcasts (new folder)'), findsOneWidget);
 
-        await tap(tester, find.text('Reset to default'));
+        await tap(tester, find.text('Reset'));
         expect(find.text('No folder'), findsOneWidget);
         expect(Directory(p.join(root.path, 'Podcasts')).existsSync(), isFalse);
       });

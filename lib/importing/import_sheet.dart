@@ -313,6 +313,42 @@ class _ImportSheetState extends State<_ImportSheet> {
               shrinkWrap: true,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final (icon, label, onPressed) in [
+                        (
+                          Symbols.bookmarks,
+                          'Load preset',
+                          _presets.all.isEmpty ? null : _pickPreset,
+                        ),
+                        (Symbols.save, 'Save preset', _savePreset),
+                        (
+                          Symbols.restart_alt,
+                          'Reset',
+                          starred.sameAs(_choices.value)
+                              ? null
+                              : () => _choices.value = starred,
+                        ),
+                      ])
+                        FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 32),
+                            padding: const EdgeInsets.fromLTRB(10, 0, 12, 0),
+                            textStyle: theme.textTheme.labelMedium,
+                            tapTargetSize: .shrinkWrap,
+                            iconSize: 18,
+                          ),
+                          onPressed: onPressed,
+                          icon: Icon(icon),
+                          label: Text(label),
+                        ),
+                    ],
+                  ),
+                ),
                 if (widget.askLink) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
@@ -370,34 +406,6 @@ class _ImportSheetState extends State<_ImportSheet> {
                       onTap: () => _pickPart(length),
                     ),
                   },
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  crossAxisAlignment: .start,
-                  children: [
-                    for (final (icon, label, onPressed) in [
-                      (
-                        Symbols.restart_alt,
-                        'Reset to default',
-                        starred.sameAs(_choices.value)
-                            ? null
-                            : () => _choices.value = starred,
-                      ),
-                      (
-                        Symbols.bookmarks,
-                        'Load preset',
-                        _presets.all.isEmpty ? null : _pickPreset,
-                      ),
-                      (Symbols.bookmark_add, 'Save preset', _savePreset),
-                    ])
-                      Expanded(
-                        child: SheetAction(
-                          icon: icon,
-                          label: label,
-                          onPressed: onPressed,
-                        ),
-                      ),
-                  ],
                 ),
               ],
             ),

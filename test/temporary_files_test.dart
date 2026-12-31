@@ -30,6 +30,11 @@ void main() {
     write(root, 'f/.talk/playback.m4a');
     write(root, 'f/.talk/.partial-playback.mkv');
     write(root, 'f/.talk/$transcriptPartsFile');
+    write(root, 'f/.talk/.voiceover.en.parts.tmp.pcm');
+    write(root, 'f/.talk/.voiceover.en.parts.tmp.json');
+    write(root, 'f/.talk/.translation.pt-BR.parts.tmp.json');
+    write(root, 'f/.talk/.onscreen.parts.tmp.json');
+    write(root, 'f/.talk/.onscreen.read.tmp.json');
     write(root, 'f/.talk.combine.tmp.mp3');
     write(root, 'f/.talk.split.notes.tmp/1.png');
     write(root, '.trash/1/.old/playback.mkv');
@@ -53,13 +58,14 @@ void main() {
         'lib/.trash/1/.old/playback.mkv',
         'lib/f/.talk.combine.tmp.mp3',
         'lib/f/.talk.split.notes.tmp',
+        'lib/f/.talk/.onscreen.read.tmp.json',
         'lib/f/.talk/.partial-playback.mkv',
         'lib/f/.talk/playback.m4a',
         'lib/f/.talk/transcription.json',
         'lib/f/.talk/transcription.opus',
       ],
     );
-    expect(found.bytes, 13);
+    expect(found.bytes, 14);
   });
 
   test('deleting them leaves the rest', () async {

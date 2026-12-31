@@ -351,6 +351,7 @@ class _StorageGroupState extends State<_StorageGroup> {
           '\u2022 Copies made so some recordings can play in the app\n'
           '\u2022 Copies made to play voice-overs\n'
           '\u2022 Preprocessed audio files sent to the transcriber\n'
+          '\u2022 Readings of on-screen text, kept for finding it again\n'
           '\u2022 Exported videos and files kept after sharing\n'
           '\u2022 Files left behind by a force-quit or crash while a job '
           'was running',

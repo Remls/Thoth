@@ -15,10 +15,11 @@ final _keptCopies = {
   Sidecar.transcriptionAudioInfo.fileName,
 };
 
-/// The saved speech of an unfinished voice-over.
-final _voiceOverParts = RegExp(r'^\.voiceover\.\w+\.parts\.tmp\.');
-
 bool _isTmpName(String name) => name.startsWith('.') && name.contains('.tmp');
+
+/// Whether [name] is that of the saved parts of an unfinished job.
+bool _isPartsName(String name) =>
+    name.startsWith('.') && name.contains('.parts.tmp.');
 
 /// Whether [path] is a temporary file in a sidecar folder, or a copy that is
 /// made again when needed.
@@ -34,9 +35,7 @@ bool isWorkingFile(String path) {
 /// unfinished jobs are kept.
 bool _isTemporary(FileSystemEntity entity) {
   final name = p.basename(entity.path);
-  if (name == transcriptPartsFile || _voiceOverParts.hasMatch(name)) {
-    return false;
-  }
+  if (_isPartsName(name)) return false;
   return entity is Directory
       ? _isTmpName(name)
       : isWorkingFile(entity.path) || _isTmpName(name);

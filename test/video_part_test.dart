@@ -80,17 +80,11 @@ void main() {
 
   test('partProgress shows the size, and the share when it is known', () {
     expect(partProgress(1024, 4096), (
-      status: '1.0 KB of about 4.0 KB',
+      done: '1.0 KB of about 4.0 KB',
       progress: 0.25,
     ));
     expect(partProgress(4096, 4096).progress, 0.99);
-    expect(partProgress(5120, 4096), (
-      status: '5.0 KB downloaded',
-      progress: null,
-    ));
-    expect(partProgress(1024, null), (
-      status: '1.0 KB downloaded',
-      progress: null,
-    ));
+    expect(partProgress(5120, 4096), (done: '5.0 KB', progress: null));
+    expect(partProgress(1024, null), (done: '1.0 KB', progress: null));
   });
 }

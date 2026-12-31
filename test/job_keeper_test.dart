@@ -76,26 +76,61 @@ void main() {
     final a = _FakeJob();
     final b = _FakeJob();
     start(JobKind.rechunk, 'set/talk.mp3', a);
-    a.setStatus('Cutting chunk 1 of 3', progress: 0);
-    a.setStatus('Cutting chunk 1 of 3', progress: 0.004);
-    a.setStatus('Cutting chunk 2 of 3', progress: 1 / 3);
+    a.setStatus('Cutting chunks', progress: 0);
+    a.setStatus('Cutting chunks', progress: 0.004);
+    a.setParts(1, 4);
+    a.setStatus('Cutting chunks', progress: 0.5);
+    a.clearParts();
     start(JobKind.summary, 'set/other.mp3', b, language: 'English');
     a.setStatus('Moving the originals to the trash', progress: 1);
 
     expect(keeper.percents, [
       [null],
       [0],
-      [33],
-      [33, null],
+      [37],
+      [50, null],
       [100, null],
+    ]);
+  });
+
+  test('several jobs show their percent where the status has no count', () {
+    final a = _FakeJob();
+    final b = _FakeJob();
+    start(JobKind.translate, 'a.mp3', a, language: 'Japanese');
+    a.setStatus('Writing with model-x', progress: 0.5);
+    expect(keeper.calls.last, endsWith('a / Writing with model-x / null'));
+
+    start(JobKind.rechunk, 'b.mp3', b);
+    b.setStatus('Cutting chunks', done: '1 of 4', progress: 0.25);
+    expect(keeper.calls.last, contains('/ Writing with model-x (50%) /'));
+    expect(keeper.calls.last, contains('/ Cutting chunks (1 of 4) /'));
+  });
+
+  test('an import step comes first in the status', () {
+    jobs = JobKeeper(
+      keeper,
+      isOnScreen: () => true,
+      stepOf: (_) => 'step 3 of 5',
+    );
+    final job = _FakeJob();
+    start(JobKind.screenText, 'talk.mp4', job);
+    job.setStatus(
+      'Looking for text',
+      where: ['part 3 of 13'],
+      done: '4:08 of 10:01',
+    );
+    expect(keeper.calls, [
+      'keep: Finding on-screen text: talk / Step 3 of 5 / null',
+      'keep: Finding on-screen text: talk / '
+          'Step 3 of 5, part 3 of 13: looking for text (4:08 of 10:01) / null',
     ]);
   });
 
   test('holds the service while a job runs and mirrors its status', () {
     final job = _FakeJob();
     start(JobKind.transcribe, 'set/talk.mp3', job, language: 'Dhivehi');
-    job.setStatus('Uploading 4.0 MB');
-    job.setStatus('Uploading 4.0 MB');
+    job.setStatus('Uploading (4.0 MB)');
+    job.setStatus('Uploading (4.0 MB)');
     job.appendOutput('text');
     job.setStatus('Writing with model-x');
     job.end(JobState.done);
@@ -103,7 +138,7 @@ void main() {
 
     expect(keeper.calls, [
       'keep: Transcribing Dhivehi: talk /  / null',
-      'keep: Transcribing Dhivehi: talk / Uploading 4.0 MB / null',
+      'keep: Transcribing Dhivehi: talk / Uploading (4.0 MB) / null',
       'keep: Transcribing Dhivehi: talk / Writing with model-x / null',
       'release',
     ]);
@@ -170,7 +205,7 @@ void main() {
     start(JobKind.transcribe, 'set/talk.mp3', job, language: 'Dhivehi');
     job.setStatus('Part 2 of 4: writing with model-x');
     job.setThought('Identifying speakers');
-    job.setStatus('Part 3 of 4: uploading 1.0 MB');
+    job.setStatus('Part 3 of 4: uploading (1.0 MB)');
 
     expect(keeper.calls, [
       'keep: Transcribing Dhivehi: talk /  / null',
@@ -178,7 +213,7 @@ void main() {
           'null',
       'keep: Transcribing Dhivehi: talk / Part 2 of 4: writing with model-x / '
           'Identifying speakers',
-      'keep: Transcribing Dhivehi: talk / Part 3 of 4: uploading 1.0 MB / '
+      'keep: Transcribing Dhivehi: talk / Part 3 of 4: uploading (1.0 MB) / '
           'null',
     ]);
   });
@@ -348,7 +383,7 @@ void main() {
       context,
       'Working',
       (report) {
-        report(0.5, '1 of 2');
+        report(0.5, 'Copying', '1 of 2');
         return gate.future;
       },
       run: (job) {
@@ -359,7 +394,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Working'), findsOneWidget);
-    expect(find.text('1 of 2'), findsOneWidget);
+    expect(find.text('Copying (1 of 2)'), findsOneWidget);
     expect(ran!.progress, 0.5);
     gate.complete(7);
     expect(await result, 7);
@@ -394,7 +429,9 @@ void main() {
 
     expect(
       keeper.calls,
-      contains('keep: Downloading: Thoth 1.2.3 / 3 of 3 B / null'),
+      contains(
+        'keep: Downloading: Thoth 1.2.3 / Downloading (3 of 3 B) / null',
+      ),
     );
     expect(
       keeper.calls.last,

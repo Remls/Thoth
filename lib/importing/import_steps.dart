@@ -393,25 +393,37 @@ String runPosition(ImportRun run) {
   return '${at + 1} of $total';
 }
 
+/// The step at [index] in [run], as "step 2 of 4", or null when it is the only
+/// one.
+String? stepName(ImportRun run, int index) =>
+    placeOf('step', index + 1, run.steps.length);
+
+/// The heading for a failure of the step at [index] in [run].
+String stepFailed(ImportRun run, int index) =>
+    statusLine('${stepName(run, index) ?? 'import'} failed');
+
 /// Where [run] has got to, as one line.
 String runStatus(
   ImportRun run,
   String Function(String code) languageOf, {
   double? progress,
-  ({int done, int total})? parts,
+  PartCount? parts,
   String? size,
 }) {
-  final total = run.steps.length;
   if (run.failedAt case final failed?) {
-    return 'Step ${failed + 1} of $total failed';
+    return stepFailed(run, failed);
   }
   if (run.runningAt case final running?) {
     final step = run.steps[running];
     final label = stepLabel(step, .running, languageOf(step.lang));
-    final detail = progressDetail(progress, parts: parts, size: size);
-    return 'Step ${running + 1} of $total: '
-        '${label[0].toLowerCase()}${label.substring(1)}$detail';
+    return jobLine(
+      label,
+      step: stepName(run, running),
+      parts: parts,
+      progress: progress,
+      size: size,
+    );
   }
-  final next = run.nextAt ?? total - 1;
-  return 'Step ${next + 1} of $total waiting';
+  final next = run.nextAt ?? run.steps.length - 1;
+  return statusLine('${stepName(run, next) ?? ''} waiting'.trim());
 }

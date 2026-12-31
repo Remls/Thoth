@@ -111,7 +111,7 @@ Future<void> restoreZip(
         zipPath,
         session.library.root.path,
         mode,
-        bytesTo(report),
+        bytesTo(report, 'Reading the backup'),
         unwrap: unwrap,
       ),
       run: (job) => session.runAppJob(.restore, p.basename(zipPath), job),
@@ -151,7 +151,7 @@ class BackupSection extends StatelessWidget {
         (report) => createBackupInBackground(
           session.library.root.path,
           zip.path,
-          bytesTo(report),
+          bytesTo(report, 'Copying files'),
         ),
         run: (job) => session.runAppJob(.backup, name, job),
       );

@@ -14,6 +14,7 @@ import '../speakers/speakers.dart';
 import '../subtitles/ruby.dart';
 import '../subtitles/srt.dart';
 import '../transcription/transcription_job.dart';
+import '../ui/progress_text.dart';
 import 'ai_client.dart';
 import 'background.dart';
 import 'prompts.dart';
@@ -281,12 +282,10 @@ Future<void> translateRecording(
             whole ? original! : originalBlocks.during(from, until),
           );
     final writing = WritingProgress.ofCues(end - start);
-    double at(double cues) => (start + cues * (end - start)) / blocks.length;
     if (live && !whole) {
-      job.setStatus(
-        labelledStatus(['Part $number of $count'], status),
-        progress: start == 0 ? null : at(0),
-      );
+      job
+        ..setParts(number - 1, count)
+        ..setStatus(status, where: [placeOf('part', number, count)]);
     }
     final out = await _generate(
       job,
@@ -313,15 +312,12 @@ Future<void> translateRecording(
       ),
       input: shown.isEmpty ? input : withScreenTexts(input, _textsJson(shown)),
       live: live,
-      progressAt: (chunk) => switch (writing.add(chunk)) {
-        final written? => at(written),
-        null => null,
-      },
+      progressAt: writing.add,
     );
     final (subtitles, written) = splitScreenTexts(stripCodeFence(out));
     final translated = stripCodeFence(subtitles);
     if (parseSrt(translated).isEmpty) {
-      throw noSubtitlesIn(out, where: whole ? null : 'Part $number of $count');
+      throw noSubtitlesIn(out, where: placeOf('part', number, count));
     }
     return (
       end: end,
@@ -341,6 +337,7 @@ Future<void> translateRecording(
       left.replaceRange(0, 1, halves);
     }
   }
+  if (live) job.clearParts();
   final withReadings = done.length == 1
       ? done.single.srt
       : joinSrtParts(
@@ -364,6 +361,9 @@ Future<void> translateRecording(
       if (!translated.containsKey(text.id)) text,
   ];
   if (untranslated.isEmpty) return;
+  if (live) {
+    job.setStatus('Translating on-screen text with ${generator.model}');
+  }
   try {
     await _translateTexts(
       job,
@@ -555,7 +555,6 @@ class TranslationJob extends Job {
       );
     }
     if (viaEnglish) {
-      setParts(0, 2);
       setStatus('Writing English first with ${generator.model}');
       await translateRecording(
         this,
@@ -565,7 +564,6 @@ class TranslationJob extends Job {
         languages,
         instructions: instructions,
       );
-      setParts(1, 2);
     }
     setStatus('Writing with ${generator.model}');
     return translateRecording(
@@ -606,7 +604,6 @@ class SummaryJob extends Job {
     final name = languages.resolve(lang).name;
     if (_hasTranscript(library, recording) &&
         !textIn(library, recording, lang).existsSync()) {
-      setParts(0, 2);
       setStatus('Translating into $name first with ${generator.model}');
       await translateRecording(
         this,
@@ -616,7 +613,6 @@ class SummaryJob extends Job {
         languages,
         to: lang,
       );
-      setParts(1, 2);
     }
     setStatus('Writing with ${generator.model}');
     await summarizeRecording(
@@ -676,42 +672,31 @@ class FolderSummaryJob extends Job {
     final sources = [for (final r in library.recordingsIn(folder)) r.file];
     if (sources.isEmpty) throw const JobFailure('no audio in folder');
     final n = sources.length;
-    String label(int i, File f) => '${i + 1} of $n: ${p.basename(f.path)}';
-
-    _total = sources.fold(1, (sum, file) => sum + _stepsFor(file));
-    setParts(0, _total);
     for (final (i, file) in sources.indexed) {
       if (_transcribed(file)) continue;
       final transcriber = this.transcriber;
       final hasTexts = readScreenTexts(library, file).isNotEmpty;
       if (transcriber == null) {
-        if (hasTexts) {
-          _skipTranscript(file);
-          continue;
-        }
+        if (hasTexts) continue;
         throw const JobFailure(
           'transcription needs a Gemini API key and model in Settings',
         );
       }
+      setParts(i, n, of: 'recording');
       try {
         await transcriber.transcribe(
           this,
           library: library,
           recording: file,
           language: language,
-          where: 'Recording ${i + 1} of $n',
+          where: placeOf('recording', i + 1, n),
         );
       } on JobFailure catch (e) {
-        if (e is NoSpeechFailure && hasTexts) {
-          _skipTranscript(file);
-          continue;
-        }
+        if (e is NoSpeechFailure && hasTexts) continue;
         throw JobFailure(
           'transcribe failed on ${p.basename(file.path)}: ${e.message}',
         );
       }
-      setParts(++_done, _total);
-      setStatus('Transcribed ${label(i, file)}');
     }
 
     await _together(
@@ -750,7 +735,8 @@ class FolderSummaryJob extends Job {
       );
     }
 
-    setStatus('Synthesizing the summary of $n recordings');
+    clearParts();
+    setStatus('Writing the folder summary with ${generator.model}');
     final parts = [
       for (final file in sources)
         '## ${p.basenameWithoutExtension(file.path)}\n\n${_content(file)}',
@@ -771,30 +757,7 @@ class FolderSummaryJob extends Job {
     library.folderSummaryFile(folder, mode.fileKey).writeAsStringSync('$out\n');
   }
 
-  /// How many texts the job writes, and how many are written.
-  var _total = 1;
-  var _done = 0;
-
   bool _transcribed(File file) => _hasTranscript(library, file);
-
-  /// Leaves the transcript and translation of [file] out of the count.
-  void _skipTranscript(File file) {
-    _total -= language.code == englishLang ? 1 : 2;
-    setParts(_done, _total);
-  }
-
-  /// How many texts [file] lacks for the folder summary.
-  int _stepsFor(File file) {
-    final transcribed = _transcribed(file);
-    final lang = transcribed ? library.langOf(file) : language.code;
-    return [
-      !transcribed,
-      lang != englishLang &&
-          !library.translationFile(file, englishLang).existsSync(),
-      mode == FolderSummaryMode.hierarchical &&
-          !library.summaryFile(file, englishLang).existsSync(),
-    ].where((missing) => missing).length;
-  }
 
   /// Runs [work] on each of [files], [_atOnce] at a time, with [doing] as the
   /// status. After a failure no new one starts, and the first failure is thrown
@@ -809,14 +772,19 @@ class FolderSummaryJob extends Job {
     var done = 0;
     Object? failure;
     StackTrace? trace;
-    void report() =>
-        setStatus('$doing ${files.length} recordings ($done done)');
+    void report() {
+      setParts(done, files.length, of: 'recording');
+      setStatus(
+        files.length == 1 ? '$doing 1 recording' : '$doing recordings',
+        done: countOf(done, files.length),
+      );
+    }
+
     Future<void> worker() async {
       while (failure == null && todo.moveNext()) {
         try {
           await work(todo.current);
           done++;
-          setParts(++_done, _total);
           report();
         } on Object catch (e, s) {
           failure ??= e;

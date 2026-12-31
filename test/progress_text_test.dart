@@ -9,6 +9,39 @@ void main() {
     expect(formatBytesOf(0, 0), '0 of 0 B');
   });
 
+  test('statusLine has the largest place first and what is done last', () {
+    expect(statusLine('Looking for text'), 'Looking for text');
+    expect(
+      statusLine(
+        'Uploading',
+        where: [placeOf('recording', 2, 5), null, placeOf('part', 1, 3)],
+        done: '3.0 of 12.0 MB',
+      ),
+      'Recording 2 of 5, part 1 of 3: uploading (3.0 of 12.0 MB)',
+    );
+    expect(statusLine('', where: ['step 2 of 4']), 'Step 2 of 4');
+  });
+
+  test('jobLine has the step and part in front', () {
+    expect(
+      jobLine(
+        'Translating into English',
+        step: 'step 2 of 4',
+        parts: (done: 1, total: 7, of: 'part'),
+        progress: 0.67,
+      ),
+      'Step 2 of 4, part 2 of 7: translating into English (67%)',
+    );
+    expect(jobLine('Splitting'), 'Splitting');
+  });
+
+  test('one of one is not counted', () {
+    expect(placeOf('part', 1, 1), isNull);
+    expect(placeOf('part', 2, 3), 'part 2 of 3');
+    expect(countOf(0, 1), isNull);
+    expect(countOf(2, 3), '2 of 3');
+  });
+
   test('Throttle lets the first update through, then waits', () async {
     final throttle = Throttle(const Duration(milliseconds: 50));
     expect(throttle.ready, isTrue);

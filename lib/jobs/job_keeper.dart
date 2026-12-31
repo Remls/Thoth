@@ -173,10 +173,11 @@ class JobKeeper {
   final void Function(String heading, String detail, String? recording)?
   _showMessage;
 
-  /// The import step a job is, as "2 of 4", or null when it is not one.
+  /// The import step a job is, as "step 2 of 4", or null when it is not one.
   final String? Function(String target)? _stepOf;
   final _running = <Job, String Function()>{};
   final _languages = <Job, String?>{};
+  final _steps = <Job, String?>{};
   List<JobNote>? _shown;
 
   void attach(Session session) {
@@ -196,9 +197,12 @@ class JobKeeper {
     for (final MapEntry(key: job, value: title) in _running.entries)
       (
         title: title(),
-        status: job.status,
+        status: job.statusIn(
+          step: _steps[job],
+          showPercent: _running.length > 1,
+        ),
         thought: job.thought,
-        percent: switch (job.progress) {
+        percent: switch (job.overall) {
           final progress? => (progress * 100).floor().clamp(0, 100),
           null => null,
         },
@@ -214,10 +218,9 @@ class JobKeeper {
   }
 
   void _started(JobKind kind, String target, Job job, {String? language}) {
-    final step = _stepOf?.call(target);
+    _steps[job] = _stepOf?.call(target);
     _running[job] = () =>
-        '${jobDoing(kind, language)}: ${_nameOf(kind, target, job)}'
-        '${step == null ? '' : ' (step $step)'}';
+        '${jobDoing(kind, language)}: ${_nameOf(kind, target, job)}';
     _languages[job] = language;
     job.addListener(_refresh);
     _refresh();
@@ -227,6 +230,7 @@ class JobKeeper {
     job.removeListener(_refresh);
     _running.remove(job);
     final language = _languages.remove(job);
+    _steps.remove(job);
     if (_running.isEmpty) {
       _shown = null;
       _keeper.release();

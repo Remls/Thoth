@@ -142,7 +142,7 @@ void main() {
       ..add('a.mp3', const ImportPlan(transcribe: true, lang: 'ja'))
       ..add('b.mp3', const ImportPlan(transcribe: true, lang: 'ja'));
     expect(started, ['a.mp3 transcribe:ja']);
-    expect(runStatus(runs.of('b.mp3')!, (code) => code), 'Step 1 of 1 waiting');
+    expect(runStatus(runs.of('b.mp3')!, (code) => code), 'Waiting');
 
     await finish('a.mp3 transcribe:ja');
     expect(started, ['a.mp3 transcribe:ja', 'b.mp3 transcribe:ja']);
@@ -247,24 +247,24 @@ void main() {
     expect(runs.jobOf(run, 0), download);
     expect(
       runStatus(run, (code) => code, progress: 0.42),
-      'Step 1 of 5: downloading, 42%',
+      'Step 1 of 5: downloading (42%)',
     );
     expect(
       runStatus(run, (code) => code, progress: 0.42, size: '3.1 MB'),
-      'Step 1 of 5: downloading, 42% (3.1 MB)',
+      'Step 1 of 5: downloading (42%, 3.1 MB)',
     );
     expect(
       runStatus(
         run,
         (code) => code,
         progress: 0.42,
-        parts: (done: 1, total: 2),
+        parts: (done: 1, total: 2, of: 'file'),
       ),
-      'Step 1 of 5: downloading, part 2 of 2, 42%',
+      'Step 1 of 5, file 2 of 2: downloading (42%)',
     );
     expect(
       runStatus(run, (code) => code, size: '3.1 MB'),
-      'Step 1 of 5: downloading, 3.1 MB',
+      'Step 1 of 5: downloading (3.1 MB)',
     );
     expect(started, ['a.mp3 transcribe:ja']);
 

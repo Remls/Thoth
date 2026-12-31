@@ -21,23 +21,24 @@ void Function(double seconds)? preparingAudio(
     if (!throttle.ready) return;
     final at = seconds.clamp(0.0, total);
     status(
-      'Preparing the audio (${formatClock(at)} of ${formatClock(total)})',
+      'Preparing the audio',
+      done: clockOf(at, total),
       progress: at / total,
     );
   };
 }
 
-/// A status line, and how far along the job is when known.
-typedef StatusReport = void Function(String text, {double? progress});
-
-/// [text] after [labels], each followed by a colon.
-String labelledStatus(List<String> labels, String text) => labels.isEmpty
-    ? text
-    : '${labels.join(': ')}: ${text[0].toLowerCase()}${text.substring(1)}';
+/// Takes what a job is doing, how much of that is done, and how far along the
+/// job is when known.
+typedef StatusReport = void Function(
+  String text, {
+  String? done,
+  double? progress,
+});
 
 abstract interface class Transcriber {
-  /// Writes [recording]'s transcript, plain text and language. [where] names
-  /// the recording within a larger job, ahead of each status.
+  /// Writes [recording]'s transcript, plain text and language. [where] is
+  /// which recording of a larger job it is, for each status.
   Future<void> transcribe(
     Job job, {
     required Library library,

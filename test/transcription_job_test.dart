@@ -834,7 +834,7 @@ void main() {
               library: library,
               recording: recording.file,
               language: shipped('ja'),
-              where: 'Recording 2 of 5',
+              where: 'recording 2 of 5',
             ),
         mock,
       );
@@ -845,11 +845,12 @@ void main() {
       expect(statuses.toSet(), {
         'Recording 2 of 5: finding pauses to cut at',
         for (final (n, size) in [(1, 600), (2, 592), (3, 308)]) ...[
-          'Recording 2 of 5: Part $n of 3: uploading 0 of $size B',
-          'Recording 2 of 5: Part $n of 3: uploading $size of $size B',
-          'Recording 2 of 5: Part $n of 3: waiting for Gemini to process '
-              'the file',
-          'Recording 2 of 5: Part $n of 3: writing with model-x',
+          'Recording 2 of 5, part $n of 3: cutting out the audio',
+          'Recording 2 of 5, part $n of 3: uploading (0 of $size B)',
+          'Recording 2 of 5, part $n of 3: uploading ($size of $size B)',
+          'Recording 2 of 5, part $n of 3: waiting for Gemini to process the '
+              'file',
+          'Recording 2 of 5, part $n of 3: writing with model-x',
         ],
         'Done',
       });

@@ -278,7 +278,7 @@ class VideoImportJob extends LinkImportJob {
         if (bytes == 0) return;
         downloaded = formatBytes(bytes);
         final shown = partProgress(bytes, partBytes);
-        setStatus(shown.status, progress: shown.progress);
+        setStatus('Downloading', done: shown.done, progress: shown.progress);
       });
     }
     try {
@@ -295,7 +295,7 @@ class VideoImportJob extends LinkImportJob {
             if (part == null) {
               if (downloaderFiles(line) case final count?) {
                 files = count;
-                setParts(fileAt, files);
+                setParts(fileAt, files, of: 'file');
               }
             }
             if (downloaderStage(line) case final stage?) {
@@ -309,12 +309,13 @@ class VideoImportJob extends LinkImportJob {
           onProgress: (value) {
             // Each file's progress starts again from zero.
             if (last - value > 0.5 && fileAt < files - 1) {
-              setParts(++fileAt, files);
+              setParts(++fileAt, files, of: 'file');
             }
             last = value;
-            final percent = '${(value * 100).floor()}% downloaded';
             setStatus(
-              files > 1 ? 'File ${fileAt + 1} of $files: $percent' : percent,
+              'Downloading',
+              where: [placeOf('file', fileAt + 1, files)],
+              done: percentOf(value),
               progress: value,
             );
           },

@@ -16,6 +16,7 @@ import '../subtitles/ruby_text.dart';
 import '../subtitles/srt.dart';
 import '../subtitles/subtitle_painter.dart';
 import '../subtitles/subtitle_tracks.dart';
+import '../ui/progress_text.dart';
 import '../ui/sheet.dart';
 import '../ui/swipe.dart';
 import '../ui/theme.dart';
@@ -479,7 +480,7 @@ class _FullscreenVideoState extends State<FullscreenVideo>
       return _marker(
         done == null
             ? 'Preparing voice-over…'
-            : 'Preparing voice-over… ${(done * 100).floor()}%',
+            : 'Preparing voice-over… (${percentOf(done)})',
       );
     },
   );

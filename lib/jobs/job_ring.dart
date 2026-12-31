@@ -14,7 +14,7 @@ class JobRing extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([?job]),
       builder: (context, _) {
-        final progress = job?.progress;
+        final progress = job?.overall;
         return SizedBox.square(
           dimension: size,
           child: CircularProgressIndicator(

@@ -14,7 +14,7 @@ import 'job_bar.dart';
 Future<T> runWithProgressDialog<T>(
   BuildContext context,
   String title,
-  Future<T> Function(void Function(double fraction, String text) report) task, {
+  Future<T> Function(TaskReport report) task, {
   Future<void> Function(Job job)? run,
 }) async {
   final job = TaskJob(task);
@@ -50,9 +50,13 @@ Future<T> runWithProgressDialog<T>(
   return job.result;
 }
 
-ByteProgress bytesTo(void Function(double fraction, String text) report) =>
-    (done, total) =>
-        report(total == 0 ? 1 : done / total, formatBytesOf(done, total));
+/// Reports bytes as how much of [doing] is done.
+ByteProgress bytesTo(TaskReport report, String doing) =>
+    (done, total) => report(
+      total == 0 ? 1 : done / total,
+      doing,
+      formatBytesOf(done, total),
+    );
 
 /// Shows [job]'s status in a dialog until it ends. With [canHide], the dialog
 /// can close while the job runs on.

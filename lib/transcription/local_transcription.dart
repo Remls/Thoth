@@ -7,7 +7,6 @@ import '../jobs/job.dart';
 import '../languages/languages.dart';
 import '../library/library.dart';
 import '../media/media_tools.dart';
-import '../subtitles/srt.dart';
 import '../subtitles/transcript_edits.dart';
 import '../ui/progress_text.dart';
 import 'local_models.dart';
@@ -39,8 +38,8 @@ class LocalTranscriber implements Transcriber {
     required Language language,
     String? where,
   }) async {
-    void status(String text, {double? progress}) =>
-        job.setStatus(labelledStatus([?where], text), progress: progress);
+    void status(String text, {String? done, double? progress}) =>
+        job.setStatus(text, where: [where], done: done, progress: progress);
     final dir = library.sidecarDir(recording);
     final audio = File(p.join(dir.path, '.speech.tmp.pcm'));
     job.resetOutput();
@@ -76,7 +75,8 @@ class LocalTranscriber implements Transcriber {
     void report() {
       final received = store.received(model);
       status(
-        'Downloading the model (${formatBytesOf(received, model.bytes)})',
+        'Downloading the model',
+        done: formatBytesOf(received, model.bytes),
         progress: received / model.bytes,
       );
     }
@@ -146,8 +146,8 @@ class LocalTranscriber implements Transcriber {
         if (!throttle.ready) return;
         final at = seconds.clamp(0.0, total);
         status(
-          'Transcribing on this device '
-          '(${formatClock(at)} of ${formatClock(total)})',
+          'Transcribing on this device',
+          done: clockOf(at, total),
           progress: total == 0 ? null : at / total,
         );
       },

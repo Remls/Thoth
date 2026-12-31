@@ -17,6 +17,7 @@ import '../library/recording_meta.dart';
 import '../media/media_tools.dart';
 import '../subtitles/srt.dart';
 import '../ui/dates.dart';
+import '../ui/progress_text.dart';
 import 'speech.dart';
 
 /// How many requests run at once.
@@ -535,7 +536,14 @@ class VoiceOverJob extends Job {
 
   double? get _share => _total == 0 ? null : (_done / _total).clamp(0, 1);
 
-  void _showSpeaking() => setStatus('Speaking with $model', progress: _share);
+  void _showSpeaking() => _showShare('Speaking with $model');
+
+  /// Shows [text] with how much of the speech is done.
+  void _showShare(String text) => setStatus(
+    text,
+    done: _total > 0 ? clockOf(_done, _total) : null,
+    progress: _share,
+  );
 
   /// Whether the job is sitting out the API's request limit.
   bool get isLimited => _resumeAt != null;
@@ -613,7 +621,7 @@ class VoiceOverJob extends Job {
           if (limited++ >= _limitTries || wait > _longestWait) rethrow;
           final until = DateTime.now().add(wait);
           if (_resumeAt?.isBefore(until) ?? true) _resumeAt = until;
-          setStatus('Waiting for the request limit', progress: _share);
+          _showShare('Waiting for the request limit');
           continue;
         }
         if (status < 500 || failed >= retryDelays.length) rethrow;
@@ -677,7 +685,11 @@ class VoiceOverJob extends Job {
             text: passage.text,
           ),
         );
-        setStatus('Lining up the speech', progress: (i + 1) / clips.length);
+        setStatus(
+          'Lining up the speech',
+          done: countOf(i + 1, clips.length),
+          progress: (i + 1) / clips.length,
+        );
       }
       final full = (total * speechRate).round() * 2;
       if (out.lengthSync() < full) out.truncateSync(full);

@@ -49,6 +49,10 @@ void main() {
     await tester.pump();
     expect(values(), [0.25]);
 
+    job.setStatus('Writing', progress: 0.5);
+    await tester.pump();
+    expect(values(), [0.275]);
+
     job
       ..setParts(0, 1)
       ..setStatus('Writing', progress: 0.5);

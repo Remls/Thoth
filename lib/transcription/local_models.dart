@@ -513,7 +513,8 @@ class ModelDownloadJob extends Job {
   void _update() {
     final received = store.received(model);
     setStatus(
-      formatBytesOf(received, model.bytes),
+      'Downloading',
+      done: formatBytesOf(received, model.bytes),
       progress: received / model.bytes,
     );
   }

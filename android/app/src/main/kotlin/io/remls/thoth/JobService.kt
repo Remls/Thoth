@@ -123,8 +123,9 @@ class JobService : Service() {
             } else {
                 for (job in jobs) {
                     if (text.isNotEmpty()) text.append('\n')
+                    val start = text.length
                     text.append(job.title)
-                    if (job.percent >= 0) text.append(", ${job.percent}%")
+                    text.setSpan(StyleSpan(Typeface.BOLD), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     text.appendJob(job, "- ")
                 }
             }

@@ -12,6 +12,7 @@ import '../media/media_tools.dart';
 import '../on_screen_text/screen_text.dart';
 import '../subtitles/srt.dart';
 import '../subtitles/transcript_edits.dart';
+import '../ui/progress_text.dart';
 import '../voice_over/carried_voice_overs.dart';
 import 'combine.dart';
 
@@ -371,23 +372,26 @@ class RechunkJob extends Job {
       double start(int i) => i * targetSeconds;
       double? length(int i) => i < count - 1 ? targetSeconds : null;
       for (var i = 0; i < count; i++) {
-        setParts(i, count);
-        setStatus('Cutting chunk ${i + 1} of $count');
+        setParts(i, count, of: 'chunk');
+        setStatus('Cutting chunks', done: countOf(i, count));
         final piece = temp('split${i + 1}');
         pieces.add(piece);
         await media.split(joined, piece, start: start(i), length: length(i));
       }
 
       if (carry.voiceOvers.isNotEmpty) {
-        setStatus('Cutting the voice-overs');
+        clearParts();
+        setStatus('Preparing the voice-overs');
         await voiceOvers.join(parts, carry.voiceOvers);
         for (var i = 0; i < count; i++) {
+          setParts(i, count, of: 'chunk');
+          setStatus('Cutting the voice-overs', done: countOf(i, count));
           final end = i < count - 1 ? start(i + 1) : null;
           await voiceOvers.cut(i, start: start(i), end: end);
         }
       }
 
-      setParts(count, count);
+      clearParts();
       setStatus('Moving the originals to the trash');
       final importedAt = earliestImport(library, members);
       final source = sharedSource(library, members);

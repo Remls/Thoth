@@ -105,7 +105,7 @@ void main() {
             onRecordingAction: (_, _) {},
             stepsOf: (_) => (
               status: () => switch (job.progress) {
-                final progress? => 'Step 2 of 4, ${(progress * 100).floor()}%',
+                final progress? => 'Step 2 of 4 (${(progress * 100).floor()}%)',
                 null => 'Step 2 of 4',
               },
               failed: false,
@@ -127,12 +127,12 @@ void main() {
 
     job.setStatus('Uploading', progress: 0);
     await tester.pump();
-    expect(find.text('Step 2 of 4, 0%'), findsOneWidget);
+    expect(find.text('Step 2 of 4 (0%)'), findsOneWidget);
     expect(ring().value, isNull);
 
     job.setStatus('Uploading', progress: 0.4);
     await tester.pump();
-    expect(find.text('Step 2 of 4, 40%'), findsOneWidget);
+    expect(find.text('Step 2 of 4 (40%)'), findsOneWidget);
     expect(ring().value, 0.4);
   });
 

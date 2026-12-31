@@ -113,11 +113,14 @@ Future<void> main() async {
     ),
     stepOf: (target) {
       final run = session.imports.of(target);
-      return run?.runningAt == null ? null : runPosition(run!);
+      return switch (run?.runningAt) {
+        final at? => stepName(run!, at),
+        null => null,
+      };
     },
   ).attach(session);
   session.onImportStepFailed = (run, index) => showFailure(
-    'Step ${index + 1} of ${run.steps.length} failed',
+    stepFailed(run, index),
     detail: '${run.name}: ${run.error}',
     action: (label: 'Retry', onPressed: () => session.imports.retry(run)),
   );

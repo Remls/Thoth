@@ -17,14 +17,15 @@ abstract class TextFinder {
   /// Looks through [stills], a file or pipe of raw RGB pictures one after
   /// another, [stillsPerSecond] of them a second. [width] and [height] are
   /// multiples of [textFinderStep]. [keepLong] keeps text that shows for most
-  /// of them. [onStill] gets how many are done. Ends early once [stop] is
-  /// called.
+  /// of them. [onStill] gets how many are done, and [onEnd] is called after the
+  /// last, before the times are worked out. Ends early once [stop] is called.
   Future<List<TextTrack>> find(
     File stills, {
     required int width,
     required int height,
     bool keepLong = false,
     void Function(int done)? onStill,
+    void Function()? onEnd,
   });
 
   void stop();
@@ -61,10 +62,13 @@ class NcnnTextFinder implements TextFinder {
     required int height,
     bool keepLong = false,
     void Function(int done)? onStill,
+    void Function()? onEnd,
   }) async {
     final stop = _stop = calloc<Uint8>();
     final done = ReceivePort();
-    done.cast<int>().listen(onStill);
+    done.cast<int?>().listen(
+      (count) => count == null ? onEnd?.call() : onStill?.call(count),
+    );
     try {
       return await _findApart((
         library: library,
@@ -103,7 +107,8 @@ typedef _Request = ({
   /// The address of a byte that is not 0 once the work should stop.
   int stop,
 
-  /// Gets how many stills are done, once a second of the video.
+  /// Gets how many stills are done, once a second of the video, and null after
+  /// the last.
   SendPort done,
 });
 
@@ -163,6 +168,7 @@ List<TextTrack> _find(_Request request) {
       );
       request.done.send(index + 1);
     }
+    request.done.send(null);
     return tracker.finish(
       keepLong: request.keepLong,
       isStopped: () => stop.value != 0,

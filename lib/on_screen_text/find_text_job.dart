@@ -13,6 +13,7 @@ import '../languages/languages.dart';
 import '../library/library.dart';
 import '../media/media_tools.dart';
 import '../subtitles/srt.dart';
+import '../ui/progress_text.dart';
 import 'found_text.dart';
 import 'read_texts.dart';
 import 'screen_text.dart';
@@ -76,8 +77,11 @@ class FindTextJob extends Job {
   /// untranslated.
   Future<void> _translate(List<String> langs) async {
     for (final (done, lang) in langs.indexed) {
-      setParts(done, langs.length);
-      setStatus('Translating into ${languages.resolve(lang).name}');
+      setParts(done, langs.length, of: 'language');
+      setStatus(
+        'Translating on-screen text into ${languages.resolve(lang).name}',
+        where: [placeOf('language', done + 1, langs.length)],
+      );
       try {
         await translateScreenTexts(
           this,
@@ -115,17 +119,19 @@ class FindTextJob extends Job {
     final saved = _SavedTexts(library, recording, parts);
     final (:done, :texts, :known) = saved.load();
     for (var part = done; part < parts; part++) {
+      setParts(part, parts);
       texts.addAll(
         await _textsIn(
           part * length,
           length,
           known: known,
-          total: total,
+          part: part + 1,
           parts: parts,
         ),
       );
       if (parts > 1) saved.save(part + 1, texts, known);
     }
+    clearParts();
     final transcript = library.sidecarFile(recording, Sidecar.transcriptSrt);
     found = withoutSpeech(
       withoutLasting(joinSameText(texts), total),
@@ -139,20 +145,17 @@ class FindTextJob extends Job {
 
   /// The text shown in [length] seconds from second [from], read by the model
   /// unless it is in [known], which gets what is new.
-  /// [total] is the length of the whole video, of which this is one of [parts].
+  /// They are the [part] of the video, from 1, out of [parts].
   Future<List<ScreenText>> _textsIn(
     double from,
     double length, {
     ReadTexts? known,
-    double? total,
+    int part = 1,
     int parts = 1,
   }) async {
-    final scanned = await _scan(from, length, total ?? length, parts > 1);
-    final read = await _read(
-      scanned,
-      known ?? ReadTexts(),
-      progress: parts > 1 ? min(1, (from + length) / total!) : null,
-    );
+    final name = placeOf('part', part, parts);
+    final scanned = await _scan(from, length, name);
+    final read = await _read(scanned, known ?? ReadTexts(), name);
     _throwIfCancelled();
     final stamp = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
     return [
@@ -171,21 +174,17 @@ class FindTextJob extends Job {
   Future<List<ScannedText>> _scan(
     double from,
     double length,
-    double total,
-    bool isPart,
+    String? part,
   ) async {
-    final before = isPart ? from : 0.0;
-    void report(double seconds) {
-      final at = min(before + seconds, total);
-      total > 0
-          ? setStatus(
-              'Looking for text (${formatClock(at)} of ${formatClock(total)})',
-              progress: at / total,
-            )
-          : setStatus('Looking for text (${formatClock(seconds)})');
-    }
+    void report(double seconds) => setStatus(
+      'Looking for text',
+      where: [part],
+      done: length > 0 ? clockOf(seconds, length) : formatClock(seconds),
+      progress: length > 0 ? min(1, seconds / length) : null,
+    );
 
-    isPart ? report(0) : setStatus('Looking for text', progress: 0);
+    final isPart = part != null;
+    report(0);
     final scan = TextScan(media, finder);
     onCancel = scan.stop;
     try {
@@ -197,6 +196,13 @@ class FindTextJob extends Job {
         at: at,
         isPart: isPart,
         onProgress: report,
+        onTiming: () => setStatus('Working out when text shows', where: [part]),
+        onCut: (cut, total) => setStatus(
+          'Cutting out text',
+          where: [part],
+          done: countOf(cut, total),
+          progress: cut / total,
+        ),
       );
       return scanned..sort((a, b) => a.start.compareTo(b.start));
     } finally {
@@ -205,13 +211,12 @@ class FindTextJob extends Job {
   }
 
   /// What each of [scanned] says, by its index. The model gets one of those that
-  /// look the same, and none that are in [known]. [progress] is how far the job
-  /// is meanwhile, or null when this is the rest of it.
+  /// look the same, and none that are in [known].
   Future<Map<int, String>> _read(
     List<ScannedText> scanned,
-    ReadTexts known, {
-    double? progress,
-  }) async {
+    ReadTexts known,
+    String? part,
+  ) async {
     final read = <int, String>{};
     final fresh = <int>[];
     final repeats = <int, int>{};
@@ -226,11 +231,16 @@ class FindTextJob extends Job {
       first == null ? fresh.add(i) : repeats[i] = first;
     }
     final batches = _batchesOf(scanned, fresh);
-    for (final (done, batch) in batches.indexed) {
-      if (progress == null) setParts(done, batches.length);
+    int picturesOf(List<int> texts) =>
+        texts.fold(0, (sum, i) => sum + scanned[i].pictures.length);
+    final pictures = picturesOf(fresh);
+    var done = 0;
+    for (final batch in batches) {
       setStatus(
         'Reading text with ${generator.model}',
-        progress: progress ?? done / batches.length,
+        where: [part],
+        done: countOf(done, pictures),
+        progress: done / pictures,
       );
       var left = batch;
       for (var ask = 0; ask < 2 && left.isNotEmpty; ask++) {
@@ -243,6 +253,7 @@ class FindTextJob extends Job {
             if (!read.containsKey(i)) i,
         ];
       }
+      done += picturesOf(batch);
     }
     for (final i in fresh) {
       if (read[i] case final text?) known.add(scanned[i].patches, text);

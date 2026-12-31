@@ -10,6 +10,7 @@ import '../importing/import_sheet.dart';
 import '../languages/unknown_languages.dart';
 import '../session.dart';
 import '../ui/notice.dart';
+import '../ui/progress_text.dart';
 import 'backup_section.dart';
 import 'library.dart';
 import 'trash.dart';
@@ -235,8 +236,9 @@ Future<void> importSources(
             const SizedBox(width: 24),
             ValueListenableBuilder(
               valueListenable: progress,
-              builder: (context, done, _) =>
-                  Text('Importing ${done + 1} of ${media.length}'),
+              builder: (context, done, _) => Text(
+                statusLine('Importing', done: countOf(done, media.length)),
+              ),
             ),
           ],
         ),

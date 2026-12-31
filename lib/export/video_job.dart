@@ -115,8 +115,8 @@ sealed class VideoJob extends Job {
   void _showMade(int i, int count, int fps) {
     if (!_throttle.ready && i + 1 < count) return;
     setStatus(
-      '$_making (${formatClock((i + 1) / fps)} of '
-      '${formatClock(count / fps)})',
+      _making,
+      done: clockOf((i + 1) / fps, count / fps),
       progress: i / count,
     );
   }

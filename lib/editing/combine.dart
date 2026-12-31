@@ -15,6 +15,7 @@ import '../recording/line_selection.dart';
 import '../speakers/speakers.dart';
 import '../subtitles/srt.dart';
 import '../subtitles/transcript_edits.dart';
+import '../ui/progress_text.dart';
 import '../voice_over/carried_voice_overs.dart';
 import '../voice_over/voice_over.dart';
 import 'rechunk.dart';
@@ -743,7 +744,6 @@ class CombineJob extends Job {
     try {
       final mixing = mode == CombineMode.mix;
       final List<Track> tracks;
-      setParts(0, 2);
       if (mixing) {
         final longest = parts.map((part) => part.duration).reduce(max);
         final status = 'Mixing ${parts.length} recordings';
@@ -753,6 +753,7 @@ class CombineJob extends Job {
           joined,
           onTime: (seconds) => setStatus(
             status,
+            done: longest > 0 ? clockOf(seconds, longest) : null,
             progress: longest > 0 ? (seconds / longest).clamp(0, 1) : null,
           ),
         );
@@ -799,7 +800,6 @@ class CombineJob extends Job {
         await voiceOvers.cut(0);
       }
 
-      setParts(1, 2);
       setStatus('Moving the originals to the trash');
       final originals = [for (final part in parts) part.file];
       final importedAt = earliestImport(library, originals);

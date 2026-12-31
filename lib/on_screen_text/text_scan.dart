@@ -62,7 +62,9 @@ class TextScan {
   var _stopped = false;
 
   /// Looks through [length] seconds of [video] from second [from], or all of
-  /// it. [onProgress] gets the seconds done. Keeps the text that shows at
+  /// it. [onProgress] gets the seconds done, [onTiming] is called when the times
+  /// are being worked out, and [onCut] gets how many pictures are cut out of
+  /// how many. Keeps the text that shows at
   /// second [at], or all of it. With [isPart], text that shows for most of the
   /// time is kept, and the picture can have ended before. Empty when [video]
   /// has no picture. Fails as cancelled after [stop].
@@ -73,6 +75,8 @@ class TextScan {
     double? at,
     bool isPart = false,
     void Function(double seconds)? onProgress,
+    void Function()? onTiming,
+    void Function(int done, int total)? onCut,
   }) async {
     final size = await _media.videoSize(video);
     if (size == null) return const [];
@@ -96,6 +100,7 @@ class TextScan {
             seen = true;
             onProgress?.call(done / stillsPerSecond);
           },
+          onEnd: onTiming,
         );
       },
     );
@@ -104,14 +109,25 @@ class TextScan {
       if (isPart && from > 0) return const [];
       throw const MediaException('reading the video failed');
     }
+    final shown = [
+      for (final track in tracks)
+        if ((
+              from + track.first / stillsPerSecond,
+              from + (track.last + 1) / stillsPerSecond,
+            )
+            case (final start, final end)
+            when at == null || at >= start && at <= end)
+          (track, start, end),
+    ];
+    final total = shown.fold(0, (sum, text) => sum + text.$1.moments.length);
+    var cut = 0;
     final out = <ScannedText>[];
-    for (final track in tracks) {
-      _throwIfStopped();
-      final start = from + track.first / stillsPerSecond;
-      final end = from + (track.last + 1) / stillsPerSecond;
-      if (at != null && (at < start || at > end)) continue;
-      final cuts = [
-        for (final moment in track.moments)
+    for (final (track, start, end) in shown) {
+      final cuts = <({Uint8List png, TextPatch patch})>[];
+      for (final moment in track.moments) {
+        _throwIfStopped();
+        onCut?.call(cut++, total);
+        cuts.add(
           await _cutOut(
             _media,
             video,
@@ -120,7 +136,8 @@ class TextScan {
             track.block,
             from + moment / stillsPerSecond,
           ),
-      ];
+        );
+      }
       out.add(
         ScannedText(
           start: start,

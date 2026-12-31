@@ -9,7 +9,7 @@ import '../jobs/job.dart';
 import '../library/library.dart';
 import '../library/recording_meta.dart';
 import '../media/media_tools.dart';
-import '../subtitles/srt.dart';
+import '../ui/progress_text.dart';
 import 'craig.dart';
 import 'link_import.dart';
 
@@ -84,7 +84,6 @@ class CraigImportJob extends LinkImportJob {
     final mixed = File(p.join(folder.path, '.$stem.craig.tmp$craigImportExt'));
     try {
       final CraigInfo info;
-      setParts(0, 3);
       try {
         info = await fetchCraigTracks(
           CraigClient(openClient()),
@@ -92,13 +91,13 @@ class CraigImportJob extends LinkImportJob {
           zip,
           poll: poll,
           cancelled: () => isCancelled,
-          onStatus: (status, progress) => setStatus(status, progress: progress),
+          onStatus: (text, {done, progress}) =>
+              setStatus(text, done: done, progress: progress),
         );
       } on CraigException catch (e) {
         throw JobFailure(e.message);
       }
 
-      setParts(1, 3);
       setStatus('Unpacking the tracks');
       final files = extractCraigTracks(zip, tracksDir);
       zip.deleteSync();
@@ -113,17 +112,14 @@ class CraigImportJob extends LinkImportJob {
       final status = files.length == 1
           ? 'Converting the track'
           : 'Mixing ${files.length} tracks';
-      setParts(2, 3);
       setStatus(status, progress: 0);
       final silences = await media.mix(
         files,
         mixed,
         speech: true,
         onTime: (seconds) => setStatus(
-          longest > 0
-              ? '$status (${formatClock(min(seconds, longest))} of '
-                    '${formatClock(longest)})'
-              : status,
+          status,
+          done: longest > 0 ? clockOf(seconds, longest) : null,
           progress: longest > 0 ? (seconds / longest).clamp(0, 1) : null,
         ),
       );

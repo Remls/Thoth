@@ -357,7 +357,7 @@ void main() {
       );
     }
 
-    test('counts the chunks done and ends with all of them', () async {
+    test('counts the chunks as they are cut', () async {
       final a = touch('set/talk.mp3', 'a' * 24);
       final j = job(a);
       final seen = <(String, int?)>[];
@@ -374,8 +374,11 @@ void main() {
       ];
       expect(cutting, [for (var i = 0; i < cutting.length; i++) i]);
       expect(cutting.length, greaterThan(1));
-      expect(j.partCount?.total, cutting.length);
-      expect(seen.last, ('Moving the originals to the trash', cutting.length));
+      expect(
+        seen.map((s) => s.$1),
+        contains('Cutting chunks (1 of ${cutting.length})'),
+      );
+      expect(seen.last, ('Moving the originals to the trash', null));
     });
 
     test('joins the family, cuts chunks and trashes the originals', () async {

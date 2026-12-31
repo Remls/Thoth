@@ -78,15 +78,15 @@ int bytesOfPart(int bytes, VideoPart part, Duration length) {
   return (bytes * (end - start).inMilliseconds / length.inMilliseconds).round();
 }
 
-/// The status line and progress with [bytes] written of about [expected]. The
+/// The amount and progress with [bytes] written of about [expected]. The
 /// progress is null when [expected] is unknown or passed.
-({String status, double? progress}) partProgress(int bytes, int? expected) {
+({String done, double? progress}) partProgress(int bytes, int? expected) {
   final size = formatBytes(bytes);
   if (expected == null || expected <= 0 || bytes > expected) {
-    return (status: '$size downloaded', progress: null);
+    return (done: size, progress: null);
   }
   return (
-    status: '$size of about ${formatBytes(expected)}',
+    done: '$size of about ${formatBytes(expected)}',
     progress: min(bytes / expected, 0.99),
   );
 }

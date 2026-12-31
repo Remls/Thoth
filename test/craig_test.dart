@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:thoth/importing/craig.dart';
+import 'package:thoth/ui/progress_text.dart';
 
 const link = (id: 'AbCdEf123456', key: 'k-1');
 
@@ -97,7 +98,8 @@ void main() {
         link,
         zip,
         poll: Duration.zero,
-        onStatus: (status, _) => statuses?.add(status),
+        onStatus: (text, {done, progress}) =>
+            statuses?.add(statusLine(text, done: done)),
       );
 
   group('findCraigLink', () {
@@ -289,7 +291,7 @@ void main() {
       link,
       zip,
       poll: Duration.zero,
-      onStatus: (_, _) {},
+      onStatus: (_, {done, progress}) {},
     );
     expect(posts, 1);
     expect(zip.readAsStringSync(), 'ZIP!');
@@ -336,7 +338,8 @@ void main() {
         link,
         zip,
         poll: Duration.zero,
-        onStatus: (status, _) => statuses.add(status),
+        onStatus: (text, {done, progress}) =>
+            statuses.add(statusLine(text, done: done)),
         cancelled: () => statuses.any((s) => s.startsWith('Craig asked')),
       ),
       throwsA(isA<CraigCancelled>()),
@@ -354,7 +357,7 @@ void main() {
         link,
         zip,
         poll: Duration.zero,
-        onStatus: (_, _) => polls++,
+        onStatus: (_, {done, progress}) => polls++,
         cancelled: () => polls > 3,
       ),
       throwsA(isA<CraigCancelled>()),

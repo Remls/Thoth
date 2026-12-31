@@ -130,7 +130,7 @@ void main() {
       expect(statuses.toSet().take(3), [
         'Starting yt-dlp',
         'Downloading webpage',
-        '50% downloaded',
+        'Downloading (50%)',
       ]);
 
       expect(job.state, JobState.done);
@@ -163,12 +163,12 @@ void main() {
 
       expect(job.state, JobState.done);
       expect(seen, [
-        (0, 'File 1 of 2: 0% downloaded'),
-        (0, 'File 1 of 2: 50% downloaded'),
-        (0, 'File 1 of 2: 100% downloaded'),
-        (1, 'File 2 of 2: 0% downloaded'),
-        (1, 'File 2 of 2: 50% downloaded'),
-        (1, 'File 2 of 2: 100% downloaded'),
+        (0, 'File 1 of 2: downloading (0%)'),
+        (0, 'File 1 of 2: downloading (50%)'),
+        (0, 'File 1 of 2: downloading (100%)'),
+        (1, 'File 2 of 2: downloading (0%)'),
+        (1, 'File 2 of 2: downloading (50%)'),
+        (1, 'File 2 of 2: downloading (100%)'),
       ]);
     });
 
@@ -410,7 +410,7 @@ void main() {
       File(p.join(dir.path, 'video.mp4.part'))
           .writeAsBytesSync(List.filled(512, 0));
       await Future<void>.delayed(const Duration(milliseconds: 40));
-      expect(job.status, '512 B of about 2.0 KB');
+      expect(job.status, 'Downloading (512 B of about 2.0 KB)');
       expect(job.progress, 0.25);
       expect(job.downloaded, '512 B');
 

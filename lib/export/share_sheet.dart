@@ -18,9 +18,9 @@ import '../on_screen_text/on_screen_text_icon.dart';
 import '../session.dart';
 import '../settings/settings_group.dart';
 import '../subtitles/furigana_icon.dart';
-import '../subtitles/srt.dart';
 import '../subtitles/subtitle_tracks.dart';
 import '../ui/notice.dart';
+import '../ui/progress_text.dart';
 import '../ui/sheet.dart';
 import '../ui/theme.dart';
 import '../voice_over/audio_sheet.dart';
@@ -58,7 +58,7 @@ Future<void> _shareZip(
     await runWithProgressDialog(
       context,
       'Making $fileName',
-      (report) => build(zip.path, bytesTo(report)),
+      (report) => build(zip.path, bytesTo(report, 'Copying files')),
     );
   } on Exception catch (e) {
     showFailure('Could not make the zip', detail: '$e');
@@ -183,10 +183,10 @@ Future<void> _shareCopy(
         trim: trim,
         onProgress: (done) => report(
           done,
+          'Writing the file',
           voice == null && trim != null
-              ? '${formatClock(done * trim.clip.length)} of '
-                    '${formatClock(trim.clip.length)}'
-              : '${(done * 100).floor()}%',
+              ? clockOf(done * trim.clip.length, trim.clip.length)
+              : percentOf(done),
         ),
       ),
     );

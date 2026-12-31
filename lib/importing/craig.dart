@@ -276,7 +276,8 @@ Future<CraigInfo> fetchCraigTracks(
   CraigClient craig,
   CraigLink link,
   File zip, {
-  required void Function(String status, double? progress) onStatus,
+  required void Function(String text, {String? done, double? progress})
+  onStatus,
   bool Function()? cancelled,
   Duration poll = const Duration(seconds: 5),
 }) async {
@@ -290,7 +291,7 @@ Future<CraigInfo> fetchCraigTracks(
         return await request();
       } on CraigBusy catch (busy) {
         for (var left = busy.wait.inSeconds; left > 0; left--) {
-          onStatus('Craig asked to wait (trying again in $left s)', null);
+          onStatus('Craig asked to wait', done: 'trying again in $left s');
           check();
           await Future<void>.delayed(const Duration(seconds: 1));
         }
@@ -299,7 +300,7 @@ Future<CraigInfo> fetchCraigTracks(
     }
   }
 
-  onStatus('Reading the recording', null);
+  onStatus('Reading the recording');
   final info = await patiently(() => craig.info(link));
   if (info.live) {
     throw const CraigException(
@@ -315,7 +316,7 @@ Future<CraigInfo> fetchCraigTracks(
     check();
     final job = await patiently(() => craig.job(link));
     if (job != null && job.isTracks && job.status == 'complete') {
-      onStatus('Downloading the tracks', 0);
+      onStatus('Downloading the tracks', progress: 0);
       final throttle = Throttle();
       await craig.download(
         job,
@@ -325,10 +326,9 @@ Future<CraigInfo> fetchCraigTracks(
           if (!throttle.ready && done != total) return;
           final known = total != null && total > 0;
           onStatus(
-            known
-                ? 'Downloading the tracks (${formatBytesOf(done, total)})'
-                : 'Downloading the tracks (${formatBytes(done)})',
-            known ? done / total : null,
+            'Downloading the tracks',
+            done: known ? formatBytesOf(done, total) : formatBytes(done),
+            progress: known ? done / total : null,
           );
         },
       );
@@ -339,11 +339,11 @@ Future<CraigInfo> fetchCraigTracks(
           ? 'Craig is preparing the tracks'
           : 'Waiting for another download on Craig to finish';
       final detail = job.detail;
-      onStatus(detail == null ? waiting : '$waiting ($detail)', null);
+      onStatus(waiting, done: detail);
     } else if (started && job != null && job.isTracks) {
       throw const CraigException('Craig could not prepare the tracks');
     } else {
-      onStatus('Asking Craig for the tracks', null);
+      onStatus('Asking Craig for the tracks');
       if (await patiently(() => craig.startJob(link)) != null) started = true;
     }
     check();

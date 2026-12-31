@@ -7,6 +7,7 @@ import '../library/library.dart';
 import '../library/notes.dart';
 import '../library/recording_meta.dart';
 import '../media/media_tools.dart';
+import '../ui/progress_text.dart';
 import '../voice_over/carried_voice_overs.dart';
 import 'combine.dart';
 import 'rechunk.dart';
@@ -97,7 +98,11 @@ class TrimJob extends Job {
         out,
         clip: range.clip,
         picture: recording.isVideo,
-        onProgress: (done) => setStatus('Trimming', progress: done),
+        onProgress: (done) => setStatus(
+          'Trimming',
+          done: clockOf(done * range.clip.length, range.clip.length),
+          progress: done,
+        ),
         onRetry: () => setStatus('Trimming', progress: 0),
       );
       final (:start, :length) = range.clip;

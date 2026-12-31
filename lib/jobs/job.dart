@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
+import '../ui/progress_text.dart';
 
 enum JobState { running, done, failed, cancelled }
 
@@ -32,18 +35,21 @@ String quotedReply(String reply) {
 /// The failure for a [reply] that has no subtitles. [where] names the part of
 /// the job.
 JobFailure noSubtitlesIn(String reply, {String? where}) {
-  final prefix = where == null ? '' : '$where: ';
+  final problem = 'the model replied without subtitles: ${quotedReply(reply)}';
   return JobFailure(
-    '${prefix}the model replied without subtitles: ${quotedReply(reply)}',
+    where == null ? problem : statusLine(problem, where: [where]),
   );
 }
 
-/// A task that reports a fraction and a line of text, and keeps its [result].
+/// Takes how much of a task is done from 0 to 1, what it is doing, and how much
+/// of that is done.
+typedef TaskReport = void Function(double fraction, String text, String done);
+
+/// A task that reports how far it is, and keeps its [result].
 class TaskJob<T> extends Job {
   TaskJob(this._task);
 
-  final Future<T> Function(void Function(double fraction, String text) report)
-  _task;
+  final Future<T> Function(TaskReport report) _task;
 
   late final T result;
 
@@ -53,7 +59,8 @@ class TaskJob<T> extends Job {
   Future<void> perform() async {
     try {
       result = await _task(
-        (fraction, text) => setStatus(text, progress: fraction),
+        (fraction, text, done) =>
+            setStatus(text, done: done, progress: fraction),
       );
     } catch (e, trace) {
       failure = (e, trace);
@@ -75,7 +82,36 @@ abstract class Job extends ChangeNotifier {
   double? progress;
 
   /// Null when the job has no parts.
-  ({int done, int total})? partCount;
+  PartCount? partCount;
+
+  /// From 0 to 1 for the job with all its parts, or null when [progress] is.
+  double? get overall => switch ((progress, partCount)) {
+    (final progress?, (:final done, :final total, of: _)) => min(
+      1,
+      (done + progress) / total,
+    ),
+    (final progress, _) => progress,
+  };
+
+  var _text = '';
+  var _where = const <String?>[];
+  String? _done;
+
+  /// [status] after the [step] the job is. With [showPercent], one that does
+  /// not say how much is done has [progress] in percent.
+  String statusIn({String? step, bool showPercent = false}) => statusLine(
+    _text,
+    where: [step, ..._where],
+    done:
+        _done ??
+        switch (progress) {
+          final progress? when showPercent && _text.isNotEmpty => percentOf(
+            progress,
+          ),
+          _ => null,
+        },
+  );
+
   String? error;
 
   /// Whether it failed because the recording has no speech.
@@ -121,16 +157,28 @@ abstract class Job extends ChangeNotifier {
     onCancel?.call();
   }
 
-  void setStatus(String value, {double? progress}) {
-    status = value;
+  /// Shows [text], [where] it is and how much of it is [done], as
+  /// [statusLine] does.
+  void setStatus(
+    String text, {
+    List<String?> where = const [],
+    String? done,
+    double? progress,
+  }) {
+    _text = text;
+    _where = where;
+    _done = done;
+    status = statusIn();
     this.progress = progress;
     thought = null;
     notifyListeners();
   }
 
-  /// A single part counts as none.
-  void setParts(int done, int total) =>
-      partCount = total > 1 ? (done: done, total: total) : null;
+  /// A single part counts as none. [of] is what one part is.
+  void setParts(int done, int total, {String of = 'part'}) =>
+      partCount = total > 1 ? (done: done, total: total, of: of) : null;
+
+  void clearParts() => partCount = null;
 
   void setThought(String heading) {
     if (heading == thought || output.isNotEmpty) return;

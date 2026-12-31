@@ -118,8 +118,8 @@ class _GeminiRun {
 
   late final dir = library.sidecarDir(recording);
 
-  void _status(String text, {double? progress, String? part}) =>
-      job.setStatus(labelledStatus([?where, ?part], text), progress: progress);
+  void _status(String text, {String? done, double? progress, String? part}) =>
+      job.setStatus(text, where: [where, part], done: done, progress: progress);
 
   Future<void> run() async {
     try {
@@ -251,11 +251,13 @@ class _GeminiRun {
       for (var i = parts.length; i < starts.length; i++) {
         if (where == null) job.setParts(i, starts.length);
         final length = i + 1 < starts.length ? starts[i + 1] - starts[i] : null;
+        final part = placeOf('part', i + 1, starts.length);
+        _status('Cutting out the audio', part: part);
         await _stoppable(
           () => media.split(audio, piece, start: starts[i], length: length),
         );
         final plain = [for (final part in parts) stripRuby(part)];
-        final part = await _transcribe(
+        final text = await _transcribe(
           piece,
           prompt: forPart(
             prompt,
@@ -265,9 +267,9 @@ class _GeminiRun {
             speakers: speakerSamples(plain),
           ),
           seconds: length ?? total - starts[i],
-          part: 'Part ${i + 1} of ${starts.length}',
+          part: part,
         );
-        parts.add(labelledPart(part, parts));
+        parts.add(labelledPart(text, parts));
         saved.save(parts);
       }
     } finally {
@@ -307,7 +309,7 @@ class _GeminiRun {
     GeminiFile? remote;
     try {
       final size = await file.length();
-      _status('Uploading ${formatBytesOf(0, size)}', part: part);
+      _status('Uploading', done: formatBytesOf(0, size), part: part);
       job.resetOutput();
       final throttle = Throttle();
       remote = await gemini.upload(
@@ -316,7 +318,8 @@ class _GeminiRun {
         onProgress: (fraction) {
           if (!throttle.ready) return;
           _status(
-            'Uploading ${formatBytesOf((fraction * size).round(), size)}',
+            'Uploading',
+            done: formatBytesOf((fraction * size).round(), size),
             progress: fraction,
             part: part,
           );

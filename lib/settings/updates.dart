@@ -203,7 +203,7 @@ class UpdateDownloadJob extends Job {
   @override
   Future<void> perform() async {
     final throttle = Throttle();
-    setStatus(formatBytesOf(0, asset.size), progress: 0);
+    setStatus('Downloading', done: formatBytesOf(0, asset.size), progress: 0);
     apk = await downloadUpdate(
       openClient(),
       asset,
@@ -211,7 +211,8 @@ class UpdateDownloadJob extends Job {
       onProgress: (done, total) {
         if (!throttle.ready && done != total) return;
         setStatus(
-          formatBytesOf(done, total),
+          'Downloading',
+          done: formatBytesOf(done, total),
           progress: total > 0 ? done / total : null,
         );
       },

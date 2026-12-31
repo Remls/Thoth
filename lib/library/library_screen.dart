@@ -626,12 +626,11 @@ class _LibraryScreenState extends State<LibraryScreen>
                   workOn: (r) => switch (_session.runningOn(r.relPath)) {
                     [] => null,
                     [final one] => (
-                      status: () =>
-                          jobDoing(one.kind, one.language) +
-                          progressDetail(
-                            one.job.progress,
-                            parts: one.job.partCount,
-                          ),
+                      status: () => jobLine(
+                        jobDoing(one.kind, one.language),
+                        parts: one.job.partCount,
+                        progress: one.job.progress,
+                      ),
                       failed: false,
                       job: one.job,
                     ),

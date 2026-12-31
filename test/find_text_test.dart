@@ -44,8 +44,10 @@ class _Finder implements TextFinder {
     required int height,
     bool keepLong = false,
     void Function(int done)? onStill,
+    void Function()? onEnd,
   }) async {
     onStill?.call(6);
+    onEnd?.call();
     return [
       for (var i = 0; i < count; i++)
         TextTrack(
@@ -417,6 +419,35 @@ void main() {
     expect(refused.state, JobState.failed);
     expect(refused.error, contains('I would rather not.'));
     expect(readScreenTexts(library, video).single.text, 'Title');
+  });
+
+  testWidgets('says which part it is at and counts what it does', (
+    tester,
+  ) async {
+    video.writeAsStringSync('x' * 2400);
+    final long = job(1, moments: 2, (_) async => _reply(_pictures({1: 'A'})));
+    final seen = <(String, int?)>{};
+    long.addListener(() => seen.add((long.status, long.partCount?.done)));
+    await tester.runAsync(long.run);
+    expect(long.state, JobState.done, reason: long.error);
+    expect(
+      seen.where((s) => s.$1.startsWith('Part 2')).map((s) => s.$1).take(6),
+      [
+        'Part 2 of 4: looking for text (0:00 of 10:00)',
+        'Part 2 of 4: looking for text (0:01 of 10:00)',
+        'Part 2 of 4: working out when text shows',
+        'Part 2 of 4: cutting out text (0 of 2)',
+        'Part 2 of 4: cutting out text (1 of 2)',
+        'Part 2 of 4: reading text with model-x (0 of 2)',
+      ],
+    );
+    expect(
+      {
+        for (final (status, done) in seen)
+          if (status.startsWith('Part 2')) done,
+      },
+      {1},
+    );
   });
 
   testWidgets('a long video carries on after the parts that are done', (

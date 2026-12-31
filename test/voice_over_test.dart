@@ -263,12 +263,12 @@ void main() {
     final statuses = <String>{};
     j.addListener(() {
       statuses.add(j.status);
-      expect(j.isLimited, j.status == 'Waiting for the request limit');
+      expect(j.isLimited, j.status.startsWith('Waiting for the request limit'));
     });
     await j.run();
 
     expect(j.state, JobState.done);
-    expect(statuses, contains('Waiting for the request limit'));
+    expect(statuses, contains('Waiting for the request limit (0:00 of 0:06)'));
   });
 
   test('the wait is the one the API asks for', () {

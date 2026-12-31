@@ -20,9 +20,9 @@ class JobBar extends StatelessWidget {
       builder: (context, _) {
         final count = job.partCount;
         if (count == null) return LinearProgressIndicator(value: job.progress);
-        final (:done, :total) = count;
+        final (:done, :total, of: _) = count;
         if (total > maxBarSegments) {
-          return LinearProgressIndicator(value: done / total);
+          return LinearProgressIndicator(value: job.overall ?? done / total);
         }
         return Row(
           spacing: 3,

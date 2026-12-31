@@ -40,6 +40,7 @@ class _Finder implements TextFinder {
     required int height,
     bool keepLong = false,
     void Function(int done)? onStill,
+    void Function()? onEnd,
   }) async {
     onStill?.call(6);
     return [

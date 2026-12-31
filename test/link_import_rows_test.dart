@@ -86,7 +86,7 @@ void main() {
       video: false,
       status: () => failed
           ? 'Step 1 of 2 failed'
-          : 'Step 1 of 2: downloading, ${(job.progress! * 100).floor()}%',
+          : 'Step 1 of 2: downloading (${(job.progress! * 100).floor()}%)',
       failed: failed,
       job: failed ? null : job,
     );
@@ -110,12 +110,12 @@ void main() {
     await tester.pumpWidget(list());
 
     expect(find.text('Weekly call'), findsOneWidget);
-    expect(find.text('Step 1 of 2: downloading, 25%'), findsOneWidget);
+    expect(find.text('Step 1 of 2: downloading (25%)'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNWidgets(2));
 
     job.setStatus('Mixing 2 tracks', progress: 0.5);
     await tester.pump();
-    expect(find.text('Step 1 of 2: downloading, 50%'), findsOneWidget);
+    expect(find.text('Step 1 of 2: downloading (50%)'), findsOneWidget);
 
     await tester.tap(find.text('Weekly call'));
     expect(tapped?.relPath, 'calls/Weekly call.opus');

@@ -156,7 +156,11 @@ Future<void> main() async {
   Future<void> resumed() async {
     fetchFonts();
     unawaited(ytdlp.updateIfDue());
-    await openTapped();
+    try {
+      await openTapped();
+    } finally {
+      showDueVideos();
+    }
     await appUpdates.checkIfDue();
   }
 

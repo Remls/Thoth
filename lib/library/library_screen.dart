@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -8,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../export/branding.dart';
 import '../export/share_sheet.dart';
 import '../export/thoth_mark.dart';
+import '../export/video_export.dart';
 import '../importing/copied_link.dart';
 import '../importing/import_link.dart';
 import '../importing/import_steps.dart';
@@ -262,11 +264,12 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   /// Says so when the recording is gone.
-  Future<void> _openPath(String relPath) async {
+  Future<void> _openPath(String relPath) => openingRecording(relPath, () async {
     await _restored;
     if (!mounted) return;
     if (_session.recording?.relPath == relPath &&
-        (_recordingRoute?.isCurrent ?? false)) {
+        _recordingRoute != null &&
+        (_recordingRoute!.isCurrent || isShowingVideoOf(relPath))) {
       return;
     }
     final file = _session.library.recordingAt(relPath);
@@ -276,8 +279,11 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
     Navigator.popUntil(context, (route) => route.isFirst);
     _recordingRoute = null;
-    await _open(_session.library.describe(file));
-  }
+    if (_session.recording?.relPath != relPath) {
+      await _session.open(_session.library.describe(file));
+    }
+    if (mounted) unawaited(_showRecording());
+  });
 
   /// Does nothing when the screen is already open.
   Future<void> _showRecording({LibraryHit? hit, String query = ''}) async {

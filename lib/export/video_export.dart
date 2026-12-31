@@ -62,27 +62,88 @@ Future<File> videoExportFile(String name) async {
   return File(p.join(dir.path, '$name.mp4'));
 }
 
+/// Exports whose dialog is due, in order.
+final _due = <VideoExport>[];
+
+/// The export whose dialog is open.
+VideoExport? _open;
+
+/// How many [openingRecording] calls are running.
+int _opening = 0;
+
+/// The recording whose finished video is shown before the others.
+String? _firstRecording;
+
 /// Shows [export] being made, then lets the user save or share it. A hidden
 /// dialog comes back once the video is done and the app is on screen.
-Future<void> showVideoExport(BuildContext context, VideoExport export) async {
+void showVideoExport(VideoExport export) {
+  _due.insert(0, export);
+  showDueVideos();
+}
+
+/// Whether the dialog of a finished video of the recording at [relPath] is
+/// open.
+bool isShowingVideoOf(String relPath) => switch (_open) {
+  final export? => _isFinishedVideoOf(export, relPath),
+  null => false,
+};
+
+bool _isFinishedVideoOf(VideoExport export, String relPath) =>
+    export.recording.relPath == relPath && export.job.state != JobState.running;
+
+/// Runs [open], which opens the recording at [relPath], then shows the videos
+/// that are due, starting with the recording's own.
+Future<void> openingRecording(
+  String relPath,
+  Future<void> Function() open,
+) async {
+  _opening++;
+  _firstRecording = relPath;
+  try {
+    await open();
+  } finally {
+    _opening--;
+    showDueVideos();
+  }
+}
+
+/// Shows the dialogs that are due, one at a time, while the app is on screen.
+void showDueVideos() {
+  if (_open != null || _opening > 0) return;
+  final first = _firstRecording;
+  _firstRecording = null;
+  if (_due.isEmpty) return;
+  final context = appNavigator.currentContext;
+  if (context == null ||
+      WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+    return;
+  }
+  final own = first == null
+      ? -1
+      : _due.indexWhere((export) => _isFinishedVideoOf(export, first));
+  unawaited(_show(context, _due.removeAt(own < 0 ? 0 : own)));
+}
+
+Future<void> _show(BuildContext context, VideoExport export) async {
+  _open = export;
   final hidden = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _VideoExportDialog(export),
   );
-  if (hidden ?? false) {
-    _whenDone(export);
-  } else {
-    _live.remove(export.file.parent.path);
+  _open = null;
+  switch (hidden) {
+    case true:
+      _showWhenDone(export);
+    case false:
+      _live.remove(export.file.parent.path);
+    case null:
+      _due.insert(0, export);
   }
+  showDueVideos();
 }
 
-/// Videos done while hidden, waiting to be shown.
-final _ready = <VideoExport>[];
-bool _showing = false;
-_Resumed? _resumed;
-
-void _whenDone(VideoExport export) {
+void _showWhenDone(VideoExport export) {
   void onChange() {
     if (export.job.state == JobState.running) return;
     export.job.removeListener(onChange);
@@ -90,42 +151,15 @@ void _whenDone(VideoExport export) {
       _live.remove(export.file.parent.path);
       return;
     }
-    _ready.add(export);
-    unawaited(_showReady());
+    _due.add(export);
+    showDueVideos();
   }
 
   export.job.addListener(onChange);
+  onChange();
 }
 
-class _Resumed with WidgetsBindingObserver {
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_showReady());
-  }
-}
-
-Future<void> _showReady() async {
-  if (_resumed == null) {
-    _resumed = _Resumed();
-    WidgetsBinding.instance.addObserver(_resumed!);
-  }
-  if (_showing || _ready.isEmpty) return;
-  if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-    return;
-  }
-  final context = appNavigator.currentContext;
-  if (context == null) return;
-  _showing = true;
-  final export = _ready.removeAt(0);
-  await showDialog<bool>(
-    context: context,
-    builder: (_) => _VideoExportDialog(export),
-  );
-  _live.remove(export.file.parent.path);
-  _showing = false;
-  unawaited(_showReady());
-}
-
+/// Pops with whether to hide it, or with null when the app closes it.
 class _VideoExportDialog extends StatefulWidget {
   const _VideoExportDialog(this.export);
 
@@ -166,7 +200,12 @@ class _VideoExportDialogState extends State<_VideoExportDialog> {
         }
         final moment = _MomentView(widget.export);
         return PopScope(
-          canPop: state != JobState.running,
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && state != JobState.running) {
+              Navigator.pop(context, false);
+            }
+          },
           child: switch (state) {
             JobState.running => AlertDialog(
               title: const Text('Making video'),

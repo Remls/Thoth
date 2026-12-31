@@ -152,8 +152,7 @@ Future<void> _shareAsVideo(
     options,
     colors: darkVariant(Theme.of(context).colorScheme),
   );
-  await showVideoExport(
-    context,
+  showVideoExport(
     VideoExport(session: session, recording: recording, job: job, file: video),
   );
 }

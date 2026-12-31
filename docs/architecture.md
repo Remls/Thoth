@@ -40,6 +40,7 @@ State is plain `ChangeNotifier` objects. Logic stays out of widgets so it can be
 - Jobs extend `Job`: a status line, `progress` for what the status names, `partCount` for a job in parts, streamed output, cancel. `JobBar` draws a segment for each part, and `JobRing` draws the job as a whole (`overall`).
 - `Job.setStatus()` puts its status together with `statusLine()`: `Recording 2 of 5, part 3 of 13: looking for text (4:08 of 10:01)`. In front is what the job is on, the largest first. In brackets is how much of the action is done. `setParts()` names what it counts with `of`. A notification puts the import step in front (`Job.statusIn()`), and with several jobs running it adds the percentage to a status that does not say how much is done.
 - `JobKeeper` runs the foreground service with its notification while any job runs. Model downloads, app updates, backups and restores are jobs too, started with `Session.runAppJob()`.
+- Video export dialogs show one at a time, from a queue (`showDueVideos()`). `openingRecording()` holds them back while a notification's recording opens, then shows that recording's finished video first. A dialog the app closes, rather than the user, goes back in the queue.
 - An update that finishes off screen posts a notification that opens the installer. A backup that finishes off screen waits for the app to return before it asks where to save.
 
 ## AI providers

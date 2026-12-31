@@ -18,6 +18,7 @@ class ScreenText {
     required this.text,
     this.box,
     this.translations = const {},
+    this.added = false,
   });
 
   /// Null when [json] lacks an id, times in order, or text.
@@ -52,6 +53,7 @@ class ScreenText {
         },
         _ => const {},
       },
+      added: json['added'] == true,
     );
   }
 
@@ -68,12 +70,16 @@ class ScreenText {
   /// By language code.
   final Map<String, String> translations;
 
+  /// Whether the user added it, from a frame or by typing it.
+  final bool added;
+
   ScreenText copyWith({
     String? id,
     double? start,
     double? end,
     String? text,
     Map<String, String>? translations,
+    bool? added,
   }) => ScreenText(
     id: id ?? this.id,
     start: start ?? this.start,
@@ -81,6 +87,7 @@ class ScreenText {
     text: text ?? this.text,
     box: box,
     translations: translations ?? this.translations,
+    added: added ?? this.added,
   );
 
   Map<String, Object?> toJson() => {
@@ -94,6 +101,7 @@ class ScreenText {
           _rounded(side, 1000),
       ],
     if (translations.isNotEmpty) 'translations': translations,
+    if (added) 'added': true,
   };
 }
 

@@ -80,6 +80,7 @@ Every key is optional and empty values are left out. The file is deleted when no
 - `text` is as written on screen, in its own language.
 - `box` is where the text is when it shows best: left, top, width and height as fractions of the picture. It is left out when not known.
 - `translations` maps a language code to the text in that language. It is left out when there are none. Changing `text` in the app drops them.
+- `added` is `true` for text the user added, from a frame or by typing it. It is left out for text a full run found. Older versions did not store it.
 
 The file is deleted when no text is left. An unparseable file reads as empty, and entries without an id, times or text are dropped.
 

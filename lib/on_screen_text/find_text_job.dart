@@ -37,7 +37,7 @@ const _longestWhole = 15 * 60;
 const _partLength = 10 * 60;
 
 /// Finds the text shown in a video, reads it with a model and stores it in
-/// place of what was stored before. A long video is done in parts, each saved
+/// place of what was found before. Text the user added stays. A long video is done in parts, each saved
 /// as it finishes so a failed run can carry on. What the model read is kept, so
 /// another run sends only what is new. With [at], finds only the text
 /// shown at that second, and adds what is not stored yet. New text is then
@@ -125,7 +125,10 @@ class FindTextJob extends Job {
         (total > 0 ? min(total, end) : end) - from,
       );
       final stored = readScreenTexts(library, recording);
-      found = withoutStored(joinSameText(texts), stored);
+      found = [
+        for (final text in withoutStored(joinSameText(texts), stored))
+          text.copyWith(added: true),
+      ];
       if (found.isNotEmpty) {
         writeScreenTexts(library, recording, [...stored, ...found]);
       }
@@ -163,13 +166,20 @@ class FindTextJob extends Job {
     }
     clearParts();
     final transcript = library.sidecarFile(recording, Sidecar.transcriptSrt);
-    found = withoutSpeech(
-      withoutLasting(joinSameText(texts), total),
-      transcript.existsSync()
-          ? parseSrt(transcript.readAsStringSync())
-          : const [],
+    final added = [
+      for (final text in readScreenTexts(library, recording))
+        if (text.added) text,
+    ];
+    found = withoutStored(
+      withoutSpeech(
+        withoutLasting(joinSameText(texts), total),
+        transcript.existsSync()
+            ? parseSrt(transcript.readAsStringSync())
+            : const [],
+      ),
+      added,
     );
-    writeScreenTexts(library, recording, found);
+    writeScreenTexts(library, recording, [...added, ...found]);
     saved.clear();
   }
 

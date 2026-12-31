@@ -722,6 +722,28 @@ void main() {
     );
   });
 
+  testWidgets('a full run keeps the text the user added', (tester) async {
+    writeScreenTexts(library, video, [
+      _text(0, 1, 'Before'),
+      _text(100, 101, 'Typed').copyWith(id: 'typed', added: true),
+    ]);
+    final adding = job(
+      3,
+      at: 4.5,
+      (_) async => _reply(_pictures({1: 'Title'})),
+    );
+    await tester.runAsync(adding.run);
+    expect(adding.found.single.added, isTrue);
+
+    final all = job(1, (_) async => _reply(_pictures({1: 'After'})));
+    await tester.runAsync(all.run);
+    expect(all.state, JobState.done, reason: all.error);
+    expect(
+      {for (final t in readScreenTexts(library, video)) (t.text, t.added)},
+      {('After', false), ('Title', true), ('Typed', true)},
+    );
+  });
+
   testWidgets('cancelling keeps what was stored', (tester) async {
     writeScreenTexts(library, video, [_text(0, 1, 'Before')]);
     late final FindTextJob stopped;

@@ -157,6 +157,7 @@ class _EditorDialogState extends State<_EditorDialog> {
         translations: existing != null && existing.text == text
             ? existing.translations
             : const {},
+        added: existing?.added ?? true,
       ),
     ));
   }

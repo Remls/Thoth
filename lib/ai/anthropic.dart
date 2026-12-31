@@ -47,6 +47,7 @@ class AnthropicClient extends AiClient {
     required String input,
     List<PromptImage> images = const [],
     bool smallImages = false,
+    bool thinkLess = false,
     void Function(String heading)? onThought,
     void Function(int tokens)? onTokens,
   }) async* {

@@ -195,6 +195,7 @@ void main() {
     final j = job(1, (req) async {
       prompts.add(req.body);
       models.add(req.url.pathSegments.last.split(':').first);
+      expect(req.body.contains('"thinkingLevel":"low"'), prompts.length == 1);
       return prompts.length == 1
           ? _reply('{"texts": [{"number": 1, "text": "Tor"}]}')
           : _reply('{"texts": [{"number": 1, "text": "Gate"}]}');

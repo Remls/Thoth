@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Typeface
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.text.SpannableStringBuilder
@@ -136,6 +137,9 @@ class JobService : Service() {
                 .setStyle(Notification.BigTextStyle().bigText(text))
                 .apply {
                     if (single != null) setProgress(100, maxOf(single.percent, 0), single.percent < 0)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+                    }
                 }
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)

@@ -134,6 +134,7 @@ void main() {
     int moments = 1,
     int stills = 5,
     Set<int> tall = const {},
+    String model = 'gemini-3-flash',
     FakeMediaTools? tools,
     double? at,
   }) => FindTextJob(
@@ -141,11 +142,7 @@ void main() {
     recording: video,
     media: tools ?? media(),
     finder: _Finder(count, moments: moments, shownFor: stills, tall: tall),
-    generator: const TextGenerator(
-      provider: .gemini,
-      apiKey: 'key',
-      model: 'gemini-3-flash',
-    ),
+    generator: TextGenerator(provider: .gemini, apiKey: 'key', model: model),
     languages: LanguageList(root),
     at: at,
     retryDelays: const [Duration.zero],
@@ -568,6 +565,67 @@ void main() {
         for (final title in [1, 2, 4, 5]) ...['Banner', 'Title $title'],
       ],
     );
+  });
+
+  testWidgets('another run sends only what was not read before', (
+    tester,
+  ) async {
+    final tools = media();
+    // Each text has letters of its own.
+    tools.stills = (fps, width, height) {
+      if (fps != null) return Uint8List(0);
+      final at = double.parse(tools.calls.last.split(' at ').last);
+      final letters = Random(at.round());
+      final columns = [
+        for (var x = 0; x <= width ~/ 4; x++) letters.nextInt(200),
+      ];
+      return Uint8List.fromList([
+        for (var i = 0; i < width * height * 3; i++)
+          columns[i ~/ 3 % width ~/ 4],
+      ]);
+    };
+    final sent = <int>[];
+    Future<FindTextJob> run(
+      int count, {
+      bool fails = false,
+      String model = 'gemini-3-flash',
+      double? at,
+    }) async {
+      sent.clear();
+      final run = job(count, tools: tools, model: model, at: at, (
+        request,
+      ) async {
+        sent.add(_picturesIn(request));
+        if (fails && sent.length == 2) return http.Response('no', 400);
+        return _reply(
+          _pictures({for (var i = 1; i <= sent.last; i++) i: '$model $i'}),
+        );
+      });
+      await tester.runAsync(run.run);
+      expect(run.state, fails ? JobState.failed : JobState.done);
+      return run;
+    }
+
+    await run(23, fails: true);
+    expect(sent, [20, 3]);
+    final finished = await run(23);
+    expect(sent, [3]);
+    final again = await run(23);
+    expect(sent, isEmpty);
+    expect(
+      [for (final t in again.found) (t.start, t.text)],
+      [for (final t in finished.found) (t.start, t.text)],
+    );
+    await run(24);
+    expect(sent, [1]);
+
+    await run(3, at: 0.5);
+    expect(sent, [1]);
+    await run(3, model: 'gemini-3-pro');
+    expect(sent, [3]);
+    video.writeAsStringSync('x' * 201);
+    await run(3, model: 'gemini-3-pro');
+    expect(sent, [3]);
   });
 
   testWidgets('a long video that changed starts over', (tester) async {

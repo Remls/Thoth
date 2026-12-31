@@ -1,3 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+import '../library/library.dart';
 import 'text_patch.dart';
 
 /// The texts of a video read so far, by what they look like.
@@ -17,6 +23,8 @@ class ReadTexts {
 
   final _texts = <(List<TextPatch>, String)>[];
 
+  int get length => _texts.length;
+
   void add(List<TextPatch> patches, String text) => _texts.add((patches, text));
 
   /// What the text in [patches] says, or null when it is not read yet.
@@ -34,6 +42,51 @@ class ReadTexts {
         'patches': [for (final patch in patches) patch.toJson()],
       },
   ];
+}
+
+/// The texts read in a video, saved in its sidecar folder. They count only for
+/// the same video, [model] and [prompt].
+class SavedReadings {
+  SavedReadings(
+    Library library,
+    this.recording, {
+    required this.model,
+    required this.prompt,
+  }) : _file = File(
+         p.join(library.sidecarDir(recording).path, '.onscreen.read.tmp.json'),
+       );
+
+  final File recording;
+  final String model;
+  final String prompt;
+  final File _file;
+
+  /// Null when there are none.
+  ReadTexts? load() {
+    try {
+      final saved = jsonDecode(_file.readAsStringSync()) as Map;
+      if (saved['source'] == sourceStamp(recording) &&
+          saved['model'] == model &&
+          saved['prompt'] == prompt) {
+        return .fromJson(saved['texts'] as List);
+      }
+    } on Object {
+      // Reads them again.
+    }
+    return null;
+  }
+
+  void save(ReadTexts texts) {
+    _file.parent.createSync(recursive: true);
+    _file.writeAsStringSync(
+      jsonEncode({
+        'source': sourceStamp(recording),
+        'model': model,
+        'prompt': prompt,
+        'texts': texts.toJson(),
+      }),
+    );
+  }
 }
 
 /// Whether each of [patches] shows the same as one of [others].

@@ -38,7 +38,8 @@ const _partLength = 10 * 60;
 
 /// Finds the text shown in a video, reads it with a model and stores it in
 /// place of what was stored before. A long video is done in parts, each saved
-/// as it finishes so a failed run can carry on. With [at], finds only the text
+/// as it finishes so a failed run can carry on. What the model read is kept, so
+/// another run sends only what is new. With [at], finds only the text
 /// shown at that second, and adds what is not stored yet. New text is then
 /// translated into the languages the recording is translated into.
 class FindTextJob extends Job {
@@ -121,19 +122,31 @@ class FindTextJob extends Job {
     final parts = total > _longestWhole ? (total / _partLength).round() : 1;
     final length = total / parts;
     final saved = _SavedTexts(library, recording, parts);
-    final (:done, :texts, :known) = saved.load();
+    final readings = SavedReadings(
+      library,
+      recording,
+      model: generator.model,
+      prompt: screenTextPrompt,
+    );
+    final (:done, :texts, known: before) = saved.load();
+    final known = readings.load() ?? before;
     for (var part = done; part < parts; part++) {
       setParts(part, parts);
-      texts.addAll(
-        await _textsIn(
-          part * length,
-          length,
-          known: known,
-          part: part + 1,
-          parts: parts,
-        ),
-      );
-      if (parts > 1) saved.save(part + 1, texts, known);
+      final read = known.length;
+      try {
+        texts.addAll(
+          await _textsIn(
+            part * length,
+            length,
+            known: known,
+            part: part + 1,
+            parts: parts,
+          ),
+        );
+      } finally {
+        if (known.length > read) readings.save(known);
+      }
+      if (parts > 1) saved.save(part + 1, texts);
     }
     clearParts();
     final transcript = library.sidecarFile(recording, Sidecar.transcriptSrt);
@@ -268,10 +281,10 @@ class FindTextJob extends Job {
             if (!read.containsKey(i)) i,
         ];
       }
+      for (final i in batch) {
+        if (read[i] case final text?) known.add(scanned[i].patches, text);
+      }
       done += picturesOf(batch);
-    }
-    for (final i in fresh) {
-      if (read[i] case final text?) known.add(scanned[i].patches, text);
     }
     for (final MapEntry(key: i, value: first) in repeats.entries) {
       if (read[first] case final text?) read[i] = text;
@@ -374,6 +387,7 @@ class _SavedTexts {
   final int parts;
   final File _file;
 
+  /// `known` is what 2.14.5 and earlier saved with the parts.
   ({int done, List<ScreenText> texts, ReadTexts known}) load() {
     try {
       final saved = jsonDecode(_file.readAsStringSync()) as Map;
@@ -394,7 +408,7 @@ class _SavedTexts {
     return (done: 0, texts: [], known: ReadTexts());
   }
 
-  void save(int done, List<ScreenText> texts, ReadTexts known) {
+  void save(int done, List<ScreenText> texts) {
     _file.parent.createSync(recursive: true);
     _file.writeAsStringSync(
       jsonEncode({
@@ -402,7 +416,6 @@ class _SavedTexts {
         'parts': parts,
         'done': done,
         'texts': [for (final text in texts) text.toJson()],
-        'known': known.toJson(),
       }),
     );
   }

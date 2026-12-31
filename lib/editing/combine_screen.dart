@@ -246,7 +246,6 @@ class _CombineScreenState extends State<CombineScreen> {
               child: TextField(
                 controller: _name,
                 autocorrect: false,
-                enableSuggestions: false,
                 decoration: InputDecoration(
                   suffixText: combinedExtension(parts, _mode),
                 ),

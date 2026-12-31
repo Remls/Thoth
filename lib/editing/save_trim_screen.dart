@@ -161,7 +161,6 @@ class _SaveTrimScreenState extends State<SaveTrimScreen> {
               child: TextField(
                 controller: _name,
                 autocorrect: false,
-                enableSuggestions: false,
                 decoration: InputDecoration(
                   suffixText: trimmedExtension(
                     widget.recording.file,

@@ -20,6 +20,7 @@ Future<String?> promptName(
   required String title,
   required String action,
   String initial = '',
+  TextInputType? keyboardType,
 }) {
   final controller = TextEditingController(text: initial)
     ..selection = TextSelection(baseOffset: 0, extentOffset: initial.length);
@@ -29,9 +30,9 @@ Future<String?> promptName(
       title: Text(title),
       content: TextField(
         controller: controller,
+        keyboardType: keyboardType,
         autofocus: true,
         autocorrect: false,
-        enableSuggestions: false,
         onSubmitted: (value) => Navigator.pop(context, value),
       ),
       actions: [
@@ -143,7 +144,6 @@ Future<FolderChoice?> pickFolder(
                     controller: newName,
                     autofocus: true,
                     autocorrect: false,
-                    enableSuggestions: false,
                     decoration: const InputDecoration(labelText: 'Folder name'),
                   ),
               ],

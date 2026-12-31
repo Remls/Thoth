@@ -49,6 +49,7 @@ class CookiesScreen extends StatelessWidget {
         context,
         title: 'Site address',
         action: 'Open',
+        keyboardType: .url,
       );
       final host = typed == null ? null : siteHost(typed);
       if (typed == null) return;

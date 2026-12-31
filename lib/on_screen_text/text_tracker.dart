@@ -116,7 +116,11 @@ class TextTracker {
 
   /// The text someone could read, in the order it appears. Without [keepLong],
   /// leaves out what is on screen for most of a long video, such as a logo.
-  List<TextTrack> finish({bool keepLong = false}) {
+  /// Ends early, with only some of the text, once [isStopped].
+  List<TextTrack> finish({
+    bool keepLong = false,
+    bool Function() isStopped = _never,
+  }) {
     _done.addAll(_live);
     _live.clear();
     final stills = _index + 1;
@@ -127,7 +131,11 @@ class TextTracker {
       for (final text in _done)
         if (text.isKept(every, longest)) text,
     ];
-    final tracks = [for (final parts in _joined(kept)) _trackOf(parts)];
+    final tracks = <TextTrack>[];
+    for (final parts in _joined(kept, isStopped)) {
+      if (isStopped()) break;
+      tracks.add(_trackOf(parts));
+    }
     return [
       for (final track in tracks)
         if (!tracks.any((other) => other != track && other._shows(track)))
@@ -136,10 +144,13 @@ class TextTracker {
   }
 
   /// [texts], with those that are parts of one text together.
-  static List<List<_Live>> _joined(List<_Live> texts) {
+  static List<List<_Live>> _joined(
+    List<_Live> texts,
+    bool Function() isStopped,
+  ) {
     final left = [...texts];
     final out = <List<_Live>>[];
-    while (left.isNotEmpty) {
+    while (left.isNotEmpty && !isStopped()) {
       final parts = [left.removeAt(0)];
       for (var i = 0; i < parts.length; i++) {
         left.removeWhere((text) {
@@ -223,6 +234,8 @@ class TextTracker {
     return moments;
   }
 }
+
+bool _never() => false;
 
 /// How many looks in a row miss text that has turned into something else.
 const _missedLooks = 3;

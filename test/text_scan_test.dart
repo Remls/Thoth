@@ -161,6 +161,20 @@ void main() {
     );
   });
 
+  test('does not look for text once stopped', () async {
+    final finder = _Finder([_track]);
+    var looked = false;
+    finder.onFind = () => looked = true;
+    final scan = TextScan(_Video((width: 1920, height: 1080)), finder)..stop();
+    await expectLater(
+      scan.scan(video),
+      throwsA(
+        isA<MediaException>().having((e) => e.message, 'message', 'cancelled'),
+      ),
+    );
+    expect(looked, isFalse);
+  });
+
   test('fails as cancelled once stopped', () async {
     final media = _Video((width: 1280, height: 720));
     final finder = _Finder([_track]);

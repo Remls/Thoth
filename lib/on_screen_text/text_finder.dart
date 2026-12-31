@@ -163,7 +163,10 @@ List<TextTrack> _find(_Request request) {
       );
       request.done.send(index + 1);
     }
-    return tracker.finish(keepLong: request.keepLong);
+    return tracker.finish(
+      keepLong: request.keepLong,
+      isStopped: () => stop.value != 0,
+    );
   });
 }
 

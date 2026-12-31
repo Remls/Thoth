@@ -77,6 +77,14 @@ void main() {
     expect(track.moments, hasLength(1));
   });
 
+  test('ends early once stopped', () {
+    final tracker = TextTracker(every: _every);
+    for (var i = 0; i < 40; i++) {
+      tracker.add(_still(i, [text]), [if (tracker.isDue) _block(text)]);
+    }
+    expect(tracker.finish(isStopped: () => true), isEmpty);
+  });
+
   test('keeps text shown for all of a long video only when asked to', () {
     for (final keepLong in [false, true]) {
       final tracker = TextTracker(every: _every);

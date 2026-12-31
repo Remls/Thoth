@@ -150,6 +150,7 @@ Three guards repair SRT timestamps at different points, and all three are needed
 - Closing the open recording removes the recording screen. Flows that close it use a context that outlives that screen.
 - `AlertDialog` content with an infinite-width child renders blank. Wrap it in `SizedBox(width: double.maxFinite)`.
 - Closures passed to `Isolate.run` must be created in top-level functions.
+- The ffmpeg plugin forgets the oldest runs once more have started than its history holds, and never reports the end of a forgotten run, so whatever waits for it waits forever. Every start of ffmpeg or ffprobe goes through `FfmpegRuns` in `media/ffmpeg_runs.dart`, which sets the history to its largest size and holds new runs back while a running one could be forgotten.
 - The bundled ffmpeg has no `drawtext`, libass or PNG decoder. Shared videos get their subtitles and branding drawn in Dart and piped to ffmpeg as raw frames.
 - The bundled ffmpeg cannot decode AV1 itself. Every call that decodes a video's picture opens it with `_pictureInput()` in `media/media_tools.dart`, which picks Android's decoder.
 - The H.264 MediaCodec encoder can finish without an error and write no video stream. `_withEncoder` in `media/media_tools.dart` looks for one in the output and retries with mpeg4.

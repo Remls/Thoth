@@ -6,12 +6,14 @@ import 'dart:typed_data';
 
 import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit_config.dart';
+import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_session.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/media_information.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
 import 'package:path/path.dart' as p;
 
 import '../voice_over/speech.dart';
+import 'ffmpeg_runs.dart';
 
 class MediaException implements Exception {
   const MediaException(this.message);
@@ -446,7 +448,7 @@ abstract class MediaTools {
 }
 
 class FfmpegMediaTools implements MediaTools {
-  int? _sessionId;
+  _Run? _current;
 
   /// Whether the phone's H.264 encoder works, or null before it has been tried.
   static bool? _hardwareH264;
@@ -462,8 +464,10 @@ class FfmpegMediaTools implements MediaTools {
   ];
 
   /// Null when [file] cannot be read.
-  Future<MediaInformation?> _info(File file) async =>
-      (await FFprobeKit.getMediaInformation(file.path)).getMediaInformation();
+  Future<MediaInformation?> _info(File file) => FfmpegRuns.instance.run(
+    () async =>
+        (await FFprobeKit.getMediaInformation(file.path)).getMediaInformation(),
+  );
 
   /// The arguments that open [video] to decode its picture, with Android's
   /// decoder for AV1.
@@ -698,16 +702,40 @@ class FfmpegMediaTools implements MediaTools {
     String logLevel = 'error',
     void Function(double seconds)? onTime,
   }) async {
+    final run = _current = _Run();
+    try {
+      return await FfmpegRuns.instance.run(
+        () => _runNow(run, arguments, what, logLevel, onTime),
+        cancelled: run.cancelled.future,
+      );
+    } finally {
+      if (_current == run) _current = null;
+    }
+  }
+
+  Future<String> _runNow(
+    _Run run,
+    List<String> arguments,
+    String what,
+    String logLevel,
+    void Function(double seconds)? onTime,
+  ) async {
+    void throwIfCancelled() {
+      if (run.cancelled.isCompleted) throw const MediaException('cancelled');
+    }
+
+    throwIfCancelled();
     final done = Completer<void>();
-    final session = await FFmpegKit.executeWithArgumentsAsync(
+    final session = await FFmpegSession.create(
       ['-hide_banner', '-loglevel', logLevel, '-y', ...arguments],
       (_) => done.complete(),
       null,
       onTime == null ? null : (s) => onTime(s.getTime() / 1000),
     );
-    _sessionId = session.getSessionId();
+    throwIfCancelled();
+    run.id = session.getSessionId();
+    await FFmpegKitConfig.asyncFFmpegExecute(session);
     await done.future;
-    _sessionId = null;
     final code = await session.getReturnCode();
     if (ReturnCode.isCancel(code)) throw const MediaException('cancelled');
     final logs = (await session.getAllLogsAsString() ?? '').trim();
@@ -1258,7 +1286,16 @@ class FfmpegMediaTools implements MediaTools {
 
   @override
   void cancel() {
-    final id = _sessionId;
-    if (id != null) FFmpegKit.cancel(id);
+    final run = _current;
+    if (run == null) return;
+    if (!run.cancelled.isCompleted) run.cancelled.complete();
+    if (run.id case final id?) FFmpegKit.cancel(id);
   }
+}
+
+/// A run of ffmpeg.
+class _Run {
+  /// Null until it starts.
+  int? id;
+  final cancelled = Completer<void>();
 }

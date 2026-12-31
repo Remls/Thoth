@@ -85,19 +85,22 @@ class TextScan {
       fps: stillsPerSecond,
       at: length == null ? null : from,
       length: length,
-      read: (pipe) => _finder.find(
-        pipe,
-        width: still.width,
-        height: still.height,
-        keepLong: isPart,
-        onStill: (done) {
-          seen = true;
-          onProgress?.call(done / stillsPerSecond);
-        },
-      ),
+      read: (pipe) async {
+        _throwIfStopped();
+        return _finder.find(
+          pipe,
+          width: still.width,
+          height: still.height,
+          keepLong: isPart,
+          onStill: (done) {
+            seen = true;
+            onProgress?.call(done / stillsPerSecond);
+          },
+        );
+      },
     );
+    _throwIfStopped();
     if (!seen) {
-      _throwIfStopped();
       if (isPart && from > 0) return const [];
       throw const MediaException('reading the video failed');
     }
